@@ -106,7 +106,7 @@ func (a *app) chosenItems(songs []spotify.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		m.Item(l10n.Count("chosenSongCount", len(songs))).Disabled(true)
 		m.Separator()
-		if m.Item(l10n.T("添加到待播清单")).Chosen() {
+		if m.Item(l10n.T("Add to queue")).Chosen() {
 			queued := a.pl.Current() != nil
 			for _, tr := range songs {
 				if tr.Playable() {
@@ -114,7 +114,7 @@ func (a *app) chosenItems(songs []spotify.Track, pid string) func(m *ui.Menu) {
 				}
 			}
 			if queued && a.toast == "" {
-				a.toast = l10n.T("已添加到待播清单")
+				a.toast = l10n.T("Added to queue")
 			}
 			a.chosen.Clear()
 		}

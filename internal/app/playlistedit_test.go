@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
@@ -28,7 +29,7 @@ func editTestApp() *app {
 	a.settings = defaultSettings()
 	a.profile = &spotify.Profile{UserID: "1", Nickname: "小明"}
 	a.mine = []spotify.Playlist{
-		{ID: spotify.LikedURI, Name: "我喜欢的音乐"},
+		{ID: spotify.LikedURI, Name: "Liked Songs"},
 		{ID: pl10, Name: "通勤"},
 		{ID: pl11, Name: "睡前"},
 	}
@@ -56,13 +57,13 @@ func TestAddSongToPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("添加到歌单", "通勤"); err == nil {
+	if err := tt.ChooseMenuItem("Add to playlist", "通勤"); err == nil {
 		t.Error("offered to add the song to the playlist it is in")
 	}
-	if err := tt.ChooseMenuItem("添加到歌单", "我喜欢的音乐"); err == nil {
+	if err := tt.ChooseMenuItem("Add to playlist", "Liked Songs"); err == nil {
 		t.Error("offered to add the song to the liked songs")
 	}
-	if err := tt.ChooseMenuItem("添加到歌单", "睡前"); err != nil {
+	if err := tt.ChooseMenuItem("Add to playlist", "睡前"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -87,7 +88,7 @@ func TestRemoveSongFromPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("从歌单中移除"); err != nil {
+	if err := tt.ChooseMenuItem("Remove from playlist"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -119,11 +120,11 @@ func TestUndoRemovingSong(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("从歌单中移除"); err != nil {
+	if err := tt.ChooseMenuItem("Remove from playlist"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
-	if err := tt.Click("撤销"); err != nil {
+	if err := tt.Click("Undo"); err != nil {
 		t.Fatalf("no Undo after removing: %v", err)
 	}
 	tt.Frame()
@@ -145,7 +146,7 @@ func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("从歌单中移除"); err == nil {
+	if err := tt.ChooseMenuItem("Remove from playlist"); err == nil {
 		t.Error("offered to remove a song from a saved playlist")
 	}
 }
@@ -163,7 +164,7 @@ func TestCreatePlaylist(t *testing.T) {
 	a := editTestApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("新建歌单"); err != nil {
+	if err := tt.Click("New Playlist"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
@@ -185,7 +186,7 @@ func TestCreatePlaylistForSong(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("添加到歌单", "新建歌单…"); err != nil {
+	if err := tt.ChooseMenuItem("Add to playlist", "New Playlist…"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -210,14 +211,14 @@ func TestRenamePlaylist(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("重命名…"); err != nil {
+	if err := tt.ChooseMenuItem("Rename…"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("助眠")
-	if err := tt.Click("保存"); err != nil {
+	if err := tt.Click("Save [2]"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -243,7 +244,7 @@ func TestSidebarGrid(t *testing.T) {
 	a.mine[1].Name = long
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	liked, _ := tt.Find("我喜欢的音乐")
+	liked, _ := tt.Find(l10n.T("Liked Songs"))
 	card, ok := tt.Find(long)
 	if !ok || card.W != liked.W || card.X <= liked.X || card.X+card.W > sidebarWidth {
 		t.Fatalf("the long name's card at %v, beside the liked songs' at %v", card, liked)
@@ -258,7 +259,7 @@ func TestSidebarGrid(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("重命名…"); err != nil {
+	if err := tt.ChooseMenuItem(l10n.T("Rename…")); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	if a.naming.rename != pl11 {
@@ -273,8 +274,8 @@ func TestNoRenamingLikedSongs(t *testing.T) {
 	a.homeLoading = true
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	tt.RightClick("我喜欢的音乐")
-	if err := tt.ChooseMenuItem("重命名…"); err == nil {
+	tt.RightClick("Liked Songs")
+	if err := tt.ChooseMenuItem("Rename…"); err == nil {
 		t.Error("offered to rename the liked songs")
 	}
 }
@@ -292,10 +293,10 @@ func TestDeletePlaylist(t *testing.T) {
 	a.open(route{page: pagePlaylist, playlist: pl10})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("删除歌单…"); err != nil {
+	if err := tt.ChooseMenuItem("Delete Playlist…"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Advance(300 * time.Millisecond)
@@ -305,7 +306,7 @@ func TestDeletePlaylist(t *testing.T) {
 		t.Fatal("deleted before it was confirmed")
 	default:
 	}
-	if err := tt.Click("删除"); err != nil {
+	if err := tt.Click("Delete"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -333,12 +334,12 @@ func TestCancelDeletingPlaylist(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("删除歌单…"); err != nil {
+	if err := tt.ChooseMenuItem("Delete Playlist…"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
-	if err := tt.Click("取消"); err != nil {
+	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
@@ -411,14 +412,14 @@ func TestSaveAlbumAndPlaylist(t *testing.T) {
 	a.route = route{page: pagePlaylist, playlist: album}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("收藏"); err != nil {
+	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := next(); got != (call{album, true}) || !a.isSaved(album) {
 		t.Fatalf("saved %+v, in the sidebar %v", got, a.isSaved(album))
 	}
-	if err := tt.Click("已收藏"); err != nil {
+	if err := tt.Click("Saved"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -429,13 +430,13 @@ func TestSaveAlbumAndPlaylist(t *testing.T) {
 	// The listener's own playlist offers no saving.
 	a.route = route{page: pagePlaylist, playlist: pl10}
 	tt.Frame()
-	if _, ok := tt.Find("收藏"); ok {
+	if _, ok := tt.Find("Save"); ok {
 		t.Error("offered to save the listener's own playlist")
 	}
 	if err := tt.RightClick("飙升榜"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("取消收藏"); err != nil {
+	if err := tt.ChooseMenuItem("Remove from Library"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()

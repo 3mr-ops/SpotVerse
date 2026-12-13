@@ -1,16 +1,16 @@
 {
-  "name": "MySpotify",
-  "identifier": "dev.margbug.vinyl",
-  "slug": "vinyl",
-  "version": "0.4.50",
+  "name": "SpotVerse",
+  "identifier": "dev.margbug.vinyl.spotverse",
+  "slug": "spotverse",
+  "version": "1.0.0-beta",
   "out": "build.noindex",
   "resources": ["LICENSE", "licenses", "scripts/install-linux-webview.sh"],
   "macos": {
     "icon": "AppIcon.icon",
     "infoPlist": {
-      "CFBundleDevelopmentRegion": "zh_CN",
-      "CFBundleLocalizations": ["zh-Hans", "zh-Hant", "en", "it", "ja"],
-      "NSLocalNetworkUsageDescription": "在「播放设备」里找到同一网络中的 Google Cast 音箱。",
+      "CFBundleDevelopmentRegion": "en",
+      "CFBundleLocalizations": ["en", "it", "ja", "ar"],
+      "NSLocalNetworkUsageDescription": "Find Google Cast speakers on your local network.",
       "NSBonjourServices": ["_googlecast._tcp"],
       "NSAppleScriptEnabled": true,
       "OSAScriptingDefinition": "MySpotify.sdef"
@@ -21,10 +21,5 @@
     "categories": ["AudioVideo", "Audio", "Player"],
     "command": "vinyl",
     "webview": true
-  },
-  "updates": {
-    "publicKey": "PpF+fvU7GVBIY9OAsE64fhYTEJtDccZyBk692dRZWCc=",
-    "github": "margbug01/MySpotify",
-    "changelog": "CHANGELOG.md"
   }
 }

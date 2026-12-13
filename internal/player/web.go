@@ -50,10 +50,13 @@ type Web struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	mu         sync.Mutex
-	browserErr string
-	gen        int
-	outs       map[int]*webOut
+	mu            sync.Mutex
+	browserErr    string
+	gen           int
+	outs          map[int]*webOut
+	prepared      *webOut
+	preparedMedia *spotify.Media
+	armedFrom     int
 	// heads are the starts of files fetched ahead of playing (Prefetch).
 	heads []*head
 
@@ -254,6 +257,33 @@ var uriAttr = regexp.MustCompile(`URI="([^"]*)"`)
 // Open loads m to play, paused at its start, and returns what plays it.
 func (w *Web) Open(m *spotify.Media) Output {
 	lead := w.takeLead()
+	w.mu.Lock()
+	prepared, match := w.prepared, w.preparedMedia == m
+	w.prepared, w.preparedMedia = nil, nil
+	w.armedFrom = 0
+	w.mu.Unlock()
+	if prepared != nil {
+		if msg, _, _ := prepared.Fault(); match && msg == "" {
+			w.send(fmt.Sprintf("vinyl.activate(%d,%g)", prepared.gen, lead))
+			return prepared
+		}
+		prepared.Close()
+	}
+	o := w.registerAudio(m)
+	switch {
+	case lead > 0 && o.file:
+		w.send(fmt.Sprintf("vinyl.load(%d,'file',%g)", o.gen, lead))
+	case lead > 0:
+		w.send(fmt.Sprintf("vinyl.load(%d,null,%g)", o.gen, lead))
+	case o.file:
+		w.send(fmt.Sprintf("vinyl.load(%d,'file')", o.gen))
+	default:
+		w.send(fmt.Sprintf("vinyl.load(%d)", o.gen))
+	}
+	return o
+}
+
+func (w *Web) registerAudio(m *spotify.Media) *webOut {
 	o := &webOut{w: w, dur: m.Duration, at: time.Now()}
 	w.mu.Lock()
 	w.gen++
@@ -267,17 +297,46 @@ func (w *Web) Open(m *spotify.Media) Output {
 	}
 	w.outs[o.gen] = o
 	w.mu.Unlock()
-	switch {
-	case lead > 0 && o.file:
-		w.send(fmt.Sprintf("vinyl.load(%d,'file',%g)", o.gen, lead))
-	case lead > 0:
-		w.send(fmt.Sprintf("vinyl.load(%d,null,%g)", o.gen, lead))
-	case o.file:
-		w.send(fmt.Sprintf("vinyl.load(%d,'file')", o.gen))
-	default:
-		w.send(fmt.Sprintf("vinyl.load(%d)", o.gen))
-	}
 	return o
+}
+
+// prepare gives the page a paused audio pipeline for the next song.
+func (w *Web) prepare(m *spotify.Media) {
+	w.mu.Lock()
+	same := w.prepared != nil && w.preparedMedia == m
+	w.mu.Unlock()
+	if same {
+		return
+	}
+	w.discardPrepared()
+	o := w.registerAudio(m)
+	w.mu.Lock()
+	w.prepared, w.preparedMedia = o, m
+	w.mu.Unlock()
+	w.send(fmt.Sprintf("vinyl.load(%d,null,0,true)", o.gen))
+}
+
+func (w *Web) discardPrepared() {
+	w.mu.Lock()
+	prepared := w.prepared
+	w.prepared, w.preparedMedia = nil, nil
+	w.armedFrom = 0
+	w.mu.Unlock()
+	if prepared != nil {
+		prepared.Close()
+	}
+}
+
+func (w *Web) armPrepared(from int) {
+	w.mu.Lock()
+	if w.prepared == nil || w.armedFrom == from {
+		w.mu.Unlock()
+		return
+	}
+	w.armedFrom = from
+	gen := w.prepared.gen
+	w.mu.Unlock()
+	w.send(fmt.Sprintf("vinyl.arm(%d,%d)", gen, from))
 }
 
 // SetLead has the next song opened fade in over lead seconds, as the one

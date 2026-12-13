@@ -13,6 +13,47 @@ import (
 	"vinyl/internal/spotify"
 )
 
+// Exact title and artist matches must outrank unrelated results and duplicates.
+func TestSearchRanksExactSongAndArtist(t *testing.T) {
+	tracks := []spotify.Track{
+		{ID: "other", Name: "Bésame Mucho", Artists: []spotify.Artist{{Name: "Another Singer"}}},
+		{ID: "right", Name: "Bésame Mucho", Artists: []spotify.Artist{{Name: "Consuelo Velázquez"}}},
+		{ID: "right", Name: "Bésame Mucho", Artists: []spotify.Artist{{Name: "Consuelo Velázquez"}}},
+	}
+	result := rankSearchTracks("Consuelo Velazquez — Besame Mucho", tracks)
+	if len(result) != 2 || result[0].ID != "right" {
+		t.Fatalf("unexpected ranking: %v", result)
+	}
+}
+
+// Search should keep typing focus when a cached suggestion opens.
+func TestSearchShortcutAndSuggestions(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings.SidebarCollapsed = true
+	a.suggestions.cache = map[string][]spotify.Track{
+		"be": {{ID: "song", Name: "Bésame Mucho"}},
+	}
+	tt := ui.NewTester(a.view, 1200, 820)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	tt.Type("be")
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if a.settings.SidebarCollapsed || a.query != "be" || !tt.HasText("Bésame Mucho") {
+		t.Fatalf("shortcut or suggestions missing, query=%q, collapsed=%t", a.query, a.settings.SidebarCollapsed)
+	}
+	tt.Type("s")
+	tt.Frame()
+	if a.query != "bes" {
+		t.Fatalf("suggestions stole input focus: %q", a.query)
+	}
+}
+
 // searchApp is on the results of a search that found 25 songs, an artist,
 // and an album, a playlist and a podcast.
 func searchApp() *app {
@@ -25,7 +66,7 @@ func searchApp() *app {
 			Artists: []spotify.Artist{{Name: "陳奕迅"}}, Album: spotify.Album{Name: "U87"}, Duration: 200000})
 	}
 	a.found = []spotify.ArtistCard{{ID: "spotify:artist:1", Name: "陳奕迅"}}
-	a.foundAlbums = []spotify.Playlist{{ID: "spotify:album:1", Name: "U87", Note: "专辑"}}
+	a.foundAlbums = []spotify.Playlist{{ID: "spotify:album:1", Name: "U87", Note: "Album"}}
 	a.foundLists = []spotify.Playlist{{ID: "spotify:playlist:1", Name: "陈奕迅精选"}}
 	a.foundShows = []spotify.Playlist{{ID: "spotify:show:1", Name: "粤语时光"}}
 	return a
@@ -51,14 +92,14 @@ func TestSearchFoldsSongs(t *testing.T) {
 		t.Fatalf("playing %v of %d, want 歌3 of the 10 shown", cur, len(a.pl.Queue()))
 	}
 
-	if err := tt.Click("显示全部"); err != nil {
+	if err := tt.Click("Show all"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if _, ok := tt.Find("歌11"); !ok {
 		t.Fatal("the eleventh song does not show after asking")
 	}
-	if err := tt.Click("收起"); err != nil {
+	if err := tt.Click("Show less"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

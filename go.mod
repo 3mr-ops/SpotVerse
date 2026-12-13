@@ -1,5 +1,7 @@
 module vinyl
 
+replace github.com/egoist/mygo => ./third_party/mygo
+
 go 1.27.3
 
 tool github.com/egoist/mygo/cmd/mygo

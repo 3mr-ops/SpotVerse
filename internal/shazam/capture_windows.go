@@ -128,6 +128,17 @@ func kindOf(f *waveFormat) (sampleKind, error) {
 // recorded. From the system, nothing playing, packets don't come at all:
 // what Record returns is then shorter than d, or empty.
 func Record(ctx context.Context, src Source, d time.Duration, level func(float32)) (samples []float32, rate, channels int, err error) {
+	return captureAudio(ctx, src, d, level, nil)
+}
+
+// MonitorSystem sends each loopback packet to receive until ctx is canceled.
+// The samples are interleaved and valid until receive returns.
+func MonitorSystem(ctx context.Context, receive func([]float32, int, int)) error {
+	_, _, _, err := captureAudio(ctx, System, 0, nil, receive)
+	return err
+}
+
+func captureAudio(ctx context.Context, src Source, d time.Duration, level func(float32), receive func([]float32, int, int)) (samples []float32, rate, channels int, err error) {
 	if err := ole32.Load(); err != nil {
 		return nil, 0, 0, ErrNoRecording
 	}
@@ -192,11 +203,14 @@ func Record(ctx context.Context, src Source, d time.Duration, level func(float32
 	}
 	defer client.call(11)
 
-	samples = make([]float32, 0, int(d.Seconds()+1)*rate*channels)
+	var scratch []float32
+	if receive == nil {
+		samples = make([]float32, 0, int(d.Seconds()+1)*rate*channels)
+	}
 	end := time.Now().Add(d)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	for time.Now().Before(end) {
+	for receive != nil || time.Now().Before(end) {
 		select {
 		case <-ctx.Done():
 			return samples, rate, channels, nil
@@ -216,15 +230,27 @@ func Record(ctx context.Context, src Source, d time.Duration, level func(float32
 				return samples, rate, channels, fmt.Errorf("shazam: GetBuffer: %#x", hr)
 			}
 			n := int(frames) * channels
-			start := len(samples)
+			out := samples
+			if receive != nil {
+				out = scratch[:0]
+			}
+			start := len(out)
 			if bufFlags&bufferFlagsSilent != 0 || data == nil {
-				samples = append(samples, make([]float32, n)...)
+				out = append(out, make([]float32, n)...)
 			} else {
-				samples = appendSamples(samples, unsafe.Slice(data, int(frames)*frameBytes), kind, n)
+				out = appendSamples(out, unsafe.Slice(data, int(frames)*frameBytes), kind, n)
 			}
 			capture.call(4, uintptr(frames))
-			if level != nil && n > 0 {
-				level(loudness(samples[start:]))
+			if receive != nil {
+				scratch = out
+				if n > 0 {
+					receive(out, rate, channels)
+				}
+			} else {
+				samples = out
+				if level != nil && n > 0 {
+					level(loudness(samples[start:]))
+				}
 			}
 		}
 	}

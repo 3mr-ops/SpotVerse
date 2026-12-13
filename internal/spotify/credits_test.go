@@ -20,7 +20,7 @@ func TestTrackCreditsReadsEveryPage(t *testing.T) {
 		Name, Role, URI, Group string
 	}
 	all := []item{
-		{"周杰倫", "主要艺人", "spotify:artist:jay", "艺人"},
+		{"周杰倫", "主要艺人", "spotify:artist:jay", "Artist"},
 		{"周杰倫", "作曲者", "spotify:artist:jay", "作曲和作词"},
 		{"周杰倫", "作词者", "spotify:artist:jay", "作曲和作词"},
 	}

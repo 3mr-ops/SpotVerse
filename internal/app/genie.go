@@ -55,10 +55,10 @@ func LayerEffect(pos vec2) vec4 {
 
 // genieDraw draws the content funneled by amount, which tests swap out, as the
 // CPU draws the shader slowly.
-var genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point, amount float32) {
+var genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point, amount, coverX float32) {
 	genieShader.Effect(shader.Options{Uniforms: map[string]any{
 		"Progress": amount,
-		"Target":   [4]float32{genieCoverLeft, box.H - genieCoverRise, genieCoverSize, genieCoverSize},
+		"Target":   [4]float32{coverX, box.H - genieCoverRise, genieCoverSize, genieCoverSize},
 	}}).PaintEffect(p, box, content, inset)
 }
 
@@ -75,21 +75,35 @@ func (a *app) genieAmount(now time.Time) float32 {
 
 // npGenie draws Now Playing through genieShader. The amount moves as it
 // paints, in frames that build nothing.
-type npGenie struct{ a *app }
+type npGenie struct {
+	a   *app
+	rtl bool
+}
 
 func (g npGenie) EffectMargin() ui.Point { return ui.Point{} }
 
 func (g npGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point) {
 	a := g.a
-	if p.Preferences().ReduceMotion || !p.Accelerated() && !genieOnCPU {
-		// No warp: open it shows, and closed it does not.
+	if p.Preferences().ReduceMotion {
 		if a.npOpen {
 			p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
 		}
 		return
 	}
 	now := p.Now()
-	genieDraw(p, box, content, inset, a.genieAmount(now))
+	coverX := a.sidebarSize() + 21
+	if g.rtl {
+		coverX = box.W - a.sidebarSize() - 20 - genieCoverSize
+	}
+	amount := a.genieAmount(now)
+	if p.Accelerated() || genieOnCPU {
+		genieDraw(p, box, content, inset, amount, coverX)
+	} else if amount < 1 {
+		// Keep the same destination on the software renderer without a full-window shader.
+		target := ui.Rect{X: box.X + coverX*amount, Y: box.Y + (box.H-genieCoverRise)*amount,
+			W: lerp(box.W, genieCoverSize, amount), H: lerp(box.H, genieCoverSize, amount)}
+		p.ImageRegion(content, ui.Rect{}, target, ui.ImageOptions{Tint: white.Alpha(1 - easeOutCubic(max(0, (amount-0.65)/0.35)))})
+	}
 	if now.Sub(a.npChangedAt) < genieTime {
 		p.AnimationFrame()
 	}

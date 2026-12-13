@@ -17,10 +17,10 @@ var hotkeyActions = []struct {
 	id, label string
 	do        func(*app)
 }{
-	{"play", "播放/暂停", func(a *app) { a.pl.TogglePlay() }},
-	{"next", "下一首", func(a *app) { a.pl.Next() }},
-	{"prev", "上一首", func(a *app) { a.pl.Prev() }},
-	{"desk", "显示/隐藏桌面歌词", func(a *app) { a.setDesk(!a.settings.DeskLyrics) }},
+	{"play", "Play/Pause", func(a *app) { a.pl.TogglePlay() }},
+	{"next", "Next", func(a *app) { a.pl.Next() }},
+	{"prev", "Previous", func(a *app) { a.pl.Prev() }},
+	{"desk", "Show/Hide desktop lyrics", func(a *app) { a.setDesk(!a.settings.DeskLyrics) }},
 }
 
 // MyGo's global shortcuts, which need the app running: tests swap them.
@@ -50,20 +50,20 @@ func (a *app) applyHotkeys() {
 // waits for the keys of a new one, which Esc gives up and Delete clears.
 func (a *app) hotkeyButton(c *ui.Context, id, label string) {
 	acc, rec := a.settings.Hotkeys[id], a.recording == id
-	text := l10n.T("未设置")
+	text := l10n.T("Not set")
 	switch {
 	case rec:
-		text = l10n.T("请按下快捷键…")
+		text = l10n.T("Press a shortcut…")
 	case acc != "":
 		text = hotkeyLabel(acc)
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if acc != "" && !rec {
-			if ui.Button(c.Key("hotkey-clear-"+id), l10n.T("清除")).Label(fmt.Sprintf(l10n.T("清除%s的快捷键"), label)).Clicked() {
+			if ui.Button(c.Key("hotkey-clear-"+id), l10n.T("Clear")).Label(fmt.Sprintf(l10n.T("Clear %s shortcut"), label)).Clicked() {
 				a.setHotkey(id, "")
 			}
 		}
-		b := ui.Button(c.Key("hotkey-"+id), text).Label(fmt.Sprintf(l10n.T("%s的快捷键"), label)).MinWidth(128)
+		b := ui.Button(c.Key("hotkey-"+id), text).Label(fmt.Sprintf(l10n.T("%s shortcut"), label)).MinWidth(128)
 		b.HandleInput(func(ev ui.InputEvent) bool { return a.hotkeyKey(id, ev) })
 		if rec {
 			// Focused as the press left it; elsewhere, it gives up.

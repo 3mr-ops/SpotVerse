@@ -1,0 +1,80 @@
+package app
+
+import (
+	_ "embed"
+	"log"
+
+	"github.com/egoist/mygo/ui"
+)
+
+//go:embed fonts/Inter.ttf
+var interFont []byte
+
+//go:embed fonts/IBMPlexSansArabic-Regular.ttf
+var arabicRegular []byte
+
+//go:embed fonts/IBMPlexSansArabic-SemiBold.ttf
+var arabicSemibold []byte
+
+//go:embed fonts/IBMPlexSansArabic-Bold.ttf
+var arabicBold []byte
+
+func init() {
+	for _, face := range []struct {
+		family string
+		data   []byte
+	}{{"Inter", interFont}, {"IBM Plex Sans Arabic", arabicRegular}, {"IBM Plex Sans Arabic", arabicSemibold}, {"IBM Plex Sans Arabic", arabicBold}} {
+		if err := ui.RegisterFont(face.data, face.family); err != nil {
+			log.Printf("font %s: %v", face.family, err)
+		}
+	}
+}
+
+type appColorTheme struct {
+	id, name                  string
+	dark                      bool
+	bg, sidebar, text, accent string
+	onAccent                  string
+}
+
+var appThemes = []appColorTheme{
+	{"blue-hour", "Blue Hour", true, "#101929", "#17253B", "#EDF4FF", "#91BFFF", "#102242"},
+	{"velvet-room", "Velvet Room", true, "#23131E", "#321D2D", "#FBEAF3", "#F4A8CD", "#40172E"},
+	{"fern-glass", "Fern Glass", true, "#11201D", "#1A2F29", "#E4F6EE", "#92DDB6", "#123225"},
+	{"record-sleeve", "Record Sleeve", false, "#FFF1DB", "#F0D8B9", "#392616", "#963A23", "#FFFFFF"},
+	{"porcelain-radio", "Porcelain Radio", false, "#F1F4F4", "#DDE9E9", "#193438", "#20616D", "#FFFFFF"},
+}
+
+func selectedAppTheme(id string) *appColorTheme {
+	for i := range appThemes {
+		if appThemes[i].id == id {
+			return &appThemes[i]
+		}
+	}
+	return nil
+}
+
+func (s *appColorTheme) colors() palette {
+	base := ui.LightTheme()
+	if s.dark {
+		base = ui.DarkTheme()
+	}
+	p := paletteFor(base)
+	p.bg, p.sidebar, p.text = ui.Hex(s.bg), ui.Hex(s.sidebar), ui.Hex(s.text)
+	p.accent, p.onAccent = ui.Hex(s.accent), ui.Hex(s.onAccent)
+	p.muted, p.faint = p.text.Alpha(0.70), p.text.Alpha(0.46)
+	p.hairline, p.hover, p.press = p.text.Alpha(0.11), p.text.Alpha(0.08), p.text.Alpha(0.15)
+	return p
+}
+
+func (s *appColorTheme) apply(t *ui.Theme) palette {
+	p := s.colors()
+	t.Dark = s.dark
+	t.Background, t.Surface, t.Border = p.bg, p.sidebar, p.hairline
+	t.SurfaceHover, t.SurfacePressed = p.sidebar.Mix(p.text, 0.08), p.sidebar.Mix(p.text, 0.15)
+	t.Text, t.TextMuted = p.text, p.muted
+	t.AccentHover, t.AccentPressed = p.accent.Mix(p.text, 0.08), p.accent.Mix(p.text, 0.14)
+	t.Focus, t.InactiveAccent, t.Scrollbar = p.accent, p.accent, p.faint
+	t.Inverse, t.InverseText = p.text, p.bg
+	return p
+}

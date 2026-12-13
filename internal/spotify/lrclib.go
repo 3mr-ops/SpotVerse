@@ -8,9 +8,13 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+
+	"vinyl/internal/lyrics"
 )
 
 // LyricsError is a lyrics site, Site, answering Status rather than with
@@ -86,6 +90,83 @@ func LRCSearch(track Track) (synced, plain string, err error) {
 		synced, nearest = r.Synced, d
 	}
 	return synced, "", nil
+}
+
+var releaseSuffix = regexp.MustCompile(`(?i)\s*(?:[-–]\s*|[[(]\s*)(?:\d{4}\s+)?(?:remaster(?:ed)?(?:\s+(?:version|\d{4}))?|explicit|album version)\s*[)\]]?$`)
+
+// FindTimedLyricsMatch recovers published timestamps from alternate listings
+// of the same recording, using the plain lyrics as corroborating evidence.
+func FindTimedLyricsMatch(track Track, plain []lyrics.Line) []lyrics.Line {
+	if !lrclibAsks(track) || len(plain) < 4 {
+		return nil
+	}
+	title := releaseSuffix.ReplaceAllString(track.Name, "")
+	artist := track.Artists[0].Name
+	var results []struct {
+		TrackName    string  `json:"trackName"`
+		ArtistName   string  `json:"artistName"`
+		Duration     float64 `json:"duration"`
+		Instrumental bool    `json:"instrumental"`
+		Synced       string  `json:"syncedLyrics"`
+	}
+	if ok, err := lrclib("search", url.Values{"q": {title + " " + artist}}, &results); !ok || err != nil {
+		return nil
+	}
+	var best []lyrics.Line
+	nearest := 3.5
+	for _, r := range results {
+		d := math.Abs(r.Duration - track.Length().Seconds())
+		switch {
+		case r.Instrumental, r.Synced == "", d > nearest:
+			continue
+		case lyricMatchKey(releaseSuffix.ReplaceAllString(r.TrackName, "")) != lyricMatchKey(title):
+			continue
+		case !strings.Contains(strings.ToLower(r.ArtistName), strings.ToLower(artist)):
+			continue
+		}
+		timed := lyrics.Build(r.Synced, "", "")
+		if len(timed) == 0 || timed[len(timed)-1].At >= track.Length() || !sameLyricSequence(plain, timed) {
+			continue
+		}
+		nearest, best = d, timed
+	}
+	return best
+}
+
+func lyricMatchKey(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// Match in sequence so a rearranged verse or a repeated hook alone cannot
+// justify assigning another recording's timestamps.
+func sameLyricSequence(plain, timed []lyrics.Line) bool {
+	if len(plain) > 400 || len(timed) > 400 || len(timed) < 4 {
+		return false
+	}
+	keys := make([]string, len(timed))
+	for i, line := range timed {
+		keys[i] = lyricMatchKey(line.Text)
+	}
+	lengths := make([]int, len(timed)+1)
+	for _, line := range plain {
+		key := lyricMatchKey(line.Text)
+		diagonal := 0
+		for i, other := range keys {
+			saved := lengths[i+1]
+			if key != "" && key == other {
+				lengths[i+1] = diagonal + 1
+			} else {
+				lengths[i+1] = max(lengths[i], saved)
+			}
+			diagonal = saved
+		}
+	}
+	return lengths[len(timed)]*5 >= max(len(plain), len(timed))*4
 }
 
 // lrclibAsks reports whether LRCLIB can be asked of t: without an artist

@@ -49,13 +49,13 @@ func (a *app) toggleSaved(pl *spotify.Playlist) {
 				} else if !a.isSaved(uri) {
 					a.saved = append([]spotify.Playlist{kept}, a.saved...)
 				}
-				a.toast = l10n.T("操作失败，请稍后再试")
+				a.toast = l10n.T("Action failed. Please try again later.")
 				return
 			}
 			if save {
-				a.toast = l10n.T("已收藏")
+				a.toast = l10n.T("Saved")
 			} else {
-				a.toast = l10n.T("已取消收藏")
+				a.toast = l10n.T("Removed from Library")
 			}
 		})
 	}()

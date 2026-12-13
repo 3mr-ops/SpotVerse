@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const webProxyNote = "；登录页面重启后生效"
+const webProxyNote = "; restart to apply to sign-in pages"
 
 // webProxy has WebView2 go through u. It reads its arguments as the first
 // web page opens: a proxy set later takes the pages at the next start.

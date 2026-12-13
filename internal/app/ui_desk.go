@@ -46,7 +46,7 @@ func newDesk(a *app) *desk {
 	d := &desk{a: a}
 	wa := mygo.Screen.PrimaryDisplay().WorkArea
 	d.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:         l10n.T("桌面歌词"),
+		Title:         l10n.T("Desktop lyrics"),
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
@@ -178,7 +178,14 @@ func abs32(v float32) float32 { return max(v, -v) }
 
 func (d *desk) view(c *ui.Context) {
 	a := d.a
+	theme := *c.Theme()
+	theme.Font = appFont()
+	c.SetTheme(&theme)
 	c.Root().Background(ui.Transparent)
+	panel := ui.Hex("#121214")
+	if chosen := selectedAppTheme(a.settings.AppTheme); chosen != nil {
+		panel = ui.Hex(chosen.sidebar).Mix(ui.Hex("#09090b"), 0.65)
+	}
 	locked := a.settings.DeskLocked
 	quick := ui.Animation{Duration: 180 * time.Millisecond}
 	stage := ui.Box(c).Fill()
@@ -190,7 +197,7 @@ func (d *desk) view(c *ui.Context) {
 	stage.Children(func() {
 		if pane > 0.01 {
 			ui.Box(c.Key("pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(18).
-				Background(ui.RGBA(18, 18, 20, 0.55*pane)).PassThrough()
+				Background(panel.Alpha(0.55 * pane)).PassThrough()
 		}
 		ui.Row(c.Key("tools")).Absolute().Top(deskTop).Left(0).Right(0).Height(deskTool).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(func() {
 			if pane > 0.01 {
@@ -199,7 +206,7 @@ func (d *desk) view(c *ui.Context) {
 			if key > 0.01 && pane <= 0.01 {
 				// On a dark disc, to be found on a light desktop too. The
 				// lock shows how they are: closed, locked.
-				if iconButton(c.Key("unlock"), iconLock, 16, white, l10n.T("解锁桌面歌词")).Background(ui.RGBA(18, 18, 20, 0.6)).Opacity(key).Clicked() {
+				if iconButton(c.Key("unlock"), iconLock, 16, white, l10n.T("Unlock desktop lyrics")).Background(ui.RGBA(18, 18, 20, 0.6)).Opacity(key).Clicked() {
 					a.setDeskLocked(false)
 				}
 			}
@@ -214,21 +221,21 @@ func (d *desk) view(c *ui.Context) {
 func (d *desk) tools(c *ui.Context, shown float32) {
 	a := d.a
 	pl := a.pl
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Opacity(shown).Children(func() {
-		if iconButton(c.Key("prev"), iconPrev, 16, white, l10n.T("上一首")).Clicked() {
+	ui.Row(c).Direction(ui.LeftToRight).Gap(2).AlignItems(ui.Center).Opacity(shown).Children(func() {
+		if iconButton(c.Key("prev"), iconPrev, 16, white, l10n.T("Previous")).Clicked() {
 			pl.Prev()
 		}
 		if playButton(c.Key("play"), pl.Playing(), 16, white).Clicked() {
 			pl.TogglePlay()
 		}
-		if iconButton(c.Key("next"), iconNext, 16, white, l10n.T("下一首")).Clicked() {
+		if iconButton(c.Key("next"), iconNext, 16, white, l10n.T("Next")).Clicked() {
 			pl.Next()
 		}
 		ui.Box(c).Size(1, 16).Margin(0, 8).Background(white.Alpha(0.25))
-		if iconButton(c.Key("lock"), iconUnlock, 16, white, l10n.T("锁定桌面歌词")).Clicked() {
+		if iconButton(c.Key("lock"), iconUnlock, 16, white, l10n.T("Lock desktop lyrics")).Clicked() {
 			a.setDeskLocked(true)
 		}
-		if iconButton(c.Key("close"), iconX, 16, white, l10n.T("关闭桌面歌词")).Clicked() {
+		if iconButton(c.Key("close"), iconX, 16, white, l10n.T("Close desktop lyrics")).Clicked() {
 			a.setDesk(false)
 		}
 	})
@@ -285,6 +292,10 @@ func (d *desk) lyrics(c *ui.Context) {
 	col := ui.Column(c.Key("lyrics")).Absolute().Top(deskTop + deskTool).Left(32).Right(32).Bottom(12).Center().Gap(6)
 	lit := col.AnimateTo("lit", 1-0.45*b2f(resting), ui.Animation{Duration: 300 * time.Millisecond})
 	col.Opacity(lit).PassThrough().Children(func() {
+		if tr != nil && cur >= 0 && a.settings.DeskTrackTitle {
+			deskShadow(ui.Text(c, tr.Name+" · "+tr.ArtistNames()).FontSize(15 * scale).FontWeight(650).
+				TextColor(white.Alpha(0.82)).SingleLine().MaxWidth(w - 64))
+		}
 		for r, row := range rows {
 			// As wide as the window, the words going stay where they were,
 			// the line coming over them where its row puts it.
@@ -321,7 +332,7 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).FontSize(size).FontWeight(600).TextColor(white.Alpha(0.78)).SingleLine().PassThrough())
 		motion.style(fade, e, fade.n/2, 0)
 	default:
-		_, h := c.MeasureText(0, ui.Span{Text: "一", Size: size, Weight: 800})
+		_, h := c.MeasureText(0, ui.Span{Text: "M", Size: size, Weight: 800})
 		ui.Box(c).Height(h)
 	}
 }
@@ -342,9 +353,9 @@ type deskStyle struct {
 // taking turns, the line sung in one and the next waiting in the other,
 // as desktop lyrics have long done, nothing moving but the colors.
 var deskStyles = []deskStyle{
-	{"", "消散", "歌词逐字浮现，唱完向上飘散", deskStacked, deskMotion{deskFade.style, deskFade.frames}, true},
-	{"fade", "淡入淡出", "整句在原地淡入淡出，不移动", deskStacked, deskCrossfade, true},
-	{"alternate", "双行交替", "两行轮流：一行在唱，另一行先显示下一句", deskAlternating, deskCrossfade, false},
+	{"", "Dissolve", "Words rise in one by one and drift away once sung", deskStacked, deskMotion{deskFade.style, deskFade.frames}, true},
+	{"fade", "Fade", "Each line fades in and out in place, without moving", deskStacked, deskCrossfade, true},
+	{"alternate", "Two lines", "Two lines take turns: one is sung while the other shows the next", deskAlternating, deskCrossfade, false},
 }
 
 // deskStyle is the style of the desktop lyrics the listener chose.
@@ -606,20 +617,15 @@ func (d *desk) tint() ui.Color {
 func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(string, string, func())) {
 	p := a.pal
 	s := &a.settings
-	group(l10n.T("桌面歌词"), func() {
-		row(l10n.T("显示桌面歌词"), l10n.T("正在唱的那句浮在所有窗口上面；锁定后鼠标可以直接穿过"), func() {
-			if ui.Switch(c.Key("desk"), &s.DeskLyrics).Label(l10n.T("显示桌面歌词")).Changed() {
-				a.setDesk(s.DeskLyrics)
-			}
-		})
-		row(l10n.T("暂停时隐藏"), l10n.T("暂停播放时收起歌词，继续播放再浮出来"), func() {
-			if ui.Switch(c.Key("desk-hide-paused"), &s.DeskHidePaused).Label(l10n.T("暂停时隐藏")).Changed() {
+	group(l10n.T("Desktop lyrics"), func() {
+		row(l10n.T("Hide when paused"), l10n.T("The lyrics fold away while paused, and float back as the music plays"), func() {
+			if ui.Switch(c.Key("desk-hide-paused"), &s.DeskHidePaused).Label(l10n.T("Hide when paused")).Changed() {
 				s.save()
 				a.syncDesk()
 			}
 		})
 		style := s.deskStyle()
-		row(l10n.T("显示形式"), l10n.T(style.note), func() {
+		row(l10n.T("Style"), l10n.T(style.note), func() {
 			i := slices.IndexFunc(deskStyles, func(st deskStyle) bool { return st.id == style.id })
 			labels := make([]string, len(deskStyles))
 			for j, st := range deskStyles {
@@ -631,19 +637,19 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 				a.redraw()
 			}
 		})
-		row(l10n.T("字号"), "", func() {
+		row(l10n.T("Text size"), "", func() {
 			sizes := []string{"small", "", "large"}
 			i := slices.Index(sizes, s.DeskSize)
 			if i < 0 {
 				i = 1
 			}
-			if segmented(c.Key("desk-size"), &i, l10n.T("小"), l10n.T("中"), l10n.T("大")) {
+			if segmented(c.Key("desk-size"), &i, l10n.T("Small"), l10n.T("Medium"), l10n.T("Large")) {
 				s.DeskSize = sizes[i]
 				s.save()
 				a.redraw()
 			}
 		})
-		row(l10n.T("唱到的字的颜色"), "", func() {
+		row(l10n.T("Color of words sung"), "", func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				swatch := func(id, label string, dot func()) {
 					ring := ui.Transparent
@@ -658,7 +664,7 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 						a.redraw()
 					}
 				}
-				swatch("", l10n.T("跟随封面"), func() {
+				swatch("", l10n.T("Follow the cover"), func() {
 					if tr := a.pl.Current(); tr != nil {
 						a.cover(c, tr.Album.PicURL, 96, 20, 10)
 						return
@@ -679,11 +685,11 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 		}
 		under := ""
 		if s.DeskUnder == "" {
-			under = l10n.T("没有翻译的歌，第二行显示下一句")
+			under = l10n.T("For songs without a translation, the second line shows the next line")
 		}
-		row(l10n.T("第二行"), under, func() {
+		row(l10n.T("Second line"), under, func() {
 			i := max(0, slices.Index(deskUnders, s.DeskUnder))
-			if segmented(c.Key("desk-under"), &i, l10n.T("翻译"), l10n.T("下一句"), l10n.T("不显示")) {
+			if segmented(c.Key("desk-under"), &i, l10n.T("Translation"), l10n.T("Next line"), l10n.T("None")) {
 				s.DeskUnder = deskUnders[i]
 				s.save()
 				a.redraw()
@@ -697,13 +703,13 @@ var deskColors = []struct {
 	id, label string
 	color     ui.Color
 }{
-	{"white", "白色", white},
-	{"red", "红色", ui.RGB(255, 92, 108)},
-	{"pink", "粉色", ui.RGB(255, 143, 184)},
-	{"gold", "金色", ui.RGB(255, 205, 96)},
-	{"green", "绿色", ui.RGB(110, 226, 158)},
-	{"blue", "蓝色", ui.RGB(116, 184, 255)},
-	{"purple", "紫色", ui.RGB(186, 150, 255)},
+	{"white", "White", white},
+	{"red", "Red", ui.RGB(255, 92, 108)},
+	{"pink", "Pink", ui.RGB(255, 143, 184)},
+	{"gold", "Gold", ui.RGB(255, 205, 96)},
+	{"green", "Green", ui.RGB(110, 226, 158)},
+	{"blue", "Blue", ui.RGB(116, 184, 255)},
+	{"purple", "Purple", ui.RGB(186, 150, 255)},
 }
 
 // deskScale is how much larger than the middle size the lyrics are.

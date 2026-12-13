@@ -39,6 +39,7 @@ type Track struct {
 	// UID is its place in the playlist it is listed in, which taking it
 	// out of the playlist names.
 	UID string `json:"uid,omitempty"`
+
 	// Episode says it is a podcast's episode, its album the podcast and
 	// its artist who publishes it.
 	Episode bool `json:"episode,omitempty"`
@@ -113,7 +114,7 @@ const LikedURI = "spotify:collection:tracks"
 
 // likedName is what the liked songs are called everywhere, whatever name
 // Spotify gives them in the listener's language.
-const likedName = "我喜欢的音乐"
+const likedName = "Liked Songs"
 
 // Liked reports whether p is the listener's liked songs.
 func (p *Playlist) Liked() bool { return p.ID == LikedURI }
@@ -660,7 +661,7 @@ func madeForYouDaily() (string, error) {
 }
 
 // feedTitle names the cards the feed gives one by one without a title.
-const feedTitle = "更多推荐"
+const feedTitle = "More recommendations"
 
 // HomeFeed returns the listener's home, as the web player shows it: all of
 // it, or with facet ("music-chip", "podcasts-chip"), its music or its
@@ -804,7 +805,7 @@ const (
 
 // chartsFirst are the places whose charts come first, before the rest in
 // Spotify's order.
-var chartsFirst = []string{"全球", "台湾", "香港", "日本", "韩国", "美国", "英国", "新加坡", "马来西亚"}
+var chartsFirst = []string{"Global", "Taiwan", "Hong Kong", "Japan", "South Korea", "United States", "United Kingdom", "Singapore", "Malaysia"}
 
 // Charts returns Spotify's charts: the featured ones first, with their
 // top songs, then each country's.

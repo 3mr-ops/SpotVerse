@@ -129,7 +129,7 @@ func TestVideoThatFailsGivesWayToTheSong(t *testing.T) {
 	if p.Current().ID != "1" || p.ShowsVideo() || p.VideoOn() || !p.Playing() {
 		t.Fatalf("track %s, video %v, on %v, playing %v", p.Current().ID, p.ShowsVideo(), p.VideoOn(), p.Playing())
 	}
-	if p.Err() != "MV 暂时无法播放" || p.Position() != 42*time.Second {
+	if p.Err() != "This video is currently unavailable" || p.Position() != 42*time.Second {
 		t.Fatalf("err %q, at %v", p.Err(), p.Position())
 	}
 }

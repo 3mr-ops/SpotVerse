@@ -276,12 +276,12 @@ func TestConnectCastClearsStaleErrorOnSwitch(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 
-	for _, label := range []string{l10n.T("此电脑") + " · " + appName, "Living Room · Nest Audio", "Phone"} {
+	for _, label := range []string{l10n.T("This computer") + " · " + appName, "Living Room · Nest Audio", "Phone"} {
 		a.connect.err = "stale error"
 		a.connect.open = true
 		tt.Frame()
@@ -368,7 +368,7 @@ func TestConnectCastClusterDeviceMatching(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

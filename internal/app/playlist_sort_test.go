@@ -71,7 +71,7 @@ func TestPlaylistSortRows(t *testing.T) {
 	}
 	queued := func() (first, last string) {
 		t.Helper()
-		if err := tt.Click("播放"); err != nil {
+		if err := tt.Click("Play"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -82,20 +82,20 @@ func TestPlaylistSortRows(t *testing.T) {
 		return q[0].Name, q[len(q)-1].Name
 	}
 
-	pick("排序", "歌名")
+	pick("Sort", "Title")
 	if first, last := queued(); first != "Track 10" || last != "晴天" {
 		t.Errorf("sorted by name the queue runs from %q to %q, want Track 10 to 晴天", first, last)
 	}
-	pick("排序", "倒序")
+	pick("Sort", "Reverse order")
 	if first, last := queued(); first != "晴天" || last != "Track 10" {
 		t.Errorf("sorted last first the queue runs from %q to %q, want 晴天 to Track 10", first, last)
 	}
-	pick("排序", "原顺序")
+	pick("Sort", "Original order")
 	if first, _ := queued(); first != "晴天" {
 		t.Errorf("with the sort off the queue starts at %q, want the playlist's first, 晴天", first)
 	}
-	pick("排序", "时长")
-	pick("排序", "倒序")
+	pick("Sort", "Duration")
+	pick("Sort", "Reverse order")
 	a.leave()
 	if a.plSort != sortNone || a.plDesc {
 		t.Errorf("the sort stayed after the page was left: %v, last first %v", a.plSort, a.plDesc)
@@ -108,10 +108,10 @@ func TestPlaylistSortKeepsNumbersAndPlaysAsShown(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 1200)
 	tt.Frame()
-	if err := tt.Click("排序"); err != nil {
+	if err := tt.Click("Sort"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("歌名"); err != nil {
+	if err := tt.ChooseMenuItem("Title"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -150,7 +150,7 @@ func TestAlbumHasNoSort(t *testing.T) {
 	a.route = route{page: pagePlaylist, playlist: pl.ID}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if _, ok := tt.Find("排序"); ok {
+	if _, ok := tt.Find("Sort"); ok {
 		t.Error("an album's page offers a sort")
 	}
 }

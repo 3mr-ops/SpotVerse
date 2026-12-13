@@ -4,6 +4,7 @@ import (
 	"log"
 	"math/rand"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,23 +19,28 @@ import (
 
 const sidebarWidth = 232
 
-// appFont is the interface's font. Han characters are in YaHei: left to
-// the system, they fall back by the language, and outside Chinese ones a
-// word mixes a Japanese font's with YaHei's, of other weights. A Japanese
-// interface draws them in Yu Gothic, as YaHei's are Chinese shapes.
 func appFont() string {
 	switch {
 	case runtime.GOOS == "darwin":
 		return "system-ui"
 	case l10n.Language() == l10n.LangJA:
-		return "Yu Gothic UI, Meiryo UI, system-ui"
+		return "Inter, IBM Plex Sans Arabic, Yu Gothic UI, Meiryo UI, system-ui"
+	case l10n.Language() == l10n.LangAR:
+		return "IBM Plex Sans Arabic, Inter, system-ui"
 	}
-	return "MiSans, system-ui, Microsoft YaHei UI"
+	return "Inter, IBM Plex Sans Arabic, Microsoft YaHei UI, system-ui"
 }
 
 func (a *app) view(c *ui.Context) {
+	a.sidebarViewport, _ = c.Size()
+	sidebarAnimating := a.animateSidebar(c)
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
+	customTheme := selectedAppTheme(a.settings.AppTheme)
+	if customTheme != nil {
+		a.pal = customTheme.apply(&t)
+	}
+	a.applyAlbumColors(c, &t)
 	p := a.pal
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
@@ -43,8 +49,10 @@ func (a *app) view(c *ui.Context) {
 
 	a.shortcuts(c)
 
-	if c.Vibrancy() {
+	if c.Vibrancy() && customTheme == nil {
 		c.Root().Background(ui.Transparent)
+	} else if customTheme != nil {
+		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
 	if !c.Focused(a.searchBox) && !c.Focused(a.filterBox) {
@@ -58,9 +66,20 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen, npSettled := a.npState(c)
+	a.syncSpectrum(npOpen && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
+		(a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
+			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
+		glassOn := a.settings.GlassIntensity > 0
+		if glassOn {
+			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
+				{Color: p.sidebar.Mix(p.accent, 0.30), At: 0},
+				{Color: p.bg, At: 0.55},
+				{Color: p.bg.Mix(p.accent, 0.20), At: 1},
+			}})
+		}
 		page.Children(func() {
 			if npOpen && npSettled {
 				// Covered by Now Playing: not built, which would cost each
@@ -69,19 +88,50 @@ func (a *app) view(c *ui.Context) {
 				// trackList), so it shows again as it was.
 				return
 			}
-			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() {
+			side := ui.Column(c).Width(a.sidebarSize()).Clip()
+			if glassOn && !sidebarAnimating {
+				material := a.liquidGlass(p.sidebar)
+				material.Tint = p.sidebar.Alpha(0.46)
+				side.Material(material)
+			} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
 				side.Background(p.sidebar)
 			}
-			side.Children(func() { a.sidebar(c) })
+			side.Children(func() {
+				content := ui.Column(c.Key(a.settings.SidebarCollapsed)).Grow(1).MinHeight(0)
+				if !c.Preferences().ReduceMotion {
+					content.Transition(ui.ElementTransition{
+						Animation: &ui.Animation{Duration: 120 * time.Millisecond},
+						Enter:     &ui.Motion{Opacity: 0.7},
+					})
+				}
+				content.Children(func() { a.sidebar(c) })
+			})
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
-			ui.Box(c.Key("main")).Grow(1).Background(p.bg).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
-				a.content(c)
+			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
+			if glassOn {
+				// This surface only sits over the static app background. Keep
+				// the refraction on the bars where scrolling content passes beneath.
+				main.Background(p.bg.Alpha(0.66))
+			} else {
+				main.Background(p.bg)
+			}
+			main.Children(func() {
+				content := ui.Box(c.Key(a.route)).Fill()
+				if !c.Preferences().ReduceMotion {
+					motion := ui.Animation{Duration: 190 * time.Millisecond}
+					content.Transition(ui.ElementTransition{
+						Animation: &motion,
+						Enter:     &ui.Motion{Y: 7, Opacity: 0.45},
+						Exit:      &ui.Motion{Y: -3, Opacity: 0},
+					})
+				}
+				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
 				a.pageTop(c)
 				a.playerBar(c)
+				a.sidebarResizer(c)
 			})
 		})
 		a.nowPlayingLayer(c, npOpen, npSettled)
@@ -98,7 +148,7 @@ func (a *app) view(c *ui.Context) {
 		a.lyricsToast = ""
 	}
 	if u := a.undo; u.undo != nil {
-		c.ToastAction(u.message, l10n.T("撤销"), u.undo)
+		c.ToastAction(u.message, l10n.T("Undo"), u.undo)
 		a.undo = undoToast{}
 	}
 	if r := a.next; r != nil {
@@ -121,23 +171,38 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	c.OnShortcut(ui.Cmd, ui.KeyK, a.focusSearch)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
 		if !a.nowPlaying && a.route.page == pagePlaylist && a.filterable(a.playlists[a.route.playlist]) {
 			a.filterOpen = true
 			a.filterBox.Focus(c)
 			return
 		}
-		a.nowPlaying = false
-		a.searchBox.Focus(c)
+		a.focusSearch()
 	})
 	if a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, a.npEscape)
+		c.OnShortcut(0, ui.KeyF11, func() {
+			if !a.theater() {
+				a.toggleLyricsFullScreen()
+			}
+		})
 		if a.pl.ShowsVideo() && a.mvPage() != nil {
 			c.OnShortcut(0, ui.KeyF, a.toggleMVFullScreen)
 			c.OnShortcut(0, ui.KeyBracketLeft, func() { a.nudgeLyrics(-lyricsNudge) })
 			c.OnShortcut(0, ui.KeyBracketRight, func() { a.nudgeLyrics(lyricsNudge) })
 		}
 	}
+}
+
+func (a *app) focusSearch() {
+	a.nowPlaying = false
+	a.searchFocus = true
+	if a.settings.SidebarCollapsed {
+		a.settings.SidebarCollapsed = false
+		a.settings.save()
+	}
+	a.redraw()
 }
 
 // filterable reports whether the filter has a place in the playlist: a
@@ -207,6 +272,7 @@ func (a *app) show(r route) {
 		// the proxy as saved, its error dropped, and the cache's size for
 		// the page to show.
 		a.proxyText, a.proxyErr, a.proxyTyping = a.settings.Proxy, "", false
+		a.settingsTabMoved = false
 		a.measureCache()
 	case pagePlaylist:
 		a.loadPlaylist(r.playlist, false)
@@ -263,56 +329,123 @@ func (a *app) sidebar(c *ui.Context) {
 	p := a.pal
 	// Under the window buttons where they sit over the sidebar, as the
 	// traffic lights do; elsewhere, as close to the top as to the sides.
-	top := float32(14)
-	if c.TitleBar().Left > 0 {
+	const toggleHeight = 32
+	top := max(float32(4), (topBar(c)-toggleHeight)/2)
+	if c.TitleBar().Left > 0 || (l10n.Language() == l10n.LangAR && c.TitleBar().Right > 0) {
 		top = topBar(c) + 4
 	}
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
-	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
-		// The search field.
-		field := ui.Row(c).Height(32).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center).Margin(0, 0, 14, 0)
-		focused := c.Focused(a.searchBox)
-		if focused {
-			field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
-		} else {
-			field.Background(p.hover).Border(1, p.hairline)
+	padding := float32(14)
+	if a.settings.SidebarCollapsed {
+		padding = 8
+	}
+	ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().ContextMenu(a.sidebarMenu).Children(func() {
+		toggleLabel := l10n.T("Collapse sidebar")
+		if a.settings.SidebarCollapsed {
+			toggleLabel = l10n.T("Expand sidebar")
 		}
-		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
-			in := ui.TextInputBase(c.Key("search"), &a.query).Bind(&a.searchBox).Grow(1).
-				Placeholder(l10n.T("搜索歌曲、歌手")).FontSize(13).Label(l10n.T("搜索"))
-			if in.Submitted() && strings.TrimSpace(a.query) != "" {
-				a.search(strings.TrimSpace(a.query))
+		align := ui.End
+		if a.settings.SidebarCollapsed {
+			align = ui.Center
+		}
+		toggle := func() {
+			if iconButton(c.Key("toggle-sidebar"), iconSidebar, 17, p.muted, toggleLabel).Size(toggleHeight, toggleHeight).AlignSelf(align).Shrink(0).Clicked() {
+				a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
+				a.changed()
 			}
-		})
+		}
+		// The search field.
+		if a.settings.SidebarCollapsed {
+			toggle()
+			if iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, l10n.T("Search")).AlignSelf(ui.Center).Clicked() {
+				a.settings.SidebarCollapsed = false
+				a.changed()
+			}
+		} else {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
+				field := ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center)
+				focused := c.Focused(a.searchBox)
+				if focused {
+					field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
+				} else {
+					a.glassHighlight(field, p.hover)
+					if a.settings.GlassIntensity <= 0 {
+						field.Border(1, p.hairline)
+					}
+				}
+				field.Children(func() {
+					ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
+					in := ui.TextInputBase(c.Key("search"), &a.query).Bind(&a.searchBox).Grow(1).
+						Placeholder(l10n.T("Search songs and artists")).FontSize(13).Label(l10n.T("Search"))
+					if a.searchFocus {
+						in.Focus()
+						a.searchFocus = false
+					}
+					if in.Submitted() && strings.TrimSpace(a.query) != "" {
+						a.suggestions.open = false
+						a.search(strings.TrimSpace(a.query))
+					}
+				})
+				a.suggest(c, field, focused)
+				toggle()
+			})
+		}
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, l10n.T("为你推荐"), route{page: pageHome})
-			a.navItem(c, iconDaily, l10n.T("每日推荐"), route{page: pageDaily})
-			a.navItem(c, iconCharts, l10n.T("排行榜"), route{page: pageCharts})
-			a.navItem(c, iconBrowse, l10n.T("浏览"), route{page: pageBrowse})
-			a.navItem(c, iconRecent, l10n.T("最近播放"), route{page: pageRecent})
+			a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
+			a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
+			a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
+			a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
+			a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
+			a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
 			if a.searched != "" {
-				a.navItem(c, iconSearch, l10n.T("搜索结果"), route{page: pageSearch})
+				a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
 			}
 			if shazam.CanRecord {
-				a.navItem(c, iconListen, l10n.T("听歌识曲"), route{page: pageListen})
+				a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
 			}
-			a.myPlaylists(c, l10n.T("我的歌单"), a.mine, true)
-			a.myPlaylists(c, l10n.T("我的收藏"), a.saved, false)
-			a.followedArtists(c)
+			a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
+			a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
+			a.sidebarGroup("artists", func() { a.followedArtists(c) })
 		})
 
-		a.updateBadge(c)
-		a.accountRow(c)
+		if a.settings.SidebarCollapsed {
+			if iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center).Clicked() {
+				a.openSettings()
+			}
+		} else {
+			a.updateBadge(c)
+			profile := ui.Row(c.Key("profile-bar")).MinHeight(52).Radius(11).AlignItems(ui.Center).Gap(3)
+			a.glassHighlight(profile, p.hover)
+			profile.Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.accountRow(c) })
+				if iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings")).Clicked() {
+					a.openSettings()
+				}
+			})
+		}
 	})
 }
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
+	id := map[pageKind]string{pageDaily: "daily", pageCharts: "charts", pageBrowse: "browse", pageRecent: "recent", pageListen: "song-id"}[r.page]
+	if id != "" && slices.Contains(a.settings.HiddenSidebar, id) {
+		return
+	}
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	if a.settings.SidebarCollapsed {
+		b.PaddingX(0).Justify(ui.Center)
+	}
+	if id != "" {
+		b.ContextMenu(func(m *ui.Menu) {
+			if m.Item(l10n.T("Hide from sidebar")).Chosen() {
+				a.hideSidebarItem(id)
+			}
+		})
+	}
 	bg := ui.Transparent
 	switch {
 	case selected:
@@ -321,13 +454,20 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		bg = p.hover
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	if selected && a.settings.GlassIntensity > 0 {
+		a.glassHighlight(b, p.press.Alpha(0.45))
+	} else if b.Hovered() && a.settings.GlassIntensity > 0 {
+		a.glassHighlight(b, p.hover)
+	}
 	color := p.text
 	if selected {
 		color = p.accent
 	}
 	b.Children(func() {
 		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		if !a.settings.SidebarCollapsed {
+			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		}
 	})
 	if b.Clicked() {
 		a.open(r)
@@ -412,17 +552,26 @@ func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
 		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
-	edge.Opacity(edgeShown(edge, a.underTop))
+	if a.settings.GlassIntensity > 0 {
+		edge.Radius(14).Material(a.liquidGlass(a.pal.sidebar))
+	} else {
+		edge.Opacity(edgeShown(edge, a.underTop))
+	}
 	if len(a.history) > 0 || len(a.forward) > 0 {
-		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, l10n.T("返回")).Disabled(len(a.history) == 0)
+		backIcon, forwardIcon := navChevrons(c)
+		offset := float32(20)
+		if c.Direction() == ui.RightToLeft {
+			offset = max(offset, c.TitleBar().Right+8)
+		}
+		ui.Row(c).Absolute().Top(0).Start(offset).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
+			back := iconButton(c.Key("back"), backIcon, 18, a.pal.muted, l10n.T("Back")).Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)
 			}
 			if back.Clicked() {
 				a.back()
 			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, l10n.T("前进")).Clicked() {
+			if len(a.forward) > 0 && iconButton(c.Key("forward"), forwardIcon, 18, a.pal.muted, l10n.T("Forward")).Clicked() {
 				a.goForward()
 			}
 		})
@@ -479,7 +628,7 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
 		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-		if retry != nil && ui.Button(c, l10n.T("重试")).Clicked() {
+		if retry != nil && ui.Button(c, l10n.T("Retry")).Clicked() {
 			retry()
 		}
 	})
@@ -491,8 +640,21 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 // background. The chips' feeds stay: one loaded before this ends would be gone
 // with nothing to load it again, and its page would stay on the skeleton.
 func (a *app) loadHome() {
-	gen := a.languageGen
+	gen, account := a.languageGen, a.accountGen
+	a.homeLoadGen++
+	load := a.homeLoadGen
+	current := func() bool {
+		return !a.quitting && gen == a.languageGen && account == a.accountGen && load == a.homeLoadGen
+	}
 	a.homeLoading, a.homeErr, a.dailyErr = true, "", ""
+	time.AfterFunc(35*time.Second, func() {
+		a.post(func() {
+			if current() && a.homeLoading {
+				a.homeLoading = false
+				a.homeErr = l10n.T("Could not connect to Spotify. Check your connection.")
+			}
+		})
+	})
 	go func() {
 		var (
 			wg     sync.WaitGroup
@@ -505,9 +667,23 @@ func (a *app) loadHome() {
 			charts, err2 = spotify.Charts()
 		}()
 		home, err1 := homeFeed("")
+		a.post(func() {
+			if !current() {
+				return
+			}
+			a.homeLoading = false
+			if home != nil {
+				a.homeSections, a.homeShortcuts = home.Sections, home.Shortcuts
+				a.sectionAll = nil
+			}
+			if len(a.homeSections) == 0 {
+				a.homeErr = l10n.T("Could not connect to Spotify. Check your connection.")
+			}
+			a.keepHome()
+		})
 		var daily []spotify.Track
 		dailyOK := err1 == nil
-		if dailyOK && home.Daily != "" {
+		if dailyOK && home != nil && home.Daily != "" {
 			if pl, err := spotify.PlaylistDetail(home.Daily); err == nil {
 				daily = pl.Tracks
 			} else {
@@ -519,16 +695,8 @@ func (a *app) loadHome() {
 		}
 		wg.Wait()
 		a.post(func() {
-			if gen != a.languageGen {
+			if !current() {
 				return
-			}
-			a.homeLoading = false
-			// What failed to load again shows as it did, as restoreHome
-			// had it.
-			if home != nil {
-				a.homeSections, a.homeShortcuts = home.Sections, home.Shortcuts
-				// The sections' pages load again as asked.
-				a.sectionAll = nil
 			}
 			if err2 == nil {
 				a.charts = charts
@@ -536,11 +704,11 @@ func (a *app) loadHome() {
 			if dailyOK {
 				a.daily = daily
 			} else {
-				a.dailyErr = l10n.T("加载失败，请稍后再试")
+				a.dailyErr = l10n.T("Could not load. Please try again later.")
 			}
 			if err1 != nil && err2 != nil {
 				log.Printf("home: %v; charts: %v", err1, err2)
-				a.homeErr = l10n.T("无法连接 Spotify，请检查网络")
+				a.homeErr = l10n.T("Could not connect to Spotify. Check your connection.")
 			}
 			a.keepHome()
 		})
@@ -570,7 +738,7 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPlay bool, asked time.Time) {
 	delete(a.loadingPl, id)
 	if err != nil {
-		a.plErr[id] = l10n.T("歌单加载失败")
+		a.plErr[id] = l10n.T("Could not load the playlist")
 		return
 	}
 	a.playlists[id] = pl
@@ -602,9 +770,9 @@ func (a *app) playStart(tracks []spotify.Track) int {
 // to it plays as it says (playStart). Its label says what a click does.
 func (a *app) shuffleSwitch(c *ui.Context) {
 	p := a.pal
-	colour, label := p.muted, l10n.T("开启随机播放")
+	colour, label := p.muted, l10n.T("Enable shuffle")
 	if a.pl.Shuffle() {
-		colour, label = p.accent, l10n.T("关闭随机播放")
+		colour, label = p.accent, l10n.T("Disable shuffle")
 	}
 	if iconButton(c.Key("shuffle"), iconShuffle, 24, colour, label).Clicked() {
 		a.pl.ToggleShuffle()
@@ -640,7 +808,13 @@ func randomPlayable(tracks []spotify.Track) int {
 }
 
 func (a *app) search(q string) {
-	a.history, a.forward = append(a.history, a.route), nil
+	q = strings.Join(strings.Fields(q), " ")
+	if q == "" {
+		return
+	}
+	if a.route.page != pageSearch {
+		a.history, a.forward = append(a.history, a.route), nil
+	}
 	a.leave()
 	a.route = route{page: pageSearch}
 	a.nowPlaying = false
@@ -649,25 +823,39 @@ func (a *app) search(q string) {
 
 // runSearch loads the results of q, wherever the listener is.
 func (a *app) runSearch(q string) {
+	a.searchGeneration++
+	gen := a.searchGeneration
 	a.searched, a.searching, a.searchErr, a.results, a.found, a.songsOpen = q, true, "", nil, nil, false
 	a.foundAlbums, a.foundLists, a.foundShows = nil, nil, nil
-	go func() {
-		var found []spotify.ArtistCard
-		var albums, lists, shows []spotify.Playlist
-		var wg sync.WaitGroup
-		wg.Go(func() { found, _ = spotify.SearchArtists(q, 12) })
-		wg.Go(func() { albums, lists, shows, _ = spotify.SearchLists(q, 12) })
-		res, err := spotify.Search(q, 60)
-		wg.Wait()
+	remaining := 3
+	publish := func(update func()) {
 		a.post(func() {
-			if q != a.searched {
+			if gen != a.searchGeneration || q != a.searched {
 				return
 			}
-			a.searching = false
-			a.results, a.found = res, found
-			a.foundAlbums, a.foundLists, a.foundShows = albums, lists, shows
+			update()
+			remaining--
+			a.searching = remaining > 0
+		})
+	}
+	go func() {
+		found, _ := spotify.SearchArtists(q, 12)
+		publish(func() { a.found = found })
+	}()
+	go func() {
+		albums, lists, shows, _ := spotify.SearchLists(q, 12)
+		publish(func() { a.foundAlbums, a.foundLists, a.foundShows = albums, lists, shows })
+	}()
+	go func() {
+		res, err := spotify.Search(q, 60)
+		if alt := searchText(q); err == nil && len(res) == 0 && alt != "" && alt != strings.ToLower(q) {
+			res, _ = spotify.Search(alt, 60)
+		}
+		ranked := rankSearchTracks(q, res)
+		publish(func() {
+			a.results = ranked
 			if err != nil {
-				a.searchErr = l10n.T("搜索失败，请稍后再试")
+				a.searchErr = l10n.T("Search failed. Please try again later.")
 			}
 		})
 	}()

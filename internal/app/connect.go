@@ -335,7 +335,7 @@ func (a *app) connectJob(job func() error) bool {
 	case a.connect.jobs <- job:
 		return true
 	default:
-		a.toast = l10n.T("Connect 操作正在排队，请稍后再试")
+		a.toast = l10n.T("A Connect command is queued. Please try again shortly.")
 		return false
 	}
 }
@@ -588,7 +588,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 					Paused  bool   `json:"paused"`
 				}
 				if json.Unmarshal(command.Previous, &previous) == nil && (previous.Machine != state.machine.ID || previous.State != state.machine.States[state.ref.Index].ID || previous.Paused != state.ref.Paused) {
-					state.err = l10n.T("Connect 状态冲突，正在重新同步")
+					state.err = l10n.T("Connect state conflict. Syncing again…")
 					current := map[string]any{"state_machine_id": state.machine.ID, "state_id": state.machine.States[state.ref.Index].ID, "paused": state.ref.Paused}
 					position, duration, speed := a.pl.Position().Milliseconds(), a.pl.Duration().Milliseconds(), a.connectSpeed()
 					a.connectJob(func() error {
@@ -730,6 +730,27 @@ func (a *app) showConnectQueue(queue []spotify.Track) {
 	}()
 }
 
+func (a *app) confirmGapless(current, next spotify.Track) bool {
+	state := a.connect
+	if state == nil || state.lost {
+		return true
+	}
+	if state.ref == nil || !state.observer || !state.receiver || state.ref.Paused {
+		return false
+	}
+	index := state.ref.Index
+	playing, err := state.machine.Track(index)
+	if err != nil || playing.URI() != current.URI() {
+		return false
+	}
+	advance := state.machine.States[index].Transitions.Advance
+	if advance == nil {
+		return false
+	}
+	track, err := state.machine.Track(advance.Index)
+	return err == nil && track.URI() == next.URI()
+}
+
 func (a *app) connectControl(action string, value any) bool {
 	state := a.connect
 	if state == nil || state.applying || state.lost {
@@ -737,7 +758,7 @@ func (a *app) connectControl(action string, value any) bool {
 	}
 	if !state.observer || !state.receiver {
 		if a.pl.IsRemote() || state.ref != nil {
-			a.toast = l10n.T("Connect 正在重连，请稍后")
+			a.toast = l10n.T("Connect is reconnecting. Please wait.")
 			return true
 		}
 		return false
@@ -771,7 +792,7 @@ func (a *app) connectControl(action string, value any) bool {
 		}
 	case "seek":
 		if state.ref != nil && state.machine.States[state.ref.Index].NoSeek {
-			a.toast = l10n.T("当前内容不支持拖动进度")
+			a.toast = l10n.T("Seeking is not supported for this content")
 			return true
 		}
 		if target == state.client.ID && !a.pl.IsRemote() {
@@ -908,7 +929,7 @@ func (a *app) connectControl(action string, value any) bool {
 		order, at := a.pl.PlayOrder()
 		body := reorderedQueue(cluster, a.pl.Queue(), order, at, value.(player.QueueMove))
 		if body == nil {
-			a.toast = l10n.T("这个播放队列无法调整顺序")
+			a.toast = l10n.T("This queue can't be reordered")
 			return true
 		}
 		action, extra = "set_queue", body
@@ -925,7 +946,7 @@ func (a *app) connectControl(action string, value any) bool {
 func connectMessage(err error) string {
 	var turned *spotify.ConnectError
 	if errors.As(err, &turned) {
-		return fmt.Sprintf(l10n.T("Spotify 没有接受这个操作（%d），原因已写进日志"), turned.Status)
+		return fmt.Sprintf(l10n.T("Spotify rejected this action (%d). Details are in the log."), turned.Status)
 	}
 	return err.Error()
 }
@@ -1088,7 +1109,7 @@ func (a *app) wakeAndTransferCast(state *connectState, spk *spotify.CastSpeaker)
 	}
 	connectPost(a, func() {
 		if a.connect == state {
-			state.err = fmt.Sprintf(l10n.T("正在唤醒 %s…"), spk.Name)
+			state.err = fmt.Sprintf(l10n.T("Waking %s…"), spk.Name)
 		}
 	})
 	ctx, cancel := connectDoneContext(state.done)
@@ -1100,7 +1121,7 @@ func (a *app) wakeAndTransferCast(state *connectState, spk *spotify.CastSpeaker)
 			return nil
 		default:
 		}
-		return fmt.Errorf(l10n.T("唤醒 %s 失败: %w"), spk.Name, err)
+		return fmt.Errorf(l10n.T("Could not wake %s: %w"), spk.Name, err)
 	}
 
 	targetID := state.matchCastDevice(spotifyDevID, clientID, spk.Name)
@@ -1131,7 +1152,7 @@ func (a *app) wakeAndTransferCast(state *connectState, spk *spotify.CastSpeaker)
 	default:
 	}
 	if targetID == "" {
-		return fmt.Errorf(l10n.T("已唤醒 %s，等待 Spotify 连接超时"), spk.Name)
+		return fmt.Errorf(l10n.T("Woke %s, but timed out waiting for Spotify to connect"), spk.Name)
 	}
 
 	return a.transferToDevice(state, targetID)

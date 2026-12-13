@@ -35,11 +35,11 @@ func TestListenButtonRecordsAndStops(t *testing.T) {
 	a.route = route{page: pageListen}
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	if err := tt.Click("麦克风"); err != nil {
+	if err := tt.Click("Microphone"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("开始识别"); err != nil {
+	if err := tt.Click("Start listening"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -47,7 +47,7 @@ func TestListenButtonRecordsAndStops(t *testing.T) {
 		t.Fatalf("listening from %v, phase %v", src, a.listen.phase)
 	}
 	gen := a.listen.gen
-	if err := tt.Click("停止识别"); err != nil {
+	if err := tt.Click("Stop listening"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -72,7 +72,7 @@ func TestRecordingFailureSaysSo(t *testing.T) {
 	a := newTestApp()
 	a.listen.gen = 1
 	a.heard(1, shazam.Microphone, recognize(context.Background(), shazam.Microphone, nil, func() {}))
-	if a.listen.err != "录音失败，请检查声音设备后再试" {
+	if a.listen.err != "Couldn't record. Check your sound device and try again." {
 		t.Fatalf("says %q", a.listen.err)
 	}
 }
@@ -96,7 +96,7 @@ func TestHeardSongPlays(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	if err := tt.Click("播放"); err != nil {
+	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -209,7 +209,7 @@ func TestSearchFromCloseMatches(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	if err := tt.Click("在 Spotify 上搜索"); err != nil {
+	if err := tt.Click("Search on Spotify"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

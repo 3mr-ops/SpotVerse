@@ -22,6 +22,18 @@ func TestPlayEmptyQueue(t *testing.T) {
 	}
 }
 
+// Smart Shuffle keeps the current song and skips duplicate recommendations.
+func TestSmartShuffleKeepsCurrentSong(t *testing.T) {
+	p := New(func(func()) {})
+	p.Cue([]spotify.Track{{ID: "current"}, {ID: "next"}})
+	if !p.SmartShuffle([]spotify.Track{{ID: "next"}, {ID: "new"}, {ID: "new"}, {ID: "blocked", Unplayable: true}}) {
+		t.Fatal("Smart Shuffle did not add a playable recommendation")
+	}
+	if p.Current().ID != "current" || !p.Shuffle() || len(p.Queue()) != 3 || p.Queue()[2].ID != "new" {
+		t.Fatalf("unexpected Smart Shuffle queue: %+v", p.Queue())
+	}
+}
+
 // silence is a long song of nothing.
 type silence struct{}
 

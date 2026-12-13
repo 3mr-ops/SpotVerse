@@ -12,9 +12,9 @@ import (
 // would refuse, and the refusal would come out of sight.
 func TestPlaySignedOutAsksForASignIn(t *testing.T) {
 	var asked int
-	askSignIn = func(a *app) { asked++; a.toast = "登录" }
+	askSignIn = func(a *app) { asked++; a.toast = "Sign in" }
 	defer func() {
-		askSignIn = func(a *app) { a.toast = "登录 Spotify 就能听歌，免费账号也能完整播放"; a.openLogin() }
+		askSignIn = func(a *app) { a.toast = "Sign in to Spotify to listen. Free accounts can play full songs too."; a.openLogin() }
 	}()
 
 	a := newTestApp()
@@ -54,9 +54,9 @@ func TestSignedOutBrowsingStays(t *testing.T) {
 	if !tt.HasText("分区 0") {
 		t.Fatal("the home page is gone signed out; the sign-in page stands in")
 	}
-	if err := tt.Click("搜索"); err == nil {
+	if err := tt.Click("Search"); err == nil {
 		tt.Frame()
-		if !tt.HasText("搜索") {
+		if !tt.HasText("Search") {
 			t.Error("search does not open signed out")
 		}
 	}

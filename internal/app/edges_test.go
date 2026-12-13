@@ -80,3 +80,24 @@ func TestAccountMenuKeepsPlayerEdge(t *testing.T) {
 		}
 	}
 }
+
+// Settings scrolls behind the player so its glass can sample the controls there.
+func TestSettingsScrollsUnderPlayerGlass(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.route = route{page: pageSettings}
+	view := ui.NewTester(a.view, 1100, 650)
+	view.SetPreferences(ui.Preferences{ReduceMotion: true})
+	view.Frame()
+	view.Frame()
+	if !a.underBottom {
+		t.Fatal("settings content does not extend underneath the player")
+	}
+	view.Scroll(850, 400, 0, 100000)
+	view.Advance(time.Second)
+	view.Frame()
+	view.Frame()
+	if a.underBottom {
+		t.Fatal("last setting cannot scroll clear of the player")
+	}
+}

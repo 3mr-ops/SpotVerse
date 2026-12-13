@@ -20,7 +20,7 @@ func (a *app) syncThumbBar() {
 	if runtime.GOOS != "windows" || a.win == nil {
 		return
 	}
-	sig := fmt.Sprint(a.pl.Playing(), a.pl.Current() == nil, a.thumbDark, l10n.T("播放"))
+	sig := fmt.Sprint(a.pl.Playing(), a.pl.Current() == nil, a.thumbDark, l10n.T("Play"))
 	if sig == a.thumbSig {
 		return
 	}
@@ -45,15 +45,15 @@ func (a *app) thumbButtons() []mygo.ThumbButton {
 	if a.thumbDark {
 		g = thumbDark
 	}
-	toggle, tip := g.play, l10n.T("播放")
+	toggle, tip := g.play, l10n.T("Play")
 	if a.pl.Playing() {
-		toggle, tip = g.pause, l10n.T("暂停")
+		toggle, tip = g.pause, l10n.T("Pause")
 	}
 	idle := a.pl.Current() == nil
 	return []mygo.ThumbButton{
-		{Icon: g.prev, ToolTip: l10n.T("上一首"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
+		{Icon: g.prev, ToolTip: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
 		{Icon: toggle, ToolTip: tip, Disabled: idle, Click: run(func() { a.pl.TogglePlay() })},
-		{Icon: g.next, ToolTip: l10n.T("下一首"), Disabled: idle, Click: run(func() { a.pl.Next() })},
+		{Icon: g.next, ToolTip: l10n.T("Next"), Disabled: idle, Click: run(func() { a.pl.Next() })},
 	}
 }
 

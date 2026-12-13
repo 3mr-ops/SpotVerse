@@ -11,6 +11,8 @@ import (
 // for now. A Mac would record through ScreenCaptureKit and AVAudioEngine.
 const CanRecord = false
 
+func MonitorSystem(context.Context, func([]float32, int, int)) error { return ErrNoRecording }
+
 // Record records nothing here.
 func Record(ctx context.Context, src Source, d time.Duration, level func(float32)) ([]float32, int, int, error) {
 	return nil, 0, 0, ErrNoRecording

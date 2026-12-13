@@ -229,9 +229,11 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			}
 			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
 			bass := bd.level.group(0, 6)
-			pal := tintPalette(tint)
+			var pal coverPalette
 			if art != nil && art.pal != nil {
 				pal = *art.pal
+			} else {
+				pal = tintPalette(tint)
 			}
 			bd.canvas.Draw(p, func(cp *ui.Painter) {
 				box := ui.Rect{W: float32(cw), H: float32(ch)}

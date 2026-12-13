@@ -196,7 +196,7 @@ func init() {
 			}
 			if os.Getenv("NM_SCENE") == "connect" {
 				events := make(chan spotify.ConnectEvent, 32)
-				client := spotify.NewConnect(fmt.Sprintf("%040x", time.Now().UnixNano()), appName+" · 连接验证", func(e spotify.ConnectEvent) {
+				client := spotify.NewConnect(fmt.Sprintf("%040x", time.Now().UnixNano()), appName+" · connection check", func(e spotify.ConnectEvent) {
 					select {
 					case events <- e:
 					default:
@@ -256,7 +256,7 @@ func init() {
 					time.Sleep(6 * time.Second)
 					shot(s.name, a.win)
 				}
-				step(0, func() { a.search("陈奕迅") })
+				step(0, func() { a.search("Eason Chan") })
 				time.Sleep(5 * time.Second)
 				shot("a3-search", a.win)
 				step(0, func() { a.open(route{page: pageHome}) })
@@ -303,7 +303,7 @@ func init() {
 				time.Sleep(4 * time.Second)
 				step(0, func() { a.nowPlaying = true })
 				time.Sleep(4 * time.Second)
-				step(0, func() { a.nowPlaying = false; a.search("陈奕迅") })
+				step(0, func() { a.nowPlaying = false; a.search("Eason Chan") })
 				time.Sleep(4 * time.Second)
 				step(0, func() { a.open(route{page: pageHome}) })
 				time.Sleep(3 * time.Second)
@@ -451,7 +451,7 @@ func init() {
 			step(0, func() { a.npPane = paneQueue })
 			time.Sleep(2 * time.Second)
 			shot("7-queue", a.win)
-			step(0, func() { a.search("陈奕迅") })
+			step(0, func() { a.search("Eason Chan") })
 			time.Sleep(4 * time.Second)
 			shot("8-search", a.win)
 			mygo.RunOnMain(mygo.App.Quit)

@@ -14,6 +14,34 @@ import (
 	"vinyl/internal/spotify"
 )
 
+// Different stream-count lengths leave recently played albums aligned and clickable.
+func TestHomeRecentAlbumColumns(t *testing.T) {
+	a := newTestApp()
+	firstAlbum := spotify.Album{ID: "spotify:album:first", Name: "Short album"}
+	secondAlbum := spotify.Album{ID: "spotify:album:second", Name: "A much longer album title"}
+	a.played = []spotify.Track{
+		{ID: "first", Name: "One song", Album: firstAlbum},
+		{ID: "second", Name: "Another song", Album: secondAlbum},
+		{ID: "third", Name: "No count", Album: spotify.Album{Name: "Uncounted album"}},
+	}
+	a.streamDetails = map[string]spotify.TrackRowInfo{"first": {Plays: 12345}, "second": {Plays: 123456789}}
+	a.loadingPl[firstAlbum.ID] = true
+	view := ui.NewTester(a.homeRecentTracks, 920, 420)
+	view.Frame()
+	x, ok := view.Find(firstAlbum.Name)
+	y, found := view.Find(secondAlbum.Name)
+	z, missingCount := view.Find("Uncounted album")
+	if !ok || !found || !missingCount || x.X != y.X || x.X != z.X {
+		t.Fatalf("album columns drifted: %v, %v, %v", x, y, z)
+	}
+	if err := view.Click(firstAlbum.Name); err != nil {
+		t.Fatal(err)
+	}
+	if a.next == nil || *a.next != (route{page: pagePlaylist, playlist: firstAlbum.ID}) || a.pl.Current() != nil {
+		t.Fatalf("album click routed to %+v or started playback", a.next)
+	}
+}
+
 // A song goes first among those played once it plays, not while it only
 // loads; played again, it moves up rather than showing twice.
 func TestPlayedKeepsTheLatestFirst(t *testing.T) {
@@ -60,7 +88,7 @@ func TestRecentFrames(t *testing.T) {
 		{ID: "1", Name: "一张相片", Artists: []spotify.Artist{{Name: "林宥嘉"}}, Album: spotify.Album{Name: "大小说家"}, Duration: 200000},
 		{ID: "2", Name: "宝船", Artists: []spotify.Artist{{Name: "DOUDOU"}}, Album: spotify.Album{Name: "宝船"}, Duration: 180000},
 	}
-	a.recentLists = []spotify.Playlist{{ID: "spotify:playlist:1", Name: "富士山下 电台", Creator: struct{ Nickname string }{"Spotify"}}, {ID: "spotify:album:2", Name: "U87", Note: "专辑"}}
+	a.recentLists = []spotify.Playlist{{ID: "spotify:playlist:1", Name: "富士山下 电台", Creator: struct{ Nickname string }{"Spotify"}}, {ID: "spotify:album:2", Name: "U87", Note: "Album"}}
 	a.recentArtists = []spotify.ArtistCard{{ID: "spotify:artist:1", Name: "陳奕迅"}}
 	a.route = route{page: pageRecent}
 	tt := ui.NewTester(a.view, 1200, 900)
@@ -77,8 +105,8 @@ func TestRecentFrames(t *testing.T) {
 func TestPlayedFromGoesFirstOnceItPlays(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
-	list := spotify.Playlist{ID: "spotify:playlist:a", Name: "歌单", Tracks: []spotify.Track{{ID: "1"}, {ID: "2"}}}
-	artist := spotify.ArtistCard{ID: "spotify:artist:b", Name: "歌手"}
+	list := spotify.Playlist{ID: "spotify:playlist:a", Name: "Playlist", Tracks: []spotify.Track{{ID: "1"}, {ID: "2"}}}
+	artist := spotify.ArtistCard{ID: "spotify:artist:b", Name: "Artist [2]"}
 	ids := func() []string {
 		var out []string
 		for _, it := range a.playedFrom {
@@ -146,7 +174,7 @@ func TestHomeShowsWhatVinylPlayed(t *testing.T) {
 	if len(got) != 3 || !got[0].Recent || got[0].Items[0].ID() != mine.ID {
 		t.Errorf("without Spotify's recently played: %d sections, first %+v", len(got), got[0])
 	}
-	if s := a.findSection("最近播放"); s == nil || s.Items[0].ID() != mine.ID {
+	if s := a.findSection("Recently played"); s == nil || s.Items[0].ID() != mine.ID {
 		t.Error("its show all finds nothing")
 	}
 }

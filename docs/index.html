@@ -1,31 +1,30 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MySpotify — 轻量原生 Spotify 桌面客户端 | 桌面歌词、MV 与同步翻译 (Win/Mac)</title>
-<meta name="description" content="免费开源的非官方 Spotify 桌面播放器（Windows / macOS）。Go + MyGo 原生界面非 Electron，安装包小于 10 MB、浏览内存约 190 MB，支持桌面悬浮歌词、歌词翻译、MV、视频播客、均衡器与 Spotify Connect。">
+<title>MySpotify — Lightweight Native Spotify Desktop Client (No Electron) | Lyrics &amp; MV</title>
+<meta name="description" content="Open-source unofficial Spotify desktop client for Windows and macOS built with native Go (MyGo), not Electron. Under 10 MB download, ~190 MB RAM, floating desktop lyrics, music videos, equalizer, podcasts and Spotify Connect.">
 <meta name="theme-color" content="#0d0a09">
-<meta name="google-site-verification" content="3gv8TSS4zw8dv2uTrOVGpnxARpeuY802ZNwq_3KCUw4">
-<link rel="canonical" href="https://margbug01.github.io/MySpotify/">
-<link rel="alternate" hreflang="zh-CN" href="https://margbug01.github.io/MySpotify/">
+<link rel="canonical" href="https://margbug01.github.io/MySpotify/en.html">
+
 <link rel="alternate" hreflang="en" href="https://margbug01.github.io/MySpotify/en.html">
 <link rel="alternate" hreflang="it" href="https://margbug01.github.io/MySpotify/it.html">
 <link rel="alternate" hreflang="x-default" href="https://margbug01.github.io/MySpotify/en.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MySpotify">
-<meta property="og:locale" content="zh_CN">
-<meta property="og:url" content="https://margbug01.github.io/MySpotify/">
-<meta property="og:title" content="MySpotify — 轻量原生 Spotify 桌面客户端 | 桌面歌词与 MV">
-<meta property="og:description" content="非 Electron 的 Go 原生 Spotify 桌面播放器：安装包小于 10 MB、内存约 190 MB，支持桌面悬浮歌词、歌词翻译、MV、播客逐字稿与均衡器。">
-<meta property="og:image" content="https://margbug01.github.io/MySpotify/og-zh.png">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://margbug01.github.io/MySpotify/en.html">
+<meta property="og:title" content="MySpotify — Lightweight Native Spotify Desktop Client (No Electron)">
+<meta property="og:description" content="Native Go + MyGo Spotify desktop player for Windows &amp; macOS: <10 MB download, ~190 MB RAM, floating desktop lyrics, music videos, equalizer and zero telemetry.">
+<meta property="og:image" content="https://margbug01.github.io/MySpotify/og-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MySpotify 轻量原生 Spotify 桌面客户端浅色与深色首页截图">
+<meta property="og:image:alt" content="MySpotify lightweight native Spotify desktop client in light and dark themes">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="MySpotify — 轻量原生 Spotify 桌面客户端 | 桌面歌词与 MV">
-<meta name="twitter:description" content="Go + MyGo 原生界面，非 Electron，安装包 <10 MB，支持桌面悬浮歌词、翻译、MV、视频播客与 Spotify Connect。">
-<meta name="twitter:image" content="https://margbug01.github.io/MySpotify/og-zh.png">
+<meta name="twitter:title" content="MySpotify — Lightweight Native Spotify Desktop Client (No Electron)">
+<meta name="twitter:description" content="Under 10 MB native Go Spotify client for Windows &amp; macOS with floating desktop lyrics, MV, podcast transcripts, equalizer and Spotify Connect.">
+<meta name="twitter:image" content="https://margbug01.github.io/MySpotify/og-en.png">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script type="application/ld+json">
@@ -34,16 +33,16 @@
   "@graph": [
     {
       "@type": "SoftwareApplication",
-      "@id": "https://margbug01.github.io/MySpotify/#app",
+      "@id": "https://margbug01.github.io/MySpotify/en.html#app",
       "name": "MySpotify",
       "alternateName": "Vinyl",
-      "url": "https://margbug01.github.io/MySpotify/",
-      "description": "免费开源的非官方 Spotify 桌面播放器，采用 Go 与 MyGo 原生界面渲染（非 Electron），支持 Windows 与 macOS，提供桌面悬浮歌词、多源歌词补全与翻译、MV、视频播客逐字稿、均衡器与 Spotify Connect。",
+      "url": "https://margbug01.github.io/MySpotify/en.html",
+      "description": "An open-source unofficial Spotify desktop client for Windows and macOS built with native Go (MyGo) instead of Electron, featuring <10 MB download size, ~190 MB browsing RAM, floating desktop lyrics, synced lyrics fallback, music videos, video podcasts, equalizer and Spotify Connect.",
       "operatingSystem": "Windows 10, Windows 11, macOS (Apple Silicon, Intel experimental), Linux (experimental)",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "MusicPlayer",
       "softwareVersion": "0.4.41",
-      "inLanguage": ["zh-CN", "zh-TW", "en", "it"],
+      "inLanguage": ["en", "zh-CN", "zh-TW", "it"],
       "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
@@ -56,91 +55,91 @@
         "url": "https://github.com/margbug01"
       },
       "downloadUrl": "https://github.com/margbug01/MySpotify/releases/latest",
-      "softwareHelp": "https://github.com/margbug01/MySpotify/blob/main/README.zh-CN.md#常见问题",
+      "softwareHelp": "https://github.com/margbug01/MySpotify#faq",
       "license": "https://github.com/margbug01/MySpotify/blob/main/LICENSE",
-      "screenshot": "https://margbug01.github.io/MySpotify/screenshots/hero.webp",
+      "screenshot": "https://margbug01.github.io/MySpotify/screenshots/en/hero.webp",
       "sameAs": [
         "https://github.com/margbug01/MySpotify",
-        "https://margbug01.github.io/MySpotify/en.html",
+        "https://margbug01.github.io/MySpotify/",
         "https://margbug01.github.io/MySpotify/it.html"
       ],
       "featureList": [
-        "Go + MyGo 原生桌面界面（非 Electron），安装包小于 10 MB，浏览内存约 190 MB",
-        "Mac 与 Windows 桌面悬浮歌词，支持封面取色高亮、鼠标穿透锁定与暂停自动隐藏",
-        "Spotify、网易云音乐与 LRCLIB 三源时间轴歌词补全及中文翻译",
-        "音乐视频（MV）与视频播客播放、逐字稿滚动跟读与 0.5x-3x 播客倍速",
-        "Windows 6 段可拖拽曲线均衡器（22 套预设）与 0-12 秒交叉淡入淡出",
-        "macOS 刘海播放器与 AppleScript 只读状态查询",
-        "Spotify Connect 手机电脑接力与 Google Cast / Nest 音箱唤醒（实验性）",
-        "零统计与遥测，支持系统/自定义代理及加密本地缓存"
+        "Native Go + MyGo UI (not Electron): under 10 MB download and ~190 MB browsing memory",
+        "Floating desktop lyrics on macOS and Windows with cover-colored highlight, click-through lock and hide-on-pause",
+        "Synced lyrics fallback via NetEase Cloud Music and LRCLIB with optional translation",
+        "Music videos, video podcasts, word-by-word transcripts and 0.5x-3x podcast playback speed",
+        "6-band draggable curve equalizer (22 presets) and 0-12s crossfade on Windows",
+        "macOS notch mini-player and read-only AppleScript integration",
+        "Experimental Spotify Connect handoff and Google Cast / Nest speaker wake-up",
+        "Zero analytics or telemetry, encrypted local cookies and proxy support"
       ]
     },
     {
       "@type": "FAQPage",
-      "@id": "https://margbug01.github.io/MySpotify/#faq-schema",
+      "@id": "https://margbug01.github.io/MySpotify/en.html#faq-schema",
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "MySpotify 相比官方 Spotify 客户端有什么区别，内存占用低多少？",
+          "name": "How is MySpotify different from the official Spotify desktop app?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "MySpotify 使用 Go 和 MyGo 原生绘制界面，不内置完整 Chromium/Electron 浏览器壳。下载安装包小于 10 MB，仅浏览时总内存占用约 190 MB，播放音乐时额外启动一个约 60 MB 的系统 DRM 解密进程；同时内置了官方客户端缺少的桌面悬浮歌词、歌词翻译、网易云/LRCLIB 歌词补全和零遥测特性。官方客户端则提供无损音质、离线下载、Jam/DJ 及官方账号保障。"
+            "text": "MySpotify renders its interface natively with Go and MyGo rather than shipping a full Chromium/Electron shell. The installer is under 10 MB and uses about 190 MB of RAM while browsing (plus ~60 MB for the system DRM playback process). It adds built-in floating desktop lyrics, multi-source lyrics fallback and zero telemetry, while the official app offers lossless audio, offline downloads, Jam/DJ and official account safety."
           }
         },
         {
           "@type": "Question",
-          "name": "MySpotify 支持 macOS 和 Windows 的桌面悬浮歌词吗？",
+          "name": "Does MySpotify have floating desktop lyrics on macOS and Windows?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "支持。在 macOS 和 Windows 上点击播放栏的「桌面歌词」按钮即可开启，当前演唱的歌词会悬浮在所有窗口上方，文字随专辑封面取色逐字亮起，第二行可显示中文翻译或下一句歌词。支持锁定后鼠标穿透、暂停时自动隐藏、自定义字号颜色以及全局快捷键开关。"
+            "text": "Yes. Click Desktop lyrics in the player bar on macOS or Windows to float the current lyric line above all windows. Words light up in the album cover's accent color, with click-through lock mode, optional hide-on-pause, customizable font size and colors, and a global shortcut toggle."
           }
         },
         {
           "@type": "Question",
-          "name": "MySpotify 安全吗？会破解 DRM 或上传账号数据吗？",
+          "name": "Is MySpotify safe? Does it crack DRM or collect account data?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "MySpotify 不破解 DRM，音频解密完全在系统自带的 WebView2 Widevine（Windows）或 WebKit FairPlay（macOS）模块内完成，程序无法获取密钥或解密后的媒体文件。登录直接走 Spotify 官方登录页，续期 Cookie 通过 Windows DPAPI 或 macOS 钥匙串加密保存在本地，程序没有任何统计或跟踪。"
+            "text": "MySpotify does not crack DRM. Decryption runs inside your operating system's WebView2 Widevine (Windows) or WebKit FairPlay (macOS) module, so the app never sees keys or decrypted streams. You sign in on Spotify's official login page, renewal cookies are encrypted via Windows DPAPI or macOS Keychain, and there is zero telemetry."
           }
         },
         {
           "@type": "Question",
-          "name": "免费账号和 Premium 账号在音质和功能上有什么区别？",
+          "name": "What audio quality is supported for free vs Premium Spotify accounts?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "免费账号登录即可整首播放歌曲（128k AAC），不登录也可先以访客身份浏览首页、搜索和歌单。Premium 账号可在「设置 › 音质」中开启高音质（256k AAC）；若免费账号开启该选项被 Spotify 拒绝授权，会自动无缝回退为 128k 播放。无损音质和离线下载仅限官方客户端。"
+            "text": "Free accounts play full songs at 128k AAC via the same DRM path as Spotify's web player, and you can browse without signing in. Premium accounts can enable High quality (256k AAC) under Settings > Audio quality; if a free account enables 256k and Spotify refuses the license, it automatically falls back to 128k. Lossless audio requires the official app."
           }
         },
         {
           "@type": "Question",
-          "name": "为什么点了播放显示「这首歌暂时无法播放」？",
+          "name": "Why does a song say it can't be played right now?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "这首歌在你所在地区不可播，或者 Spotify 拒绝了许可证（403）。同一首在网页版也放不了的话，就是版权或地区限制问题。"
+            "text": "It isn't available in your region, or Spotify refused the license (403). If the web player can't play it either, it's a licensing or regional restriction."
           }
         },
         {
           "@type": "Question",
-          "name": "播放栏写「Spotify 暂时限流，稍后重试」怎么办？",
+          "name": "The player bar says Spotify is rate limiting. What do I do?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "什么都不用做。MySpotify 会按 Spotify 要求的时间等完，再从刚才的位置接着放。短时间里不要频繁起播，就不容易触发限流。"
+            "text": "Nothing. MySpotify waits as long as Spotify asks, then resumes where it was. Starting songs over and over in a short time is what triggers rate limiting."
           }
         },
         {
           "@type": "Question",
-          "name": "缓存了不是可以离线吗，为什么还要联网？",
+          "name": "If songs are cached, why does it still need the network?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "缓存的是 CDN 返回的加密音频分段，每次解密播放仍需要 Spotify 当场签发许可证。缓存的作用是节省流量和减少缓冲等待时间，也可在设置中自定义缓存文件夹和上限。"
+            "text": "The cache stores encrypted audio segments as delivered by the CDN, and decrypting them requires a fresh license from Spotify on each play. Caching saves bandwidth and reduces buffering, and you can choose the cache folder and size limit in settings."
           }
         },
         {
           "@type": "Question",
-          "name": "代理怎么设？关掉窗口后怎么彻底退出？",
+          "name": "How do I set a proxy or fully quit the app?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "代理默认跟随系统代理，也可在「设置 › 网络 › 代理」填写 127.0.0.1:7890、http://、https:// 或 socks5://。关闭窗口默认收进系统托盘继续播放，右键托盘图标选择「退出 MySpotify」即可彻底退出。"
+            "text": "It follows the system proxy by default, or you can enter 127.0.0.1:7890, http://, https:// or socks5:// under Settings > Network > Proxy. Closing the window sends MySpotify to the tray; right-click the tray icon and choose Quit MySpotify to exit completely."
           }
         }
       ]
@@ -151,19 +150,19 @@
 <script src="site.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">跳到正文</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="nav">
-  <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">MySpotify</a>
-  <nav class="links" aria-label="导航">
-    <a href="#features">功能</a>
-    <a href="desktop-lyrics.html">桌面歌词</a>
-    <a href="compare.html">客户端对比</a>
-    <a href="#install">下载安装</a>
+  <a class="brand" href="en.html"><img src="icon.png" alt="" width="28" height="28">MySpotify</a>
+  <nav class="links" aria-label="Navigation">
+    <a href="#features">Features</a>
+    <a href="desktop-lyrics-en.html">Desktop Lyrics</a>
+    <a href="compare-en.html">Compare</a>
+    <a href="#install">Install</a>
     <a href="https://github.com/margbug01/MySpotify">GitHub</a>
     <span class="langs">
-      <a href="./" hreflang="zh-CN" lang="zh-CN" aria-current="page">中文</a>
-      <a href="en.html" hreflang="en" lang="en">EN</a>
+
+      <a href="en.html" hreflang="en" lang="en" aria-current="page">EN</a>
       <a href="it.html" hreflang="it" lang="it">IT</a>
     </span>
   </nav>
@@ -172,69 +171,69 @@
 <main id="main">
   <div class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">MYSPOTIFY · GO 原生非 ELECTRON · 开源 · WINDOWS / MACOS</p>
-      <h1>把 Spotify 放进真正的桌面软件</h1>
-      <p class="lead">Go + MyGo 原生界面，安装包小于 10 MB。内置桌面悬浮歌词与翻译、MV 和视频播客、均衡器与设备接力；免费账号也能整首播放，不登录也能先逛。</p>
+      <p class="eyebrow">MYSPOTIFY · NATIVE GO (NO ELECTRON) · OPEN SOURCE · WINDOWS / MACOS</p>
+      <h1>Spotify, in a real desktop app</h1>
+      <p class="lead">A native Go + MyGo interface under 10 MB, with floating desktop lyrics, music videos, video podcasts, equalizer and Spotify Connect. Free accounts play whole songs, and you can look around before signing in.</p>
       <div class="cta">
-        <a class="btn" data-dl="mac" href="https://github.com/margbug01/MySpotify/releases/latest">下载 macOS 版<small data-size="Apple 芯片">Apple 芯片</small></a>
-        <a class="btn" data-dl="mac-intel" href="https://github.com/margbug01/MySpotify/releases/latest">下载 Intel Mac 版<small data-size="实验版">实验版</small></a>
-        <a class="btn" data-dl="win" href="https://github.com/margbug01/MySpotify/releases/latest">下载 Windows 版<small data-size="Windows 10 / 11">Windows 10 / 11</small></a>
+        <a class="btn" data-dl="mac" href="https://github.com/margbug01/MySpotify/releases/latest">Download for macOS<small data-size="Apple silicon">Apple silicon</small></a>
+        <a class="btn" data-dl="mac-intel" href="https://github.com/margbug01/MySpotify/releases/latest">Download for Intel Mac<small data-size="Experimental">Experimental</small></a>
+        <a class="btn" data-dl="win" href="https://github.com/margbug01/MySpotify/releases/latest">Download for Windows<small data-size="Windows 10 / 11">Windows 10 / 11</small></a>
       </div>
-      <p class="caveat">个人开源项目（AGPL-3.0），和 Spotify 没有任何关系，使用第三方客户端账号有被限制的风险。<a href="#risk">先看风险说明</a></p>
+      <p class="caveat">An open-source personal project (AGPL-3.0) with no ties to Spotify. Using it could get your account restricted. <a href="#risk">Read the risks first</a></p>
     </div>
     <div class="disc" aria-hidden="true">
       <svg viewBox="0 0 1024 1024"><path d="M226.2 677A330 330 0 0 1 512 182" fill="none" stroke="#fff" stroke-width="62" stroke-linecap="round"/><path d="M292.7 409.7A242 242 0 0 1 650.8 313.8" fill="none" stroke="#fff" stroke-width="54" stroke-linecap="round"/><path d="M471.6 361.3A156 156 0 0 1 653.4 446.1" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round"/><circle cx="512" cy="512" r="44" fill="#fff"/></svg>
     </div>
   </div>
 
-  <img class="hero-shot" src="screenshots/hero.webp" width="1480" height="978" alt="MySpotify 的首页，浅色和深色主题各占一半" fetchpriority="high">
+  <img class="hero-shot" src="screenshots/en/hero.webp" width="1480" height="978" alt="MySpotify's home page, half in the light theme and half in the dark" fetchpriority="high">
 
   <div class="stats">
-    <div><b>&lt; 10 MB</b><span>下载包大小，解压或拖进「应用程序」就能用</span></div>
-    <div><b>≈ 190 MB</b><span>只浏览时整个程序的占用，放歌时多一个约 60 MB 的解密进程</span></div>
-    <div><b>1–2 秒</b><span>冷启动到看见内容，不用先登录</span></div>
-    <div><b>0</b><span>统计和跟踪，设置和记录都留在本机</span></div>
+    <div><b>&lt; 10 MB</b><span>to download: unzip it, or drag it to Applications, and it runs</span></div>
+    <div><b>≈ 190 MB</b><span>in use while browsing, plus a decryption process of about 60 MB while playing</span></div>
+    <div><b>1–2 s</b><span>from a cold start to content, with no sign-in first</span></div>
+    <div><b>0</b><span>analytics or tracking: settings and history stay on your computer</span></div>
   </div>
 
   <div class="lyrics" id="features">
     <div class="lyrics-in">
       <div class="stage">
-        <img class="on" data-shot="artist" src="screenshots/artist.webp" width="1480" height="978" loading="lazy" alt="艺人页：头像、热门歌曲，底部是播放栏">
-        <img data-shot="browse" src="screenshots/browse.webp" width="1480" height="978" loading="lazy" alt="浏览全部：彩色的分类卡片">
-        <img data-shot="album" src="screenshots/album.webp" width="1480" height="978" loading="lazy" alt="专辑页：封面和曲目列表">
-        <img data-shot="playing" src="screenshots/playing.webp" width="1480" height="978" loading="lazy" alt="正在播放页：左边封面和控制，右边是逐行亮起的歌词">
-        <img data-shot="podcast" src="screenshots/podcast.webp" width="1480" height="978" loading="lazy" alt="播客节目页：封面和单集列表">
+        <img class="on" data-shot="artist" src="screenshots/en/artist.webp" width="1480" height="978" loading="lazy" alt="An artist page: portrait, popular songs and the player bar below">
+        <img data-shot="browse" src="screenshots/en/browse.webp" width="1480" height="978" loading="lazy" alt="Browse all: colorful category cards">
+        <img data-shot="album" src="screenshots/en/album.webp" width="1480" height="978" loading="lazy" alt="An album page: cover and track list">
+        <img data-shot="playing" src="screenshots/en/playing.webp" width="1480" height="978" loading="lazy" alt="Now Playing: the cover and controls on the left, lyrics lighting up line by line on the right">
+        <img data-shot="podcast" src="screenshots/en/podcast.webp" width="1480" height="978" loading="lazy" alt="A podcast's page: cover and episode list">
       </div>
       <div class="lines">
         <article class="line" data-shot="artist" data-glow="#4a2a22">
           <time>[00:12.40]</time>
-          <h3>像个桌面软件。</h3>
-          <p>界面是 <a href="https://github.com/egoist/mygo">MyGo</a> 画的原生界面，不是套一层网页。侧栏、全屏播放页、律动舞台、macOS 刘海播放器、系统媒体键、全局快捷键、深浅色主题都有；关窗口收进托盘接着放。</p>
+          <h3>Feels like desktop software.</h3>
+          <p>The interface is drawn natively by <a href="https://github.com/egoist/mygo">MyGo</a>, not a web page in a frame. A sidebar, full-screen Now Playing, a rhythm stage, macOS notch player, system media keys, global shortcuts, light and dark themes. Closing the window keeps the music going from the tray.</p>
         </article>
         <article class="line" data-shot="browse" data-glow="#3f2147">
           <time>[00:31.08]</time>
-          <h3>不登录也能逛。</h3>
-          <p>打开就能搜索，看首页、歌单、专辑和艺人页：MySpotify 像网页播放器一样自己取一个访客身份。要听歌再登录。</p>
+          <h3>Look around without signing in.</h3>
+          <p>Search, the home page, playlists, albums and artists are there the moment it opens: like the web player, MySpotify gets itself a guest identity. Sign in when you want to listen.</p>
         </article>
         <article class="line" data-shot="album" data-glow="#22303f">
           <time>[00:49.72]</time>
-          <h3>免费账号整首放，Premium 支持 256k。</h3>
-          <p>登录走 Spotify 官方的登录页。音频由系统网页组件自带的 DRM 模块解密，和你在浏览器里听是同一条路：免费账号 128k AAC，Premium 可在设置里开启 256k 高音质。</p>
+          <h3>Whole songs on free, 256k on Premium.</h3>
+          <p>You sign in on Spotify's own page. The DRM module built into your system's web component decrypts the audio, the same path as listening in a browser: 128k AAC on free accounts, or 256k AAC for Premium under Settings.</p>
         </article>
         <article class="line" data-shot="playing" data-glow="#5a3320">
           <time>[01:16.25]</time>
-          <h3>桌面悬浮歌词，多源补全还会翻译。</h3>
-          <p>Spotify 没有的去网易云和 LRCLIB 找，核对歌名和时长不乱配，外语歌自动带中文翻译。Mac 和 Windows 支持桌面悬浮歌词：封面取色高亮、锁定鼠标穿透、暂停自动隐藏。<a href="desktop-lyrics.html">了解桌面歌词细节</a></p>
+          <h3>Floating desktop lyrics that actually scroll.</h3>
+          <p>What Spotify lacks comes from NetEase Cloud Music and LRCLIB, matched strictly by title and length. Float the current line above every window on macOS and Windows with cover-colored highlight, click-through lock and hide-on-pause. <a href="desktop-lyrics-en.html">Explore desktop lyrics</a></p>
         </article>
         <article class="line" data-shot="playing" data-glow="#642a24">
           <time>[01:42.90]</time>
-          <h3>能看 MV。</h3>
-          <p>有 MV 的歌带个小标，点它就放，播放栏里也能随时切换。可以放在封面的位置、铺满窗口或者全屏，下方跟着当前这句歌词，还能用 <code>[</code> / <code>]</code> 微调 0.5 秒偏移。</p>
+          <h3>Music videos, too.</h3>
+          <p>Songs with a video wear a small tag: click it to play, or switch from the player bar at any time. Watch in place of the cover, filling the window or full screen, with the current lyric below and <code>[</code> / <code>]</code> 0.5 s offset tuning.</p>
         </article>
         <article class="line" data-shot="podcast" data-glow="#4a2228">
           <time>[02:07.33]</time>
-          <h3>播客能听、能看、能跟读。</h3>
-          <p>视频播客点一下就看画面，支持 0.5×–3× 变速不变调倍速播放。逐字稿像歌词一样跟着滚，一个词一个词亮起，点一句就跳过去。</p>
+          <h3>Podcasts to hear, watch and read along.</h3>
+          <p>Video podcasts show their picture with one click, with pitch-preserved 0.5×–3× playback speed. The transcript scrolls like lyrics, lighting up word by word, and clicking a sentence jumps to it.</p>
         </article>
       </div>
     </div>
@@ -242,33 +241,33 @@
 
   <section class="section" id="library">
     <p class="kicker">TRACKLIST</p>
-    <h2>Spotify 有的，大部分都在</h2>
+    <h2>Most of what Spotify has is here</h2>
     <div class="tracks">
       <div>
-        <h3>能放的</h3>
+        <h3>Plays</h3>
         <ol>
-          <li><i>1</i><div><b>首页</b><span>照 Spotify 的分区和标题，音乐 / 播客筛选</span></div></li>
-          <li><i>2</i><div><b>每日推荐和排行榜</b><span>自动查找「为你打造」与每日歌单</span></div></li>
-          <li><i>3</i><div><b>浏览全部分类</b></div></li>
-          <li><i>4</i><div><b>歌单和专辑</b><span>自建歌单能增删改、大歌单支持按关键词即时筛选，跨端自动同步</span></div></li>
-          <li><i>5</i><div><b>艺人页和单曲页</b><span>完整分组制作人员（作词/作曲/编曲/混音/发行方）、播放次数、相似歌曲</span></div></li>
-          <li><i>6</i><div><b>搜索</b><span>歌曲、艺人、专辑、歌单、播客</span></div></li>
-          <li><i>7</i><div><b>喜欢、关注、收藏</b></div></li>
-          <li><i>8</i><div><b>下一首播放和待播清单</b></div></li>
-          <li><i>9</i><div><b>电台</b><span>从歌曲或艺人开</span></div></li>
-          <li><i>10</i><div><b>最近播放、个人主页与播客倍速</b><span>播客支持 0.5×–3× 变速不变调并记住偏好</span></div></li>
+          <li><i>1</i><div><b>Home</b><span>Spotify's own sections and titles, filtered by music or podcasts</span></div></li>
+          <li><i>2</i><div><b>Daily mixes and charts</b><span>Finds Made for You playlists reliably</span></div></li>
+          <li><i>3</i><div><b>Browse all categories</b></div></li>
+          <li><i>4</i><div><b>Playlists and albums</b><span>Edit playlists, filter large playlists instantly with ⌘/Ctrl+F, auto-sync across devices</span></div></li>
+          <li><i>5</i><div><b>Artist and song pages</b><span>Full grouped song credits, play counts and similar songs</span></div></li>
+          <li><i>6</i><div><b>Search</b><span>Songs, artists, albums, playlists, podcasts</span></div></li>
+          <li><i>7</i><div><b>Likes, follows, saves</b></div></li>
+          <li><i>8</i><div><b>Play next and the queue</b></div></li>
+          <li><i>9</i><div><b>Radio</b><span>From a song or an artist</span></div></li>
+          <li><i>10</i><div><b>Recently played, profile &amp; podcast speed</b><span>0.5×–3× pitch-preserved speed remembered for episodes</span></div></li>
         </ol>
       </div>
       <div>
-        <h3>放不了的</h3>
+        <h3>Doesn't play</h3>
         <ul>
-          <li class="off"><i></i><div><b>无损音质</b><span>只在官方 App 里。256k 是 Premium 账号的，在「设置 › 音质」里打开</span></div></li>
-          <li class="off"><i></i><div><b>离线下载</b><span>需要 Premium，而且要官方客户端</span></div></li>
-          <li class="off"><i></i><div><b>Jam、DJ</b><span>需要 Premium 或手机端</span></div></li>
-          <li class="off"><i></i><div><b>逐字歌词</b><span>Spotify 只给网页播放器逐行时间</span></div></li>
-          <li class="off"><i></i><div><b>macOS 上部分仅 Widevine 的播客</b><span>无公开 RSS 地址且仅 Widevine 加密的节目无法用 FairPlay 解密</span></div></li>
-          <li class="off"><i></i><div><b>Intel Mac、Linux 稳定支持</b><span>提供实验性安装包（Linux 默认 Qt WebEngine），尚不属于稳定支持平台</span></div></li>
-          <li class="off"><i></i><div><b>好友动态、本地文件、Blend</b><span>暂时没做</span></div></li>
+          <li class="off"><i></i><div><b>Lossless audio</b><span>Only in the official apps. 256k is for Premium accounts, under Settings › Audio quality</span></div></li>
+          <li class="off"><i></i><div><b>Offline downloads</b><span>Needs Premium and the official client</span></div></li>
+          <li class="off"><i></i><div><b>Jam, DJ</b><span>Needs Premium or the phone app</span></div></li>
+          <li class="off"><i></i><div><b>Word-by-word lyrics</b><span>Spotify gives the web player timing per line only</span></div></li>
+          <li class="off"><i></i><div><b>Some podcasts on macOS</b><span>Spotify-hosted shows with Widevine-only audio and no public RSS feed</span></div></li>
+          <li class="off"><i></i><div><b>Stable Intel Mac / Linux support</b><span>Experimental installers (Qt WebEngine default on Linux); Intel awaits hardware verification</span></div></li>
+          <li class="off"><i></i><div><b>Friend activity, local files, Blend</b><span>Not built yet</span></div></li>
         </ul>
       </div>
     </div>
@@ -276,66 +275,66 @@
 
   <section class="section" id="compare">
     <p class="kicker">COMPARISON</p>
-    <h2>和官方桌面端、网页版有什么区别</h2>
-    <p class="note">把差异摊开说清：MySpotify 主打原生轻量、桌面歌词和无追踪；无损音质、离线下载和官方合规保障请继续使用 Spotify 官方客户端。<a href="compare.html">查看完整对比（含 Spicetify / 终端客户端）</a></p>
+    <h2>MySpotify vs official desktop app &amp; web player</h2>
+    <p class="note">An honest side-by-side look: MySpotify focuses on native speed, low RAM, floating desktop lyrics and privacy, while the official client provides lossless audio, offline downloads and official account support. <a href="compare-en.html">Read the full comparison (including Spicetify &amp; TUI clients)</a></p>
     <div class="compare-wrap">
       <table class="compare">
         <thead>
           <tr>
-            <th>对比项</th>
+            <th>Attribute</th>
             <th class="hl">MySpotify (Go / MyGo)</th>
-            <th>Spotify 官方桌面客户端</th>
-            <th>Spotify 网页版</th>
+            <th>Official Spotify Desktop</th>
+            <th>Spotify Web Player</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <th>界面技术</th>
-            <td class="hl">Go + MyGo 原生绘制（非 Electron）</td>
-            <td>CEF（内置 Chromium 浏览器引擎）</td>
-            <td>依赖浏览器标签页</td>
+            <th>UI Engine</th>
+            <td class="hl">Native Go + MyGo (not Electron)</td>
+            <td>CEF (bundled Chromium engine)</td>
+            <td>Browser tab</td>
           </tr>
           <tr>
-            <th>安装包体积</th>
+            <th>Download Size</th>
             <td class="hl">&lt; 10 MB</td>
-            <td>约 150–250 MB</td>
-            <td>免安装</td>
+            <td>~150–250 MB</td>
+            <td>None</td>
           </tr>
           <tr>
-            <th>常见内存占用</th>
-            <td class="hl">浏览约 190 MB，播放增加约 60 MB</td>
-            <td>通常 500 MB – 1 GB+</td>
-            <td>随浏览器标签页波动</td>
+            <th>Typical RAM Usage</th>
+            <td class="hl">~190 MB browsing (+~60 MB playing)</td>
+            <td>Typically 500 MB – 1 GB+</td>
+            <td>Varies with browser</td>
           </tr>
           <tr>
-            <th>桌面悬浮歌词</th>
-            <td class="hl">内置（Mac/Win，封面取色、锁定穿透、暂停隐藏）</td>
-            <td>不支持</td>
-            <td>不支持</td>
+            <th>Floating Desktop Lyrics</th>
+            <td class="hl">Built-in (macOS &amp; Windows, click-through lock)</td>
+            <td>No</td>
+            <td>No</td>
           </tr>
           <tr>
-            <th>歌词补全与翻译</th>
-            <td class="hl">Spotify + 网易云 + LRCLIB，自动匹配中文翻译</td>
-            <td>仅 Spotify 官方词库，无中文翻译</td>
-            <td>仅 Spotify 官方词库</td>
+            <th>Lyrics Fallback &amp; Translation</th>
+            <td class="hl">Spotify + NetEase + LRCLIB, Chinese translation</td>
+            <td>Spotify catalog only</td>
+            <td>Spotify catalog only</td>
           </tr>
           <tr>
-            <th>均衡器与淡入淡出</th>
-            <td class="hl">Windows 支持 6 段曲线 EQ（22 预设）与 0–12s 淡入淡出</td>
-            <td>支持</td>
-            <td>不支持</td>
+            <th>Equalizer &amp; Crossfade</th>
+            <td class="hl">6-band curve EQ (22 presets) &amp; 0–12s crossfade on Windows</td>
+            <td>Yes</td>
+            <td>No</td>
           </tr>
           <tr>
-            <th>音质与离线下载</th>
-            <td class="hl">免费 128k / Premium 256k AAC；不支持离线</td>
-            <td>支持更高音质与 Premium 离线下载</td>
-            <td>128k / 256k AAC；不支持离线</td>
+            <th>Audio Quality &amp; Offline</th>
+            <td class="hl">128k free / 256k Premium AAC; online only</td>
+            <td>Higher quality &amp; offline downloads (Premium)</td>
+            <td>128k / 256k AAC; online only</td>
           </tr>
           <tr>
-            <th>数据统计与风险</th>
-            <td class="hl">零遥测，开源可审计；非官方有账号风险</td>
-            <td>官方支持无封号风险，含官方遥测</td>
-            <td>官方支持，免费版含广告</td>
+            <th>Telemetry &amp; Support</th>
+            <td class="hl">Zero telemetry, open source; unofficial account risk</td>
+            <td>Official support, includes telemetry</td>
+            <td>Official support, ads on free tier</td>
           </tr>
         </tbody>
       </table>
@@ -344,109 +343,109 @@
 
   <section class="section" id="screens">
     <p class="kicker">SCREENS</p>
-    <h2>每一页都是真数据</h2>
-    <p class="note">截图为中文界面。可在「设置 › 外观 › 语言」即时切换简体中文、繁體中文、English、Italiano 或日本語，也可跟随系统。</p>
-    <div class="strip" tabindex="0" role="group" aria-label="更多界面截图">
-    <img src="screenshots/search.webp" width="1480" height="978" loading="lazy" alt="搜索结果：艺人和专辑">
-    <img src="screenshots/track.webp" width="1480" height="978" loading="lazy" alt="单曲页：封面、播放次数和推荐歌曲">
-    <img src="screenshots/category.webp" width="1480" height="978" loading="lazy" alt="分类页">
-    <img src="screenshots/profile.webp" width="1480" height="978" loading="lazy" alt="个人主页">
+    <h2>A look around the app</h2>
+    <p class="note">Screenshots use sample data. Change the app language anytime in Settings › Appearance › Language (English, Simplified Chinese, Traditional Chinese, Japanese, Italian or System).</p>
+    <div class="strip" tabindex="0" role="group" aria-label="More screenshots">
+    <img src="screenshots/en/search.webp" width="1480" height="978" loading="lazy" alt="Search results: artists and albums">
+    <img src="screenshots/en/track.webp" width="1480" height="978" loading="lazy" alt="A song's page: cover, play count and recommendations">
+    <img src="screenshots/en/category.webp" width="1480" height="978" loading="lazy" alt="A category page">
+    <img src="screenshots/en/profile.webp" width="1480" height="978" loading="lazy" alt="A profile page">
   </div>
   </section>
 
   <section class="section" id="details">
     <p class="kicker">BEHIND THE SCENES</p>
-    <h2>看不见的地方也做了</h2>
+    <h2>The parts you won't see</h2>
     <div class="quiet">
-      <div><h3>手机电脑接力 &amp; Google Cast（实验性）</h3><p>电脑会出现在手机 Spotify 的设备列表里，点它就转到电脑放；也能直接唤醒同局域网的 Google Cast / Nest 音箱和多房间群组。</p></div>
-      <div><h3>Windows 均衡器与交叉淡入淡出</h3><p>内置 6 段可拖拽曲线均衡器和 22 套预设，支持键盘微调；播放选项可开启 0–12 秒歌曲交叉淡入淡出。</p></div>
-      <div><h3>macOS 刘海播放器 &amp; AppleScript</h3><p>支持 macOS 刘海屏迷你播放状态展示，并提供与系统「音乐」App 兼容的只读 AppleScript 接口，方便接入 Raycast、SketchyBar 等脚本。</p></div>
-      <div><h3>出错不会卡死</h3><p>许可证过期自动换身份重试；遇到 429 限流或 502 故障按要求等待并原位续播；断网恢复后自动接着放。</p></div>
-      <div><h3>听过的不用再下</h3><p>放过的歌（加密分段，原样存下）留在本机，再放更快、不耗流量。支持自定义缓存目录和上限，也能一键清除。</p></div>
-      <div><h3>数据只在本机</h3><p>设置和播放记录都在本机，续期 cookies 通过 Windows DPAPI 或 macOS 钥匙串加密保存。只连 Spotify、Gravatar、网易云/LRCLIB 和 GitHub。</p></div>
+      <div><h3>Spotify Connect &amp; Google Cast (experimental)</h3><p>Your computer appears in Spotify's device list on your phone, and you can also wake and cast directly to Google Cast / Nest speakers and multi-room groups on your local network.</p></div>
+      <div><h3>Equalizer &amp; crossfade on Windows</h3><p>Shape sound with a draggable 6-band curve equalizer and 22 presets (keyboard accessible), plus 0–12 second crossfade between tracks under playback settings.</p></div>
+      <div><h3>macOS notch player &amp; AppleScript</h3><p>Check and control playback from the macOS notch mini-player, or query track metadata via read-only AppleScript compatible with Music.app for Raycast and status bars.</p></div>
+      <div><h3>Errors don't leave it stuck</h3><p>An expired license gets a new identity and a retry. On 429 rate limits, 502 server errors or dropped networks, it waits and resumes cleanly where it left off.</p></div>
+      <div><h3>No downloading a song twice</h3><p>Played songs stay cached locally as encrypted segments so replays start faster and save data. Choose a custom cache folder and size limit, or clear it in one click.</p></div>
+      <div><h3>Your data stays on your computer</h3><p>Settings and history are local, and renewal cookies are encrypted via Windows DPAPI or macOS Keychain. It connects only to Spotify, Gravatar, NetEase/LRCLIB for lyrics, and GitHub for updates.</p></div>
     </div>
   </section>
 
   <section class="section" id="risk">
     <div class="risk">
       <p class="kicker">READ THIS FIRST</p>
-      <h2>用之前，先看这些</h2>
+      <h2>Before you use it</h2>
       <ul>
-        <li><h3>不是官方客户端</h3><p>用的是网页播放器的内部接口，没有公开文档，Spotify 一改就可能坏。</p></li>
-        <li><h3>账号有风险</h3><p>Spotify 的条款不允许第三方程序访问它的服务，可能导致账号被限制或封禁。只用你自己的账号，别做商业用途。</p></li>
-        <li><h3>没有广告</h3><p>网页版免费账号会插广告，MySpotify 不放。Spotify 很可能不喜欢这点；介意的话请用官方客户端或订阅 Premium。</p></li>
-        <li><h3>不破解 DRM</h3><p>解密在系统的 Widevine 或 FairPlay 模块里完成，程序拿不到密钥和解密后的内容。每次播放都要申请许可证，不能离线。</p></li>
+        <li><h3>It isn't an official client</h3><p>It uses the web player's internal, undocumented interfaces. When Spotify changes them, it can break.</p></li>
+        <li><h3>Your account is at risk</h3><p>Spotify's terms don't allow third-party programs to access its service, so your account could be restricted or banned. Use only your own, and nothing commercial.</p></li>
+        <li><h3>It plays no ads</h3><p>The web player's free tier has ads; MySpotify doesn't play them. Spotify likely won't like that. If you mind, use the official client or subscribe to Premium.</p></li>
+        <li><h3>It doesn't crack DRM</h3><p>Your system's Widevine or FairPlay module does the decrypting, and the program never gets the keys or the decrypted content. Every play needs a license, so it can't work offline.</p></li>
       </ul>
-      <p class="more"><a href="https://github.com/margbug01/MySpotify/blob/main/README.zh-CN.md#风险和边界">完整的风险和边界</a></p>
+      <p class="more"><a href="https://github.com/margbug01/MySpotify#risks-and-limits">Full risks and limits</a></p>
     </div>
   </section>
 
   <section class="section" id="install">
     <p class="kicker">INSTALL</p>
-    <h2>下载，打开，登录</h2>
+    <h2>Download, open, sign in</h2>
     <div class="install">
       <div>
         <h3>macOS</h3>
-        <p class="req">Apple 芯片 / Intel（实验版，尚待真机验证）</p>
+        <p class="req">Apple silicon / Intel (experimental, hardware testing pending)</p>
         <ol>
-          <li>打开 dmg，把 MySpotify 拖进「应用程序」。</li>
-          <li>app 没有经过 Apple 公证，第一次打开会被拦下：到「系统设置 › 隐私与安全性」最下面点「仍要打开」。也可以在终端执行 <code>xattr -dr com.apple.quarantine /Applications/MySpotify.app</code>。</li>
-          <li>点「登录 Spotify」，在 Spotify 官方登录页里登录。</li>
+          <li>Open the dmg and drag MySpotify to Applications.</li>
+          <li>The app isn't notarized by Apple, so the first launch is blocked: go to System Settings › Privacy &amp; Security and click Open Anyway at the bottom. Or run <code>xattr -dr com.apple.quarantine /Applications/MySpotify.app</code> in Terminal.</li>
+          <li>Click “Sign in to Spotify” and sign in on Spotify's own page.</li>
         </ol>
-        <a class="btn" data-dl="mac" href="https://github.com/margbug01/MySpotify/releases/latest">下载 Apple 芯片 .dmg</a>
-        <a class="btn" data-dl="mac-intel" href="https://github.com/margbug01/MySpotify/releases/latest">下载 Intel .dmg（实验版）</a>
+        <a class="btn" data-dl="mac" href="https://github.com/margbug01/MySpotify/releases/latest">Download Apple silicon .dmg</a>
+        <a class="btn" data-dl="mac-intel" href="https://github.com/margbug01/MySpotify/releases/latest">Download Intel .dmg (experimental)</a>
       </div>
       <div>
         <h3>Windows</h3>
-        <p class="req">Windows 10 / 11，需要 <a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 运行时</a>（Windows 11 自带）</p>
+        <p class="req">Windows 10 / 11 with the <a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 runtime</a> (included in Windows 11)</p>
         <ol>
-          <li>解压到任意文件夹，双击 <code>MySpotify.exe</code>。</li>
-          <li>exe 没有代码签名，可能弹「Windows 已保护你的电脑」：点「更多信息 › 仍要运行」。</li>
-          <li>点「登录 Spotify」，在 Spotify 官方登录页里登录。</li>
+          <li>Unzip anywhere and double-click <code>MySpotify.exe</code>.</li>
+          <li>The exe isn't code-signed, so “Windows protected your PC” may appear: click More info › Run anyway.</li>
+          <li>Click “Sign in to Spotify” and sign in on Spotify's own page.</li>
         </ol>
-        <a class="btn" data-dl="win" href="https://github.com/margbug01/MySpotify/releases/latest">下载 .zip</a>
+        <a class="btn" data-dl="win" href="https://github.com/margbug01/MySpotify/releases/latest">Download .zip</a>
       </div>
     </div>
-    <p class="note">以后的版本在「设置 › 关于」里点「更新并重启」就行，设置和登录不会丢。Linux 用户可试用实验性 <code>.deb</code> / <code>.tar.gz</code>（默认 Qt WebEngine 后端），详情见 <a href="https://github.com/margbug01/MySpotify/blob/main/LINUX.md">Linux 安装说明</a>。</p>
+    <p class="note">Install updates from Settings › About with “Update and restart.” Experimental Linux <code>.deb</code> / <code>.tar.gz</code> builds (Qt WebEngine default) are documented in <a href="https://github.com/margbug01/MySpotify/blob/main/LINUX.md">LINUX.md</a>.</p>
     <div class="keys">
-      <span><kbd>Space</kbd> 播放 / 暂停</span>
-      <span><kbd>⌘/Ctrl ← →</kbd> 上一首 / 下一首</span>
-      <span><kbd>⌘/Ctrl D</kbd> 喜欢</span>
-      <span><kbd>⌘/Ctrl L</kbd> 播放页</span>
-      <span><kbd>⌘/Ctrl F</kbd> 搜索 / 歌单筛选</span>
+      <span><kbd>Space</kbd> Play / pause</span>
+      <span><kbd>⌘/Ctrl ← →</kbd> Previous / next</span>
+      <span><kbd>⌘/Ctrl D</kbd> Like</span>
+      <span><kbd>⌘/Ctrl L</kbd> Now Playing</span>
+      <span><kbd>⌘/Ctrl F</kbd> Search / Filter playlist</span>
     </div>
   </section>
 
   <section class="section" id="faq">
     <p class="kicker">FAQ</p>
-    <h2>常见问题</h2>
+    <h2>Questions</h2>
     <div class="faq">
-      <details><summary>MySpotify 相比官方 Spotify 客户端有什么区别，内存占用低多少？</summary><p>MySpotify 使用 Go 和 MyGo 原生绘制界面，不内置完整 Chromium/Electron 浏览器壳。下载安装包小于 10 MB，仅浏览时总内存占用约 190 MB，播放音乐时额外启动一个约 60 MB 的系统 DRM 解密进程；同时内置了官方客户端缺少的桌面悬浮歌词、歌词翻译、网易云/LRCLIB 歌词补全和零遥测特性。官方客户端则提供无损音质、离线下载、Jam/DJ 及官方账号保障。</p></details>
-      <details><summary>MySpotify 支持 macOS 和 Windows 的桌面悬浮歌词吗？</summary><p>支持。在 macOS 和 Windows 上点击播放栏的「桌面歌词」按钮即可开启，当前演唱的歌词会悬浮在所有窗口上方，文字随专辑封面取色逐字亮起，第二行可显示中文翻译或下一句歌词。支持锁定后鼠标穿透、暂停时自动隐藏、自定义字号颜色以及全局快捷键开关。</p></details>
-      <details><summary>MySpotify 安全吗？会破解 DRM 或上传账号数据吗？</summary><p>MySpotify 不破解 DRM，音频解密完全在系统自带的 WebView2 Widevine（Windows）或 WebKit FairPlay（macOS）模块内完成，程序无法获取密钥或解密后的媒体文件。登录直接走 Spotify 官方登录页，续期 Cookie 通过 Windows DPAPI 或 macOS 钥匙串加密保存在本地，程序没有任何统计或跟踪。</p></details>
-      <details><summary>免费账号和 Premium 账号在音质和功能上有什么区别？</summary><p>免费账号登录即可整首播放歌曲（128k AAC），不登录也可先以访客身份浏览首页、搜索和歌单。Premium 账号可在「设置 › 音质」中开启高音质（256k AAC）；若免费账号开启该选项被 Spotify 拒绝授权，会自动无缝回退为 128k 播放。无损音质和离线下载仅限官方客户端。</p></details>
-      <details><summary>为什么点了播放显示「这首歌暂时无法播放」？</summary><p>这首歌在你所在地区不可播，或者 Spotify 拒绝了许可证（403）。同一首在网页版也放不了的话，就是版权或地区限制问题。</p></details>
-      <details><summary>播放栏写「Spotify 暂时限流，稍后重试」怎么办？</summary><p>什么都不用做。MySpotify 会按 Spotify 要求的时间等完，再从刚才的位置接着放。短时间里不要频繁起播，就不容易触发限流。</p></details>
-      <details><summary>缓存了不是可以离线吗，为什么还要联网？</summary><p>缓存的是 CDN 返回的加密音频分段，每次解密播放仍需要 Spotify 当场签发许可证。缓存的作用是节省流量和减少缓冲等待时间，也可在设置中自定义缓存文件夹和上限。</p></details>
-      <details><summary>代理怎么设？关掉窗口后怎么彻底退出？</summary><p>代理默认跟随系统代理，也可在「设置 › 网络 › 代理」填写 <code>127.0.0.1:7890</code>、<code>http://…</code>、<code>https://…</code> 或 <code>socks5://…</code>。关闭窗口默认收进系统托盘继续播放，右键托盘图标选择「退出 MySpotify」即可彻底退出。</p></details>
+      <details><summary>How is MySpotify different from the official Spotify desktop app?</summary><p>MySpotify renders its interface natively with Go and MyGo rather than shipping a full Chromium/Electron shell. The installer is under 10 MB and uses about 190 MB of RAM while browsing (plus ~60 MB for the system DRM playback process). It adds built-in floating desktop lyrics, multi-source lyrics fallback and zero telemetry, while the official app offers lossless audio, offline downloads, Jam/DJ and official account safety.</p></details>
+      <details><summary>Does MySpotify have floating desktop lyrics on macOS and Windows?</summary><p>Yes. Click Desktop lyrics in the player bar on macOS or Windows to float the current lyric line above all windows. Words light up in the album cover's accent color, with click-through lock mode, optional hide-on-pause, customizable font size and colors, and a global shortcut toggle.</p></details>
+      <details><summary>Is MySpotify safe? Does it crack DRM or collect account data?</summary><p>MySpotify does not crack DRM. Decryption runs inside your operating system's WebView2 Widevine (Windows) or WebKit FairPlay (macOS) module, so the app never sees keys or decrypted streams. You sign in on Spotify's official login page, renewal cookies are encrypted via Windows DPAPI or macOS Keychain, and there is zero telemetry.</p></details>
+      <details><summary>What audio quality is supported for free vs Premium Spotify accounts?</summary><p>Free accounts play full songs at 128k AAC via the same DRM path as Spotify's web player, and you can browse without signing in. Premium accounts can enable High quality (256k AAC) under Settings › Audio quality; if a free account enables 256k and Spotify refuses the license, it automatically falls back to 128k. Lossless audio requires the official app.</p></details>
+      <details><summary>Why does a song say it can't be played right now?</summary><p>It isn't available in your region, or Spotify refused the license (403). If the web player can't play it either, it's a licensing or regional restriction.</p></details>
+      <details><summary>The player bar says Spotify is rate limiting. What do I do?</summary><p>Nothing. MySpotify waits as long as Spotify asks, then resumes where it was. Starting songs over and over in a short time is what triggers rate limiting.</p></details>
+      <details><summary>If songs are cached, why does it still need the network?</summary><p>The cache stores encrypted audio segments as delivered by the CDN, and decrypting them requires a fresh license from Spotify on each play. Caching saves bandwidth and reduces buffering, and you can choose the cache folder and size limit in settings.</p></details>
+      <details><summary>How do I set a proxy or fully quit the app?</summary><p>It follows the system proxy by default, or you can enter <code>127.0.0.1:7890</code>, <code>http://…</code>, <code>https://…</code> or <code>socks5://…</code> under Settings › Network › Proxy. Closing the window sends MySpotify to the tray; right-click the tray icon and choose Quit MySpotify to exit completely.</p></details>
     </div>
-    <p class="note"><a href="https://github.com/margbug01/MySpotify/blob/main/README.zh-CN.md#常见问题">更多问题</a> · <a href="https://github.com/margbug01/MySpotify/issues">反馈问题</a></p>
+    <p class="note"><a href="https://github.com/margbug01/MySpotify#faq">More questions</a> · <a href="https://github.com/margbug01/MySpotify/issues">Report an issue</a></p>
   </section>
 </main>
 
 <footer>
-  <p>同一作者的其他 MyGo 应用：<a href="https://margbug01.github.io/mami/">Mami</a> · <a href="https://margbug01.github.io/ShoesGUI/">MyShoes</a> · <a href="https://margbug01.github.io/Candle/">Candle</a></p>
-  <p><a href="desktop-lyrics.html">桌面歌词</a> · <a href="compare.html">客户端对比</a> · <a href="llms.txt">llms.txt</a> · <a href="https://github.com/margbug01/MySpotify">GitHub</a> · <a href="https://github.com/margbug01/MySpotify/blob/main/LICENSE">AGPL-3.0</a></p>
-  <p>Spotify 是 Spotify AB 的商标，MySpotify 与其没有关联。截图里的封面和照片版权归各自的权利人。</p>
+  <p>More MyGo apps by the same author: <a href="https://margbug01.github.io/mami/">Mami</a> · <a href="https://margbug01.github.io/ShoesGUI/">MyShoes</a> · <a href="https://margbug01.github.io/Candle/">Candle</a></p>
+  <p><a href="desktop-lyrics-en.html">Desktop Lyrics</a> · <a href="compare-en.html">Comparison</a> · <a href="llms.txt">llms.txt</a> · <a href="https://github.com/margbug01/MySpotify">GitHub</a> · <a href="https://github.com/margbug01/MySpotify/blob/main/LICENSE">AGPL-3.0</a></p>
+  <p>Spotify is a trademark of Spotify AB, and MySpotify has no connection to it. Covers and photos in the screenshots belong to their respective owners.</p>
 </footer>
 
-<aside class="bar" aria-label="下载">
+<aside class="bar" aria-label="Download">
   <div class="bar-now">
     <img src="icon.png" alt="" width="40" height="40">
-    <div><b>MySpotify <small data-version></small></b><span data-now>把 Spotify 放进真正的桌面软件</span></div>
+    <div><b>MySpotify <small data-version></small></b><span data-now>Spotify, in a real desktop app</span></div>
   </div>
   <div class="bar-time" aria-hidden="true"><span data-elapsed>0:00</span><div class="bar-track"><i></i></div><span>4:12</span></div>
-  <a class="btn" href="https://github.com/margbug01/MySpotify/releases/latest">下载</a>
+  <a class="btn" href="https://github.com/margbug01/MySpotify/releases/latest">Download</a>
 </aside>
 </body>
 </html>

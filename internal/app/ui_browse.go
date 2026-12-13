@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
@@ -53,14 +55,14 @@ func (a *app) loadCategories() {
 	if len(a.cats) > 0 {
 		return
 	}
-	fetch(a, "categories", l10n.T("分类加载失败，请稍后再试"), categories, func(c []spotify.Category) { a.cats = c })
+	fetch(a, "categories", l10n.T("Could not load categories. Please try again later."), categories, func(c []spotify.Category) { a.cats = c })
 }
 
 func (a *app) loadCategory(uri string) {
 	if a.catPages[uri] != nil {
 		return
 	}
-	fetch(a, "category:"+uri, l10n.T("分类加载失败，请稍后再试"), func() (*spotify.CategoryPage, error) { return categoryDetail(uri) },
+	fetch(a, "category:"+uri, l10n.T("Could not load categories. Please try again later."), func() (*spotify.CategoryPage, error) { return categoryDetail(uri) },
 		func(pg *spotify.CategoryPage) {
 			if a.catPages == nil {
 				a.catPages = map[string]*spotify.CategoryPage{}
@@ -73,7 +75,7 @@ func (a *app) loadUser(id string) {
 	if a.users[id] != nil {
 		return
 	}
-	fetch(a, "user:"+id, l10n.T("个人主页加载失败，请稍后再试"), func() (*spotify.UserPage, error) { return userProfile(id) },
+	fetch(a, "user:"+id, l10n.T("Could not load the profile. Please try again later."), func() (*spotify.UserPage, error) { return userProfile(id) },
 		func(pg *spotify.UserPage) {
 			if a.users == nil {
 				a.users = map[string]*spotify.UserPage{}
@@ -106,7 +108,7 @@ func (a *app) waiting(c *ui.Context, key string, there bool, retry func()) bool 
 			a.playlistCardsSkeleton(c, s, a.columns(c, 168)*2, 168, true)
 		})
 	default:
-		a.centered(c, cmp.Or(a.loadErr[key], l10n.T("暂时没有内容")), retry)
+		a.centered(c, cmp.Or(a.loadErr[key], l10n.T("Nothing here yet")), retry)
 	}
 	return true
 }
@@ -116,7 +118,7 @@ func (a *app) browsePage(c *ui.Context) {
 		return
 	}
 	a.scrollPage(c, "browse", func() {
-		a.heading(c, l10n.T("浏览全部"), "")
+		a.heading(c, l10n.T("Browse all"), "")
 		a.tiles(c, a.cats)
 	})
 }
@@ -162,7 +164,7 @@ func (a *app) categoryPage(c *ui.Context) {
 		return
 	}
 	a.scrollPage(c, "category", func() {
-		a.heading(c, pg.Name, l10n.T("分类"))
+		a.heading(c, pg.Name, l10n.T("Category"))
 		cols := a.columns(c, 168)
 		for i, sh := range pg.Shelves {
 			key := uri + "#" + fmt.Sprint(i)
@@ -170,9 +172,9 @@ func (a *app) categoryPage(c *ui.Context) {
 				ui.Row(c.Key(key)).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
 					ui.Text(c, sh.Title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
 					if len(sh.Lists) > cols {
-						label := l10n.T("显示全部")
+						label := l10n.T("Show all")
 						if a.shelfOpen[key] {
-							label = l10n.T("收起")
+							label = l10n.T("Show less")
 						}
 						if ui.Button(c.Key("all"), label).Clicked() {
 							if a.shelfOpen == nil {
@@ -213,23 +215,33 @@ func (a *app) userPage(c *ui.Context) {
 		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
 			a.profileAvatar(c, &spotify.Profile{UserID: pg.ID, Nickname: pg.Name, AvatarURL: pg.Image, AvatarColor: pg.Color}, 180)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, l10n.T("个人主页")).FontSize(12).FontWeight(600).TextColor(p.accent)
+				ui.Text(c, l10n.T("Profile")).FontSize(12).FontWeight(600).TextColor(p.accent)
 				ui.Text(c, pg.Name).FontSize(40).FontWeight(800).LetterSpacing(-0.8).MaxLines(2).LineHeight(1.15)
 				stats := []string{l10n.Count("publicPlaylistCount", pg.Total)}
 				if pg.Followers > 0 {
-					stats = append(stats, plays(float64(pg.Followers))+l10n.T(" 位粉丝"))
+					stats = append(stats, plays(float64(pg.Followers))+l10n.T(" followers [2]"))
 				}
 				if pg.Following > 0 {
-					stats = append(stats, fmt.Sprintf(l10n.T("关注 %d 人"), pg.Following))
+					stats = append(stats, fmt.Sprintf(l10n.T("Following %d"), pg.Following))
 				}
 				ui.Text(c, strings.Join(stats, " · ")).FontSize(13).TextColor(p.muted)
+				if a.profile != nil && a.profile.UserID == id {
+					edit := ui.ButtonBase(c.Key("edit-spotify-profile")).Label(l10n.T("Edit profile in Spotify")).
+						AlignSelf(ui.Start).Radius(8).Padding(7, 11).Background(p.press)
+					edit.Children(func() { ui.Text(c, l10n.T("Edit profile in Spotify")).FontSize(12).TextColor(p.text) })
+					if edit.Clicked() {
+						if err := mygo.Shell.OpenExternal("https://open.spotify.com/user/" + url.PathEscape(id)); err != nil {
+							log.Printf("open Spotify profile: %v", err)
+						}
+					}
+				}
 			})
 		})
 		if len(pg.Playlists) == 0 {
-			ui.Text(c, l10n.T("没有公开歌单")).FontSize(13).TextColor(p.muted).Margin(34, 0, 0, 0)
+			ui.Text(c, l10n.T("No public playlists")).FontSize(13).TextColor(p.muted).Margin(34, 0, 0, 0)
 			return
 		}
-		a.section(c, l10n.T("公开歌单"))
+		a.section(c, l10n.T("Public playlists"))
 		ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
 			for i := range pg.Playlists {
 				a.playlistCard(c.Key(pg.Playlists[i].ID), &pg.Playlists[i])

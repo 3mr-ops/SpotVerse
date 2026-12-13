@@ -8,7 +8,7 @@
 
 ネイティブの画面、スクロールする歌詞、MV と動画ポッドキャスト。無料アカウントでも曲をフルで聴けて、ログインしなくても中を見て回れます。
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Italiano](README.it.md)
+[English](README.md) · **日本語** · [Italiano](README.it.md)
 
 [![Test](https://github.com/margbug01/MySpotify/actions/workflows/test.yml/badge.svg)](https://github.com/margbug01/MySpotify/actions/workflows/test.yml) [![最新版](https://img.shields.io/github/v/release/margbug01/MySpotify?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88&color=ef3b45)](https://github.com/margbug01/MySpotify/releases/latest) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a6ea5?style=flat-square) ![macOS Apple シリコン](https://img.shields.io/badge/macOS-Apple%20%E3%82%B7%E3%83%AA%E3%82%B3%E3%83%B3-555555?style=flat-square) ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c?style=flat-square)
 

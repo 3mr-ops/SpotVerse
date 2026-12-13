@@ -21,7 +21,7 @@ func TestRadioFromPlayingSong(t *testing.T) {
 
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.pl.Cue([]spotify.Track{{ID: "1", Name: "晚风"}, {ID: "2", Name: "下一首"}})
+	a.pl.Cue([]spotify.Track{{ID: "1", Name: "晚风"}, {ID: "2", Name: "Next"}})
 	a.startRadio("spotify:track:1", "晚风")
 	if got := <-seeds; got != "spotify:track:1" {
 		t.Fatalf("asked the radio of %s", got)
@@ -43,7 +43,7 @@ func TestRadioFromPlayingSong(t *testing.T) {
 	if !tt.HasText("晚风 电台") {
 		t.Fatalf("no chip: %q", tt.Texts())
 	}
-	if err := tt.Click("退出电台"); err != nil {
+	if err := tt.Click("Leave radio"); err != nil {
 		t.Fatal(err)
 	}
 	if a.pl.Radio() != "" || a.pl.Current().ID != "1" || len(a.pl.Queue()) != 1 {
@@ -90,7 +90,7 @@ func TestRadioThroughConnect(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("退出电台"); err != nil {
+	if err := tt.Click("Leave radio"); err != nil {
 		t.Fatal(err)
 	}
 	for len(a.connect.jobs) > 0 {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
@@ -19,7 +20,7 @@ import (
 
 // homeFacets are the chips over the home page: all of it, its music, its
 // podcasts.
-var homeFacets = []struct{ id, label string }{{"", "全部"}, {"music-chip", "音乐"}, {"podcasts-chip", "播客"}}
+var homeFacets = []struct{ id, label string }{{"", "All"}, {"music-chip", "Music"}, {"podcasts-chip", "Podcasts"}}
 
 // What the home page loads, which tests replace.
 var (
@@ -40,13 +41,41 @@ const homeCardMin = 150
 // shortcutsMax is how many the grid over the sections shows.
 const shortcutsMax = 8
 
+var homeNameGlass = shader.MustCompile(`package main
+func LayerEffect(pos vec2) vec4 {
+	pixel := layerSample(pos)
+	y := pos.y / max(1.0, rectSize().y)
+	glint := 0.60 * (1.0 - smoothstep(0.18, 0.55, y))
+	base := pixel.rgb * (0.77 + 0.23 * smoothstep(0.60, 0.95, y))
+	return vec4(mix(base, vec3(pixel.a), glint), pixel.a)
+}
+`)
+
+func (a *app) homeShelfTitle(c *ui.Context, title string) {
+	name := a.profileName()
+	prefix, suffix, found := strings.Cut(title, name)
+	if !found || name == "" || !strings.EqualFold(strings.TrimSpace(prefix), "Made for") &&
+		!strings.EqualFold(strings.TrimSpace(prefix), strings.TrimSpace(l10n.T("Made for"))) {
+		ui.Text(c, title).FontSize(22).FontWeight(700).LetterSpacing(-0.4).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		return
+	}
+	p := a.pal
+	ui.Row(c).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+		ui.Text(c, strings.TrimSpace(prefix)).FontSize(22).FontWeight(700).SingleLine()
+		ui.Text(c, name+suffix).FontSize(25).FontWeight(750).TextColor(p.text.Mix(p.accent, 0.22)).
+			Effect(homeNameGlass.Effect(shader.Options{})).
+			TextShadow(0, 0, 3, p.accent.Alpha(0.30)).
+			SingleLine().Shrink(1).MinWidth(0)
+	})
+}
+
 func (a *app) homePage(c *ui.Context) {
 	if len(a.homeSections) == 0 && !a.homeLoading {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
 	top, bottom := a.insets(c)
-	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0)
+	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).ContextMenu(a.homeLayoutMenu)
 	a.homeWash(c, page, top)
 	page.Children(func() {
 		a.startMark(c)
@@ -64,7 +93,7 @@ func (a *app) homePage(c *ui.Context) {
 				if err := a.loadErr[key]; err != "" && !a.loading[key] {
 					ui.Column(c).Padding(80, 0).Center().Gap(12).Children(func() {
 						ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-						if ui.Button(c, l10n.T("重试")).Clicked() {
+						if ui.Button(c, l10n.T("Retry")).Clicked() {
 							a.loadFacet(a.homeFacet)
 						}
 					})
@@ -73,11 +102,77 @@ func (a *app) homePage(c *ui.Context) {
 				a.shelvesSkeleton(c, a.pageShimmer(c), 3)
 				return
 			}
-		} else {
+		} else if !a.settings.HideHomeShortcuts {
 			a.shortcutGrid(c)
 		}
+		if (a.homeFacet == "" || a.homeFacet == "music-chip") && !a.settings.HideHomeShortcuts {
+			a.homeRecentTracks(c)
+		}
 		for i := range sections {
+			if slices.Contains(a.settings.HiddenHomeShelves, sectionKey(&sections[i])) {
+				continue
+			}
 			a.shelf(c.Key(sectionKey(&sections[i])), &sections[i])
+		}
+	})
+}
+
+func (a *app) homeRecentTracks(c *ui.Context) {
+	var tracks []spotify.Track
+	for _, tr := range a.played {
+		if !tr.Episode {
+			tracks = append(tracks, tr)
+		}
+		if len(tracks) == 4 {
+			break
+		}
+	}
+	if len(tracks) == 0 {
+		return
+	}
+	p := a.pal
+	w, _ := c.Size()
+	albumWidth := max(float32(100), min(float32(180), (w-a.sidebarSize())*0.23))
+	ui.Column(c.Key("home-recent-tracks")).Gap(3).Margin(18, 0, 12, 0).Children(func() {
+		ui.Text(c, l10n.T("Recently played")+" · "+l10n.T("Songs")).FontSize(19).FontWeight(700).Margin(0, 0, 6, 0)
+		for i := range tracks {
+			tr := &tracks[i]
+			row := ui.Row(c.Key(tr.ID)).Height(43).PaddingX(8).Gap(8).Radius(7).
+				AlignItems(ui.Center)
+			if row.Hovered() {
+				a.glassHighlight(row, p.hover)
+			}
+			row.Children(func() {
+				song := ui.ButtonBase(c.Key("song")).Grow(1).MinWidth(0).Gap(8).Height(43).
+					AlignItems(ui.Center).FocusRing(false).Label(tr.Name)
+				song.Children(func() {
+					ui.Box(c).Size(30, 30).Shrink(0).Children(func() {
+						a.cover(c, tr.Album.PicURL, 80, 30, 4)
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, tr.Name).FontSize(13).SingleLine()
+						ui.Text(c, tr.ArtistNames()).FontSize(11).TextColor(p.muted).SingleLine()
+					})
+				})
+				if song.Clicked() && tr.Playable() {
+					a.playQueue(tracks, i)
+				}
+				album, count := a.trackRowMetadata(tr)
+				ui.Row(c).Width(albumWidth).Shrink(0).MinWidth(0).Children(func() {
+					if album.Name == "" {
+						return
+					}
+					if album.ID == "" {
+						ui.Text(c, album.Name).FontSize(12).TextColor(p.muted).SingleLine().Tooltip(album.Name)
+						return
+					}
+					if link(c.Key("album"), album.Name, 12, p.muted, p.text).Tooltip(album.Name).Clicked() {
+						a.goTo(route{page: pagePlaylist, playlist: album.ID})
+					}
+				})
+				ui.Text(c, count).Width(104).Direction(ui.LeftToRight).TextAlign(ui.End).
+					FontFeatures("tnum").MarginStart(22).FontSize(12).TextColor(p.muted).SingleLine().Shrink(0)
+			})
 		}
 	})
 }
@@ -119,6 +214,15 @@ func (a *app) homeChips(c *ui.Context) {
 				bg = p.text.Alpha(0.13)
 			}
 			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+			if a.settings.GlassIntensity > 0 {
+				material := a.liquidGlass(bg)
+				if on {
+					material.Tint = bg.Alpha(0.85)
+				} else {
+					material.Tint = bg
+				}
+				b.Material(material)
+			}
 			b.Children(func() {
 				ui.Text(c, l10n.T(f.label)).FontSize(13).FontWeight(500).TextColor(fg).SingleLine()
 			})
@@ -142,7 +246,7 @@ func (a *app) chooseFacet(id string) {
 
 // loadFacet loads the home with the chip id chosen.
 func (a *app) loadFacet(id string) {
-	fetch(a, "home:"+id, l10n.T("加载失败，请稍后再试"), func() (*spotify.Home, error) { return homeFeed(id) }, func(h *spotify.Home) {
+	fetch(a, "home:"+id, l10n.T("Could not load. Please try again later."), func() (*spotify.Home, error) { return homeFeed(id) }, func(h *spotify.Home) {
 		if a.facets == nil {
 			a.facets = map[string][]spotify.HomeSection{}
 		}
@@ -206,7 +310,7 @@ func (a *app) shortcutGrid(c *ui.Context) {
 // shortcutColumns is how many columns the grid has: four where they fit.
 func (a *app) shortcutColumns(c *ui.Context) int {
 	w, _ := c.Size()
-	if w-sidebarWidth-2*pagePad >= 4*190 {
+	if w-a.sidebarSize()-2*pagePad >= 4*190 {
 		return 4
 	}
 	return 2
@@ -216,20 +320,29 @@ func (a *app) shortcutColumns(c *ui.Context) int {
 // cover's color, once loaded, and whether the pointer is on it.
 func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem) (ui.Color, bool) {
 	name := itemName(it)
-	b := ui.ButtonBase(c).Height(56).Radius(6).Gap(12).Padding(0, 10, 0, 0).AlignItems(ui.Center).FocusRing(false).Label(name)
+	b := ui.ButtonBase(c).Height(56).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(name)
 	hovered := b.Hovered()
 	bg := a.pal.text.Alpha(0.06)
 	if hovered {
 		bg = a.pal.text.Alpha(0.12)
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+	if a.settings.GlassIntensity > 0 {
+		fill := a.pal.sidebar.Alpha(0.32)
+		if hovered {
+			fill = a.pal.press.Alpha(0.48)
+		}
+		a.glassHighlight(b.Radius(8), fill)
+	}
 	var tint ui.Color
 	b.Children(func() {
 		ui.Box(c).Size(56, 56).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
 			tint = a.itemArt(c, it, 120, 6)
 		})
 		ui.Text(c, name).FontSize(14).FontWeight(700).MaxLines(2).LineHeight(1.3).Grow(1).Shrink(1).MinWidth(0)
-		a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, hovered)
+		if hovered {
+			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
+		}
 	})
 	if b.Clicked() {
 		a.openItem(it)
@@ -241,7 +354,7 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem) (ui.Color, bool)
 func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 	cols := a.columns(c, homeCardMin)
 	width, _ := c.Size()
-	cardWidth := max(float32(homeCardMin), (width-sidebarWidth-2*pagePad+24)/float32(cols))
+	cardWidth := max(float32(homeCardMin), (width-a.sidebarSize()-2*pagePad+24)/float32(cols))
 	key := a.homeFacet + ":" + sectionKey(s)
 	if a.homeShelves == nil {
 		a.homeShelves = map[string]*ui.ScrollState{}
@@ -255,18 +368,23 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 	if all := a.sectionAll[sectionKey(s)]; len(all) > len(items) {
 		items = all
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).Children(func() {
-		ui.Text(c, l10n.T(s.Title)).FontSize(22).FontWeight(700).LetterSpacing(-0.4).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).ContextMenu(func(m *ui.Menu) {
+		if m.Item(l10n.T("Hide from Home")).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
+			a.settings.HiddenHomeShelves = append(a.settings.HiddenHomeShelves, sectionKey(s))
+			a.changed()
+		}
+	}).Children(func() {
+		a.homeShelfTitle(c, l10n.T(s.Title))
 		if len(items) > cols {
 			step := cardWidth * float32(max(1, cols-1))
-			if iconButton(c.Key("left"), iconBack, 16, a.pal.muted, s.Title+l10n.T("：向左滑动")).Disabled(state.X <= 0).Clicked() {
+			if iconButton(c.Key("left"), iconBack, 16, a.pal.muted, s.Title+l10n.T(": scroll left")).Disabled(state.X <= 0).Clicked() {
 				state.ScrollTo(max(0, state.X-step), 0, ui.Smooth)
 			}
-			if iconButton(c.Key("right"), iconForward, 16, a.pal.muted, s.Title+l10n.T("：向右滑动")).Disabled(state.X >= state.MaxX && state.MaxX > 0).Clicked() {
+			if iconButton(c.Key("right"), iconForward, 16, a.pal.muted, s.Title+l10n.T(": scroll right")).Disabled(state.X >= state.MaxX && state.MaxX > 0).Clicked() {
 				state.ScrollTo(min(state.MaxX, state.X+step), 0, ui.Smooth)
 			}
 		}
-		if max(s.Total, len(items)) > cols && link(c.Key("all"), l10n.T("显示全部"), 13, a.pal.muted, a.pal.text).Clicked() {
+		if max(s.Total, len(items)) > cols && link(c.Key("all"), l10n.T("Show all"), 13, a.pal.muted, a.pal.text).Clicked() {
 			a.goTo(route{page: pageSection, section: sectionKey(s)})
 		}
 	})
@@ -293,7 +411,7 @@ func (a *app) withPlayedFrom(sections []spotify.HomeSection) []spotify.HomeSecti
 			return out
 		}
 	}
-	return append([]spotify.HomeSection{{Title: l10n.T("最近播放"), Recent: true, Total: len(a.playedFrom), Items: a.playedFrom}}, out...)
+	return append([]spotify.HomeSection{{Title: l10n.T("Recently played"), Recent: true, Total: len(a.playedFrom), Items: a.playedFrom}}, out...)
 }
 
 // firstThen returns front, then those of rest it lacks.
@@ -333,7 +451,7 @@ func (a *app) loadSection(key string) {
 	if !strings.HasPrefix(key, "spotify:section:") || a.sectionAll[key] != nil {
 		return
 	}
-	fetch(a, key, l10n.T("加载失败，请稍后再试"), func() ([]spotify.HomeItem, error) { return homeSectionItems(key) }, func(items []spotify.HomeItem) {
+	fetch(a, key, l10n.T("Could not load. Please try again later."), func() ([]spotify.HomeItem, error) { return homeSectionItems(key) }, func(items []spotify.HomeItem) {
 		if a.sectionAll == nil {
 			a.sectionAll = map[string][]spotify.HomeItem{}
 		}
@@ -345,7 +463,7 @@ func (a *app) loadSection(key string) {
 func (a *app) sectionPage(c *ui.Context) {
 	s := a.findSection(a.route.section)
 	if s == nil {
-		a.centered(c, l10n.T("这一栏已经不在首页了"), nil)
+		a.centered(c, l10n.T("This section is no longer on your home page"), nil)
 		return
 	}
 	items := s.Items
@@ -382,7 +500,7 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	if hovered {
 		bg = p.text.Alpha(0.06)
 	}
-	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
+	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
 	card.Children(func() {
 		radius := float32(6)
 		if it.Artist != nil {
@@ -431,7 +549,7 @@ func likedArt(c *ui.Context, radius, icon float32) {
 // greenPlay makes b Spotify's play button, which plays it: it rises into
 // view as shown turns true.
 func (a *app) greenPlay(c *ui.Context, b ui.Element, it *spotify.HomeItem, size float32, shown bool) {
-	b.Size(size, size).Radius(999).Center().FocusRing(false).Label(l10n.T("播放")).TextColor(ui.RGB(0, 0, 0)).
+	b.Size(size, size).Radius(999).Center().FocusRing(false).Label(l10n.T("Play")).TextColor(ui.RGB(0, 0, 0)).
 		Shadow(0, 8, 16, -6, ui.RGBA(0, 0, 0, 0.35))
 	fill := spotifyGreen
 	pose := ui.Pose{Fade: 1, Scale: 1, Y: 8}
@@ -478,7 +596,7 @@ func itemCover(it *spotify.HomeItem) string {
 func (a *app) itemNote(it *spotify.HomeItem, now time.Time) string {
 	switch {
 	case it.Artist != nil:
-		return l10n.T("艺人")
+		return l10n.T("Artist")
 	case it.Episode != nil:
 		var parts []string
 		if day, err := time.ParseInLocation(time.DateOnly, cmp.Or(it.Released, it.Episode.Released), time.Local); err == nil {
@@ -492,16 +610,16 @@ func (a *app) itemNote(it *spotify.HomeItem, now time.Time) string {
 			}
 		}
 		if m := (it.Episode.Duration + 30000) / 60000; m >= 60 {
-			parts = append(parts, fmt.Sprintf(l10n.T("%d 小时 %d 分钟"), m/60, m%60))
+			parts = append(parts, fmt.Sprintf(l10n.T("%d hr %d min"), m/60, m%60))
 		} else if m > 0 {
-			parts = append(parts, fmt.Sprintf(l10n.T("%d 分钟"), m))
+			parts = append(parts, fmt.Sprintf(l10n.T("%d min"), m))
 		}
 		return strings.Join(parts, " · ")
 	case it.List != nil:
 		pl := it.List
 		switch {
 		case pl.Liked():
-			return l10n.T("歌单")
+			return l10n.T("Playlist")
 		case strings.HasPrefix(pl.ID, "spotify:playlist:") && strings.TrimSpace(pl.Description) != "":
 			return strings.TrimSpace(pl.Description)
 		}
@@ -550,7 +668,7 @@ func (a *app) playArtist(uri string) {
 		pg, err := spotify.ArtistDetail(uri)
 		a.post(func() {
 			if err != nil {
-				a.toast = l10n.T("艺人加载失败")
+				a.toast = l10n.T("Could not load the artist")
 				return
 			}
 			a.artists[uri] = pg

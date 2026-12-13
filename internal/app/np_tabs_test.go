@@ -36,7 +36,7 @@ func TestPaneTabsStayPut(t *testing.T) {
 		_, tt := npTabsApp(t, w, size[1])
 		where := func() ui.Rect {
 			t.Helper()
-			r, ok := tt.Find("律动")
+			r, ok := tt.Find("Stage")
 			if !ok {
 				t.Fatal("no tabs")
 			}
@@ -48,7 +48,7 @@ func TestPaneTabsStayPut(t *testing.T) {
 		if c := first.X + first.W/2; c < w/2-1 || c > w/2+1 || first.Y+first.H > topBarHeight {
 			t.Fatalf("%v: tabs (%v) are not centered in the top bar", size, first)
 		}
-		for _, tab := range []string{"律动", "列表", "律动", "歌词"} {
+		for _, tab := range []string{"Stage", "List", "Stage", "Lyrics"} {
 			if err := tt.Click(tab); err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +56,7 @@ func TestPaneTabsStayPut(t *testing.T) {
 			if r := where(); r != first {
 				t.Fatalf("%v, on %s: tabs at %v, were at %v", size, tab, r, first)
 			}
-			if tab == "列表" {
+			if tab == "List" {
 				if row, ok := tt.Find("海屿你"); !ok || row.Y < first.Y+first.H {
 					t.Fatalf("%v: queue row (%v) starts above the tabs (%v)", size, row, first)
 				}
@@ -74,7 +74,7 @@ func TestPaneTabsFrames(t *testing.T) {
 	}
 	for _, size := range [][2]float32{{760, 800}, {910, 800}, {1200, 800}, {760, 560}} {
 		_, tt := npTabsApp(t, size[0], size[1])
-		for _, tab := range []string{"歌词", "律动", "列表"} {
+		for _, tab := range []string{"Lyrics", "Stage", "List"} {
 			tt.Click(tab)
 			tt.Advance(time.Second)
 			f, _ := os.Create(filepath.Join(dir, "np-"+strconv.Itoa(int(size[0]))+"x"+strconv.Itoa(int(size[1]))+"-"+tab+".png"))

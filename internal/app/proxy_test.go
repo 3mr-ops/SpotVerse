@@ -27,8 +27,8 @@ func TestProxySetting(t *testing.T) {
 	}
 
 	a := newTestApp()
-	tt := settingsTester(a)
-	click(t, tt, "代理地址")
+	tt := settingsTester(a, settingsSystem)
+	click(t, tt, "Proxy address")
 	tt.Type("127.0.0.1:7890")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

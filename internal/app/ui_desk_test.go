@@ -86,10 +86,11 @@ func TestDeskSettings(t *testing.T) {
 	}
 	a := newTestApp()
 	a.settings = defaultSettings()
+	a.settingsSection = settingsLyrics
 	a.open(route{page: pageSettings})
 	tt := ui.NewTester(a.view, 1200, 2000)
 	tt.Frame()
-	for _, label := range []string{"大", "蓝色", "下一句"} {
+	for _, label := range []string{"Large", "Blue", "Next line"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +104,7 @@ func TestDeskSettings(t *testing.T) {
 	if got := (&desk{a: a}).tint(); got != deskColors[5].color {
 		t.Errorf("words sung in %v, not the blue chosen", got)
 	}
-	if err := tt.Click("跟随封面"); err != nil {
+	if err := tt.Click("Follow the cover"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -133,7 +134,7 @@ func deskApp(t *testing.T) (*app, *desk, *ui.Tester) {
 // that unlocks them, and the button that closes them.
 func TestDeskLockAndClose(t *testing.T) {
 	a, _, tt := deskApp(t)
-	if err := tt.Click("锁定桌面歌词"); err != nil {
+	if err := tt.Click("Lock desktop lyrics"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.DeskLocked {
@@ -141,10 +142,10 @@ func TestDeskLockAndClose(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("关闭桌面歌词"); err == nil {
+	if err := tt.Click("Close desktop lyrics"); err == nil {
 		t.Fatal("locked, the controls still take clicks")
 	}
-	if err := tt.Click("解锁桌面歌词"); err != nil {
+	if err := tt.Click("Unlock desktop lyrics"); err != nil {
 		t.Fatal(err)
 	}
 	if a.settings.DeskLocked {
@@ -152,7 +153,7 @@ func TestDeskLockAndClose(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("关闭桌面歌词"); err != nil {
+	if err := tt.Click("Close desktop lyrics"); err != nil {
 		t.Fatal(err)
 	}
 	if a.settings.DeskLyrics {
@@ -168,7 +169,7 @@ func TestDeskBarButton(t *testing.T) {
 	a, tt, _ := playingApp()
 	tt.Frame()
 	for _, want := range []bool{true, false} {
-		if err := tt.Click("桌面歌词"); err != nil {
+		if err := tt.Click("Desktop lyrics"); err != nil {
 			t.Fatal(err)
 		}
 		if a.settings.DeskLyrics != want {
@@ -254,10 +255,11 @@ func TestDeskFrameBudget(t *testing.T) {
 func TestDeskAlternatingStyle(t *testing.T) {
 	a, d, _ := deskApp(t)
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settingsSection = settingsLyrics
 	a.open(route{page: pageSettings})
 	st := ui.NewTester(a.view, 1200, 2000)
 	st.Frame()
-	if err := st.Click("双行交替"); err != nil {
+	if err := st.Click("Two lines"); err != nil {
 		t.Fatal(err)
 	}
 	st.Frame()
@@ -353,6 +355,7 @@ func TestDeskFrames(t *testing.T) {
 	}
 	a.settings.DeskStyle = "alternate" // the settings without the second row's
 
+	a.settingsSection = settingsLyrics
 	a.open(route{page: pageSettings})
 	tt := ui.NewTester(a.view, 1000, 1000)
 	tt.Frame()

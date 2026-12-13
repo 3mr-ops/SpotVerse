@@ -118,3 +118,37 @@ func TestLastTrackResolvesTheFirstAhead(t *testing.T) {
 	p.PlayQueue([]spotify.Track{{ID: "1", Episode: true}, {ID: "2", Episode: true}}, 1)
 	until("track 1 resolved ahead", func() bool { return p.upNext.id == "1" && p.upNext.m != nil })
 }
+
+// A buffered track reuses its media element and a failed standby loads normally.
+func TestPreparedAudioHandoff(t *testing.T) {
+	w := &Web{cmds: make(chan string, 16), outs: map[int]*webOut{}}
+	media := &spotify.Media{Manifest: "#EXTM3U\n", Duration: time.Minute}
+	w.prepare(media)
+	prepared := w.prepared
+	if got := <-w.cmds; got != "vinyl.load(1,null,0,true)" {
+		t.Fatal(got)
+	}
+	if got := w.Open(media); got != prepared || <-w.cmds != "vinyl.activate(1,0)" {
+		t.Fatal("buffered output was replaced instead of activated")
+	}
+	w.prepare(media)
+	w.prepared.event("error", 0, "could not buffer", 0)
+	if got := w.Open(media).(*webOut); got.gen != 3 || w.out(2) != nil {
+		t.Fatal("failed standby was reused")
+	}
+}
+
+// Connect publishes the rest of the queue after opening the first song.
+func TestConnectQueuePreparesTheNextSong(t *testing.T) {
+	p, _, until := aheadPlayer(t)
+	first, next := spotify.Track{ID: "first"}, spotify.Track{ID: "next"}
+	p.ApplyConnect(first, 0, false)
+	until("first track playing", func() bool { return p.out != nil })
+	p.ConnectQueue([]spotify.Track{first, next})
+	until("Connect successor buffered", func() bool { return p.Web.prepared != nil })
+	prepared := p.Web.prepared
+	p.ApplyConnect(next, 0, false)
+	if p.out != prepared || p.track.ID != next.ID {
+		t.Fatal("Connect rebuilt the player at the track boundary")
+	}
+}

@@ -16,7 +16,7 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	tr := spotify.Track{ID: "7", Name: "宝船", Duration: 200000}
-	a.pl.Cue([]spotify.Track{tr, {ID: "8", Name: "下一首"}})
+	a.pl.Cue([]spotify.Track{tr, {ID: "8", Name: "Next"}})
 	a.pl.SetLyrics(nil)
 	// A real audio clock advanced during slow race rendering and looked like seeking.
 	a.pl.Hold(0)
@@ -24,7 +24,7 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	bar, ok := tt.Find("播放进度")
+	bar, ok := tt.Find("Playback position")
 	if !ok {
 		t.Fatal("no progress bar")
 	}

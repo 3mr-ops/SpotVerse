@@ -63,6 +63,9 @@ var (
 	// The ways a music video shows: filling the window and back to its
 	// place by the lyrics, into full screen and out of it.
 	iconExpand         = strokeIcon(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>`)
+	iconMini           = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11" y="11" width="7" height="5" rx="1"/>`)
+	iconTaskbarPlayer  = strokeIcon(`<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M7 10v4m3-5v6m4-4v2m3-3v4"/>`)
+	iconSidebar        = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M5.5 8h1m-1 4h1m-1 4h1"/>`)
 	iconShrink         = strokeIcon(`<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/>`)
 	iconFullScreen     = strokeIcon(`<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`)
 	iconMinus          = strokeIcon(`<path d="M5 12h14"/>`)
@@ -78,4 +81,12 @@ var (
 	iconTablet   = strokeIcon(`<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M12 17h.01"/>`)
 	iconSpeaker  = strokeIcon(`<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><circle cx="12" cy="14" r="3.5"/><path d="M12 7h.01"/>`)
 	iconTV       = strokeIcon(`<rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17.5V21"/>`)
+)
+
+var (
+	iconCoverMode     = strokeIcon(`<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/>`)
+	iconTurntableMode = strokeIcon(`<rect x="2.5" y="3" width="19" height="18" rx="3"/><circle cx="10" cy="12" r="5"/><path d="M18 7v5l-3 4m-5-4h.01"/>`)
+	iconCassetteMode  = strokeIcon(`<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="6" y="8" width="12" height="4" rx="2"/><path d="m6 19 2-4h8l2 4"/>`)
+	iconRecordMode    = strokeIcon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/>`)
+	iconDiscMode      = strokeIcon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/><path d="m15 9 2-2m-8 8-2 2"/>`)
 )

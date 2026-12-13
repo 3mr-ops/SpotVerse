@@ -46,7 +46,7 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 		panel.MinWidth(180).MaxWidth(260).Margin(-6, 0, 0, 4).
 			Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, Enter: &ui.Motion{Scale: 0.96}})
 	} else {
-		panel.MinWidth(216).MaxWidth(280).Margin(6, 0, 0, 0).Label(l10n.T("更多")).
+		panel.MinWidth(216).MaxWidth(280).Margin(6, 0, 0, 0).Label(l10n.T("More")).
 			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Scale: 0.96}})
 	}
 	var hasItem, needSep bool
@@ -105,7 +105,7 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 
 // songMenu is three dots that open the menu of tr.
 func (a *app) songMenu(c *ui.Context, tr *spotify.Track, size float32, color ui.Color) ui.Element {
-	b := iconButton(c, iconMore, size, color, l10n.T("更多"))
+	b := iconButton(c, iconMore, size, color, l10n.T("More"))
 	b.Menu(a.songItems(tr, ""))
 	return b
 }
@@ -117,7 +117,7 @@ func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32,
 	wrap := ui.Themed(c, nowPlayingDarkTheme()).Background(ui.Transparent)
 	wrap.Children(func() {
 		m := ui.MenuBase(c.Key("np-song-menu"), &a.npSongMenuOpen)
-		styleRoundButton(m.Trigger, size, color, l10n.T("更多"), m.Open()).FocusRing(false).
+		styleRoundButton(m.Trigger, size, color, l10n.T("More"), m.Open()).FocusRing(false).
 			Children(func() { ui.Icon(c, iconMore).Size(size, size) })
 		m.Popup(func(panel ui.Element) {
 			a.buildSongItems(newGlassMenuBuilder(c, m, tint, panel, false), tr, "")
@@ -144,41 +144,41 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		// when Spotify Connect could not take it and said why, such as
 		// while it reconnects: saying it was queued hid that it was not.
 		queued := a.pl.Current() != nil
-		if b.item(l10n.T("下一首播放")) {
+		if b.item(l10n.T("Play next")) {
 			a.pl.PlayNext(*tr)
 			if queued && a.toast == "" {
-				a.toast = l10n.T("将在下一首播放")
+				a.toast = l10n.T("Playing next")
 			}
 		}
-		if b.item(l10n.T("添加到待播清单")) {
+		if b.item(l10n.T("Add to queue")) {
 			switch {
 			case !a.pl.AddToQueue(*tr):
-				a.toast = l10n.T("歌曲已在待播清单中")
+				a.toast = l10n.T("This song is already in the queue")
 			case queued && a.toast == "":
-				a.toast = l10n.T("已添加到待播清单")
+				a.toast = l10n.T("Added to queue")
 			}
 		}
-		if !tr.Episode && b.item(l10n.T("开启电台")) {
+		if !tr.Episode && b.item(l10n.T("Start radio")) {
 			a.startRadio(tr.URI(), tr.Name)
 		}
 		b.separator()
 	}
-	if b.item(l10n.T("复制歌名")) {
+	if b.item(l10n.T("Copy song name")) {
 		copyText(tr.Name)
 	}
-	if b.item(l10n.T("复制歌名和歌手")) {
+	if b.item(l10n.T("Copy song and artist")) {
 		copyText(tr.Name + " - " + tr.ArtistNames())
 	}
 	b.separator()
-	if b.item(l10n.T("复制链接")) {
+	if b.item(l10n.T("Copy link")) {
 		copyText(tr.URL())
 	}
 	// The lyrics are the playing song's alone: only it has them loaded.
 	if cur := a.pl.Current(); cur != nil && cur.ID == tr.ID {
 		if lines, _ := a.pl.Lyrics(); len(lines) > 0 {
-			name := "复制歌词"
+			name := "Copy lyrics"
 			if tr.Episode {
-				name = "复制字幕"
+				name = "Copy transcript"
 			}
 			if b.item(l10n.T(name)) {
 				copyText(lyricsText(lines))
@@ -186,20 +186,20 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		}
 	}
 	b.separator()
-	if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("查看歌曲")) {
+	if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("Go to song")) {
 		a.goTo(here)
 	}
-	if !tr.Episode && tr.ID != "" && b.item(l10n.T("查看制作人员")) {
+	if !tr.Episode && tr.ID != "" && b.item(l10n.T("Show credits")) {
 		a.showCredits(tr)
 	}
 	for _, ar := range tr.Artists {
-		if ar.ID != "" && b.item(l10n.T("查看歌手：")+ar.Name) {
+		if ar.ID != "" && b.item(l10n.T("Go to artist: ")+ar.Name) {
 			a.openArtist(ar.ID)
 		}
 	}
-	album := l10n.T("查看专辑：")
+	album := l10n.T("Go to album: ")
 	if tr.Episode {
-		album = l10n.T("查看播客：")
+		album = l10n.T("Go to podcast: ")
 	}
 	if tr.Album.ID != "" && a.route != (route{page: pagePlaylist, playlist: tr.Album.ID}) && b.item(album+tr.Album.Name) {
 		a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})

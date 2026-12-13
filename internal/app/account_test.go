@@ -27,15 +27,15 @@ func TestAccountMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.accountOpen || !tt.HasText("退出登录") {
+	if !a.accountOpen || !tt.HasText("Sign out") {
 		t.Fatalf("menu not open: %v", a.accountOpen)
 	}
-	if !tt.Focused("个人主页") {
+	if !tt.Focused("Profile") {
 		t.Fatal("the first item has no focus")
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if !tt.Focused("设置…") {
+	if !tt.Focused("Settings…") {
 		t.Fatal("Down did not move to the settings")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -71,7 +71,7 @@ func TestAccountMenuDividerStays(t *testing.T) {
 
 		// The rows a little above the sign-out item, halfway across the
 		// menu: the separator's, a step lighter than the panel's fill.
-		signOut, ok := tt.Find("退出登录")
+		signOut, ok := tt.Find("Sign out")
 		if !ok {
 			t.Fatal("no sign-out item")
 		}

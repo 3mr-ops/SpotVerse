@@ -124,6 +124,24 @@ func TestConnectCrossfadeWaitsForMatchingAdvance(t *testing.T) {
 	}
 }
 
+// Connect prestarts only the track confirmed by the active state machine.
+func TestConfirmGaplessUsesConnectAdvance(t *testing.T) {
+	a := testConnectApp(t)
+	a.connect.ref = &spotify.ConnectRef{Index: 0}
+	machine := []byte(`{"state_machine_id":"m","states":[{"state_id":"s1","track":0,"transitions":{"advance":{"state_index":1}}},{"state_id":"s2","track":1}],"tracks":[{"metadata":{"uri":"spotify:track:one"}},{"metadata":{"uri":"spotify:track:two"}}]}`)
+	if err := json.Unmarshal(machine, &a.connect.machine); err != nil {
+		t.Fatal(err)
+	}
+	first, next := spotify.Track{ID: "one"}, spotify.Track{ID: "two"}
+	if !a.confirmGapless(first, next) || a.confirmGapless(first, spotify.Track{ID: "three"}) {
+		t.Fatal("the queued track did not have to match the confirmed transition")
+	}
+	a.connect.ref.Paused = true
+	if a.confirmGapless(first, next) {
+		t.Fatal("a paused Connect track armed a successor")
+	}
+}
+
 // Extended state machines update the visible queue without restarting the current audio.
 func TestConnectAdoptsExtendedQueue(t *testing.T) {
 	a := testConnectApp(t)
@@ -145,12 +163,12 @@ func TestConnectDeviceMenu(t *testing.T) {
 	a.connect.cluster = cluster
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	saveTestFrame(t, tt, "connect-menu.png")
-	if err := tt.Click(l10n.T("此电脑") + " · " + appName); err != nil {
+	if err := tt.Click(l10n.T("This computer") + " · " + appName); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -366,14 +384,14 @@ func TestConnectQueueWhileReconnectingSaysSo(t *testing.T) {
 	a.route = route{page: pagePlaylist, playlist: "42"}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	for _, item := range []string{"下一首播放", "添加到待播清单"} {
+	for _, item := range []string{"Play next", "Add to queue"} {
 		if err := tt.RightClick("Two"); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.ChooseMenuItem(item); err != nil {
 			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 		}
-		if !tt.HasText("Connect 正在重连，请稍后") || tt.HasText("将在下一首播放") || tt.HasText("已添加到待播清单") {
+		if !tt.HasText("Connect is reconnecting. Please wait.") || tt.HasText("Playing next") || tt.HasText("Added to queue") {
 			t.Fatalf("%s did not say to wait, or said it queued", item)
 		}
 		tt.Advance(10 * time.Second)
@@ -395,7 +413,7 @@ func TestConnectCastDevicesMenuOrderAndTransfer(t *testing.T) {
 	)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 15; i++ {
@@ -478,7 +496,7 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 	tt.Frame()
 
 	// Opening the popover on the main bar closes it automatically when entering Now Playing.
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -511,15 +529,15 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 			t.Fatalf("%s: entering Now Playing left connect popover open", pane.name)
 		}
 
-		muteRect, ok := tt.Find(l10n.T("静音"))
+		muteRect, ok := tt.Find(l10n.T("Mute"))
 		if !ok {
 			t.Fatalf("%s: mute button not found", pane.name)
 		}
-		volRect, ok := tt.Find(l10n.T("音量"))
+		volRect, ok := tt.Find(l10n.T("Volume"))
 		if !ok {
 			t.Fatalf("%s: volume slider not found", pane.name)
 		}
-		devRect, ok := tt.Find(l10n.T("播放设备"))
+		devRect, ok := tt.Find(l10n.T("Devices"))
 		if !ok {
 			t.Fatalf("%s: connect device button not found", pane.name)
 		}
@@ -534,7 +552,7 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 			saveTestFrame(t, tt, "np-connect-queue.png")
 		}
 
-		if err := tt.Click(l10n.T("播放设备")); err != nil {
+		if err := tt.Click(l10n.T("Devices")); err != nil {
 			t.Fatalf("%s: click device button: %v", pane.name, err)
 		}
 		tt.Frame()
@@ -560,7 +578,7 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 		<-a.connect.jobs
 
 		// Reopen, then leave Now Playing to verify automatic close on exit.
-		if err := tt.Click(l10n.T("播放设备")); err != nil {
+		if err := tt.Click(l10n.T("Devices")); err != nil {
 			t.Fatalf("%s: reopen device popover: %v", pane.name, err)
 		}
 		tt.Frame()
@@ -578,7 +596,7 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if _, ok := tt.Find(l10n.T("播放设备")); ok {
+	if _, ok := tt.Find(l10n.T("Devices")); ok {
 		t.Fatal("stage pane should not show the playback device button")
 	}
 
@@ -588,9 +606,9 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 	a.npPane = paneLyrics
 	tt.SetSize(700, 600)
 	tt.Frame()
-	muteR, okM := tt.Find(l10n.T("静音"))
-	volR, okV := tt.Find(l10n.T("音量"))
-	devR, okD := tt.Find(l10n.T("播放设备"))
+	muteR, okM := tt.Find(l10n.T("Mute"))
+	volR, okV := tt.Find(l10n.T("Volume"))
+	devR, okD := tt.Find(l10n.T("Devices"))
 	if !okM || !okV || !okD {
 		t.Fatalf("narrow window missing controls: mute=%v vol=%v dev=%v", okM, okV, okD)
 	}
@@ -601,7 +619,7 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 	// Without Connect, the button stays hidden in Now Playing.
 	a.connect = nil
 	tt.Frame()
-	if _, ok := tt.Find(l10n.T("播放设备")); ok {
+	if _, ok := tt.Find(l10n.T("Devices")); ok {
 		t.Fatal("device button shown when Connect is nil")
 	}
 }

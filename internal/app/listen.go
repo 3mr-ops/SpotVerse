@@ -183,7 +183,7 @@ func (a *app) heard(gen int, src shazam.Source, h heard) {
 		l.tracks = rankMatches(h.match, h.tracks)
 		l.exact = len(l.tracks) > 0 && matchScore(h.match, &l.tracks[0]) >= exactScore
 		if h.err != nil {
-			l.err = l10n.T("在 Spotify 上查找失败，请稍后再试")
+			l.err = l10n.T("Couldn't search Spotify. Try again later.")
 		}
 		return
 	}
@@ -195,23 +195,23 @@ func listenError(err error, src shazam.Source) string {
 	var busy *shazam.BusyError
 	switch {
 	case errors.Is(err, shazam.ErrNoMatch):
-		return l10n.T("没有识别出这首歌，换一段再试试")
+		return l10n.T("Couldn't identify this song. Try another part of it.")
 	case errors.Is(err, errSilent) && src == shazam.Microphone:
-		return l10n.T("没有听到声音，请检查麦克风是否打开、是否允许使用")
+		return l10n.T("Nothing heard. Check that the microphone is on and allowed.")
 	case errors.Is(err, errSilent):
-		return l10n.T("没有听到声音，请先在其他应用里播放音乐")
+		return l10n.T("Nothing heard. Play music in another app first.")
 	case errors.Is(err, shazam.ErrNoDevice) && src == shazam.Microphone:
-		return l10n.T("没有找到麦克风")
+		return l10n.T("No microphone found")
 	case errors.Is(err, shazam.ErrNoDevice):
-		return l10n.T("没有找到播放设备")
+		return l10n.T("No playback device found")
 	case errors.Is(err, shazam.ErrNoRecording):
-		return l10n.T("这个系统暂不支持录音")
+		return l10n.T("Recording isn't supported on this system yet")
 	case errors.Is(err, errRecording):
-		return l10n.T("录音失败，请检查声音设备后再试")
+		return l10n.T("Couldn't record. Check your sound device and try again.")
 	case errors.As(err, &busy):
-		return l10n.T("Shazam 暂时繁忙，请稍后再试")
+		return l10n.T("Shazam is busy. Try again later.")
 	}
-	return l10n.T("识别失败，请检查网络后再试")
+	return l10n.T("Couldn't identify. Check your connection and try again.")
 }
 
 // exactScore is the score of a track whose title and artist are the

@@ -43,7 +43,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("开启刘海播放器"); err != nil {
+	if err := tt.Click("Enable the notch player"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.Notch || n.hello {
@@ -52,7 +52,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 
 	// Turned off again, it does not greet the next song.
 	a.settings.Notch = false
-	a.pl.Cue([]spotify.Track{{ID: "8", Name: "下一首", Duration: 200000}})
+	a.pl.Cue([]spotify.Track{{ID: "8", Name: "Next", Duration: 200000}})
 	a.pl.Attach(out)
 	a.syncWindows()
 	if n.hello {
@@ -100,9 +100,9 @@ func TestNotchWidthSlider(t *testing.T) {
 	n := &notch{a: a, real: true, w0: 185, h0: 32, winW: notchOpenMax + 60, winH: 240, open: true}
 	a.notch = n
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "宝船", Duration: 200000}})
-	tt := settingsTester(a)
+	tt := settingsTester(a, settingsLyrics)
 	// The row says the slider's name too: find the slider itself.
-	s, ok := tt.AccessByRole(ui.RoleSlider, "展开宽度")
+	s, ok := tt.AccessByRole(ui.RoleSlider, "Expanded width")
 	if !ok {
 		t.Fatal("no width slider")
 	}
@@ -136,8 +136,8 @@ func TestNotchWingSlider(t *testing.T) {
 	n := &notch{a: a, real: true, w0: 185, h0: 32, winW: notchOpenMax + 60, winH: 240}
 	a.notch = n
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "宝船", Duration: 200000}})
-	tt := settingsTester(a)
-	s, ok := tt.AccessByRole(ui.RoleSlider, "常驻宽度")
+	tt := settingsTester(a, settingsLyrics)
+	s, ok := tt.AccessByRole(ui.RoleSlider, "Resting width")
 	if !ok {
 		t.Fatal("no resting-width slider")
 	}

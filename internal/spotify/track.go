@@ -1,9 +1,9 @@
 package spotify
 
 import (
+	"encoding/json"
 	"log"
 	"slices"
-	"strconv"
 	"sync"
 )
 
@@ -65,10 +65,10 @@ func TrackDetail(id string) (*TrackPage, error) {
 	wg.Go(func() { recs, recErr = recommended(uri) })
 	var res struct {
 		TrackUnion struct {
-			URI         string `json:"uri"`
-			Name        string `json:"name"`
-			Duration    millis `json:"duration"`
-			Playcount   string `json:"playcount"`
+			URI         string      `json:"uri"`
+			Name        string      `json:"name"`
+			Duration    millis      `json:"duration"`
+			Playcount   json.Number `json:"playcount"`
 			Playability struct {
 				Playable bool `json:"playable"`
 			} `json:"playability"`
@@ -106,7 +106,7 @@ func TrackDetail(id string) (*TrackPage, error) {
 		Year:        al.Date.Year,
 		Recommended: recs,
 	}
-	pg.Plays, _ = strconv.ParseInt(t.Playcount, 10, 64)
+	pg.Plays, _ = t.Playcount.Int64()
 	for _, ar := range append(t.FirstArtist.Items, t.OtherArtists.Items...) {
 		pg.Track.Artists = append(pg.Track.Artists, Artist{ID: idOf(ar.URI), Name: ar.Profile.Name})
 	}
@@ -127,6 +127,33 @@ func TrackDetail(id string) (*TrackPage, error) {
 
 // recommended returns songs like the track uri, as its page on the web
 // player lists them.
+// RelatedTracks returns the same song recommendations used on the track page.
+func RelatedTracks(uri string) ([]Track, error) { return recommended(uri) }
+
+// TrackRowInfo is the metadata shared by compact track rows.
+type TrackRowInfo struct {
+	Plays int64
+	Album Album
+}
+
+// TrackRowDetails fills gaps in track lists with one request per visible track.
+func TrackRowDetails(uri string) (TrackRowInfo, error) {
+	var res struct {
+		Track struct {
+			Plays json.Number `json:"playcount"`
+			Album struct {
+				URI  string `json:"uri"`
+				Name string `json:"name"`
+			} `json:"albumOfTrack"`
+		} `json:"trackUnion"`
+	}
+	if err := query("getTrack", map[string]any{"uri": uri}, &res); err != nil {
+		return TrackRowInfo{}, err
+	}
+	plays, _ := res.Track.Plays.Int64()
+	return TrackRowInfo{Plays: plays, Album: Album{ID: res.Track.Album.URI, Name: res.Track.Album.Name}}, nil
+}
+
 func recommended(uri string) ([]Track, error) {
 	var res struct {
 		SeoRecommendedTrack struct {

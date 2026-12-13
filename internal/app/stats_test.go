@@ -9,13 +9,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
 // statsSong is a song of the stats tests, by artist ar on album al.
 func statsSong(id, name, ar, al string) spotify.Track {
 	return spotify.Track{ID: id, Name: name, Duration: 200000,
-		Artists: []spotify.Artist{{ID: ar, Name: "歌手" + ar}}, Album: spotify.Album{ID: "spotify:album:" + al, Name: "专辑" + al}}
+		Artists: []spotify.Artist{{ID: ar, Name: "Artist [2]" + ar}}, Album: spotify.Album{ID: "spotify:album:" + al, Name: "Album" + al}}
 }
 
 // A song counts once it has been heard 30 seconds, or half of a short one,
@@ -138,7 +139,7 @@ func TestStatsPage(t *testing.T) {
 	if _, ok := tt.Find("晴天"); ok {
 		t.Fatal("a song played a year ago is among the last four weeks'")
 	}
-	if err := tt.Click("全部"); err != nil {
+	if err := tt.Click(l10n.T("All")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -154,5 +155,22 @@ func TestStatsPage(t *testing.T) {
 	tt.Frame()
 	if a.route.page != pageArtist || a.route.artist != "spotify:artist:3" {
 		t.Errorf("clicking the top artist opens %+v", a.route)
+	}
+}
+
+// The recent view ranks by last play, independently of total listening counts.
+func TestStatsRecency(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	old := statsSong("old", "Old", "a", "x")
+	newer := statsSong("new", "New", "b", "y")
+	notes := []playNote{
+		{At: now.Add(-time.Hour), Track: old},
+		{At: now.Add(-time.Minute), Track: old},
+		{At: now, Track: newer},
+	}
+	top, recent := tally(notes, time.Time{}), tallyBy(notes, time.Time{}, true)
+	if top.songs[0].ID != old.ID || recent.songs[0].ID != newer.ID ||
+		recent.artists[0].ID != artistURI(newer.Artists[0].ID) || recent.albums[0].ID != newer.Album.ID {
+		t.Fatalf("the most-played and recent sorts disagree with the listen dates")
 	}
 }

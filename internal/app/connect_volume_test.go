@@ -326,7 +326,7 @@ func TestMuteButtonSyncsLocalAndRemoteVolume(t *testing.T) {
 	connectVolume = func(*spotify.Connect, string, float64) error { return nil }
 
 	tr := spotify.Track{ID: "1", Name: "Song", Artists: []spotify.Artist{{Name: "Artist"}}, Duration: 200000}
-	muteLabel := l10n.T("静音")
+	muteLabel := l10n.T("Mute")
 
 	// Case 1: local playback without Connect.
 	a := newTestApp()
@@ -426,11 +426,11 @@ func TestConnectLocalRowClickDefersVolumeRestore(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click(l10n.T("播放设备")); err != nil {
+	if err := tt.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click(l10n.T("此电脑") + " · " + appName); err != nil {
+	if err := tt.Click(l10n.T("This computer") + " · " + appName); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -463,11 +463,11 @@ func TestConnectLocalRowClickDefersVolumeRestore(t *testing.T) {
 
 	tb := ui.NewTester(b.view, 1200, 800)
 	tb.Frame()
-	if err := tb.Click(l10n.T("播放设备")); err != nil {
+	if err := tb.Click(l10n.T("Devices")); err != nil {
 		t.Fatal(err)
 	}
 	tb.Frame()
-	if err := tb.Click(l10n.T("此电脑") + " · " + appName); err != nil {
+	if err := tb.Click(l10n.T("This computer") + " · " + appName); err != nil {
 		t.Fatal(err)
 	}
 	tb.Frame()

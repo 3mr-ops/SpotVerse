@@ -12,6 +12,7 @@ func TestCacheSizeChosen(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.cacheUsed = 0
+	a.settingsSection = settingsSystem
 	a.open(route{page: pageSettings})
 	// The desk lyrics gained a row, sinking the cache's size deeper; stay
 	// above the player bar at the bottom.

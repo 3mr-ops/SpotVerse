@@ -18,7 +18,7 @@ func TestRelinkedSongKeepsItsHeart(t *testing.T) {
 	tr := spotify.Track{ID: "played", LinkedFrom: "asked", Name: "Wrong World"}
 	tt := ui.NewTester(func(c *ui.Context) { a.likeButton(c, &tr, 22, ui.RGB(0, 0, 0)) }, 100, 100)
 	tt.Frame()
-	if _, ok := tt.Find("取消喜欢"); !ok {
+	if _, ok := tt.Find("Unlike"); !ok {
 		t.Fatal("heart shows the song as not liked")
 	}
 	sent := make(chan string, 1)

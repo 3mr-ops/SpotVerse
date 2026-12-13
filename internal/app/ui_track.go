@@ -14,6 +14,70 @@ import (
 // trackDetail loads a track's page; tests replace it.
 var trackDetail = spotify.TrackDetail
 
+type streamRequest struct{ id, uri string }
+
+func (a *app) trackRowMetadata(tr *spotify.Track) (spotify.Album, string) {
+	album := tr.Album
+	if tr.ID == "" || tr.Episode {
+		return album, ""
+	}
+	info, requested := a.streamDetails[tr.ID]
+	if page := a.tracks[tr.ID]; page != nil {
+		if page.Plays > 0 {
+			info.Plays = page.Plays
+		}
+		if page.Track.Album.Name != "" {
+			info.Album = page.Track.Album
+		}
+	}
+	if album.Name == "" && info.Album.Name != "" {
+		album.Name = info.Album.Name
+		if info.Album.ID != "" {
+			album.ID = info.Album.ID
+		}
+	}
+	if !requested && (info.Plays <= 0 || album.Name == "") && a.win != nil && len(a.streamRequests) < 48 {
+		if a.streamDetails == nil {
+			a.streamDetails = make(map[string]spotify.TrackRowInfo)
+		}
+		a.streamDetails[tr.ID] = spotify.TrackRowInfo{}
+		a.streamRequests = append(a.streamRequests, streamRequest{tr.ID, tr.URI()})
+		a.fetchStreamDetails()
+	}
+	return album, formatStreamCount(info.Plays)
+}
+
+func (a *app) fetchStreamDetails() {
+	for a.streamFetching < 3 && len(a.streamRequests) > 0 {
+		request := a.streamRequests[0]
+		a.streamRequests = a.streamRequests[1:]
+		a.streamFetching++
+		go func() {
+			details, _ := spotify.TrackRowDetails(request.uri)
+			a.post(func() {
+				a.streamFetching--
+				a.streamDetails[request.id] = details
+				a.fetchStreamDetails()
+			})
+		}()
+	}
+}
+
+func formatStreamCount(count int64) string {
+	if count <= 0 {
+		return ""
+	}
+	digits := strconv.FormatInt(count, 10)
+	var grouped strings.Builder
+	for i, digit := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			grouped.WriteByte(',')
+		}
+		grouped.WriteRune(digit)
+	}
+	return grouped.String()
+}
+
 // loadTrack loads the page of track id, unless it has.
 func (a *app) loadTrack(id string) {
 	if a.tracks == nil {
@@ -30,7 +94,7 @@ func (a *app) loadTrack(id string) {
 			delete(a.loadingTr, id)
 			if err != nil {
 				log.Printf("track %s: %v", id, err)
-				a.trErr[id] = l10n.T("歌曲加载失败，请稍后再试")
+				a.trErr[id] = l10n.T("Could not load the song. Please try again later.")
 				return
 			}
 			a.tracks[id] = pg
@@ -73,24 +137,25 @@ func (a *app) trackHeader(c *ui.Context, pg *spotify.TrackPage) {
 						a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
 					}
 				}
+				if count := formatStreamCount(pg.Plays); count != "" {
+					ui.Text(c, count).Direction(ui.LeftToRight).FontFeatures("tnum").MarginStart(22).
+						FontSize(13).TextColor(p.muted).SingleLine().Shrink(0)
+				}
 				var meta []string
 				if pg.Year > 0 {
 					meta = append(meta, strconv.Itoa(pg.Year))
 				}
 				meta = append(meta, clock(tr.Length()))
-				if pg.Plays > 0 {
-					meta = append(meta, plays(float64(pg.Plays))+l10n.T(" 次播放"))
-				}
 				ui.Text(c, " · "+strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted).Shrink(0)
 			})
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, l10n.T("播放"), p.accent, p.onAccent).Clicked() && tr.Playable() {
+				if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() && tr.Playable() {
 					// The track, then songs like it.
 					a.playQueue(append([]spotify.Track{*tr}, pg.Recommended...), 0)
 				}
-				label := l10n.T("电台")
+				label := l10n.T("Radio")
 				if a.radioStarting == radioName(tr.URI(), tr.Name) {
-					label = l10n.T("正在开启…")
+					label = l10n.T("Starting…")
 				}
 				if pillButton(c.Key("radio"), iconRadio, label, p.hover.Over(p.bg), p.text).Clicked() {
 					a.startRadio(tr.URI(), tr.Name)
@@ -101,7 +166,7 @@ func (a *app) trackHeader(c *ui.Context, pg *spotify.TrackPage) {
 		})
 	})
 	if len(pg.Recommended) > 0 {
-		ui.Box(c).PaddingX(12).Children(func() { a.section(c, l10n.T("推荐")) })
+		ui.Box(c).PaddingX(12).Children(func() { a.section(c, l10n.T("Recommended")) })
 	}
 }
 
@@ -110,11 +175,11 @@ func (a *app) trackHeader(c *ui.Context, pg *spotify.TrackPage) {
 func (a *app) trackFooter(c *ui.Context, pg *spotify.TrackPage) {
 	ui.Column(c).PaddingX(12).Children(func() {
 		if cr := a.credits[pg.Track.ID]; cr != nil && len(cr.Groups) > 0 {
-			a.section(c, l10n.T("制作人员"))
+			a.section(c, l10n.T("Credits"))
 			a.creditGroups(c.Key("credits"), cr, func(artist string) { a.goTo(route{page: pageArtist, artist: artist}) })
 		}
 		if len(pg.Popular) > 0 {
-			a.section(c, pg.Artist.Name+l10n.T(" 的热门作品"))
+			a.section(c, pg.Artist.Name+l10n.T(": popular releases"))
 			cols := a.columns(c, 150)
 			ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
 				for i := range pg.Popular[:min(len(pg.Popular), cols)] {

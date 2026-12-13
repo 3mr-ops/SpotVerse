@@ -51,10 +51,10 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 		return
 	}
 	w, _ := c.Size()
-	inner := w - sidebarWidth - 2*pagePad
+	inner := w - a.sidebarSize() - 2*pagePad
 	still := c.Preferences().ReduceMotion
 	art := a.art.get(spotify.Sized(songs[0].Album.PicURL, 600), true)
-	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label(l10n.T("每日推荐")).TextColor(white)
+	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label(l10n.T("Daily picks")).TextColor(white)
 	hovered := card.Hovered()
 	ours, playing := a.dailyPlaying()
 
@@ -116,11 +116,11 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, dailyPadX).Gap(28).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
 				ui.Text(c, dailyDate(now)+" · "+a.dailyNote()).FontSize(12).FontWeight(600).LetterSpacing(0.3).TextColor(white.Alpha(0.66)).MaxLines(1)
-				ui.Text(c, l10n.T("每日推荐")).FontSize(32).FontWeight(800).LetterSpacing(-0.8).LineHeight(1.15)
+				ui.Text(c, l10n.T("Daily picks")).FontSize(32).FontWeight(800).LetterSpacing(-0.8).LineHeight(1.15)
 				ui.Text(c, dailyArtists(songs)).FontSize(13).TextColor(white.Alpha(0.8)).MaxLines(1)
 				ui.Row(c).Gap(10).Margin(12, 0, 0, 0).Children(func() {
 					a.dailyPlayButton(c.Key("play"), songs, ours, playing)
-					if a.profile == nil && pillButton(c.Key("login"), iconUser, l10n.T("登录"), white.Alpha(0.16), white).Clicked() {
+					if a.profile == nil && pillButton(c.Key("login"), iconUser, l10n.T("Sign in"), white.Alpha(0.16), white).Clicked() {
 						a.openLogin()
 					}
 				})
@@ -291,7 +291,7 @@ func dailyArtists(songs []spotify.Track) string {
 	if !l10n.Chinese() && l10n.Language() != l10n.LangJA {
 		separator = ", "
 	}
-	return fmt.Sprintf(l10n.T("%s等%s"), strings.Join(names, separator), l10n.Count("songCount", len(songs)))
+	return fmt.Sprintf(l10n.T("%s and more · %s"), strings.Join(names, separator), l10n.Count("songCount", len(songs)))
 }
 
 // dailyPlayButton plays the day's songs; while they play it says so, its
@@ -304,22 +304,22 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 	if b.Hovered() {
 		fill = ui.Hex("#f2f2f4")
 	}
-	b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
+	a.glassHighlight(b, b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.95
 	}
 	b.AnimatePose(pose, ui.Snappy)
-	label := l10n.T("播放")
+	label := l10n.T("Play")
 	// As wide hovered as not, its icon and its four characters: narrower,
 	// it would leave the pointer, and flicker between the two.
 	switch {
 	case playing && b.Hovered():
-		label = l10n.T("暂停播放")
+		label = l10n.T("Pause [2]")
 	case playing:
-		label = l10n.T("正在播放")
+		label = l10n.T("Now Playing")
 	case ours:
-		label = l10n.T("继续播放")
+		label = l10n.T("Resume")
 	}
 	b.Label(label)
 	b.Children(func() {
@@ -364,7 +364,7 @@ func (a *app) dailyPicks(c *ui.Context, songs []spotify.Track, ours bool) {
 			if row.Hovered() {
 				bg = white.Alpha(0.1)
 			}
-			row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+			a.glassHighlight(row, row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 			current := ours && cur != nil && cur.ID == tr.ID
 			row.Children(func() {
 				ui.Box(c).Width(18).Center().Children(func() {
@@ -464,17 +464,17 @@ func drawRecord(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, angle float32) {
 // dailyNote says, shortly, how the day's songs are picked.
 func (a *app) dailyNote() string {
 	if a.profile == nil {
-		return l10n.T("登录后为你专属生成")
+		return l10n.T("Sign in for your personal mix")
 	}
-	return l10n.T("每天 6:00 更新")
+	return l10n.T("Updated daily at 6:00 AM")
 }
 
 // dailyBlurb says whose taste the day's songs follow.
 func (a *app) dailyBlurb() string {
 	if a.profile == nil {
-		return l10n.T("大家都在听的好歌，登录后为你专属生成")
+		return l10n.T("Popular picks for everyone. Sign in for your personal mix.")
 	}
-	return l10n.T("根据你的音乐口味生成，每天 6:00 更新")
+	return l10n.T("Made for your taste. Updated daily at 6:00 AM.")
 }
 
 func (a *app) dailyPage(c *ui.Context) {
@@ -483,10 +483,10 @@ func (a *app) dailyPage(c *ui.Context) {
 		// The day's songs are the listener's own mix: Spotify makes none
 		// for a visitor, so signed out the page asks who is listening.
 		if a.profile == nil {
-			a.centered(c, l10n.T("登录后每天都有为你挑的歌"), a.openLogin)
+			a.centered(c, l10n.T("Sign in for fresh picks every day"), a.openLogin)
 			return
 		}
-		a.centered(c, cmp.Or(a.dailyErr, l10n.T("暂时没有推荐")), a.loadHome)
+		a.centered(c, cmp.Or(a.dailyErr, l10n.T("No recommendations yet")), a.loadHome)
 		return
 	}
 	now := c.Now()
@@ -497,8 +497,8 @@ func (a *app) dailyPage(c *ui.Context) {
 		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 			a.dailyArt(c, now, 212)
 			ui.Column(c).Gap(8).Children(func() {
-				ui.Text(c, l10n.T("每日推荐")).FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, l10n.T("每日歌曲推荐")).FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+				ui.Text(c, l10n.T("Daily picks")).FontSize(12).FontWeight(600).TextColor(p.accent)
+				ui.Text(c, l10n.T("Daily recommendations")).FontSize(30).FontWeight(800).LetterSpacing(-0.6)
 				if loading {
 					s.text(c, 13, 1.3).Width(240)
 					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
@@ -509,7 +509,7 @@ func (a *app) dailyPage(c *ui.Context) {
 				}
 				ui.Text(c, l10n.Count("songCount", len(songs))+" · "+a.dailyBlurb()).FontSize(13).TextColor(p.muted)
 				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, l10n.T("播放全部"), p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("play"), iconPlay, l10n.T("Play all"), p.accent, p.onAccent).Clicked() {
 						a.playQueue(songs, a.playStart(songs))
 					}
 					a.shuffleSwitch(c)

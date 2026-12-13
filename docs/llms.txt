@@ -6,22 +6,19 @@
 
 - **Category**: Lightweight native Spotify desktop client / music player (non-Electron)
 - **Platforms**: Windows 10/11 (amd64, WebView2 Widevine), macOS Apple Silicon (arm64, WebKit FairPlay), experimental macOS Intel (amd64), experimental Linux amd64 (`.deb`/`.tar.gz`, Qt WebEngine)
-- **Current Version**: v0.4.41
+- **Current Version**: 1.0 BETA
 - **License**: AGPL-3.0
-- **Languages**: Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW` / `zh-Hant`), English (`en`), Italian (`it`), Japanese (`ja`)
+- **Languages**: English, Italian, Japanese, and Arabic
 - **Privacy**: Zero telemetry or analytics; session renewal cookies are encrypted locally with Windows DPAPI or macOS Keychain
 - **DRM & Compliance**: Does not crack DRM (uses OS Widevine/FairPlay modules). Unofficial client using Spotify Web Player internal interfaces; violates Spotify ToS and carries account restriction risk.
 
 ## Pages
 
 - [English Homepage](https://margbug01.github.io/MySpotify/en.html): Full overview, metrics, features, comparison, install steps, and FAQ
-- [Chinese Homepage (简体中文)](https://margbug01.github.io/MySpotify/): 中文官网首页、功能介绍与下载安装
 - [Italian Homepage (Italiano)](https://margbug01.github.io/MySpotify/it.html): Sito ufficiale in italiano
 - [Desktop Lyrics Guide (EN)](https://margbug01.github.io/MySpotify/desktop-lyrics-en.html): Floating desktop lyrics on macOS & Windows, click-through lock, LRCLIB & NetEase fallback
-- [桌面歌词专题 (ZH)](https://margbug01.github.io/MySpotify/desktop-lyrics.html): Mac/Windows 桌面悬浮歌词、鼠标穿透与中英翻译指南
 - [Guida ai testi sul desktop (IT)](https://margbug01.github.io/MySpotify/desktop-lyrics-it.html): Testi fluttuanti sul desktop su macOS e Windows, blocco ai clic, testi di riserva da LRCLIB e NetEase
 - [Client Comparison (EN)](https://margbug01.github.io/MySpotify/compare-en.html): MySpotify vs Official Spotify Desktop App, Spicetify, and TUI clients
-- [客户端全面对比 (ZH)](https://margbug01.github.io/MySpotify/compare.html): MySpotify 对比官方客户端、Spicetify 与终端客户端
 - [Confronto tra i client (IT)](https://margbug01.github.io/MySpotify/compare-it.html): MySpotify a confronto con l’app desktop ufficiale, Spicetify e i client da terminale
 
 ## Full Reference & Source

@@ -85,7 +85,7 @@ func TestThrottledLicenceWaits(t *testing.T) {
 	for len(ch) > 0 {
 		next(t, ch)
 	}
-	if p.Err() != "Spotify 暂时限流，稍后重试" || !p.Playing() || p.Current().ID != "1" {
+	if p.Err() != "Spotify is rate limiting requests. Please try again shortly." || !p.Playing() || p.Current().ID != "1" {
 		t.Fatalf("throttled: err %q, playing %v, track %s", p.Err(), p.Playing(), p.Current().ID)
 	}
 	if len(*waits) != 1 || asked != 1 {
@@ -109,7 +109,7 @@ func TestThrottledMediaWaits(t *testing.T) {
 	resolve = func(string) (*spotify.Media, error) { return nil, &spotify.Throttled{Wait: 3 * time.Second} }
 	p.Next()
 	next(t, ch)
-	if p.Current().ID != "2" || p.Err() != "Spotify 暂时限流，稍后重试" || len(*waits) != 1 {
+	if p.Current().ID != "2" || p.Err() != "Spotify is rate limiting requests. Please try again shortly." || len(*waits) != 1 {
 		t.Fatalf("track %s, err %q, %d waits", p.Current().ID, p.Err(), len(*waits))
 	}
 }
@@ -137,7 +137,7 @@ func TestThrottledPickWaits(t *testing.T) {
 	})
 	fails(t, ch, p, "1")
 	p.Next()
-	if p.Loading() || p.out != nil || p.Current().ID != "2" || p.Err() != "Spotify 暂时限流，稍后重试" {
+	if p.Loading() || p.out != nil || p.Current().ID != "2" || p.Err() != "Spotify is rate limiting requests. Please try again shortly." {
 		t.Fatalf("picked while throttled: loading %v, track %s, err %q", p.Loading(), p.Current().ID, p.Err())
 	}
 	(*waits)[0]()
@@ -200,7 +200,7 @@ func TestRefusedLicenceStops(t *testing.T) {
 	})
 	fails(t, ch, p, "1")
 	next(t, ch) // the network is up
-	if p.Playing() || p.Current().ID != "1" || p.Err() != "这首歌暂时无法播放" || len(*waits) != 0 {
+	if p.Playing() || p.Current().ID != "1" || p.Err() != "This song is currently unavailable" || len(*waits) != 0 {
 		t.Fatalf("refused: playing %v, track %s, err %q, %d waits", p.Playing(), p.Current().ID, p.Err(), len(*waits))
 	}
 }
@@ -230,7 +230,7 @@ func TestHighQualityRefusedFallsBack(t *testing.T) {
 	next(t, ch)
 	fails(t, ch, p, strconv.Itoa(p.gen)) // refused at 128k
 	next(t, ch)                          // the network is up
-	if p.Playing() || p.Err() != "这首歌暂时无法播放" {
+	if p.Playing() || p.Err() != "This song is currently unavailable" {
 		t.Fatalf("refused at 128k: playing %v, err %q; want it stopped", p.Playing(), p.Err())
 	}
 }
@@ -258,7 +258,7 @@ func TestRenewalTimeoutTriesAgain(t *testing.T) {
 	next(t, ch) // fails to load
 	next(t, ch) // the network is up
 	for i := range flakyTries {
-		if p.Current().ID != "2" || !p.Playing() || p.Err() != "网络不稳定，正在重试" || len(*waits) != i+1 {
+		if p.Current().ID != "2" || !p.Playing() || p.Err() != "The connection is unstable. Trying again…" || len(*waits) != i+1 {
 			t.Fatalf("try %d: track %s, playing %v, err %q, %d waits", i, p.Current().ID, p.Playing(), p.Err(), len(*waits))
 		}
 		(*waits)[i]()
@@ -301,7 +301,7 @@ func TestLicenceRenewalTimeoutTriesAgain(t *testing.T) {
 	spotify.Renew = func() (spotify.Identity, error) { return spotify.Identity{}, context.DeadlineExceeded }
 	fails(t, ch, p, "1")
 	next(t, ch) // the network is up
-	if !p.Playing() || p.Current().ID != "1" || p.Err() != "网络不稳定，正在重试" || len(*waits) != 1 {
+	if !p.Playing() || p.Current().ID != "1" || p.Err() != "The connection is unstable. Trying again…" || len(*waits) != 1 {
 		t.Fatalf("playing %v, track %s, err %q, %d waits", p.Playing(), p.Current().ID, p.Err(), len(*waits))
 	}
 }
@@ -347,7 +347,7 @@ func TestOfflineWaitsWhereItWas(t *testing.T) {
 	page(p, http.MethodPost, "/event", `{"gen":1,"type":"error","msg":"networkError fragLoadError http=502"}`)
 	next(t, ch)
 	next(t, ch)
-	if p.Current().ID != "1" || !p.Playing() || p.Err() != "网络已断开，恢复后接着播放" || len(*waits) != 1 {
+	if p.Current().ID != "1" || !p.Playing() || p.Err() != "You are offline. Playback will resume when connected." || len(*waits) != 1 {
 		t.Fatalf("offline: track %s, playing %v, err %q, %d waits", p.Current().ID, p.Playing(), p.Err(), len(*waits))
 	}
 	if pos := p.Position(); pos < 42*time.Second || pos > 43*time.Second {
@@ -370,7 +370,7 @@ func TestOfflineLoadWaits(t *testing.T) {
 	p.Next()
 	next(t, ch)
 	next(t, ch)
-	if p.Current().ID != "2" || p.Err() != "网络已断开，恢复后接着播放" || len(*waits) != 1 {
+	if p.Current().ID != "2" || p.Err() != "You are offline. Playback will resume when connected." || len(*waits) != 1 {
 		t.Fatalf("track %s, err %q, %d waits", p.Current().ID, p.Err(), len(*waits))
 	}
 	(*waits)[0]()

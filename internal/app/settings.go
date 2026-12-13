@@ -6,13 +6,19 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+
+	"vinyl/internal/player"
 )
 
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
 type settings struct {
 	// Language is empty to follow the system, or zh-Hans / zh-Hant / en / it / ja.
-	Language string `json:"language,omitempty"`
+	Language       string `json:"language"`
+	LyricsProvider string `json:"lyricsProvider,omitempty"`
+	LyricsLanguage string `json:"lyricsLanguage,omitempty"`
+	LyricsEndpoint string `json:"lyricsEndpoint,omitempty"`
+	LyricsTheme    string `json:"lyricsTheme,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
@@ -33,8 +39,9 @@ type settings struct {
 	NotchGreeted bool `json:"notchGreeted"`
 	// DeskLyrics floats the line sung over every app (desk); DeskLocked
 	// lets clicks through it, but for the key that unlocks it.
-	DeskLyrics bool `json:"deskLyrics"`
-	DeskLocked bool `json:"deskLocked"`
+	DeskLyrics     bool `json:"deskLyrics"`
+	DeskTrackTitle bool `json:"deskTrackTitle,omitempty"`
+	DeskLocked     bool `json:"deskLocked"`
 	// DeskHidePaused hides the desk lyrics while paused and shows them
 	// again as the music plays.
 	DeskHidePaused bool `json:"deskHidePaused,omitempty"`
@@ -49,7 +56,35 @@ type settings struct {
 	// (deskStyles), empty for words rising and dissolving.
 	DeskStyle string `json:"deskStyle,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
-	Appearance string `json:"appearance"`
+	Appearance         string   `json:"appearance"`
+	AppTheme           string   `json:"appTheme,omitempty"`
+	GlassIntensity     float64  `json:"glassIntensity"`
+	FixedAlbumColors   bool     `json:"fixedAlbumColors,omitempty"`
+	SidebarCollapsed   bool     `json:"sidebarCollapsed,omitempty"`
+	HiddenSidebar      []string `json:"hiddenSidebar,omitempty"`
+	HiddenPlaylists    []string `json:"hiddenPlaylists,omitempty"`
+	DisableStats       bool     `json:"disableStats,omitempty"`
+	HiddenHomeShelves  []string `json:"hiddenHomeShelves,omitempty"`
+	HideHomeShortcuts  bool     `json:"hideHomeShortcuts,omitempty"`
+	CoverStyle         string   `json:"coverStyle,omitempty"`
+	LyricsVisualizer   string   `json:"lyricsVisualizer,omitempty"`
+	MiniVisible        bool     `json:"miniVisible,omitempty"`
+	MiniTop            bool     `json:"miniTop,omitempty"`
+	MiniTaskbar        bool     `json:"miniTaskbar,omitempty"`
+	TaskbarSide        string   `json:"taskbarSide,omitempty"`
+	TaskbarPosition    float64  `json:"taskbarPosition"`
+	TaskbarWidth       float64  `json:"taskbarWidth,omitempty"`
+	TaskbarRadius      *float64 `json:"taskbarRadius,omitempty"`
+	TaskbarTheme       string   `json:"taskbarTheme,omitempty"`
+	TaskbarPalette     string   `json:"taskbarPalette,omitempty"`
+	TaskbarMode        string   `json:"taskbarMode,omitempty"`
+	TaskbarColor       string   `json:"taskbarColor,omitempty"`
+	CustomThemeColor   string   `json:"customThemeColor,omitempty"`
+	SidebarWidth       float32  `json:"sidebarWidth,omitempty"`
+	MiniCompact        bool     `json:"miniCompact,omitempty"`
+	MiniNoCover        bool     `json:"miniNoCover,omitempty"`
+	MiniTheme          string   `json:"miniTheme,omitempty"`
+	MiniLyricsUnlinked bool     `json:"miniLyricsUnlinked,omitempty"`
 	// MyPlaylistGrid shows the listener's own and saved playlists in the
 	// sidebar as a two-column grid of covers rather than a list.
 	MyPlaylistGrid bool `json:"myPlaylistGrid"`
@@ -109,8 +144,13 @@ type settings struct {
 	path string // where they were loaded from, and are saved to
 }
 
+func (s settings) lyricsOptions() player.LyricsOptions {
+	return player.LyricsOptions{Provider: s.LyricsProvider, Language: s.LyricsLanguage, Endpoint: s.LyricsEndpoint}
+}
+
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true}
+	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
+		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1}
 }
 
 func settingsPath() (string, error) {
@@ -131,7 +171,39 @@ func loadSettings() settings {
 		s.path = path
 	}
 	if !supportedLanguage(s.Language) {
-		s.Language = ""
+		s.Language = "en"
+	}
+	if s.LyricsLanguage == "zh" {
+		s.LyricsLanguage = "ar"
+	}
+	if s.CoverStyle == "sleeve" {
+		s.CoverStyle = ""
+	}
+	if s.LyricsVisualizer == "mirror" {
+		s.LyricsVisualizer = ""
+	}
+	switch s.CoverStyle {
+	case "turntable", "spectrum", "cassette":
+		if s.LyricsVisualizer == "" {
+			s.LyricsVisualizer = s.CoverStyle
+		}
+		s.CoverStyle = ""
+	}
+	switch s.LyricsTheme {
+	case "reactive", "visualizer", "scenes":
+		s.LyricsTheme = ""
+	}
+	if s.TaskbarTheme == "liquid" {
+		s.TaskbarTheme = ""
+	}
+	if s.TaskbarPalette == "" {
+		s.TaskbarPalette = map[string]string{"frost": "ocean", "midnight": "lavender", "pearl": "rose", "ember": "peach"}[s.TaskbarTheme]
+		if s.TaskbarPalette == "" {
+			s.TaskbarPalette = "cover"
+		}
+	}
+	if s.LyricsEndpoint == "http://127.0.0.1:17865" || s.LyricsEndpoint == "http://127.0.0.1:17865/translate" {
+		s.LyricsEndpoint = player.BundledTranslationURL
 	}
 	return s
 }
@@ -155,6 +227,14 @@ func (s settings) save() error {
 
 // applyAppearance makes the windows light, dark, or follow the system.
 func (s settings) applyAppearance() {
+	if theme := selectedAppTheme(s.AppTheme); theme != nil {
+		if theme.dark {
+			mygo.Theme.SetSource(mygo.ThemeDark)
+		} else {
+			mygo.Theme.SetSource(mygo.ThemeLight)
+		}
+		return
+	}
 	switch s.Appearance {
 	case "light":
 		mygo.Theme.SetSource(mygo.ThemeLight)

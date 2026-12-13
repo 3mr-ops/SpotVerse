@@ -19,7 +19,7 @@ import (
 
 var qtCookieMu sync.Mutex
 var qtAuthSequence atomic.Uint64
-var errQtAuthClosed = errors.New("Qt 登录窗口已关闭")
+var errQtAuthClosed = errors.New("The Qt sign-in window was closed")
 
 // Migration runs once per profile. The old store remains intact; only the browser
 // receives cookie values, through private stdio, preserving their scope and expiry.
@@ -223,7 +223,7 @@ func (a *app) openQtLogin() {
 		if err := ensureQtCookies(); err != nil || ctx.Err() != nil {
 			a.post(func() {
 				if gen == s.gen && ctx.Err() == nil {
-					a.toast = l10n.T("登录数据迁移未完成")
+					a.toast = l10n.T("Sign-in data migration could not be completed")
 				}
 			})
 			return
@@ -232,7 +232,7 @@ func (a *app) openQtLogin() {
 		if err != nil {
 			a.post(func() {
 				if gen == s.gen {
-					a.toast = l10n.T("无法启动登录组件")
+					a.toast = l10n.T("Could not start the sign-in component")
 				}
 			})
 			return
@@ -247,7 +247,7 @@ func (a *app) openQtLogin() {
 			s.qtID = id
 		})
 		defer closeQtAuth(client, id)
-		if _, err := client.Call(ctx, "auth.open", map[string]any{"id": id, "url": spotify.LoginURL, "preload": spotify.CaptureJS, "show": true, "title": l10n.T("登录 Spotify")}); err != nil {
+		if _, err := client.Call(ctx, "auth.open", map[string]any{"id": id, "url": spotify.LoginURL, "preload": spotify.CaptureJS, "show": true, "title": l10n.T("Sign in to Spotify")}); err != nil {
 			return
 		}
 		identity, err := captureQt(ctx, client, id, true)
@@ -275,7 +275,7 @@ func (a *app) openQtLogin() {
 			}
 			a.closeSignin()
 			if err != nil {
-				a.toast = l10n.T("登录失败，请稍后再试")
+				a.toast = l10n.T("Sign-in failed. Please try again later.")
 				return
 			}
 			qtweb.SetKnownLogin(true)
@@ -306,7 +306,7 @@ func clearQtAccount() error {
 	defer cancel()
 	_, err = client.Call(ctx, "cookies.clear", nil)
 	if err != nil {
-		return errors.New(l10n.T("Qt 登录数据清理未完成"))
+		return errors.New(l10n.T("Qt sign-in data could not be cleared"))
 	}
 	return nil
 }

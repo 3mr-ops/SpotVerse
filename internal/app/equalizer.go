@@ -16,28 +16,28 @@ var eqPresets = []struct {
 	name  string
 	gains [6]float64
 }{
-	{"平坦", [6]float64{}},
-	{"原声", [6]float64{4, 3, 1, 0, 2, 1}},
-	{"低音增强", [6]float64{6, 5, 3, 0, 0, 0}},
-	{"低音减弱", [6]float64{-6, -5, -3, 0, 0, 0}},
-	{"高音增强", [6]float64{0, 0, 0, 2, 4, 6}},
-	{"人声增强", [6]float64{-2, -1, 2, 4, 3, 0}},
-	{"摇滚", [6]float64{5, 3, -1, -1, 3, 4}},
-	{"流行", [6]float64{-1, 2, 4, 3, 0, -1}},
-	{"古典", [6]float64{4, 3, 2, 0, 2, 3}},
-	{"舞曲", [6]float64{6, 4, 1, 0, 3, 2}},
-	{"深沉", [6]float64{5, 4, 2, 0, -2, -4}},
-	{"电子", [6]float64{5, 3, 0, -2, 3, 4}},
-	{"嘻哈", [6]float64{5, 4, 1, 2, -1, 2}},
-	{"爵士", [6]float64{3, 2, -2, 2, 3, 3}},
-	{"拉丁", [6]float64{3, 1, 0, 0, 2, 4}},
-	{"响度", [6]float64{6, 3, -1, -1, 2, 5}},
-	{"酒廊", [6]float64{-2, 0, 2, 3, 1, -1}},
-	{"钢琴", [6]float64{2, 1, 0, 2, 3, 3}},
-	{"节奏布鲁斯", [6]float64{5, 7, 2, -2, 3, 3}},
-	{"小扬声器", [6]float64{4, 3, 2, 0, -1, -2}},
-	{"语音", [6]float64{-4, -2, 2, 4, 3, 0}},
-	{"高音减弱", [6]float64{0, 0, 0, -2, -4, -6}},
+	{"Flat", [6]float64{}},
+	{"Acoustic", [6]float64{4, 3, 1, 0, 2, 1}},
+	{"Bass booster", [6]float64{6, 5, 3, 0, 0, 0}},
+	{"Bass reducer", [6]float64{-6, -5, -3, 0, 0, 0}},
+	{"Treble booster", [6]float64{0, 0, 0, 2, 4, 6}},
+	{"Vocal booster", [6]float64{-2, -1, 2, 4, 3, 0}},
+	{"Rock", [6]float64{5, 3, -1, -1, 3, 4}},
+	{"Pop", [6]float64{-1, 2, 4, 3, 0, -1}},
+	{"Classical", [6]float64{4, 3, 2, 0, 2, 3}},
+	{"Dance", [6]float64{6, 4, 1, 0, 3, 2}},
+	{"Deep", [6]float64{5, 4, 2, 0, -2, -4}},
+	{"Electronic", [6]float64{5, 3, 0, -2, 3, 4}},
+	{"Hip-Hop", [6]float64{5, 4, 1, 2, -1, 2}},
+	{"Jazz", [6]float64{3, 2, -2, 2, 3, 3}},
+	{"Latin", [6]float64{3, 1, 0, 0, 2, 4}},
+	{"Loudness", [6]float64{6, 3, -1, -1, 2, 5}},
+	{"Lounge", [6]float64{-2, 0, 2, 3, 1, -1}},
+	{"Piano", [6]float64{2, 1, 0, 2, 3, 3}},
+	{"R&B", [6]float64{5, 7, 2, -2, 3, 3}},
+	{"Small speakers", [6]float64{4, 3, 2, 0, -1, -2}},
+	{"Spoken word", [6]float64{-4, -2, 2, 4, 3, 0}},
+	{"Treble reducer", [6]float64{0, 0, 0, -2, -4, -6}},
 }
 
 // eqPresetName is the preset whose gains g are, or the custom one.
@@ -47,7 +47,7 @@ func eqPresetName(g [6]float64) string {
 			return l10n.T(p.name)
 		}
 	}
-	return l10n.T("自定义")
+	return l10n.T("Custom")
 }
 
 // eqHere is whether this system has the equalizer: Windows, where protected
@@ -76,7 +76,7 @@ func (a *app) presetSelect(c *ui.Context, chosen *string, labels []string) bool 
 	p := a.pal
 	sel := ui.SelectBase(c, chosen)
 	sel.Trigger.Width(160).Padding(7, 10).Gap(8).Radius(8).Border(1, p.hairline).Background(p.press).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(l10n.T("预设"))
+		AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(l10n.T("Preset"))
 	sel.Trigger.Children(func() {
 		ui.Text(c, *chosen).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
 		ui.Icon(c, iconDown).Size(14, 14).Shrink(0)
@@ -103,9 +103,9 @@ func (a *app) presetSelect(c *ui.Context, chosen *string, labels []string) bool 
 // crossfadeLabel is the crossfade of secs seconds as "6 s", or "Off".
 func crossfadeLabel(secs float64) string {
 	if secs <= 0 {
-		return l10n.T("关闭")
+		return l10n.T("Close")
 	}
-	return fmt.Sprintf(l10n.T("%d 秒"), int(secs))
+	return fmt.Sprintf(l10n.T("%d s"), int(secs))
 }
 
 // eqDrag is the band of the equalizer's curve being dragged, while one is.
@@ -135,7 +135,7 @@ func eqGain(y, h float32) float64 {
 func (a *app) eqGraph(c *ui.Context) {
 	p, s := a.pal, &a.settings
 	ui.Column(c).Padding(12, 16, 16, 16).Gap(6).AlignItems(ui.Stretch).Children(func() {
-		g := ui.Box(c.Key("eq-graph")).Height(eqHeight).Label(l10n.T("均衡器曲线")).Cursor(ui.CursorResizeNS)
+		g := ui.Box(c.Key("eq-graph")).Height(eqHeight).Label(l10n.T("Equalizer curve")).Cursor(ui.CursorResizeNS)
 		// width is the curve's, as last drawn.
 		var width float32
 		set := func(band int, y float32) {

@@ -58,27 +58,27 @@ func TestPlayerBarResizeKeepsControlsVisible(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					a := playerBarTestApp(tc)
 					tt := ui.NewTester(a.view, 1180, 600)
-					labels := []string{l10n.T("上一首"), l10n.T("播放/暂停"), l10n.T("下一首"), l10n.T("循环"), lyricsName(a.pl.Current()), l10n.T("播放队列"), l10n.T("音量")}
+					labels := []string{l10n.T("Previous"), l10n.T("Play/Pause"), l10n.T("Next"), l10n.T("Repeat"), lyricsName(a.pl.Current()), l10n.T("Queue"), l10n.T("Volume")}
 					if tc.connected {
-						labels = append(labels, l10n.T("播放设备"))
+						labels = append(labels, l10n.T("Devices"))
 					}
 					if deskHere {
-						labels = append(labels, l10n.T("桌面歌词"))
+						labels = append(labels, l10n.T("Desktop lyrics"))
 					}
 					if !tc.empty && !tc.episode {
-						labels = append(labels, l10n.T("喜欢"))
+						labels = append(labels, l10n.T("Like"))
 					}
 					if tc.episode {
-						labels = append(labels, l10n.T("播放速度"))
+						labels = append(labels, l10n.T("Playback speed"))
 					} else {
-						labels = append(labels, l10n.T("随机播放"))
+						labels = append(labels, l10n.T("Shuffle"))
 					}
 					var optional []string
 					if !tc.empty {
 						optional = append(optional, "256k")
 					}
 					if tc.video {
-						optional = append(optional, mvAction(l10n.T("播放"), mvName(a.pl.Current())))
+						optional = append(optional, mvAction(l10n.T("Play"), mvName(a.pl.Current())))
 					}
 					wide := make(map[string]ui.Rect, len(labels)+len(optional))
 					for _, label := range append(append([]string{}, labels...), optional...) {
@@ -114,7 +114,7 @@ func TestPlayerBarResizeKeepsControlsVisible(t *testing.T) {
 							}
 							bounds = append(bounds, r)
 						}
-						if err := tt.Click(l10n.T("音量")); err != nil {
+						if err := tt.Click(l10n.T("Volume")); err != nil {
 							t.Fatal(err)
 						}
 						if !a.volumeOpen {
@@ -137,7 +137,7 @@ func TestPlayerBarNarrowVolumeAndSeek(t *testing.T) {
 	a := playerBarTestApp(playerBarCase{connected: true, video: true, episode: true})
 	a.pl.Hold(0)
 	tt := ui.NewTester(a.view, 880, 600)
-	if err := tt.Click(l10n.T("音量")); err != nil {
+	if err := tt.Click(l10n.T("Volume")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyDown)
@@ -145,7 +145,7 @@ func TestPlayerBarNarrowVolumeAndSeek(t *testing.T) {
 		t.Fatalf("volume control did not reach the player: app %v, player %v", a.volume, a.pl.Volume())
 	}
 	tt.Key(0, ui.KeyEscape)
-	bar, ok := tt.Find(l10n.T("播放进度"))
+	bar, ok := tt.Find(l10n.T("Playback position"))
 	if !ok || bar.W <= 0 {
 		t.Fatal("no usable progress bar")
 	}

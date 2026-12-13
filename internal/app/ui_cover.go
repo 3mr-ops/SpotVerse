@@ -96,7 +96,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		cs.flung = dir
 		cs.off = ui.Point{X: -float32(dir) * far}
 	}
-	wrap := ui.Box(c.Key(coverKey{tr.ID, cs.gen})).Size(size, size).AlignSelf(ui.Center).Label(l10n.T("专辑封面"))
+	wrap := ui.Box(c.Key(coverKey{tr.ID, cs.gen})).Size(size, size).AlignSelf(ui.Center).Label(l10n.T("Album cover"))
 	entering := cs.enter != 0
 	if entering {
 		// A new cover's first frame: it shows where it comes in from.
@@ -168,6 +168,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	}
 
 	at := wrap.DragOffset()
+
 	if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
 		// Gone: the next cover comes in from the other side.
 		dir := cs.flung
@@ -180,26 +181,36 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	}
 
 	// It tilts toward the pointer, and swings as it is dragged.
-	px, py, over := wrap.PointerPosition()
+	style := a.settings.CoverStyle
+	if a.npPane == paneLyrics {
+		switch a.settings.LyricsVisualizer {
+		case "album", "bars":
+			style = ""
+		case "turntable", "spectrum", "cassette", "vinyl", "disc":
+			style = a.settings.LyricsVisualizer
+		}
+	}
+	flat := style == ""
+	over := wrap.Hovered()
 	tx, ty := float32(0), float32(0)
-	if over && !wrap.Dragging() {
-		tx = clamp1(px/size*2 - 1)
-		ty = clamp1(py/size*2 - 1)
+	var ry, rx, shine, gx, gy float32
+	if !c.Preferences().ReduceMotion {
+		px, py, pointerOver := wrap.PointerPosition()
+		if pointerOver && !wrap.Dragging() {
+			tx = clamp1(px/size*2 - 1)
+			ty = clamp1(py/size*2 - 1)
+		}
+		tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}
+		swing := clamp1(at.X/size) * 16
+
+		ry = wrap.AnimateTo("ry", tx*7+swing, tilt)
+		rx = wrap.AnimateTo("rx", -ty*7, tilt)
+		if flat {
+			shine = wrap.AnimateTo("shine", b2f(pointerOver), ui.Animation{Duration: 300 * time.Millisecond})
+			gx = wrap.AnimateTo("gx", px, tilt)
+			gy = wrap.AnimateTo("gy", py, tilt)
+		}
 	}
-	swing := clamp1(at.X/size) * 16
-	if c.Preferences().ReduceMotion {
-		tx, ty, swing = 0, 0, 0
-	}
-	tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}
-	ry := wrap.AnimateTo("ry", tx*7+swing, tilt)
-	rx := wrap.AnimateTo("rx", -ty*7, tilt)
-	shine := float32(0)
-	if over {
-		shine = 1
-	}
-	shine = wrap.AnimateTo("shine", shine, ui.Animation{Duration: 300 * time.Millisecond})
-	gx := wrap.AnimateTo("gx", px, tilt)
-	gy := wrap.AnimateTo("gy", py, tilt)
 	if over || wrap.Dragging() {
 		wrap.Cursor(ui.CursorGrab)
 	}
@@ -215,22 +226,27 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		if !pl.Playing() {
 			scale = 0.88
 		}
-		if over {
+		if over && !c.Preferences().ReduceMotion {
 			scale *= 1.02
 		}
-		box := ui.Box(c).Fill().Radius(16).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
+		box := ui.Box(c).Fill()
+		if flat {
+			box.Radius(16).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
+		} else if style == "vinyl" || style == "disc" {
+			box.Radius(size/2).Shadow(0, 8, 24, -5, ui.RGBA(0, 0, 0, 0.31))
+		}
 		if math.Abs(float64(rx))+math.Abs(float64(ry)) > 0.05 {
 			// In depth only while tilted: flat, it draws as an image does.
 			box.RotateX(rx).RotateY(ry).Perspective(900)
 		}
 		box.AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.25}})
 		in := artIn(box, bitmap(art))
-		if in < 1 {
+		if flat && in < 1 {
 			box.Background(white.Alpha(0.08))
 		}
 		box.Children(func() {
-			artImage(c, bitmap(art), 16, in)
-			if shine > 0.01 {
+			a.styledCover(c, style, bitmap(art), size, in, true)
+			if flat && shine > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 					glareShader().Draw(p, r, shader.Options{Radius: 16, Uniforms: map[string]any{
 						"Center": [2]float32{gx, gy}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
@@ -238,6 +254,159 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 				})
 			}
 		})
+	})
+}
+
+// styledCover keeps the album art and playback interactions in each presentation.
+func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in float32, track bool) {
+	switch style {
+	case "turntable":
+		a.turntableCover(c, art, size, in, track)
+	case "spectrum":
+		ui.Box(c).Fill().Radius(10).Clip().Children(func() {
+			artImage(c, art, 10, in)
+			a.spectrumView(c, white, "mosaic", false)
+		})
+	case "cassette":
+		a.vintageCassette(c, art, size, in, track)
+	case "vinyl", "disc":
+		disc := style == "disc"
+		angle := float32(0)
+		if track && !c.Preferences().ReduceMotion {
+			period := 7400 * time.Millisecond
+			if disc {
+				period = 5200 * time.Millisecond
+			}
+			// Pointer events may redraw the cover faster than the rotation
+			// timer. Keep the disc angle stable between rotation frames.
+			const spinFrame = time.Second / 60
+			position := a.pl.Position().Truncate(spinFrame)
+			angle = 360 * float32(position%period) / float32(period)
+			if a.pl.Playing() {
+				c.After(spinFrame)
+			}
+		}
+		// Cache the label, grooves, and reflections together. Spin and hover
+		// transform the cached disc without rebuilding those layers each frame.
+		record := ui.Box(c.Key(style)).Fill().Center().Clip().Cache().Rotate(angle)
+		hub := size * 0.038
+		if disc {
+			hub = size * 0.125
+		}
+		record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
+			{Color: ui.Transparent, At: hub/size - 0.002},
+			{Color: white, At: hub/size + 0.002},
+			{Color: white, At: 1},
+		}})
+		record.Draw(func(p *ui.Painter, r ui.Rect) {
+			outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
+			if disc {
+				p.FillConicGradient(r, ui.ConicGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Stops: []ui.GradientStop{
+					{Color: ui.Hex("#a6afb9"), At: 0}, {Color: ui.Hex("#eef5ff"), At: 0.13},
+					{Color: ui.Hex("#b7cfec"), At: 0.23}, {Color: ui.Hex("#c6b8dc"), At: 0.30},
+					{Color: ui.Hex("#a5adb5"), At: 0.47}, {Color: ui.Hex("#f9f9ff"), At: 0.60},
+					{Color: ui.Hex("#b6dce1"), At: 0.70}, {Color: ui.Hex("#e2d9bf"), At: 0.80},
+					{Color: ui.Hex("#a6afb9"), At: 1},
+				}}, r.W/2)
+				groove = ui.Hex("#d5def3").Alpha(0.65)
+			} else {
+				p.Fill(r, outer, r.W/2)
+			}
+			rings := 13
+			if disc {
+				rings = 3
+			}
+			for i := 1; i < rings; i++ {
+				inset := r.W * float32(i) * 0.017
+				p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
+					groove, (r.W-2*inset)/2, 1)
+			}
+		}).Children(func() {
+			label := size * 0.48
+			if disc {
+				label = size * 0.63
+			}
+			ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
+				Children(func() { artImage(c, art, label/2, in) })
+			if disc {
+				ring := size * 0.23
+				ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
+					Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
+			}
+		})
+	default:
+		artImage(c, art, 16, in)
+	}
+}
+
+var turntableTint = sync.OnceValue(func() *shader.Shader {
+	return shader.MustCompile(`package main
+var Tint vec3
+func LayerEffect(pos vec2) vec4 {
+	pixel := layerSample(pos)
+	pink := smoothstep(0.018, 0.13, pixel.r - pixel.g)
+	light := dot(pixel.rgb, vec3(0.25, 0.60, 0.15))
+	metal := mix(vec3(light), Tint * (0.32 + light * 0.82), 0.62)
+	return vec4(mix(pixel.rgb, metal * pixel.a, pink), pixel.a)
+}
+`)
+})
+
+func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, track bool) {
+	ui.Box(c).Fill().Direction(ui.LeftToRight).Children(func() {
+		deck := ui.Image(c.Key("deck"), turntableBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
+		if track {
+			accent := a.turntableAccent
+			if accent == (ui.Color{}) {
+				accent = ui.Hex("#D69BAA")
+			}
+			if art != nil {
+				accent = a.trackAccent(a.pl.Current(), accent)
+				a.turntableAccent = accent
+			}
+			accent = deck.AnimateColor("deck-tint", accent, ui.Animation{Duration: 320 * time.Millisecond})
+			deck.Effect(a.turntableTintEffect.forColor(turntableTint(), accent))
+		}
+		if turntableRecordBitmap() != nil {
+			const period = 7400 * time.Millisecond
+			angle := float32(0)
+			if track && !c.Preferences().ReduceMotion {
+				angle = float32(a.pl.Position()%period) * 360 / float32(period)
+				if a.pl.Playing() {
+					c.After(time.Second / 60)
+				}
+			}
+			label := size * 0.286
+			record := size * 2 * platterRadius
+			ui.Box(c.Key("platter-record")).Absolute().Left(size*platterX-record/2).Top(size*platterY-record/2).
+				Size(record, record).Cache().Rotate(angle).Children(func() {
+				ui.Image(c, turntableRecordBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+			})
+			if art != nil {
+				ui.Image(c.Key("platter-label"), art).Absolute().Left(size*platterX-label/2).Top(size*platterY-label/2).
+					Size(label, label).Fit(ui.Cover).Radius(label / 2).Rotate(angle).Opacity(in)
+			}
+			spindle := size * 0.015
+			ui.Box(c).Absolute().Left(size*platterX-spindle/2).Top(size*platterY-spindle/2).
+				Size(spindle, spindle).Radius(spindle / 2).Background(ui.Hex("#B6B4AE"))
+		}
+		if asset := turntableArmBitmap(); asset != nil {
+			w, h := asset.Size()
+			height := size * 0.76
+			width := height * float32(w) / float32(h)
+			arm := ui.Image(c.Key("tonearm"), asset).Absolute().
+				Left(size*0.862-width*0.51).Top(size*0.237-height*0.20).
+				Size(width, height).TransformOrigin(0.51, 0.20)
+			rotation := float32(-10)
+			if track && a.pl.Playing() {
+				rotation = 26
+			}
+			if c.Preferences().ReduceMotion {
+				arm.Rotate(rotation)
+			} else {
+				arm.AnimatePose(ui.Pose{Rotate: rotation}, ui.Animation{Duration: 550 * time.Millisecond})
+			}
+		}
 	})
 }
 

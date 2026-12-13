@@ -76,13 +76,13 @@ func TestPlaylistFilterRows(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
-	if !tt.Focused("筛选") {
+	if !tt.Focused("Filter") {
 		t.Fatal("the filter's field did not take the focus")
 	}
 	tt.Type("晴天")
@@ -115,14 +115,14 @@ func TestPlaylistFilterHiddenOnShortLists(t *testing.T) {
 	a.playlists["42"].Tracks = a.playlists["42"].Tracks[:filterMinTracks]
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err == nil {
+	if err := tt.Click("Filter"); err == nil {
 		t.Error("a list of a screen or less shows the filter")
 	}
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
-	if tt.Focused("筛选") {
+	if tt.Focused("Filter") {
 		t.Error("the shortcut opened a filter a short list has no place for")
 	}
 }
@@ -133,13 +133,13 @@ func TestPlaylistFilterClosesWhenLeftEmpty(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
-	if !tt.Focused("筛选") {
+	if !tt.Focused("Filter") {
 		t.Fatal("the filter's field did not take the focus")
 	}
 	// A click on the rows takes the focus, and with no word in the field
@@ -151,7 +151,7 @@ func TestPlaylistFilterClosesWhenLeftEmpty(t *testing.T) {
 	if a.filterOpen {
 		t.Error("the empty filter stayed open after the focus left it")
 	}
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal("the icon did not come back:", err)
 	}
 	// A word keeps the field open when the focus leaves it.
@@ -176,7 +176,7 @@ func TestPlaylistFilterNoMatches(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -184,7 +184,7 @@ func TestPlaylistFilterNoMatches(t *testing.T) {
 	tt.Frame()
 	tt.Type("天晴")
 	tt.Frame()
-	if !tt.HasText("没有匹配的歌曲") {
+	if !tt.HasText("No matching songs") {
 		t.Error("the empty rows say nothing of why they are empty")
 	}
 	for _, name := range []string{"晴天", "富士山下", "Under the Weather", "Track 4"} {
@@ -205,7 +205,7 @@ func TestPlaylistFilterPlayQueuesMatches(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -213,7 +213,7 @@ func TestPlaylistFilterPlayQueuesMatches(t *testing.T) {
 	tt.Frame()
 	tt.Type("叶")
 	tt.Frame()
-	if err := tt.Click("播放"); err != nil {
+	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -232,7 +232,7 @@ func TestPlaylistFilterRowPlaysMatchesFromIt(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -258,7 +258,7 @@ func TestPlaylistFilterResetsOnLeave(t *testing.T) {
 	a := filterApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("筛选"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

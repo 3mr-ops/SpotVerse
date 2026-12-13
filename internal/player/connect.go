@@ -28,6 +28,7 @@ func (p *Player) ConnectQueue(tracks []spotify.Track) {
 		p.sync()
 	}
 	// What comes next may be known only now.
+	p.mediaAhead()
 	p.lyricsAhead()
 	p.refill()
 }
@@ -38,6 +39,7 @@ func (p *Player) ConnectOptions(options spotify.ConnectOptions) {
 	}
 	if mode, ok := RepeatOf(options); ok {
 		p.repeat = mode
+		p.mediaAhead()
 	}
 }
 

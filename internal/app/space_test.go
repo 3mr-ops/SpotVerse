@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
+
 	"vinyl/internal/spotify"
 )
 
@@ -38,7 +40,7 @@ func TestSpaceAfterOpeningNowPlaying(t *testing.T) {
 	defer out.Close()
 
 	tt := ui.NewTester(a.view, 1200, 800)
-	if err := tt.Click("打开正在播放"); err != nil {
+	if err := tt.Click(l10n.T("Open Now Playing")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)

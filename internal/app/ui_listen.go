@@ -32,22 +32,22 @@ func (a *app) listenPage(c *ui.Context) {
 func (a *app) listenHeader(c *ui.Context) {
 	p, l := a.pal, &a.listen
 	busy := l.busy()
-	a.heading(c, l10n.T("听歌识曲"), "Shazam")
+	a.heading(c, l10n.T("Song ID"), "Shazam")
 	ui.Column(c).AlignItems(ui.Center).Gap(14).Margin(0, 0, 24, 0).Children(func() {
-		segmented(c.Key("listen-source"), &l.source, l10n.T("电脑播放的声音"), l10n.T("麦克风"))
+		segmented(c.Key("listen-source"), &l.source, l10n.T("Computer audio"), l10n.T("Microphone"))
 		a.listenButton(c, busy)
 		status := ""
 		switch l.phase {
 		case listenIdle:
-			status = l10n.T("点一下，识别正在播放的歌")
+			status = l10n.T("Click to find out what's playing")
 		case listenRecording:
-			status = l10n.T("正在聆听…")
+			status = l10n.T("Listening…")
 		case listenMatching:
-			status = l10n.T("正在识别…")
+			status = l10n.T("Identifying…")
 		case listenDone:
 			status = l.err
 			if l.match != nil && l.err == "" && !l.exact {
-				status = l10n.T("Spotify 上没有找到完全对应的版本")
+				status = l10n.T("No exact match on Spotify")
 			}
 		}
 		if status != "" {
@@ -59,9 +59,9 @@ func (a *app) listenHeader(c *ui.Context) {
 	}
 	a.listenMatch(c)
 	if len(l.tracks) > 0 {
-		title := l10n.T("Spotify 上的版本")
+		title := l10n.T("On Spotify")
 		if !l.exact {
-			title = l10n.T("相近的结果")
+			title = l10n.T("Close matches")
 		}
 		ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(30, 12, 6, 12)
 	}
@@ -72,9 +72,9 @@ func (a *app) listenHeader(c *ui.Context) {
 func (a *app) listenButton(c *ui.Context, busy bool) {
 	p, l := a.pal, &a.listen
 	const size, room = 112, 196
-	label := l10n.T("开始识别")
+	label := l10n.T("Start listening")
 	if busy {
-		label = l10n.T("停止识别")
+		label = l10n.T("Stop listening")
 	}
 	still := c.Preferences().ReduceMotion
 	ui.Box(c).Size(room, room).Center().Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -154,15 +154,15 @@ func (a *app) listenMatch(c *ui.Context) {
 			}
 			ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
 				if best != nil {
-					if pillButton(c.Key("listen-play"), iconPlay, l10n.T("播放"), p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("listen-play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
 						a.playQueue([]spotify.Track{*best}, 0)
 					}
-					if pillButton(c.Key("listen-open"), iconNote, l10n.T("查看歌曲"), p.bg, p.text).Clicked() {
+					if pillButton(c.Key("listen-open"), iconNote, l10n.T("Go to song"), p.bg, p.text).Clicked() {
 						a.goTo(route{page: pageTrack, track: best.ID})
 					}
 					return
 				}
-				if pillButton(c.Key("listen-search"), iconSearch, l10n.T("在 Spotify 上搜索"), p.bg, p.text).Clicked() {
+				if pillButton(c.Key("listen-search"), iconSearch, l10n.T("Search on Spotify"), p.bg, p.text).Clicked() {
 					// Once the frame is built: the card heads the list of
 					// close matches, which searching at once would reset
 					// as it is being built.

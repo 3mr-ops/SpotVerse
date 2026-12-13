@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
+
 	"vinyl/internal/spotify"
 )
 
@@ -23,7 +25,7 @@ func coverApp(t *testing.T) (*app, *ui.Tester, ui.Rect) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	tt.Advance(500 * time.Millisecond)
-	r, ok := tt.Find("专辑封面")
+	r, ok := tt.Find(l10n.T("Album cover"))
 	if !ok {
 		t.Fatal("no cover")
 	}
@@ -58,7 +60,7 @@ func TestFlingCover(t *testing.T) {
 	if id := a.pl.Current().ID; id != "3" {
 		t.Fatalf("flung left: playing %s", id)
 	}
-	if r2, ok := tt.Find("专辑封面"); !ok || r2.X < r.X-2 || r2.X > r.X+2 {
+	if r2, ok := tt.Find(l10n.T("Album cover")); !ok || r2.X < r.X-2 || r2.X > r.X+2 {
 		t.Errorf("the next cover rests at %v, not %v", r2, r)
 	}
 	drag(tt, r, r.W*0.8, 0)
@@ -74,7 +76,7 @@ func TestCoverSpringsBack(t *testing.T) {
 	if id := a.pl.Current().ID; id != "2" {
 		t.Fatalf("a short drag changed the song to %s", id)
 	}
-	if r2, _ := tt.Find("专辑封面"); r2.X < r.X-2 || r2.X > r.X+2 {
+	if r2, _ := tt.Find(l10n.T("Album cover")); r2.X < r.X-2 || r2.X > r.X+2 {
 		t.Errorf("the cover rests at %v, not %v", r2, r)
 	}
 }
@@ -113,12 +115,12 @@ func TestCoverSlidesWithTheSong(t *testing.T) {
 		if id := a.pl.Current().ID; id != step.id {
 			t.Fatalf("%s: playing %s", step.name, id)
 		}
-		if r2, _ := tt.Find("专辑封面"); (r2.X-r.X)*step.dir < r.W*0.1 {
+		if r2, _ := tt.Find(l10n.T("Album cover")); (r2.X-r.X)*step.dir < r.W*0.1 {
 			t.Errorf("%s: the cover comes in at %v, from %v", step.name, r2.X, r.X)
 		}
 		tt.Advance(time.Second)
 		tt.Frame()
-		if r2, _ := tt.Find("专辑封面"); r2.X < r.X-2 || r2.X > r.X+2 {
+		if r2, _ := tt.Find(l10n.T("Album cover")); r2.X < r.X-2 || r2.X > r.X+2 {
 			t.Errorf("%s: the cover rests at %v, not %v", step.name, r2, r)
 		}
 	}

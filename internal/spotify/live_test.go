@@ -214,7 +214,7 @@ func TestLive(t *testing.T) {
 		}
 		names[c.Name] = true
 	}
-	for _, name := range []string{"流行", "播客"} {
+	for _, name := range []string{"Pop", "Podcasts"} {
 		for _, cat := range cats {
 			if cat.Name != name {
 				continue

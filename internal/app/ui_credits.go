@@ -46,7 +46,7 @@ func (a *app) loadCredits(id string) {
 			delete(a.loadingCr, id)
 			if err != nil {
 				log.Printf("credits %s: %v", id, err)
-				a.crErr[id] = l10n.T("制作人员加载失败，请稍后再试")
+				a.crErr[id] = l10n.T("Could not load the credits. Please try again later.")
 				return
 			}
 			a.credits[id] = cr
@@ -68,10 +68,10 @@ func (a *app) creditsDialogView(c *ui.Context) {
 		tr := &d.track
 		ui.Row(c).PaddingX(24).Gap(12).AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, l10n.T("制作人员")).FontSize(17).FontWeight(700)
+				ui.Text(c, l10n.T("Credits")).FontSize(17).FontWeight(700)
 				ui.Text(c, tr.Name+" · "+tr.ArtistNames()).FontSize(13).TextColor(p.muted).SingleLine()
 			})
-			if iconButton(c.Key("close"), iconX, 16, p.muted, l10n.T("关闭")).Margin(-4, -8, 0, 0).Clicked() {
+			if iconButton(c.Key("close"), iconX, 16, p.muted, l10n.T("Close")).Margin(-4, -8, 0, 0).Clicked() {
 				d.open = false
 			}
 		})
@@ -85,13 +85,13 @@ func (a *app) creditsDialogView(c *ui.Context) {
 				})
 			})
 		case cr != nil:
-			ui.Text(c, l10n.T("Spotify 没有这首歌的制作人员信息")).FontSize(13).TextColor(p.muted).PaddingX(24)
+			ui.Text(c, l10n.T("Spotify has no credits for this song.")).FontSize(13).TextColor(p.muted).PaddingX(24)
 		case a.loadingCr[tr.ID]:
-			ui.Text(c, l10n.T("正在加载…")).FontSize(13).TextColor(p.muted).PaddingX(24)
+			ui.Text(c, l10n.T("Loading…")).FontSize(13).TextColor(p.muted).PaddingX(24)
 		default:
 			ui.Row(c).PaddingX(24).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.crErr[tr.ID]).FontSize(13).TextColor(p.muted).Grow(1).Shrink(1)
-				if pillButton(c.Key("retry"), nil, l10n.T("重试"), p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("retry"), nil, l10n.T("Retry"), p.hover.Over(p.bg), p.text).Clicked() {
 					a.loadCredits(tr.ID)
 				}
 			})
@@ -124,7 +124,7 @@ func (a *app) creditGroups(c *ui.Context, cr *spotify.Credits, open func(artist 
 		}
 		if len(cr.Sources) > 0 {
 			ui.Column(c.Key("sources")).Gap(6).Children(func() {
-				ui.Text(c, l10n.T("来源")).FontSize(12).FontWeight(600).TextColor(p.muted)
+				ui.Text(c, l10n.T("Source")).FontSize(12).FontWeight(600).TextColor(p.muted)
 				ui.Text(c, strings.Join(cr.Sources, "、")).FontSize(13)
 			})
 		}

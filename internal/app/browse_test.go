@@ -20,11 +20,11 @@ func TestBrowseCategory(t *testing.T) {
 	const pop = "spotify:page:pop"
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.cats = []spotify.Category{{ID: pop, Name: "流行", Color: "#dc148c"}, {ID: "spotify:page:rock", Name: "摇滚"}}
+	a.cats = []spotify.Category{{ID: pop, Name: "Pop", Color: "#dc148c"}, {ID: "spotify:page:rock", Name: "Rock"}}
 	a.route = route{page: pageBrowse}
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	if err := tt.Click("流行"); err != nil {
+	if err := tt.Click("Pop"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -35,14 +35,14 @@ func TestBrowseCategory(t *testing.T) {
 	// As the page loaded: a row of twelve playlists.
 	var lists []spotify.Playlist
 	for i := range 12 {
-		lists = append(lists, spotify.Playlist{ID: fmt.Sprint("spotify:playlist:", i), Name: fmt.Sprint("歌单", i)})
+		lists = append(lists, spotify.Playlist{ID: fmt.Sprint("spotify:playlist:", i), Name: fmt.Sprint("Playlist", i)})
 	}
-	a.catPages = map[string]*spotify.CategoryPage{pop: {Name: "流行", Shelves: []spotify.Shelf{{Title: "热门流行", Lists: lists}}}}
+	a.catPages = map[string]*spotify.CategoryPage{pop: {Name: "Pop", Shelves: []spotify.Shelf{{Title: "热门流行", Lists: lists}}}}
 	tt.Frame()
 	if _, ok := tt.Find("歌单11"); ok {
 		t.Fatal("the whole row shows before asking")
 	}
-	if err := tt.Click("显示全部"); err != nil {
+	if err := tt.Click("Show all"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -78,7 +78,7 @@ func TestProfileLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("个人主页"); err != nil {
+	if err := tt.Click("Profile"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

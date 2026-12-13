@@ -15,12 +15,10 @@ var languageOptions = []struct {
 	tag   string
 	label string
 }{
-	{"", ""},
-	{"zh-Hans", "简体中文"},
-	{"zh-Hant", "繁體中文"},
 	{"en", "English"},
 	{"it", "Italiano"},
 	{"ja", "日本語"},
+	{"ar", "العربية"},
 }
 
 func supportedLanguage(tag string) bool {
@@ -48,13 +46,13 @@ func (a *app) languageChanged() {
 	a.dockSig = ""
 	a.syncDockMenu()
 	if a.signin.win != nil {
-		a.signin.win.SetTitle(l10n.T("登录 Spotify"))
+		a.signin.win.SetTitle(l10n.T("Sign in to Spotify"))
 	}
 	if a.notch != nil && a.notch.win != nil {
-		a.notch.win.SetTitle(appName + " · " + l10n.T("迷你播放器"))
+		a.notch.win.SetTitle(appName + " · " + l10n.T("Mini player"))
 	}
 	if a.desk != nil && a.desk.win != nil {
-		a.desk.win.SetTitle(l10n.T("桌面歌词"))
+		a.desk.win.SetTitle(l10n.T("Desktop lyrics"))
 	}
 	a.reloadLocalizedPages()
 	if a.pl != nil {
@@ -110,9 +108,9 @@ func shortDate(day time.Time, year bool) string {
 		return day.Format("Jan 2")
 	}
 	if year {
-		return fmt.Sprintf("%d年%d月%d日", day.Year(), day.Month(), day.Day())
+		return fmt.Sprintf("%d/%d/%d", day.Year(), day.Month(), day.Day())
 	}
-	return fmt.Sprintf("%d月%d日", day.Month(), day.Day())
+	return fmt.Sprintf("%d/%d", day.Month(), day.Day())
 }
 
 func dailyMonth(day time.Time) string {
@@ -122,7 +120,7 @@ func dailyMonth(day time.Time) string {
 	if l10n.English() {
 		return day.Format("Jan · Mon")
 	}
-	return fmt.Sprintf("%d月 · %s", day.Month(), weekday(day))
+	return fmt.Sprintf("Month %d · %s", day.Month(), weekday(day))
 }
 
 func dailyDate(day time.Time) string {

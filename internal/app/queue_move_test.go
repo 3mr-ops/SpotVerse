@@ -53,11 +53,11 @@ func TestQueueMoveFromMenu(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	pick("歌04", "上移")
+	pick("歌04", "Move up")
 	if got, want := names(), []string{"歌00", "歌01", "歌02", "歌04", "歌03", "歌05"}; !slices.Equal(got, want) {
 		t.Fatalf("after moving 歌04 up: %v, want %v", got, want)
 	}
-	pick("歌02", "下移")
+	pick("歌02", "Move down")
 	if got, want := names(), []string{"歌00", "歌01", "歌04", "歌02", "歌03", "歌05"}; !slices.Equal(got, want) {
 		t.Fatalf("after moving 歌02 down: %v, want %v", got, want)
 	}
@@ -65,7 +65,7 @@ func TestQueueMoveFromMenu(t *testing.T) {
 	if err := tt.RightClick("歌04"); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(tt.Menu(), "上移") {
+	if slices.Contains(tt.Menu(), "Move up") {
 		t.Errorf("the song next can move up: %q", tt.Menu())
 	}
 }

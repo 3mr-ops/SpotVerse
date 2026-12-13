@@ -71,6 +71,8 @@ type Player struct {
 	// plays changed.
 	Changed func()
 	Control func(string, any) bool
+	// ConfirmGapless checks that a controller owns a matching automatic transition.
+	ConfirmGapless func(current, next spotify.Track) bool
 
 	queue   []spotify.Track
 	order   []int // the queue's indices in play order: shuffled or not
@@ -131,7 +133,12 @@ type Player struct {
 	lyricsGen    int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
 	// lyricsTW is whether the lyrics were last fetched to be written in
 	// Traditional Chinese: ReloadLyrics fetches again only when that changes.
-	lyricsTW bool
+	lyricsTW      bool
+	lyricsOptions LyricsOptions
+	lyricsCache   []struct {
+		id    string
+		lines []lyrics.Line
+	}
 	// ahead are the lyrics of the track after this one, fetched as this
 	// one plays: LRCLIB, busy, can take seconds.
 	ahead struct {
@@ -142,9 +149,10 @@ type Player struct {
 	// (mediaAhead): its media, and when, as its CDN URLs are signed for a
 	// while.
 	upNext struct {
-		id string
-		m  *spotify.Media
-		at time.Time
+		id      string
+		m       *spotify.Media
+		at      time.Time
+		request uint64
 	}
 	cover []byte // the cover the system shows of the track, once loaded
 	// Only an actual remote output or an explicitly released idle page
@@ -186,6 +194,9 @@ func New(post func(func())) *Player {
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
 	p.updateIdle()
+	if p.media != nil && p.out != nil && !p.showsVideo {
+		p.mediaAhead()
+	}
 	if p.Changed != nil {
 		defer p.Changed()
 	}
@@ -324,12 +335,12 @@ func (p *Player) ended() {
 				p.stop()
 				p.Web.Close()
 				p.Web = nil
-				p.err, p.playing = "音频播放进程已退出，点击播放重试", false
+				p.err, p.playing = "The audio process exited. Press Play to retry.", false
 				p.sync()
 				return
 			}
 			if strings.HasPrefix(msg, "keySystemError keySystemNoAccess") || strings.HasPrefix(msg, "keySystemError keySystemNoEME") {
-				p.err = "当前播放器不支持所需 DRM（Widevine / EME），无法播放加密媒体"
+				p.err = "This player does not support the required DRM (Widevine / EME) for encrypted media."
 				p.playing = false
 				p.sync()
 				return
@@ -347,7 +358,7 @@ func (p *Player) ended() {
 					p.Web.Close()
 					p.Web = nil
 				}
-				p.err, p.playing = "播放没能开始，这台电脑可能解不开加密音频（DRM），点击播放重试", false
+				p.err, p.playing = "Playback didn't start. This computer may not be able to decrypt the audio (DRM). Press Play to retry.", false
 				p.sync()
 				return
 			}
@@ -407,7 +418,7 @@ func (p *Player) failed(msg string, licence int, wait time.Duration) {
 		// Turned down: the rest of the queue would be too, one after
 		// another. Or offline, the identity could not be renewed.
 		p.unlessOffline(false, func() {
-			p.err = "这首歌暂时无法播放"
+			p.err = "This song is currently unavailable"
 			p.playing = false
 			p.sync()
 		})
@@ -415,7 +426,7 @@ func (p *Player) failed(msg string, licence int, wait time.Duration) {
 		// The page tried again, and could not: on to the next.
 		at, skipped := p.at, p.skipped
 		p.unlessOffline(pageNetFault(msg, licence), func() {
-			p.err = "这首歌暂时无法播放"
+			p.err = "This song is currently unavailable"
 			p.skip(at, skipped)
 		})
 	}
@@ -444,7 +455,7 @@ func (p *Player) unlessOffline(flaky bool, then func()) {
 			if ok && flaky && p.flaky < flakyTries {
 				p.flaky++
 				log.Printf("player: network failed the track, again (%d)", p.flaky)
-				p.again(2*time.Second<<(p.flaky-1), "网络不稳定，正在重试")
+				p.again(2*time.Second<<(p.flaky-1), "The connection is unstable. Trying again…")
 				return
 			}
 			if ok {
@@ -454,7 +465,7 @@ func (p *Player) unlessOffline(flaky bool, then func()) {
 			wait := min(2*time.Second<<min(p.offline, 4), 30*time.Second)
 			p.offline++
 			log.Printf("player: offline, again in %v", wait)
-			p.again(wait, "网络已断开，恢复后接着播放")
+			p.again(wait, "You are offline. Playback will resume when connected.")
 		})
 	}()
 	p.sync()
@@ -518,7 +529,7 @@ func (p *Player) throttled(wait time.Duration) {
 // cool has the current track wait, from from, for Spotify's wait to end.
 func (p *Player) cool(from time.Duration) {
 	p.pending, p.waiting = from, true
-	p.err = "Spotify 暂时限流，稍后重试"
+	p.err = "Spotify is rate limiting requests. Please try again shortly."
 	p.sync()
 }
 
@@ -552,7 +563,7 @@ var afterFunc = func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
 func (p *Player) skip(at, skipped int) {
 	if skipped+1 >= len(p.order) || skipped+1 >= 3 {
 		if skipped+1 >= 3 {
-			p.err = "连续三首无法播放，已停止自动切歌"
+			p.err = "Stopped after three consecutive songs could not play"
 		}
 		p.playing = false
 		p.sync()
@@ -722,7 +733,7 @@ func (p *Player) refill() {
 		default:
 			// The radio has nothing more: it stops at its end.
 			p.awaiting, p.playing = false, false
-			p.err = "电台暂时没有更多歌曲"
+			p.err = "No more songs available for this radio"
 			p.sync()
 		}
 	})
@@ -818,6 +829,41 @@ func (p *Player) AddToQueue(tr spotify.Track) bool {
 	return true
 }
 
+// SmartShuffle mixes up to five new recommendations into the local play order.
+func (p *Player) SmartShuffle(tracks []spotify.Track) bool {
+	if p.IsRemote() || p.at < 0 || p.at >= len(p.order) {
+		return false
+	}
+	known := make(map[string]bool, len(p.queue)+5)
+	for _, tr := range p.queue {
+		known[tr.ID] = true
+	}
+	var add []spotify.Track
+	for _, tr := range tracks {
+		if tr.ID == "" || tr.Episode || !tr.Playable() || known[tr.ID] {
+			continue
+		}
+		known[tr.ID] = true
+		add = append(add, tr)
+		if len(add) == 5 {
+			break
+		}
+	}
+	if len(add) == 0 {
+		return false
+	}
+	if !p.shuffle {
+		p.ToggleShuffle()
+	}
+	for i, tr := range add {
+		at := min(len(p.order), p.at+(i+1)*4)
+		p.order = slices.Insert(p.order, at, len(p.queue))
+		p.queue = append(p.queue, tr)
+	}
+	p.sync()
+	return true
+}
+
 // MovedOrder is order, the play order, with the songs at the places from
 // moved to before the place to, the length of the order for its end; nil if
 // that changes nothing. The song playing, at, and those played stay where
@@ -897,6 +943,7 @@ func (p *Player) ToggleShuffle() {
 		}
 		p.at = cur
 	}
+	p.mediaAhead()
 }
 
 func (p *Player) CycleRepeat() {
@@ -905,6 +952,7 @@ func (p *Player) CycleRepeat() {
 		return
 	}
 	p.repeat = mode
+	p.mediaAhead()
 }
 
 // Current returns the track playing or loading, or nil.
@@ -1373,7 +1421,14 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	p.updateIdle()
 	resolveMedia := resolve
 	if m := p.takeAhead(t.ID); m != nil {
+		if !p.video && p.Web != nil {
+			p.loading, p.offline, p.media = false, 0, m
+			p.open(gen, m, nil)
+			return
+		}
 		resolveMedia = func(string) (*spotify.Media, error) { return m, nil }
+	} else if p.Web != nil {
+		p.Web.discardPrepared()
 	}
 	video, findVideo := p.video, resolveVideo
 	go func() {
@@ -1402,12 +1457,12 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 				}
 				if !errors.Is(err, spotify.ErrNoAudioHere) {
 					p.unlessOffline(netFault(err), func() {
-						p.err = "这首歌暂时无法播放"
+						p.err = "This song is currently unavailable"
 						p.skip(at, skipped)
 					})
 					return
 				}
-				p.err = "这一集在这台电脑上放不了"
+				p.err = "This episode cannot be played on this computer"
 				// Its podcast's other episodes are kept as it is, and
 				// would not play either: they are not asked for one
 				// after another, as the songs after one that fails are.
@@ -1452,7 +1507,7 @@ func (p *Player) open(gen int, m *spotify.Media, v *spotify.Video) {
 			}
 		}
 		if p.Web == nil {
-			p.err, p.playing = "这首歌暂时无法播放", false
+			p.err, p.playing = "This song is currently unavailable", false
 			p.sync()
 			return
 		}
@@ -1588,7 +1643,7 @@ func (p *Player) reopen() {
 			}
 			p.loading = false
 			if v == nil {
-				p.video, p.err = false, "MV 暂时无法播放"
+				p.video, p.err = false, "This video is currently unavailable"
 			} else if from > 0 {
 				p.pending = max(from+p.leadFor(v), 0)
 			}
@@ -1602,7 +1657,7 @@ func (p *Player) reopen() {
 // play, from where the video was.
 func (p *Player) videoFailed(msg string) {
 	log.Printf("player: video failed, the song plays: %s", msg)
-	p.video, p.err = false, "MV 暂时无法播放"
+	p.video, p.err = false, "This video is currently unavailable"
 	p.reopen()
 }
 
@@ -1654,16 +1709,80 @@ func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track)
 }
 
 func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
+	for _, entry := range p.lyricsCache {
+		if entry.id == t.ID {
+			p.lyrics, p.lyricsLoaded = entry.lines, true
+			return
+		}
+	}
+	options := p.lyricsOptions
+	lookup := p.lyricsLookup()
 	go func() {
-		lines := lyricsOf(t)
+		if options.machineTranslation() && !t.Episode {
+			original := options.originalLyrics(t)
+			p.post(func() {
+				if gen == p.gen && lgen == p.lyricsGen {
+					p.lyrics, p.lyricsLoaded = original, true
+				}
+			})
+			if len(original) == 0 {
+				return
+			}
+			translated := slices.Clone(original)
+			options.TranslateLines(translated)
+			p.post(func() {
+				if gen == p.gen && lgen == p.lyricsGen {
+					p.lyrics = translated
+					if slices.ContainsFunc(translated, func(l lyrics.Line) bool { return l.Translation != "" }) {
+						p.rememberLyrics(t.ID, translated)
+					}
+				}
+			})
+			return
+		}
+		lines := lookup(t)
 		p.post(func() {
 			if gen == p.gen && lgen == p.lyricsGen {
 				p.lyrics = lines
 				p.lyricsLoaded = true
+				if options != (LyricsOptions{}) && !t.Episode && len(lines) > 0 {
+					p.rememberLyrics(t.ID, lines)
+				}
 				p.lyricsAhead()
 			}
 		})
 	}()
+}
+
+func (p *Player) rememberLyrics(id string, lines []lyrics.Line) {
+	if len(p.lyricsCache) >= 12 {
+		p.lyricsCache = slices.Delete(p.lyricsCache, 0, 1)
+	}
+	p.lyricsCache = append(p.lyricsCache, struct {
+		id    string
+		lines []lyrics.Line
+	}{id, lines})
+}
+
+func (p *Player) lyricsLookup() func(spotify.Track) []lyrics.Line {
+	if p.lyricsOptions == (LyricsOptions{}) {
+		return lyricsOf
+	}
+	return p.lyricsOptions.lookup
+}
+
+func (p *Player) SetLyricsOptions(options LyricsOptions) {
+	if options != p.lyricsOptions {
+		p.lyricsOptions = options
+		p.refreshLyrics()
+	}
+}
+
+// BundledTranslationReady retries lyrics cached while the local server was starting.
+func (p *Player) BundledTranslationReady() {
+	if strings.TrimRight(p.lyricsOptions.Endpoint, "/") == BundledTranslationURL {
+		p.refreshLyrics()
+	}
 }
 
 // ReloadLyrics fetches this track's lyrics again, and drops the next one's,
@@ -1675,7 +1794,12 @@ func (p *Player) ReloadLyrics() {
 		return
 	}
 	p.lyricsTW = tw
+	p.refreshLyrics()
+}
+
+func (p *Player) refreshLyrics() {
 	p.lyricsGen++
+	p.lyricsCache = nil
 	p.ahead.id, p.ahead.lines = "", nil
 	if p.track == nil || p.track.ID == "" {
 		return
@@ -1687,7 +1811,7 @@ func (p *Player) ReloadLyrics() {
 // lyricsAhead fetches the lyrics of the track after this one, once this
 // one's are in, so they show as it begins.
 func (p *Player) lyricsAhead() {
-	if !p.lyricsLoaded || p.at+1 >= len(p.order) {
+	if p.lyricsOptions != (LyricsOptions{}) || !p.lyricsLoaded || p.at+1 >= len(p.order) {
 		return
 	}
 	next := p.queue[p.order[p.at+1]]
@@ -1695,9 +1819,10 @@ func (p *Player) lyricsAhead() {
 		return
 	}
 	lgen := p.lyricsGen
+	lookup := p.lyricsLookup()
 	p.ahead.id, p.ahead.lines = next.ID, nil
 	go func() {
-		lines := lyricsOf(next)
+		lines := lookup(next)
 		p.post(func() {
 			if lgen == p.lyricsGen && p.ahead.id == next.ID {
 				p.ahead.lines = lines
@@ -1715,41 +1840,77 @@ var aheadDelay = 3 * time.Second
 const aheadFresh = 10 * time.Minute
 
 // mediaAhead resolves the track after this one as this one starts, and has
-// the web player fetch the start of its file: the next track then starts
-// without waiting on the service or the CDN, only on its licence. Only a
-// web player that serves its page fetches ahead.
+// the web player buffer the start of the next song before its turn.
 func (p *Player) mediaAhead() {
-	if p.Web == nil || p.Web.server == nil || len(p.order) < 2 {
+	out, local := p.out.(*webOut)
+	if p.Web == nil || p.Web.server == nil || !local || out.w != p.Web || p.track == nil {
+		return
+	}
+	if len(p.order) < 2 || p.at+1 >= len(p.order) && p.feed != nil {
+		p.upNext.id, p.upNext.m = "", nil
+		p.upNext.request++
+		p.Web.discardPrepared()
 		return
 	}
 	// The one Next goes to: after the last, the first, but for a radio,
 	// which goes on with what its feed gives.
 	at := p.at + 1
 	if at >= len(p.order) {
-		if p.feed != nil {
-			return
-		}
 		at = 0
 	}
 	next := p.queue[p.order[at]]
 	if p.upNext.id == next.ID {
+		p.prepareHandoff(out, next, at == 0)
 		return
 	}
+	p.Web.discardPrepared()
 	p.upNext.id, p.upNext.m = next.ID, nil
+	p.upNext.request++
+	request := p.upNext.request
 	resolveMedia, web := resolve, p.Web
-	time.AfterFunc(aheadDelay, func() {
+	delay := aheadDelay
+	if out.Position() >= delay {
+		delay = 0
+	}
+	time.AfterFunc(delay, func() {
 		m, err := resolveMedia(next.URI())
 		if err != nil {
 			log.Printf("player: ahead %s: %v", next.URI(), err)
 			return
 		}
 		p.post(func() {
-			if p.upNext.id == next.ID {
+			if p.Web == web && p.upNext.request == request && p.upNext.id == next.ID {
 				p.upNext.m, p.upNext.at = m, time.Now()
+				p.prepareHandoff(out, next, at == 0)
 			}
 		})
-		web.Prefetch(m)
+		if next.Episode || at == 0 {
+			web.Prefetch(m)
+		}
 	})
+}
+
+func (p *Player) prepareHandoff(out *webOut, next spotify.Track, wraps bool) {
+	m := p.upNext.m
+	if p.out != out || m == nil || time.Since(p.upNext.at) > aheadFresh || next.Episode ||
+		m.File != "" || m.Manifest == "" || next.ID == p.track.ID || p.cooling {
+		p.Web.armPrepared(0)
+		return
+	}
+	if p.repeat == RepeatOne || wraps && p.repeat != RepeatAll {
+		p.Web.armPrepared(0)
+		return
+	}
+	p.Web.prepare(m)
+	confirmed := p.Control == nil
+	if p.ConfirmGapless != nil {
+		confirmed = p.ConfirmGapless(*p.track, next)
+	}
+	if confirmed {
+		p.Web.armPrepared(out.gen)
+	} else {
+		p.Web.armPrepared(0)
+	}
 }
 
 // takeAhead returns the media of track id resolved ahead, if it is still

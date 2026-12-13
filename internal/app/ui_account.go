@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,14 @@ func (a *app) boot() {
 	// anonymous visitor has, instead of waiting for someone to sign in.
 	spotify.RenewGuest = spotify.AnonymousIdentity
 	gen := a.accountGen
+	time.AfterFunc(15*time.Second, func() {
+		a.post(func() {
+			if gen == a.accountGen && !a.quitting && a.homeLoading && len(a.homeSections) == 0 {
+				a.homeLoading = false
+				a.homeErr = l10n.T("Could not connect to Spotify. Check your connection.")
+			}
+		})
+	})
 	go func() {
 		// Nobody ever signed in: there is nothing to renew, and loading
 		// the web player would only take ten seconds to say so. The
@@ -146,7 +155,7 @@ func (a *app) signinWindow(url string) *mygo.Window {
 		return s.win
 	}
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title: l10n.T("登录 Spotify"), Width: 480, Height: 720, Hidden: true, URL: url,
+		Title: l10n.T("Sign in to Spotify"), Width: 480, Height: 720, Hidden: true, URL: url,
 		Page: mygo.PageOptions{PreloadScript: spotify.CaptureJS, UserAgentSuffix: spotify.WebViewAgentSuffix},
 	})
 	w.OnClosed(func() {
@@ -182,8 +191,8 @@ func (a *app) renewIdentity() (spotify.Identity, error) {
 	epoch := accountEpoch()
 	// The cookies kept when the listener signed in are enough for a token of
 	// their own: one request, where the web view would load a page, ask, and
-	// be read for the answer. Stale ones are dropped; with none, or Spotify
-	// turning them down, it falls through to the web view.
+	// be read for the answer. A rejected request falls through to the web
+	// view before any saved sign-in is discarded.
 	kept := loadAccountCookies()
 	if kept != "" {
 		id, err := spotify.AccountIdentity(kept)
@@ -196,9 +205,7 @@ func (a *app) renewIdentity() (spotify.Identity, error) {
 			mygo.RunOnMain(func() { a.signin.cookies = kept })
 			return id, nil
 		case errors.Is(err, spotify.ErrStaleCookies):
-			log.Printf("renew: the cookies kept are signed out; dropped")
-			dropAccountCookies(kept)
-			kept = ""
+			log.Printf("renew: saved cookies were rejected; checking the web view")
 		default:
 			log.Printf("renew as the listener, without the web view: %v", err)
 		}
@@ -325,7 +332,7 @@ func (a *app) openLogin() {
 				a.closeSignin()
 			}
 			if err != nil {
-				a.toast = l10n.T("登录失败，请稍后再试")
+				a.toast = l10n.T("Sign-in failed. Please try again later.")
 				return
 			}
 			a.signedIn(prof)
@@ -502,12 +509,12 @@ func (a *app) signedOutPage(c *ui.Context) {
 	p := a.pal
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(10).Children(func() {
-		ui.Text(c, l10n.T("连不上 Spotify")).FontSize(20).FontWeight(700)
-		ui.Text(c, l10n.T("登录后可以听歌，免费账号也能完整播放")).FontSize(13).TextColor(p.muted).Margin(0, 0, 8, 0)
-		if pillButton(c.Key("login"), iconUser, l10n.T("登录 Spotify"), p.accent, p.onAccent).Clicked() {
+		ui.Text(c, l10n.T("Could not connect to Spotify")).FontSize(20).FontWeight(700)
+		ui.Text(c, l10n.T("Sign in to listen. Free accounts can play full songs too.")).FontSize(13).TextColor(p.muted).Margin(0, 0, 8, 0)
+		if pillButton(c.Key("login"), iconUser, l10n.T("Sign in to Spotify"), p.accent, p.onAccent).Clicked() {
 			a.openLogin()
 		}
-		if ui.Button(c, l10n.T("重试")).Clicked() {
+		if ui.Button(c, l10n.T("Retry")).Clicked() {
 			a.loadHome()
 		}
 	})
@@ -530,11 +537,11 @@ func (a *app) accountRow(c *ui.Context) {
 	}
 	if a.profile == nil {
 		a.accountOpen = false
-		b.Label(l10n.T("登录")).Children(func() {
+		b.Label(l10n.T("Sign in")).Children(func() {
 			ui.Box(c).Size(26, 26).Radius(13).Background(p.press).Center().Children(func() {
 				ui.Icon(c, iconUser).Size(14, 14).TextColor(p.muted)
 			})
-			ui.Text(c, l10n.T("登录 Spotify")).FontSize(13).FontWeight(500).TextColor(p.muted)
+			ui.Text(c, l10n.T("Sign in to Spotify")).FontSize(13).FontWeight(500).TextColor(p.muted)
 		})
 		if b.Clicked() {
 			a.openLogin()
@@ -560,7 +567,7 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
 		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("账户")).TransformOrigin(0.5, 1).
+			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("Account")).TransformOrigin(0.5, 1).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if w := row.Bounds().W; w > 0 {
 			panel.Width(w)
@@ -569,18 +576,18 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘,"
 		}
-		if a.menuItem(c, iconUser, l10n.T("个人主页"), "").AutoFocus().Clicked() {
+		if a.menuItem(c, iconUser, l10n.T("Profile"), "").AutoFocus().Clicked() {
 			a.accountOpen = false
 			a.goTo(route{page: pageUser, user: a.profile.UserID})
 		}
-		if a.menuItem(c, iconSettings, l10n.T("设置…"), shortcut).Clicked() {
+		if a.menuItem(c, iconSettings, l10n.T("Settings…"), shortcut).Clicked() {
 			a.accountOpen = false
 			a.openSettings()
 		}
 		// A box shorter than a device pixel snaps to none of them at a
 		// fractional scale; a Divider keeps one at every scale.
 		ui.Divider(c).Background(pop.edge).Margin(4, 8)
-		if a.menuItem(c, iconSignOut, l10n.T("退出登录"), "").Clicked() {
+		if a.menuItem(c, iconSignOut, l10n.T("Sign out"), "").Clicked() {
 			a.accountOpen = false
 			a.signOut()
 		}
@@ -688,13 +695,15 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 		return
 	}
 	p := a.pal
-	ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 4, 6, 10).Children(func() {
-		ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
-		if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, l10n.T("新建歌单")).Clicked() {
-			a.newPlaylist(nil)
-		}
-	})
-	if a.settings.MyPlaylistGrid {
+	if !a.settings.SidebarCollapsed {
+		ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 4, 6, 10).Children(func() {
+			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
+			if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, l10n.T("New Playlist")).Clicked() {
+				a.newPlaylist(nil)
+			}
+		})
+	}
+	if a.settings.MyPlaylistGrid && !a.settings.SidebarCollapsed {
 		ui.Grid(c.Key(title + "-grid")).Columns(2).Gap(6).Children(func() {
 			for i := range lists {
 				a.myPlaylist(c, &lists[i], mine, true)
@@ -710,6 +719,9 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 // myPlaylist is one of the listener's lists in the sidebar: a row, or in the
 // grid a cover over its name.
 func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
+	if slices.Contains(a.settings.HiddenPlaylists, pl.ID) {
+		return
+	}
 	p := a.pal
 	selected := a.route.page == pagePlaylist && a.route.playlist == pl.ID && !a.nowPlaying
 	b := ui.ButtonBase(c.Key(pl.ID)).Radius(8).FocusRing(false).Label(pl.DisplayName())
@@ -717,17 +729,24 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
 		b.Column().Padding(6).Gap(6).AlignItems(ui.Stretch)
 	} else {
 		b.Height(34).PaddingX(8).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
+		if a.settings.SidebarCollapsed {
+			b.PaddingX(0).Justify(ui.Center)
+		}
 	}
 	switch {
 	case selected:
-		b.Background(p.press)
+		a.glassHighlight(b, p.press)
 	case b.Hovered():
-		b.Background(p.hover)
+		a.glassHighlight(b, p.hover)
 	}
 	b.Children(func() {
 		if grid {
 			ui.Box(c).AspectRatio(1).Radius(6).Children(func() { a.listArt(c, pl, 200, 6) })
 			ui.Text(c, pl.DisplayName()).FontSize(12.5).SingleLine()
+			return
+		}
+		if a.settings.SidebarCollapsed {
+			ui.Box(c).Size(24, 24).Shrink(0).Children(func() { a.listArt(c, pl, 80, 5) })
 			return
 		}
 		if pl.Liked() {
@@ -740,22 +759,31 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
 	switch {
 	case mine && !pl.Liked():
 		b.ContextMenu(func(m *ui.Menu) {
-			if m.Item(l10n.T("重命名…")).Chosen() {
+			a.hidePlaylistItem(m, pl.ID)
+			if m.Item(l10n.T("Rename…")).Chosen() {
 				a.startRename(pl)
 			}
 			m.Separator()
-			if m.Item(l10n.T("删除歌单…")).Chosen() {
+			if m.Item(l10n.T("Delete Playlist…")).Chosen() {
 				a.confirmDelete(pl)
 			}
 		})
 	case !mine:
 		b.ContextMenu(func(m *ui.Menu) {
-			if m.Item(l10n.T("取消收藏")).Chosen() {
+			a.hidePlaylistItem(m, pl.ID)
+			if m.Item(l10n.T("Remove from Library")).Chosen() {
 				a.toggleSaved(pl)
 			}
 		})
 	}
 	if b.Clicked() {
 		a.open(route{page: pagePlaylist, playlist: pl.ID})
+	}
+}
+
+func (a *app) hidePlaylistItem(m *ui.Menu, id string) {
+	if m.Item(l10n.T("Hide from sidebar")).Chosen() && !slices.Contains(a.settings.HiddenPlaylists, id) {
+		a.settings.HiddenPlaylists = append(a.settings.HiddenPlaylists, id)
+		a.changed()
 	}
 }

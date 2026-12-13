@@ -127,6 +127,10 @@ func writePlay(path string, n playNote) error {
 // heardNow follows what plays here for the stats: playing on another
 // device through Connect, this one hears nothing.
 func (a *app) heardNow() {
+	if a.settings.DisableStats {
+		a.hear = hearing{}
+		return
+	}
 	sounding := a.pl.Playing() && a.pl.Ready() && !a.isRemote()
 	if n, ok := a.hear.hear(time.Now(), a.pl.Current(), sounding); ok {
 		a.notePlay(n)
@@ -192,6 +196,10 @@ const (
 // its album counted once a play. Those played as often go by how long they
 // were heard, then by which was played last.
 func tally(plays []playNote, since time.Time) stats {
+	return tallyBy(plays, since, false)
+}
+
+func tallyBy(plays []playNote, since time.Time, recent bool) stats {
 	type count struct {
 		key   string
 		plays int
@@ -238,6 +246,9 @@ func tally(plays []playNote, since time.Time) stats {
 			all = append(all, c)
 		}
 		slices.SortFunc(all, func(x, y *count) int {
+			if recent {
+				return cmp.Or(y.last.Compare(x.last), cmp.Compare(x.key, y.key))
+			}
 			return cmp.Or(cmp.Compare(y.plays, x.plays), cmp.Compare(y.heard, x.heard), y.last.Compare(x.last), cmp.Compare(x.key, y.key))
 		})
 		return all[:min(len(all), most)]

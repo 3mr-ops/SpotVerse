@@ -32,7 +32,7 @@ func testSections(n int) []spotify.HomeSection {
 	for i := range n {
 		s := spotify.HomeSection{URI: fmt.Sprintf("spotify:section:%d", i), Title: fmt.Sprintf("分区 %d", i), Total: 6}
 		for j := range 6 {
-			pl := spotify.Playlist{ID: fmt.Sprintf("spotify:playlist:%d-%d", i, j), Name: "歌单"}
+			pl := spotify.Playlist{ID: fmt.Sprintf("spotify:playlist:%d-%d", i, j), Name: "Playlist"}
 			s.Items = append(s.Items, spotify.HomeItem{List: &pl})
 		}
 		out = append(out, s)

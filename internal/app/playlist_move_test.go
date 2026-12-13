@@ -60,18 +60,18 @@ func TestMoveSongFromMenu(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	pick("一张相片", "下移")
+	pick("一张相片", "Move down")
 	if got, want := <-calls, (move{pl10, []string{"u1"}, "u2"}); !slices.Equal(got.uids, want.uids) || got.pid != want.pid || got.after != want.after {
 		t.Errorf("moving a song down asked %+v, want %+v", got, want)
 	}
 	if got, want := listed(a), []string{"宝船", "一张相片", "晴天"}; !slices.Equal(got, want) {
 		t.Fatalf("listed %v, want %v", got, want)
 	}
-	pick("晴天", "上移")
+	pick("晴天", "Move up")
 	if got, want := <-calls, (move{pl10, []string{"u3"}, "u2"}); !slices.Equal(got.uids, want.uids) || got.after != want.after {
 		t.Errorf("moving a song up asked %+v, want %+v", got, want)
 	}
-	pick("晴天", "上移")
+	pick("晴天", "Move up")
 	if got := <-calls; got.after != "" || !slices.Equal(got.uids, []string{"u3"}) {
 		t.Errorf("moving a song to the top asked %+v, want it at the top", got)
 	}
@@ -82,7 +82,7 @@ func TestMoveSongFromMenu(t *testing.T) {
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(tt.Menu(), "上移") {
+	if slices.Contains(tt.Menu(), "Move up") {
 		t.Errorf("the first song can move up: %q", tt.Menu())
 	}
 }
@@ -128,7 +128,7 @@ func TestNoMovingWhereTheListIsNotTheirs(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(tt.Menu(), "上移") || slices.Contains(tt.Menu(), "下移") {
+	if slices.Contains(tt.Menu(), "Move up") || slices.Contains(tt.Menu(), "Move down") {
 		t.Errorf("a saved playlist offers moving: %q", tt.Menu())
 	}
 }
@@ -144,7 +144,7 @@ func TestMoveSongRefused(t *testing.T) {
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("上移"); err != nil {
+	if err := tt.ChooseMenuItem("Move up"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -153,7 +153,7 @@ func TestMoveSongRefused(t *testing.T) {
 	if got, want := listed(a), []string{"一张相片", "宝船", "晴天"}; !slices.Equal(got, want) {
 		t.Errorf("after the refusal the playlist lists %v, want %v as before", got, want)
 	}
-	if a.toast != "移动失败，请稍后再试" {
+	if a.toast != "Could not move the song. Please try again later." {
 		t.Errorf("the refusal said nothing (toast %q)", a.toast)
 	}
 }

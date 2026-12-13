@@ -75,7 +75,7 @@ func TestLongLyricsBuildOnlyWhatShows(t *testing.T) {
 	if _, ok := tt.Find("暂无字幕"); ok {
 		t.Fatal("says there is none")
 	}
-	if _, ok := tt.Find("字幕"); !ok {
+	if _, ok := tt.Find("Transcript"); !ok {
 		t.Fatal("the pane is not called 字幕")
 	}
 }
@@ -130,7 +130,7 @@ func TestSongLyricsBuildWhole(t *testing.T) {
 	if _, ok := tt.Find(fmt.Sprintf("line %04d, said as it plays", lyricsAll-1)); !ok {
 		t.Fatal("the last line is not built")
 	}
-	if _, ok := tt.Find("歌词"); !ok {
+	if _, ok := tt.Find("Lyrics"); !ok {
 		t.Fatal("the pane is not called 歌词")
 	}
 }
@@ -160,7 +160,7 @@ func TestEpisodesTranscriptIsItsSubtitles(t *testing.T) {
 			t.Fatalf("no %q", s)
 		}
 	}
-	for _, s := range []string{"歌词提前 0.5 秒 ([)", "歌词延后 0.5 秒 (])", "隐藏歌词"} {
+	for _, s := range []string{"Lyrics 0.5 s earlier ([)", "Lyrics 0.5 s later (])", "隐藏歌词"} {
 		if _, ok := tt.Find(s); ok {
 			t.Fatalf("%q over an episode", s)
 		}

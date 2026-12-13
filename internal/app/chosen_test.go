@@ -85,7 +85,7 @@ func TestRemoveChosenSongsAndUndo(t *testing.T) {
 	if !slices.Contains(tt.Menu(), "已选 2 首") {
 		t.Fatalf("the menu of two songs chosen shows %q", tt.Menu())
 	}
-	if err := tt.ChooseMenuItem("从歌单中移除"); err != nil {
+	if err := tt.ChooseMenuItem("Remove from playlist"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -95,7 +95,7 @@ func TestRemoveChosenSongsAndUndo(t *testing.T) {
 	if got := listed(a); !slices.Equal(got, []string{"宝船"}) {
 		t.Fatalf("after removing, the playlist lists %v", got)
 	}
-	if err := tt.Click("撤销"); err != nil {
+	if err := tt.Click("Undo"); err != nil {
 		t.Fatalf("no Undo after removing: %v", err)
 	}
 	tt.Frame()
@@ -125,7 +125,7 @@ func TestAddChosenSongsToPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("添加到歌单", "睡前"); err != nil {
+	if err := tt.ChooseMenuItem("Add to playlist", "睡前"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()

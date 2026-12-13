@@ -43,7 +43,7 @@ func (a *app) loadArtist(uri string) {
 			delete(a.loadingAr, uri)
 			if err != nil {
 				log.Printf("artist %s: %v", uri, err)
-				a.arErr[uri] = l10n.T("艺人加载失败")
+				a.arErr[uri] = l10n.T("Could not load the artist")
 				return
 			}
 			a.artists[uri] = pg
@@ -68,7 +68,7 @@ func (a *app) loadReleases(pg *spotify.ArtistPage, kind spotify.ReleaseKind) {
 			if err != nil || pg == nil {
 				if err != nil {
 					log.Printf("releases %s: %v", key, err)
-					a.toast = l10n.T("加载失败，请稍后再试")
+					a.toast = l10n.T("Could not load. Please try again later.")
 				}
 				return
 			}
@@ -97,7 +97,7 @@ func (a *app) toggleFollow(pg *spotify.ArtistPage) {
 				if pg := a.artists[uri]; pg != nil {
 					pg.Followed = !follow
 				}
-				a.toast = l10n.T("操作失败，请稍后再试")
+				a.toast = l10n.T("Action failed. Please try again later.")
 				return
 			}
 			if a.profile != nil {
@@ -134,16 +134,16 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 	p := a.pal
 	var stats []string
 	if pg.MonthlyListeners > 0 {
-		stats = append(stats, plays(float64(pg.MonthlyListeners))+l10n.T(" 位月听众"))
+		stats = append(stats, plays(float64(pg.MonthlyListeners))+l10n.T(" monthly listeners"))
 	}
 	if pg.Followers > 0 {
-		stats = append(stats, plays(float64(pg.Followers))+l10n.T(" 人关注"))
+		stats = append(stats, plays(float64(pg.Followers))+l10n.T(" followers"))
 	}
 	kind := func(color ui.Color) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, l10n.T("艺人")).FontSize(12).FontWeight(600).TextColor(color)
+			ui.Text(c, l10n.T("Artist")).FontSize(12).FontWeight(600).TextColor(color)
 			if pg.Verified {
-				ui.Text(c, l10n.T("已认证")).FontSize(10).FontWeight(700).TextColor(color).Padding(1, 6).Radius(999).Border(1, color.Alpha(0.6))
+				ui.Text(c, l10n.T("Verified")).FontSize(10).FontWeight(700).TextColor(color).Padding(1, 6).Radius(999).Border(1, color.Alpha(0.6))
 			}
 		})
 	}
@@ -177,28 +177,28 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 	}
 	ui.Row(c).Gap(10).Children(func() {
 		if len(pg.TopTracks) > 0 {
-			if pillButton(c.Key("play"), iconPlay, l10n.T("播放"), p.accent, p.onAccent).Clicked() {
+			if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
 				a.playFrom(spotify.HomeItem{Artist: &pg.ArtistCard}, pg.TopTracks, a.playStart(pg.TopTracks))
 			}
 			a.shuffleSwitch(c)
-			label := l10n.T("电台")
+			label := l10n.T("Radio")
 			if a.radioStarting == radioName(pg.ID, pg.Name) {
-				label = l10n.T("正在开启…")
+				label = l10n.T("Starting…")
 			}
 			if pillButton(c.Key("radio"), iconRadio, label, p.hover.Over(p.bg), p.text).Clicked() {
 				a.startRadio(pg.ID, pg.Name)
 			}
 		}
-		icon, label := iconPlus, l10n.T("关注")
+		icon, label := iconPlus, l10n.T("Follow")
 		if pg.Followed {
-			icon, label = iconCheck, l10n.T("已关注")
+			icon, label = iconCheck, l10n.T("Following")
 		}
 		if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 			a.toggleFollow(pg)
 		}
 	})
 	if len(pg.TopTracks) > 0 {
-		a.section(c, l10n.T("热门歌曲"))
+		a.section(c, l10n.T("Popular"))
 	}
 }
 
@@ -216,22 +216,22 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 			})
 		}
 		if len(pg.Popular) > 0 {
-			a.section(c, l10n.T("热门作品"))
+			a.section(c, l10n.T("Discography"))
 			cards(pg.Popular)
 		}
 		for _, s := range []struct {
 			rs    *spotify.Releases
 			title string
-		}{{&pg.Albums, l10n.T("albums")}, {&pg.Singles, l10n.T("单曲和 EP")}, {&pg.Compilations, l10n.T("compilations")}} {
+		}{{&pg.Albums, l10n.T("albums")}, {&pg.Singles, l10n.T("Singles and EPs")}, {&pg.Compilations, l10n.T("compilations")}} {
 			if len(s.rs.Items) == 0 {
 				continue
 			}
 			ui.Row(c.Key(s.title)).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
 				ui.Text(c, s.title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
 				if more := s.rs.Total - len(s.rs.Items); more > 0 {
-					label := l10n.T("显示全部 ") + plays(float64(s.rs.Total))
+					label := l10n.T("Show all ") + plays(float64(s.rs.Total))
 					if a.loadingRel[pg.ID+"#"+string(s.rs.Kind)] {
-						label = l10n.T("正在加载…")
+						label = l10n.T("Loading…")
 					}
 					if ui.Button(c.Key("all"), label).Clicked() {
 						a.loadReleases(pg, s.rs.Kind)
@@ -241,7 +241,7 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 			cards(s.rs.Items)
 		}
 		if len(pg.Related) > 0 {
-			a.section(c, l10n.T("相似艺人"))
+			a.section(c, l10n.T("Related artists"))
 			ui.Grid(c).Columns(a.columns(c, 150)).GapX(20).GapY(24).Children(func() {
 				for i := range pg.Related {
 					a.artistCard(c.Key(pg.Related[i].ID), &pg.Related[i])
@@ -249,7 +249,7 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 			})
 		}
 		if bio := strings.TrimSpace(pg.Bio); bio != "" {
-			a.section(c, l10n.T("简介"))
+			a.section(c, l10n.T("About [2]"))
 			ui.Text(c, bio).FontSize(13).TextColor(p.muted).LineHeight(1.6).MaxLines(8)
 		}
 	})
@@ -274,7 +274,7 @@ func (a *app) artistCard(c *ui.Context, ar *spotify.ArtistCard) {
 		art.Children(func() { a.coverFill(c, ar.Avatar, 320, 999) })
 		ui.Column(c).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, ar.Name).FontSize(13).FontWeight(500).SingleLine()
-			ui.Text(c, l10n.T("艺人")).FontSize(12).TextColor(p.muted)
+			ui.Text(c, l10n.T("Artist")).FontSize(12).TextColor(p.muted)
 		})
 	})
 	if card.Clicked() {
@@ -297,10 +297,15 @@ func (a *app) artistRow(c *ui.Context, list []spotify.ArtistCard) {
 func link(c *ui.Context, text string, size float32, color, hover ui.Color) ui.Element {
 	b := ui.ButtonBase(c).FocusRing(false).Label(text).Shrink(1).MinWidth(0).Cursor(ui.CursorPointer)
 	h := b.Hovered()
+	if h {
+		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2, W: r.W, H: 1.5}, hover, 0)
+		})
+	}
 	b.Children(func() {
-		t := ui.Text(c, text).FontSize(size).SingleLine()
+		t := ui.Text(c, text).FontSize(size).SingleLine().Padding(0, 0, 2, 0)
 		if h {
-			t.TextColor(hover).Underline()
+			t.TextColor(hover)
 		} else {
 			t.TextColor(color)
 		}
@@ -332,10 +337,12 @@ func (a *app) artistsFrom(c *ui.Context, artists []spotify.Artist, i int, size f
 			// A trailing space would be trimmed: the gap is a margin.
 			ui.Text(c, ",").FontSize(size).TextColor(color).Shrink(0).Margin(0, size*0.3, 0, 0)
 		}
-		if ar.ID == "" {
-			ui.Text(c, ar.Name).FontSize(size).TextColor(color).SingleLine().Shrink(0).MaxWidthPercent(100)
-		} else if link(c.Key("name"), ar.Name, size, color, hover).Shrink(0).MaxWidthPercent(100).Clicked() {
-			a.openArtist(ar.ID)
+		if link(c.Key("name"), ar.Name, size, color, hover).Shrink(0).MaxWidthPercent(100).Clicked() {
+			if ar.ID != "" {
+				a.openArtist(ar.ID)
+			} else {
+				a.search(ar.Name)
+			}
 		}
 		if i+1 < len(artists) {
 			a.artistsFrom(c.Key("rest"), artists, i+1, size, color, hover)
@@ -345,11 +352,11 @@ func (a *app) artistsFrom(c *ui.Context, artists []spotify.Artist, i int, size f
 
 // followedArtists lists the artists the listener follows, in the sidebar.
 func (a *app) followedArtists(c *ui.Context) {
-	if len(a.followed) == 0 {
+	if len(a.followed) == 0 || a.settings.SidebarCollapsed {
 		return
 	}
 	p := a.pal
-	ui.Text(c, l10n.T("关注的艺人")).FontSize(11.5).FontWeight(600).TextColor(p.faint).Margin(18, 4, 6, 10)
+	ui.Text(c, l10n.T("Followed artists")).FontSize(11.5).FontWeight(600).TextColor(p.faint).Margin(18, 4, 6, 10)
 	for i := range a.followed {
 		ar := &a.followed[i]
 		selected := a.route.page == pageArtist && a.route.artist == ar.ID && !a.nowPlaying
@@ -358,7 +365,7 @@ func (a *app) followedArtists(c *ui.Context) {
 		case selected:
 			b.Background(p.press)
 		case b.Hovered():
-			b.Background(b.AnimateColor("bg", p.hover, ui.Animation{Duration: 100 * time.Millisecond}))
+			a.glassHighlight(b, b.AnimateColor("bg", p.hover, ui.Animation{Duration: 100 * time.Millisecond}))
 		}
 		b.Children(func() {
 			a.avatar(c, ar.Avatar, 22, p.press)

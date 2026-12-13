@@ -64,7 +64,7 @@ func TestMVFillsTheWindowAndTheScreen(t *testing.T) {
 	tt.Frame()
 	video := func() ui.Rect {
 		t.Helper()
-		r, ok := tt.Find("MV 画面")
+		r, ok := tt.Find("Video")
 		if !ok {
 			t.Fatal("no video")
 		}
@@ -76,7 +76,7 @@ func TestMVFillsTheWindowAndTheScreen(t *testing.T) {
 	}
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if err := tt.Click("铺满窗口"); err != nil {
+	if err := tt.Click("Fill window"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -220,10 +220,10 @@ func TestMVModeIsKept(t *testing.T) {
 		json.Unmarshal(b, &s)
 		return (&app{settings: s}).mvModeChosen()
 	}
-	r, _ := tt.Find("MV 画面")
+	r, _ := tt.Find("Video")
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if err := tt.Click("铺满窗口"); err != nil {
+	if err := tt.Click("Fill window"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -277,7 +277,7 @@ func TestMVLyricsCanBeNudged(t *testing.T) {
 	}
 	tt.Move(600, 300)
 	frame()
-	if err := tt.Click("歌词延后 0.5 秒 (])"); err != nil {
+	if err := tt.Click("Lyrics 0.5 s later (])"); err != nil {
 		t.Fatal(err)
 	}
 	frame()
@@ -378,21 +378,21 @@ func TestMVHasTheQueueBesideIt(t *testing.T) {
 		tt.Frame()
 	}
 	frame()
-	video, _ := tt.Find("MV 画面")
-	queue, ok := tt.Find("待播清单")
+	video, _ := tt.Find("Video")
+	queue, ok := tt.Find("Queue [2]")
 	if !ok || video.W >= 1200 || queue.X < video.X+video.W {
 		t.Fatalf("the queue at %v, the video at %v", queue, video)
 	}
-	next, _ := tt.Find("接下来")
+	next, _ := tt.Find("Up next")
 	row, _ := tt.Find("On My Mind")
 	if next.Y < row.Y || next.Y+next.H > row.Y+row.H {
 		t.Fatalf("next is marked at %v, the next song at %v", next, row)
 	}
-	if err := tt.Click("收起待播清单"); err != nil {
+	if err := tt.Click("Hide queue"); err != nil {
 		t.Fatal(err)
 	}
 	frame()
-	if r, _ := tt.Find("MV 画面"); r.W != 1200 || a.settings.MVQueue {
+	if r, _ := tt.Find("Video"); r.W != 1200 || a.settings.MVQueue {
 		t.Fatalf("closed: the video is %v, the queue kept %v", r, a.settings.MVQueue)
 	}
 	b, err := os.ReadFile(a.settings.path)
@@ -406,11 +406,11 @@ func TestMVHasTheQueueBesideIt(t *testing.T) {
 	}
 	tt.Move(600, 300)
 	frame()
-	if err := tt.Click("显示待播清单"); err != nil {
+	if err := tt.Click("Show queue"); err != nil {
 		t.Fatal(err)
 	}
 	frame()
-	if r, _ := tt.Find("MV 画面"); r.W >= 1200 || !a.settings.MVQueue {
+	if r, _ := tt.Find("Video"); r.W >= 1200 || !a.settings.MVQueue {
 		t.Fatalf("opened again: the video is %v", r)
 	}
 }

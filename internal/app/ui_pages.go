@@ -20,7 +20,7 @@ const pagePad = 40
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
 	w, _ := c.Size()
-	inner := w - sidebarWidth - 2*pagePad
+	inner := w - a.sidebarSize() - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
 
@@ -38,7 +38,7 @@ func (a *app) section(c *ui.Context, title string) {
 }
 
 func weekday(t time.Time) string {
-	return [...]string{l10n.T("星期日"), l10n.T("星期一"), l10n.T("星期二"), l10n.T("星期三"), l10n.T("星期四"), l10n.T("星期五"), l10n.T("星期六")}[t.Weekday()]
+	return [...]string{l10n.T("Sunday"), l10n.T("Monday"), l10n.T("Tuesday"), l10n.T("Wednesday"), l10n.T("Thursday"), l10n.T("Friday"), l10n.T("Saturday")}[t.Weekday()]
 }
 
 // inCurrentWeek reports whether day falls between the Monday of now's calendar
@@ -75,11 +75,11 @@ func (a *app) chartsPage(c *ui.Context) {
 	ui.Scroll(c.Key("charts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		a.heading(c, l10n.T("排行榜"), l10n.T("Spotify 官方榜单"))
+		a.heading(c, l10n.T("Charts"), l10n.T("Spotify official charts"))
 		if loading {
 			s := a.pageShimmer(c)
 			a.chartCardsSkeleton(c, s)
-			a.section(c, l10n.T("全部榜单"))
+			a.section(c, l10n.T("All charts"))
 			a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
 			return
 		}
@@ -91,7 +91,7 @@ func (a *app) chartsPage(c *ui.Context) {
 			}
 		})
 		if len(a.charts) > 4 {
-			a.section(c, l10n.T("全部榜单"))
+			a.section(c, l10n.T("All charts"))
 			rest := a.charts[4:]
 			ui.Grid(c).Columns(a.columns(c, 150)).GapX(20).GapY(28).Children(func() {
 				for i := range rest {
@@ -160,7 +160,7 @@ func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float3
 // coverPlayButton plays a playlist from its card, without opening it.
 func (a *app) coverPlayButton(c *ui.Context, id string, shown bool) {
 	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label(l10n.T("播放")).FocusRing(false).
+		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label(l10n.T("Play")).FocusRing(false).
 		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
 	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
 	if shown || b.Hovered() {
@@ -185,7 +185,7 @@ func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 	if hovered {
 		bg = p.press
 	}
-	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
 	card.Children(func() {
 		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade).Children(func() {
 			a.coverFill(c, pl.Cover(), 200, 9)
@@ -229,11 +229,13 @@ func (a *app) playlistPage(c *ui.Context) {
 	if orig != nil && len(orig) == 0 {
 		footer = func(c *ui.Context) {
 			ui.Column(c).Padding(20, 12, 0, 12).Children(func() {
-				ui.Text(c, l10n.T("没有匹配的歌曲")).TextColor(a.pal.muted).FontSize(13)
+				ui.Text(c, l10n.T("No matching songs")).TextColor(a.pal.muted).FontSize(13)
 			})
 		}
 	}
-	a.trackRows(c, pl.Tracks, false, func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
+	// Show each track's artwork on playlist and album pages as well as on
+	// search/recent lists. This keeps the main song column visually consistent.
+	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
@@ -243,12 +245,12 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			a.listArt(c, pl, 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind, countKey := l10n.T("歌单"), "songCount"
+			kind, countKey := l10n.T("Playlist"), "songCount"
 			switch {
 			case strings.HasPrefix(pl.ID, "spotify:album:"):
-				kind = l10n.T("专辑")
+				kind = l10n.T("Album")
 			case strings.HasPrefix(pl.ID, "spotify:show:"):
-				kind, countKey = l10n.T("播客"), "episodeCount"
+				kind, countKey = l10n.T("Podcasts"), "episodeCount"
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
 			ui.Text(c, pl.DisplayName()).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
@@ -283,27 +285,27 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 					if orig != nil {
 						list = tracksAt(pl.Tracks, orig)
 					}
-					if pillButton(c.Key("play"), iconPlay, l10n.T("播放"), p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
 						a.playFrom(spotify.HomeItem{List: pl}, list, a.playStart(list))
 					}
 					a.shuffleSwitch(c)
 					if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
-						icon, label := iconPlus, l10n.T("收藏")
+						icon, label := iconPlus, l10n.T("Save")
 						if a.isSaved(pl.ID) {
-							icon, label = iconCheck, l10n.T("已收藏")
+							icon, label = iconCheck, l10n.T("Saved")
 						}
 						if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 							a.toggleSaved(pl)
 						}
 					}
 					if mine := a.editable(pl.ID); mine != nil {
-						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("更多"))
+						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 						more.Menu(func(m *ui.Menu) {
-							if m.Item(l10n.T("重命名…")).Chosen() {
+							if m.Item(l10n.T("Rename…")).Chosen() {
 								a.startRename(mine)
 							}
 							m.Separator()
-							if m.Item(l10n.T("删除歌单…")).Chosen() {
+							if m.Item(l10n.T("Delete Playlist…")).Chosen() {
 								a.confirmDelete(mine)
 							}
 						})
@@ -326,14 +328,14 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 							}
 						}
 						if !a.filterOpen {
-							if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("筛选")).Clicked() {
+							if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("Filter")).Clicked() {
 								a.filterOpen = true
 								a.filterBox.Focus(c)
 							}
 						} else {
 							ui.SearchField(c.Key("filterbox"), &a.plFilter).
-								Label(l10n.T("筛选")).
-								Placeholder(l10n.T("筛选")).Bind(&a.filterBox).
+								Label(l10n.T("Filter")).
+								Placeholder(l10n.T("Filter")).Bind(&a.filterBox).
 								Radius(999).Height(32).Padding(6, 14, 6, 14).
 								Width(200).Shrink(1).MinWidth(86)
 						}
@@ -360,11 +362,11 @@ var sortKeys = []struct {
 	key   sortKey
 	label string
 }{
-	{sortNone, "原顺序"},
-	{sortTitle, "歌名"},
-	{sortArtist, "歌手"},
-	{sortAlbum, "专辑"},
-	{sortLength, "时长"},
+	{sortNone, "Original order"},
+	{sortTitle, "Title"},
+	{sortArtist, "Artist [2]"},
+	{sortAlbum, "Album"},
+	{sortLength, "Duration"},
 }
 
 // sortButton opens the menu to put the songs of pl in order. It only
@@ -380,7 +382,7 @@ func (a *app) sortButton(c *ui.Context, pl *spotify.Playlist) {
 	if a.plSort != sortNone {
 		color = a.pal.accent
 	}
-	b := iconButton(c.Key("sort"), iconSort, 18, color, l10n.T("排序"))
+	b := iconButton(c.Key("sort"), iconSort, 18, color, l10n.T("Sort"))
 	b.Menu(func(m *ui.Menu) {
 		for _, o := range sortKeys {
 			if m.Item(l10n.T(o.label)).Radio(a.plSort == o.key).Chosen() {
@@ -391,7 +393,7 @@ func (a *app) sortButton(c *ui.Context, pl *spotify.Playlist) {
 			}
 		}
 		m.Separator()
-		if m.Item(l10n.T("倒序")).Checked(a.plDesc).Disabled(a.plSort == sortNone).Chosen() {
+		if m.Item(l10n.T("Reverse order")).Checked(a.plDesc).Disabled(a.plSort == sortNone).Chosen() {
 			a.plDesc = !a.plDesc
 		}
 	})
@@ -488,21 +490,26 @@ func foldCompare(x, y string) int {
 const filterMinTracks = 12
 
 func (a *app) searchPage(c *ui.Context) {
-	if len(a.results) == 0 && a.searching {
+	empty := len(a.results)+len(a.found)+len(a.foundAlbums)+len(a.foundLists)+len(a.foundShows) == 0
+	if empty && a.searching {
 		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) {
-			a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+			a.heading(c, "“"+a.searched+"”", l10n.T("Search"))
 		})
 		return
 	}
-	if len(a.results) == 0 {
+	if empty {
 		msg := a.searchErr
 		if msg == "" {
-			msg = l10n.T("没有找到相关歌曲")
+			msg = l10n.T("No songs found")
 		}
 		top, bottom := a.insets(c)
 		ui.Column(c).Grow(1).Padding(top+pageGap, pagePad, bottom, pagePad).Children(func() {
-			a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
-			a.centered(c, msg, nil)
+			a.heading(c, "“"+a.searched+"”", l10n.T("Search"))
+			var retry func()
+			if a.searchErr != "" {
+				retry = func() { a.runSearch(a.searched) }
+			}
+			a.centered(c, msg, retry)
 		})
 		return
 	}
@@ -525,7 +532,7 @@ func (a *app) searchPage(c *ui.Context) {
 				for _, s := range []struct {
 					name  string
 					lists []spotify.Playlist
-				}{{l10n.T("专辑"), a.foundAlbums}, {l10n.T("歌单"), a.foundLists}, {l10n.T("播客"), a.foundShows}} {
+				}{{l10n.T("Album"), a.foundAlbums}, {l10n.T("Playlist"), a.foundLists}, {l10n.T("Podcasts"), a.foundShows}} {
 					if len(s.lists) == 0 {
 						continue
 					}
@@ -540,19 +547,22 @@ func (a *app) searchPage(c *ui.Context) {
 		}
 	}
 	a.trackRows(c, songs, true, func(c *ui.Context) {
-		a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+		a.heading(c, "“"+a.searched+"”", l10n.T("Search"))
 		ui.Column(c).PaddingX(12).Margin(0, 0, 8, 0).Children(func() {
 			if len(a.found) > 0 {
-				title(l10n.T("艺人"))
+				title(l10n.T("Artist"))
 				a.artistRow(c, a.found)
 				ui.Box(c).Height(26)
 			}
+			if len(songs) == 0 {
+				return
+			}
 			ui.Row(c).AlignItems(ui.Center).Margin(4, 0, 6, 0).Children(func() {
-				ui.Text(c, l10n.T("歌曲")).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
+				ui.Text(c, l10n.T("Songs")).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
 				if len(a.results) > searchSongs {
-					label := l10n.T("显示全部")
+					label := l10n.T("Show all")
 					if a.songsOpen {
-						label = l10n.T("收起")
+						label = l10n.T("Show less")
 					}
 					if ui.Button(c.Key("songs"), label).Clicked() {
 						a.songsOpen = !a.songsOpen
@@ -581,7 +591,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 	}
 	cur := a.pl.Current()
 	w, _ := c.Size()
-	wide := w-sidebarWidth > 820
+	wide := w-a.sidebarSize() > 820
 	top, bottom := a.insets(c)
 	// Rows out of view are not built, their marks with them: a list
 	// scrolled away from its start or end has content under the bars.
@@ -669,7 +679,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		case hovered:
 			bg = p.hover
 		}
-		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
+		a.glassHighlight(row, row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
 		if !tr.Playable() {
 			row.Opacity(0.42)
 		}
@@ -695,21 +705,26 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if !tr.Playable() {
-						ui.Text(c, l10n.T("不可播放")).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
+						ui.Text(c, l10n.T("Unavailable")).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
 					} else if tr.Video && a.mvTag(c.Key("mv"), tr).Clicked() {
 						a.playMV(a.routeItem(), shown(), i)
 					}
 					a.artistLinks(c.Key("by"), tr.Artists, 12.5, p.muted, p.text)
 				})
 			})
+			album, count := a.trackRowMetadata(tr)
 			if wide {
 				ui.Row(c).Grow(2).Basis(0).MinWidth(0).Children(func() {
-					if tr.Album.ID == "" {
-						ui.Text(c, tr.Album.Name).FontSize(12.5).TextColor(p.muted).SingleLine()
-					} else if link(c.Key("album"), tr.Album.Name, 12.5, p.muted, p.text).Clicked() {
-						a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+					if album.ID == "" {
+						ui.Text(c, album.Name).FontSize(12.5).TextColor(p.muted).SingleLine()
+					} else if album.Name != "" && link(c.Key("album"), album.Name, 12.5, p.muted, p.text).Clicked() {
+						a.goTo(route{page: pagePlaylist, playlist: album.ID})
 					}
 				})
+			}
+			if count != "" {
+				ui.Text(c, count).Width(104).Direction(ui.LeftToRight).TextAlign(ui.End).FontSize(12).TextColor(p.muted).
+					FontFeatures("tnum").MarginStart(22).SingleLine().Shrink(0)
 			}
 			// A liked song's heart shows; the others' as the pointer is on them.
 			ui.Box(c).Size(32, 32).Center().Children(func() {
@@ -822,10 +837,10 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 			items(m)
 			return
 		}
-		if at > 0 && m.Item(l10n.T("上移")).Chosen() {
+		if at > 0 && m.Item(l10n.T("Move up")).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at)
 		}
-		if at+1 < n && m.Item(l10n.T("下移")).Chosen() {
+		if at+1 < n && m.Item(l10n.T("Move down")).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at+3)
 		}
 		if at > 0 || at+1 < n {

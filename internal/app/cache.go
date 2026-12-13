@@ -16,7 +16,7 @@ var cacheLimits = []struct {
 	mb    int
 	label string
 }{
-	{0, "关闭缓存"},
+	{0, "Off"},
 	{512, "512 MB"},
 	{1024, "1 GB"},
 	{2048, "2 GB"},
@@ -54,7 +54,7 @@ func (a *app) chooseCacheDir() {
 	go func() {
 		// Open blocks until the listener chooses, waiting on the main thread.
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: a.win, Title: l10n.T("选择缓存位置"), Directory: true, CreateDirectories: true,
+			Parent: a.win, Title: l10n.T("Choose cache location"), Directory: true, CreateDirectories: true,
 			DefaultPath: a.partCache().Dir(),
 		})
 		if err != nil || len(paths) == 0 {
@@ -79,7 +79,7 @@ func (a *app) moveCache(dir string) {
 		return
 	}
 	if err := writable(to); err != nil {
-		a.cacheDirErr = l10n.T("这个文件夹写不进去，换一个")
+		a.cacheDirErr = l10n.T("Can't write to this folder. Choose another one.")
 		return
 	}
 	a.cacheDirErr = ""
@@ -150,10 +150,10 @@ func (a *app) clearCache() {
 func (a *app) cacheUsage() string {
 	switch n := a.cacheUsed; {
 	case n < 0:
-		return l10n.T("正在计算已用空间…")
+		return l10n.T("Calculating storage used…")
 	case n >= 1<<30:
-		return fmt.Sprintf(l10n.T("已用 %.1f GB"), float64(n)/(1<<30))
+		return fmt.Sprintf(l10n.T("%.1f GB used"), float64(n)/(1<<30))
 	default:
-		return fmt.Sprintf(l10n.T("已用 %d MB"), n>>20)
+		return fmt.Sprintf(l10n.T("%d MB used"), n>>20)
 	}
 }

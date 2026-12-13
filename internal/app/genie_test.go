@@ -14,6 +14,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
+
 	"vinyl/internal/spotify"
 )
 
@@ -22,7 +24,7 @@ import (
 func flatGenie(t *testing.T) {
 	draw := genieDraw
 	genieOnCPU = true
-	genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point, _ float32) {
+	genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point, _, _ float32) {
 		p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
 	}
 	t.Cleanup(func() { genieOnCPU, genieDraw = false, draw })
@@ -43,7 +45,7 @@ func genieApp(t *testing.T, w, h int) (*app, *ui.Tester) {
 // Now Playing funnels into where the player bar's cover really is.
 func TestGenieTargetIsTheCover(t *testing.T) {
 	_, tt := genieApp(t, 1180, 780)
-	r, ok := tt.Find("打开正在播放")
+	r, ok := tt.Find(l10n.T("Open Now Playing"))
 	if !ok {
 		t.Fatal("no player bar")
 	}
@@ -61,7 +63,7 @@ func TestGenieTargetIsTheCover(t *testing.T) {
 func TestGenieRunsAndRests(t *testing.T) {
 	flatGenie(t)
 	a, tt := genieApp(t, 1180, 780)
-	if err := tt.Click("打开正在播放"); err != nil {
+	if err := tt.Click(l10n.T("Open Now Playing")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -112,7 +114,7 @@ type fixedGenie float32
 func (g fixedGenie) EffectMargin() ui.Point { return ui.Point{} }
 
 func (g fixedGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point) {
-	genieDraw(p, box, content, inset, float32(g))
+	genieDraw(p, box, content, inset, float32(g), genieCoverLeft)
 }
 
 // Nearly closed, the cover shows where the page goes in. It used to show the
@@ -179,5 +181,32 @@ func TestGenieFrames(t *testing.T) {
 		}
 		tt.Advance(genieTime / 10)
 		tt.Frame()
+	}
+}
+
+// The bottom player opens Lyrics, where the song title opens its album.
+func TestLyricsTitleOpensAlbum(t *testing.T) {
+	flatGenie(t)
+	a := newTestApp()
+	a.settings = defaultSettings()
+	album := spotify.Album{ID: "spotify:album:one"}
+	a.playlists[album.ID] = &spotify.Playlist{ID: album.ID, Name: "Album One"}
+	a.pl.Cue([]spotify.Track{{ID: "one", Name: "Song One", Album: album}})
+	view := ui.NewTester(a.view, 1200, 850)
+	view.SetPreferences(ui.Preferences{ReduceMotion: true})
+	view.Frame()
+	if err := view.Click(l10n.T("Open Now Playing")); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if !a.nowPlaying || a.npPane != paneLyrics {
+		t.Fatal("bottom player did not open Lyrics")
+	}
+	if err := view.Click("Song One"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if a.nowPlaying || a.route.page != pagePlaylist || a.route.playlist != album.ID {
+		t.Fatalf("song title opened %+v", a.route)
 	}
 }

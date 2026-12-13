@@ -102,7 +102,7 @@ func (a *app) submitName() {
 			a.post(func() {
 				if err != nil {
 					a.setPlaylistName(id, old)
-					a.toast = l10n.T("重命名失败，请稍后再试")
+					a.toast = l10n.T("Could not rename the playlist. Please try again later.")
 				}
 			})
 		}()
@@ -115,7 +115,7 @@ func (a *app) submitName() {
 		a.post(func() {
 			a.naming.busy = false
 			if err != nil {
-				a.toast = l10n.T("创建歌单失败，请稍后再试")
+				a.toast = l10n.T("Could not create the playlist. Please try again later.")
 				return
 			}
 			a.naming.open = false
@@ -168,11 +168,11 @@ func (a *app) deleteChosen() {
 		a.post(func() {
 			if err != nil {
 				a.mine = slices.Insert(a.mine, min(i, len(a.mine)), pl)
-				a.toast = l10n.T("删除失败，请稍后再试")
+				a.toast = l10n.T("Could not delete. Please try again later.")
 				return
 			}
 			delete(a.playlists, id)
-			a.toast = l10n.T("已删除歌单")
+			a.toast = l10n.T("Playlist deleted")
 		})
 	}()
 }
@@ -201,17 +201,17 @@ func (a *app) addTo(pid string, songs []spotify.Track) {
 		}
 	}
 	if len(ids) == 0 {
-		a.toast = l10n.T("歌曲已在歌单中")
+		a.toast = l10n.T("This song is already in the playlist")
 		return
 	}
 	go func() {
 		err := addToPlaylist(pid, ids...)
 		a.post(func() {
 			if err != nil {
-				a.toast = l10n.T("添加失败，请稍后再试")
+				a.toast = l10n.T("Could not add the song. Please try again later.")
 				return
 			}
-			a.toast = l10n.T("已添加到歌单")
+			a.toast = l10n.T("Added to playlist")
 			a.playlistChanged(pid)
 		})
 	}()
@@ -252,7 +252,7 @@ func (a *app) removeFrom(pid string, songs []spotify.Track) {
 		a.post(func() {
 			if err != nil {
 				listBack()
-				a.toast = l10n.T("移除失败，请稍后再试")
+				a.toast = l10n.T("Could not remove the song. Please try again later.")
 				return
 			}
 			// The songs listed are right: only the sidebar's covers may
@@ -333,7 +333,7 @@ func (a *app) putBack(pid string, holes []hole, removed <-chan bool) {
 		}
 		a.post(func() {
 			if err != nil {
-				a.toast = l10n.T("撤销失败，请稍后再试")
+				a.toast = l10n.T("Could not put the songs back. Please try again later.")
 			}
 			a.playlistChanged(pid)
 		})
@@ -366,7 +366,7 @@ func (a *app) moveTracks(pid string, rows []int, to int) {
 	}
 	for _, i := range from {
 		if pl.Tracks[i].UID == "" {
-			a.toast = l10n.T("移动失败，请稍后再试")
+			a.toast = l10n.T("Could not move the song. Please try again later.")
 			return
 		}
 	}
@@ -398,7 +398,7 @@ func (a *app) moveRefused(pid string, pl *spotify.Playlist, before []spotify.Tra
 	if a.playlists[pid] == pl {
 		pl.Tracks = before
 	}
-	a.toast = l10n.T("移动失败，请稍后再试")
+	a.toast = l10n.T("Could not move the song. Please try again later.")
 }
 
 // playlistItems are the items of the menu of songs, one or those chosen,
@@ -414,8 +414,8 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 		return
 	}
 	b.separator()
-	b.submenu(l10n.T("添加到歌单"), func(b menuBuilder) {
-		if b.item(l10n.T("新建歌单…")) {
+	b.submenu(l10n.T("Add to playlist"), func(b menuBuilder) {
+		if b.item(l10n.T("New Playlist…")) {
 			a.newPlaylist(songs)
 		}
 		var to []*spotify.Playlist
@@ -434,7 +434,7 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 		}
 	})
 	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
-	if placed && a.editable(pid) != nil && b.item(l10n.T("从歌单中移除")) {
+	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist")) {
 		a.removeFrom(pid, songs)
 	}
 }
@@ -449,20 +449,20 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(16).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		title, action := l10n.T("新建歌单"), l10n.T("创建")
+		title, action := l10n.T("New Playlist"), l10n.T("Create")
 		if d.rename != "" {
-			title, action = l10n.T("重命名歌单"), l10n.T("保存")
+			title, action = l10n.T("Rename Playlist"), l10n.T("Save [2]")
 		}
 		if d.busy {
-			action = l10n.T("正在创建…")
+			action = l10n.T("Creating…")
 		}
 		ui.Text(c, title).FontSize(17).FontWeight(700)
-		in := ui.TextInput(c.Key("name"), &d.name).Placeholder(l10n.T("歌单名称")).Label(l10n.T("歌单名称")).FontSize(14).AutoFocus()
+		in := ui.TextInput(c.Key("name"), &d.name).Placeholder(l10n.T("Playlist name")).Label(l10n.T("Playlist name")).FontSize(14).AutoFocus()
 		if in.Submitted() {
 			a.submitName()
 		}
 		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("cancel"), nil, l10n.T("取消"), p.hover.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("cancel"), nil, l10n.T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
 				d.open = false
 			}
 			ok := pillButton(c.Key("ok"), nil, action, p.accent, p.onAccent)
@@ -485,13 +485,13 @@ func (a *app) deletePlaylistDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(8).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, l10n.T("删除歌单")).FontSize(17).FontWeight(700)
-		ui.Text(c, l10n.T("确定删除歌单“")+d.name+l10n.T("”吗？它会从你的资料库里移除。")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
+		ui.Text(c, l10n.T("Delete playlist “")+d.name+l10n.T("”? It will be removed from your library.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("cancel"), nil, l10n.T("取消"), p.hover.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("cancel"), nil, l10n.T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
 				d.open = false
 			}
-			if pillButton(c.Key("ok"), nil, l10n.T("删除"), p.accent, p.onAccent).Clicked() {
+			if pillButton(c.Key("ok"), nil, l10n.T("Delete"), p.accent, p.onAccent).Clicked() {
 				a.deleteChosen()
 			}
 		})

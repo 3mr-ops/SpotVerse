@@ -1,0 +1,169 @@
+//go:build windows
+
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"vinyl/internal/spotify"
+)
+
+// The placement slider uses the available space without moving past the taskbar region.
+func TestTaskbarWidgetPlacement(t *testing.T) {
+	for _, step := range []struct {
+		percent float64
+		want    int32
+	}{{-5, 100}, {0, 100}, {50, 150}, {100, 200}, {120, 200}} {
+		if got := taskbarWidgetLeft(100, 480, 280, step.percent); got != step.want {
+			t.Errorf("placement at %.0f%% = %d, want %d", step.percent, got, step.want)
+		}
+	}
+}
+
+// The clear theme preserves the background and the frosted theme lets it influence the rendered color.
+func TestTaskbarTranslucentSurfaces(t *testing.T) {
+	pixel := func(theme string, background ui.Color) [4]uint8 {
+		view := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Background(background).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				drawTaskbarSurface(p, r, theme, taskbarWidgetColors(theme, "ocean", "", ui.Hex("#AAAACC")))
+			})
+		}, 160, 38)
+		view.Frame()
+		rgba := view.Image().RGBAAt(80, 19)
+		return [4]uint8{rgba.R, rgba.G, rgba.B, rgba.A}
+	}
+	light, dark := ui.Hex("#E1D8C8"), ui.Hex("#202838")
+	clear := pixel("clear", light)
+	if !taskbarUsesAlpha("clear") || clear != [4]uint8{light.R, light.G, light.B, 255} {
+		t.Fatalf("clear surface covered its background: %v", clear)
+	}
+	frost := pixel("matte-frost", light)
+	if !taskbarUsesAlpha("matte-frost") || frost == clear || frost == pixel("matte-frost", dark) {
+		t.Fatalf("frosted surface did not blend with its background: %v", frost)
+	}
+}
+
+// Timeline keeps a working scrubber ahead of the playback controls.
+func TestTaskbarTimelineSeeks(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.pl.Cue([]spotify.Track{{ID: "track", Name: "Song title", Duration: 180000}})
+	view := ui.NewTester(a.taskbarView, 344, 40)
+	view.Frame()
+	artwork, _ := view.Find("Song title")
+	prev, _ := view.Find("Previous")
+	if artwork.X >= prev.X {
+		t.Fatal("Artwork should lead with track information")
+	}
+	a.settings.TaskbarMode = "timeline"
+	view.Frame()
+	prev, _ = view.Find("Previous")
+	slider, ok := view.AccessByRole(ui.RoleSlider, "Playback position")
+	if !ok || slider.Bounds.X+slider.Bounds.W > prev.X {
+		t.Fatal("Timeline scrubber should precede the playback controls")
+	}
+	var seek time.Duration
+	a.pl.Control = func(action string, value any) bool {
+		if action == "seek" {
+			seek = value.(time.Duration)
+			return true
+		}
+		return false
+	}
+	view.ClickAt(slider.Bounds.X+slider.Bounds.W*0.6, slider.Bounds.Y+slider.Bounds.H/2)
+	if seek < 90*time.Second || seek > 125*time.Second {
+		t.Fatalf("Timeline sought to %v", seek)
+	}
+	for _, theme := range taskbarThemes {
+		a.settings.TaskbarTheme = theme.id
+		view.Frame()
+		saveTestFrame(t, view, "taskbar-mode-"+theme.id+".png")
+	}
+}
+
+// Even at the minimum taskbar size, the three transport controls fit separately.
+func TestTaskbarWidgetControlsFit(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.pl.Cue([]spotify.Track{{ID: "track", Name: "raise my voice", Duration: 180000}})
+	view := ui.NewTester(a.taskbarView, 164, 23)
+	view.Frame()
+	preview := ui.NewTester(a.taskbarView, 344, 38)
+	preview.Frame()
+	media, gotMedia := preview.AccessByRole(ui.RoleButton, "raise my voice")
+	previous, gotPrevious := preview.Find("Previous")
+	if !gotMedia || !gotPrevious || previous.X-(media.Bounds.X+media.Bounds.W) < 10 {
+		t.Fatal("regular widget has no breathing room between the title and playback controls")
+	}
+	saveTestFrame(t, preview, "spotverse-taskbar-preview.png")
+	var right float32
+	for _, name := range []string{"Previous", "Play/Pause", "Next"} {
+		r, ok := view.Find(name)
+		if !ok || r.X < right || r.X+r.W > 164 || r.Y < 0 || r.Y+r.H > 23 {
+			t.Fatalf("taskbar control %q is clipped or overlaps: %v", name, r)
+		}
+		right = r.X + r.W
+	}
+}
+
+// The toolbar toggles the widget, and settings preview choices update its appearance.
+func TestTaskbarToolbarTogglesWidget(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	view := ui.NewTester(a.view, 1160, 850)
+	view.Frame()
+	if err := view.Click("Taskbar player"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if !a.settings.MiniTaskbar || a.route.page == pageSettings {
+		t.Fatal("the toolbar did not enable the widget in place")
+	}
+	a.settingsSection = settingsTaskbar
+	a.open(route{page: pageSettings})
+	view.Frame()
+	if err := view.Click("Pearl"); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click("Cover art colors"); err != nil {
+		t.Fatal(err)
+	}
+	view.Advance(300 * time.Millisecond)
+	if err := view.Click("Ocean"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.TaskbarTheme != "pearl" || a.settings.TaskbarPalette != "ocean" {
+		t.Fatal("choosing a palette changed the theme")
+	}
+	a.settings.TaskbarColor = "#6F42D8"
+	view.Frame()
+	if err := view.Click("Glacier"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.TaskbarColor != "#6F42D8" || a.settings.TaskbarPalette != "ocean" {
+		t.Fatal("choosing a theme reset the palette or custom color")
+	}
+	if err := view.Click("Minimal"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.TaskbarTheme != "frost" || a.settings.TaskbarMode != "minimal" {
+		t.Fatalf("theme and layout = %q, %q", a.settings.TaskbarTheme, a.settings.TaskbarMode)
+	}
+	saveTestFrame(t, view, "spotverse-taskbar-settings.png")
+}
+
+// A maximized window that leaves the taskbar visible must not hide the widget.
+func TestTaskbarFullscreenBounds(t *testing.T) {
+	screen := taskbarRect{left: -1920, right: 0, bottom: 1080}
+	if !coversMonitor(screen, screen, 2) {
+		t.Fatal("a fullscreen window on a negative-coordinate screen was missed")
+	}
+	work := screen
+	work.bottom -= 48
+	if coversMonitor(work, screen, 2) {
+		t.Fatal("a maximized window was mistaken for fullscreen")
+	}
+}

@@ -25,25 +25,27 @@ func testLanguage(t *testing.T, tag string) {
 		if locale := os.Getenv("MYGO_LOCALE"); locale != "" {
 			return locale
 		}
-		return "zh-Hans"
+		return "en"
 	})
 	t.Cleanup(func() { i18n.SetLocaleFunc(func() string { return previous }) })
 }
 
 // Selecting a language applies its tag and persists it without changing other choices.
 func TestLanguageSelection(t *testing.T) {
-	testLanguage(t, "zh-Hans")
+	testLanguage(t, "en")
 	old := setLocale
 	defer func() { setLocale = old }()
 	var tags []string
 	setLocale = func(tag string) { tags = append(tags, tag); t.Setenv("MYGO_LOCALE", tag) }
 	a := newTestApp()
 	a.settings = defaultSettings()
+	a.settings.Language = "it"
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settings.Volume = 0.37
 	a.open(route{page: pageSettings})
 	tt := ui.NewTester(a.view, 1180, 1000)
 	tt.Frame()
+	saveTestFrame(t, tt, "settings-language.png")
 	readSaved := func() settings {
 		t.Helper()
 		b, err := os.ReadFile(a.settings.path)
@@ -73,28 +75,23 @@ func TestLanguageSelection(t *testing.T) {
 		tt.Frame()
 	}
 
-	selectLanguage("界面语言", "English")
+	selectLanguage("Interface language", "English")
 	if a.settings.Language != "en" || len(tags) != 1 || tags[0] != "en" {
 		t.Fatalf("language %q, applied %v", a.settings.Language, tags)
 	}
 	if saved := readSaved(); saved.Language != "en" || saved.Volume != 0.37 {
 		t.Fatalf("saved language %q, volume %v", saved.Language, saved.Volume)
 	}
-	selectLanguage("Interface language", "")
-	if a.settings.Language != "" || len(tags) != 2 || tags[1] != "" {
-		t.Fatalf("system choice %q, applied %v", a.settings.Language, tags)
+	selectLanguage("Interface language", "العربية")
+	if a.settings.Language != "ar" || len(tags) != 2 || tags[1] != "ar" {
+		t.Fatalf("Arabic choice %q, applied %v", a.settings.Language, tags)
 	}
-	selectLanguage("界面语言", "繁體中文")
-	if a.settings.Language != "zh-Hant" || len(tags) != 3 || tags[2] != "zh-Hant" {
-		t.Fatalf("traditional choice %q, applied %v", a.settings.Language, tags)
-	}
-	if saved := readSaved(); saved.Language != "zh-Hant" {
-		t.Fatalf("saved language %q, want zh-Hant", saved.Language)
+	if saved := readSaved(); saved.Language != "ar" {
+		t.Fatalf("saved language %q, want ar", saved.Language)
 	}
 }
 
-// loadSettings keeps valid language tags including zh-Hant and falls back to
-// following the system on unknown tags.
+// loadSettings keeps explicit language choices and uses English for invalid or missing tags.
 func TestLoadSettingsLanguageValidation(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
@@ -116,8 +113,20 @@ func TestLoadSettingsLanguageValidation(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"language":"xx-Invalid"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if got := loadSettings().Language; got != "en" {
+		t.Fatalf("invalid tag loaded as %q, want English", got)
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings().Language; got != "en" {
+		t.Fatalf("missing language loaded as %q, want English", got)
+	}
+	if err := os.WriteFile(path, []byte(`{"language":""}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if got := loadSettings().Language; got != "" {
-		t.Fatalf("invalid tag loaded as %q, want empty", got)
+		t.Fatalf("explicit system language loaded as %q", got)
 	}
 }
 
@@ -129,7 +138,7 @@ func TestTraditionalChineseFormatting(t *testing.T) {
 		{shortDate(day, false), "11月10日"}, {shortDate(day, true), "2026年11月10日"},
 		{dailyMonth(day), "11月 · 星期二"}, {dailyDate(day), "11月10日 星期二"},
 		{plays(12000), "1萬"}, {plays(120000000), "1.2億"},
-		{mvAction("播放", "影片"), "播放影片"}, {mvAction("播放", "MV"), "播放 MV"},
+		{mvAction("Play", "影片"), "播放影片"}, {mvAction("Play", "MV"), "播放 MV"},
 		{dailyArtists([]spotify.Track{
 			{Artists: []spotify.Artist{{Name: "周杰倫"}}},
 			{Artists: []spotify.Artist{{Name: "林俊傑"}}},
@@ -180,7 +189,7 @@ func TestJapaneseFormatting(t *testing.T) {
 
 // A cached home in another language keeps account data but cannot restore its old headings.
 func TestHomeCacheLanguage(t *testing.T) {
-	testLanguage(t, "zh-Hans")
+	testLanguage(t, "en")
 	a := newTestApp()
 	a.homeFile = filepath.Join(t.TempDir(), "home.json")
 	a.homeSections = testSections(1)
@@ -220,7 +229,7 @@ func TestHomeCacheLanguage(t *testing.T) {
 	if len(tw.homeSections) != 0 {
 		t.Fatal("restored legacy empty-language headings under zh-TW")
 	}
-	testLanguage(t, "zh-Hans")
+	testLanguage(t, "en")
 	cn := newTestApp()
 	cn.homeFile = a.homeFile
 	cn.restoreHome()

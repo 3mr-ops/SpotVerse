@@ -16,7 +16,7 @@ func TestChoosingAnEpisodesSpeed(t *testing.T) {
 	a.pl.Cue([]spotify.Track{{ID: "ep", Name: "Episode", Episode: true, Duration: 3600 * 1000}})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("播放速度"); err != nil {
+	if err := tt.Click("Playback speed"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("1.5×"); err != nil {

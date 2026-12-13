@@ -90,6 +90,48 @@ assert.equal(instances[1].stopped, undefined);
 player.pause(2);
 player.unload(2);
 assert.equal(timers.size, 0);
+// The prepared element buffers alongside the current track and is reused
+// after its end. Replacing a standby releases only that standby.
+player.load(101);
+player.play(101);
+const original = elements.at(-1);
+player.load(102, null, 0, true);
+const obsolete = elements.at(-1);
+player.load(103, null, 0, true);
+const prepared = elements.at(-1);
+assert.equal(obsolete.removed, true);
+assert.equal(original.removed, undefined);
+assert.equal(instances.at(-1).config.maxBufferLength, 6);
+const elementCount = elements.length;
+player.activate(103, 0);
+player.play(103);
+assert.equal(original.removed, true);
+assert.equal(prepared.removed, undefined);
+assert.equal(instances.at(-1).config.maxBufferLength, 30);
+assert.equal(elements.length, elementCount);
+player.unload(103);
+// A confirmed successor starts in the ended callback even before the app
+// acknowledges the boundary. An unconfirmed successor remains paused.
+const beforeGapless = events.length;
+for (const armed of [false, true]) {
+  player.load(104);
+  player.play(104);
+  const ending = elements.at(-1);
+  player.load(105, null, 0, true);
+  const next = elements.at(-1);
+  next.paused = true;
+  next.readyState = 4;
+  player.arm(105, armed ? 104 : 0);
+  ending.ended = true;
+  ending.handlers.ended();
+  assert.equal(next.paused, !armed);
+  player.activate(105, 0);
+  player.play(105);
+  assert.equal(next.paused, false);
+  assert.equal(timers.size, 0);
+  player.unload(105);
+}
+events.splice(beforeGapless);
 // WebKit pauses and plays the element itself for the system (the media
 // keys, Control Center, apps such as Mami): the page tells Vinyl, with how
 // many times Vinyl had asked, and loads again what a long pause stopped.
@@ -303,4 +345,35 @@ function checkEqualizer() {
   assert.ok(nodes.filter(n => n.kind === 'biquad' && n.outs.length).every(b => b.gain.value === 0));
   console.log('equalizer headroom JS tests passed');
 }
-checkEndings().then(checkEqualizer).catch(error => { console.error(error); process.exitCode = 1; });
+async function checkBoundaryLead() {
+  player.load(201);
+  player.play(201);
+  const outgoing = elements.at(-1);
+  outgoing.playbackRate = 1;
+  outgoing.currentTime = 249.72;
+  player.load(202, null, 0, true);
+  const next = elements.at(-1);
+  next.paused = true;
+  next.readyState = 4;
+  player.arm(202, 201);
+  const callback = [...timers.values()].at(-1);
+  callback();
+  assert.equal(next.volume, 0, 'warming must be inaudible');
+  next.currentTime = 0.05;
+  await Promise.resolve();
+  assert.equal(next.paused, true, 'the warmed output waits for the boundary');
+  assert.equal(next.currentTime, 0, 'warming must not consume the opening of the next song');
+  assert.equal(outgoing.volume, 1, 'warming does not fade the outgoing track');
+  outgoing.ended = true;
+  outgoing.handlers.ended();
+  assert.equal(next.paused, false);
+  assert.equal(next.currentTime, 0);
+  assert.equal(next.volume, 1, 'the opening is played at the listener’s volume');
+  player.seek(201, 60);
+  assert.equal(next.paused, true, 'seeking cancels the unconfirmed handoff');
+  assert.equal(next.currentTime, 0);
+  assert.equal(outgoing.volume, 1);
+  player.unload(202);
+  player.unload(201);
+}
+checkEndings().then(checkBoundaryLead).then(checkEqualizer).catch(error => { console.error(error); process.exitCode = 1; });

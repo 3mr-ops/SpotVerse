@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"math"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -22,6 +23,7 @@ type scrubState struct {
 	held   bool
 	active bool // dragged since the last frame, to seek once let go
 	level  barState
+	wisps  [smokeWisps]smokeWisp
 }
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
@@ -37,7 +39,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
 	}
-	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Height(height).FocusRing(false).Label(l10n.T("播放进度")).Cursor(ui.CursorPointer)
+	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(false).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
 	// The press and its release come to the bar wherever the pointer is,
 	// and go on to the slider, which follows the pointer.
 	s.HandleInput(func(ev ui.InputEvent) bool {
@@ -98,7 +100,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			lv, live := pl.Levels()
 			st.level.step(p.Now(), lv, live)
 			bass := st.level.group(0, 6)
-			drawSmoke(p, head, cy, p.Now(), bass, smoke, smoking)
+			drawSmoke(p, &st.wisps, head, cy, p.Now(), bass, smoke, smoking)
 			// The glow of the head, swelling with the bass, and its core.
 			glow := 9 + 8*bass
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
@@ -114,9 +116,6 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		switch {
 		case smoking > 0.01 && (pl.Playing() || smoking < 1):
-			// The smoke drifts slowly, under a point a frame at 30 frames
-			// a second, which show it smooth for a quarter of what a 120 Hz
-			// display would draw.
 			p.After(time.Second / 30)
 		case pl.Playing() && !st.active && dur > 0:
 			// Again when the fill has moved a pixel of the screen, which
@@ -138,26 +137,39 @@ const (
 
 // drawSmoke draws the smoke of a playhead at (x, y) at now, thicker as
 // loud (0 to 1) is higher, at opacity shown.
-func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color ui.Color, shown float32) {
+type smokeWisp struct {
+	index  int64
+	ready  bool
+	random [5]float32
+}
+
+func drawSmoke(p *ui.Painter, wisps *[smokeWisps]smokeWisp, x, y float32, now time.Time, loud float32, color ui.Color, shown float32) {
 	t := float64(now.UnixMilli()) / 1000
 	interval := smokeLife / smokeWisps
-	first := math.Floor(t / interval)
+	first := int64(math.Floor(t / interval))
 	for j := range smokeWisps {
-		k := first - float64(j)
-		age := float32(t - k*interval)
+		k := first - int64(j)
+		age := float32(t - float64(k)*interval)
 		if age < 0 || age > smokeLife {
 			continue
 		}
 		// A wisp of its own: how fast it drifts and rises, how it curls,
 		// how large it grows. Quiet music sheds fewer of them.
-		r := func(o float64) float32 { return lineRandom(k, o) }
-		if r(5) > 0.6+0.4*loud {
+		wisp := &wisps[uint64(k)%smokeWisps]
+		if !wisp.ready || wisp.index != k {
+			wisp.index, wisp.ready = k, true
+			for i := range wisp.random {
+				wisp.random[i] = lineRandom(float64(k), float64(i+1))
+			}
+		}
+		r := &wisp.random
+		if r[4] > 0.6+0.4*loud {
 			continue
 		}
 		f := age / smokeLife
-		wx := x - age*(12+22*r(1))
-		wy := y - age*(12+18*r(2)) + float32(math.Sin(float64(age)*(2.5+2*float64(r(3)))+float64(r(4))*2*math.Pi))*6*f
-		size := 3 + f*(12+10*r(4))
+		wx := x - age*(12+22*r[0])
+		wy := y - age*(12+18*r[1]) + float32(math.Sin(float64(age)*(2.5+2*float64(r[2]))+float64(r[3])*2*math.Pi))*6*f
+		size := 3 + f*(12+10*r[3])
 		alpha := 0.5 * float32(math.Pow(float64(1-f), 1.4)) * shown * (0.75 + 0.5*loud)
 		p.Shadow(ui.Rect{X: wx, Y: wy}, 0, 0, 0, size, size*0.45, color.Alpha(alpha))
 	}
@@ -177,7 +189,7 @@ func (a *app) tickTimes(c *ui.Context) {
 // percent over it. The wheel over the speaker turns it up and down
 // without opening it.
 func (a *app) volumeButton(c *ui.Context, color ui.Color) {
-	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, l10n.T("音量"))
+	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, l10n.T("Volume"))
 	if b.Clicked() {
 		a.volumeOpen = !a.volumeOpen
 	}
@@ -187,7 +199,7 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 		const arrow = 7
 		panel.AttachTo(b, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, arrow+3, 0).Width(52).Padding(11, 0, 12, 0).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			AlignItems(ui.Center).Gap(8).Label(l10n.T("音量")).
+			AlignItems(ui.Center).Gap(8).Label(l10n.T("Volume")).
 			TransformOrigin(0.5, 1).
 			Transition(popoverTransition)
 		panel.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -245,7 +257,7 @@ func popoverColors(dark bool) popover {
 func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	const knob, track = 20, 4
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
-		Step(0.01).AutoFocus().FocusRing(false).Label(l10n.T("音量"))
+		Step(0.01).AutoFocus().FocusRing(false).Label(l10n.T("Volume"))
 	if s.Changed() {
 		a.setVolume(a.volume)
 	}
@@ -306,7 +318,10 @@ func (a *app) muteButton(c *ui.Context, color ui.Color) {
 	if a.volume == 0 {
 		icon = iconMute
 	}
-	if iconButton(c.Key("mute"), icon, 16, color, l10n.T("静音")).Clicked() {
+	b := iconButton(c.Key("mute"), icon, 16, color, l10n.T("Mute")).
+		Tooltip(l10n.T("Scroll the mouse wheel to change volume"))
+	b.HandleInput(a.scrollVolume)
+	if b.Clicked() {
 		v := 0.0
 		if a.volume > 0 {
 			a.mutedFrom = a.volume
@@ -321,7 +336,8 @@ func (a *app) muteButton(c *ui.Context, color ui.Color) {
 func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		a.muteButton(c, color)
-		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Width(width).Height(16).FocusRing(false).Label(l10n.T("音量")).Cursor(ui.CursorPointer)
+		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Width(width).Height(16).FocusRing(false).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
+		s.HandleInput(a.scrollVolume)
 		if s.Changed() {
 			a.setVolume(a.volume)
 		}
@@ -358,7 +374,7 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 // are listened to in order.
 func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 	pl := a.pl
-	ui.Row(c).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Row(c).Direction(ui.LeftToRight).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
 			a.rateButton(c.Key("rate"), dim, on, size)
 		} else {
@@ -366,17 +382,18 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 			if pl.Shuffle() {
 				shuffle = on
 			}
-			if iconButton(c.Key("shuffle"), iconShuffle, size*0.62, shuffle, l10n.T("随机播放")).Clicked() {
+			if toggleIconButton(c.Key("shuffle"), iconShuffle, size*0.62, shuffle, l10n.T("Shuffle"), pl.Shuffle()).
+				ContextMenu(a.shuffleMenu).Clicked() {
 				pl.ToggleShuffle()
 			}
 		}
-		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("上一首")).Clicked() {
+		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
 			pl.Prev()
 		}
 		if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
 			pl.TogglePlay()
 		}
-		if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("下一首")).Clicked() {
+		if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
 			pl.Next()
 		}
 		repeat, ricon := dim, iconRepeat
@@ -386,7 +403,7 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		case player.RepeatOne:
 			repeat, ricon = on, iconRepeat1
 		}
-		if iconButton(c.Key("repeat"), ricon, size*0.62, repeat, l10n.T("循环")).Clicked() {
+		if toggleIconButton(c.Key("repeat"), ricon, size*0.62, repeat, l10n.T("Repeat"), pl.Repeat() != 0).Clicked() {
 			pl.CycleRepeat()
 		}
 	})
@@ -407,12 +424,12 @@ func (a *app) rateButton(c *ui.Context, dim, on ui.Color, size float32) {
 	}
 	side := size*0.62 + 16 // shuffle's, whose place it takes
 	b := ui.ButtonBase(c).Height(side).MinWidth(side).PaddingX(4).Shrink(0).Center().Radius(999).
-		Label(l10n.T("播放速度")).TextColor(color)
+		Label(l10n.T("Playback speed")).TextColor(color)
 	bg := ui.Transparent
 	if b.Hovered() {
 		bg = ui.RGBA(128, 128, 128, 0.14)
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	a.glassHighlight(b, b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	b.Children(func() {
 		ui.Text(c, speedLabel(rate)).FontSize(max(10, size*0.5)).FontWeight(600).FontFeatures("tnum").SingleLine()
 	})
@@ -441,13 +458,23 @@ func (a *app) playerBar(c *ui.Context) {
 	a.tickTimes(c)
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
-	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
-	edge.Opacity(edgeShown(edge, a.underBottom))
-	// The sides share what is left around the middle, which can shrink to
-	// its buttons' content width. Optional video and bitrate badges stay
-	// hidden where space is tight; count every control actually shown.
-	controls := float32(3*32 + 2*4) // lyrics, queue and the speaker
+	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
+	if a.settings.GlassIntensity > 0 {
+		material := a.liquidGlass(p.sidebar)
+		// The glass itself softens the artwork behind these small controls.
+		// Keep the full-width surface free of an opaque contrast layer.
+		material.Style = glass.Glass{}.Style
+		material.Tint = p.sidebar.Alpha(0.08)
+		edge.Material(material)
+	} else {
+		edge.Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg}).
+			Opacity(edgeShown(edge, a.underBottom))
+	}
+	// Reserve room for Now Playing's title before giving extra width to the seek rail.
+	controls := float32(4*32 + 3*4) // lyrics, mini player, queue and the speaker
+	if runtime.GOOS == "windows" {
+		controls += 36
+	}
 	if deskHere {
 		controls += 32 + 4
 	}
@@ -455,42 +482,50 @@ func (a *app) playerBar(c *ui.Context) {
 		controls += 32 + 4
 	}
 	w, _ := c.Size()
-	room := w - sidebarWidth - 1 - 2*20 - 2*20 - 150 - 300 - controls
-	mv := tr != nil && pl.HasVideo() && room >= 32+4
+	available := w - a.sidebarSize() - 1
+	compact := available < 1060
+	gap := float32(20)
+	if compact {
+		gap = 12
+	}
+	const padding, minTransport, preferredTitle = 20, 198, 250
+	usable := available - 2*padding - 2*gap
+	room := usable - preferredTitle - minTransport - controls
+	mvWidth := float32(42)
+	if tr != nil && tr.Episode {
+		mvWidth = 66
+	}
+	mv := tr != nil && pl.HasVideo() && room >= mvWidth
 	videoSpace := float32(0)
 	if mv {
-		videoSpace = 32 + 4
+		videoSpace = mvWidth
 	}
-	badge := tr != nil && pl.Bitrate() > 0 && room-videoSpace >= 44+4
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
+	rightWidth := controls + videoSpace
+	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
+	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
 		// What plays.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
+		titleArea := ui.Row(c).Grow(1).Basis(0).MinWidth(0)
+		if !compact {
+			titleArea.MinWidth(preferredTitle)
+		}
+		titleArea.Children(func() {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
 						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
 					})
-					ui.Text(c, l10n.T("未在播放")).FontSize(13).TextColor(p.muted)
+					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted)
 				})
 				return
 			}
-			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("打开正在播放"))
-			hovered := info.Hovered()
+			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
 			info.Children(func() {
-				ui.Box(c).Size(48, 48).Shrink(0).Children(func() {
-					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shadow(0, 2, 8, 0, p.cardShade)
-					if hovered {
-						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
-							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
-							ui.Icon(c, iconDown).Size(18, 18).Rotate(180)
-						})
-					}
-				})
+				a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
 					switch {
 					case pl.Loading():
-						ui.Text(c, l10n.T("正在缓冲…")).FontSize(12).TextColor(p.muted).SingleLine()
+						ui.Text(c, l10n.T("Buffering…")).FontSize(12).TextColor(p.muted).SingleLine()
 					case pl.Err() != "":
 						ui.Text(c, pl.Err()).FontSize(12).TextColor(p.accent).SingleLine()
 					default:
@@ -499,26 +534,28 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 			})
 			if info.Clicked() {
-				a.nowPlaying = true
+				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
 
 		// Controls over the progress.
-		ui.Column(c).Basis(440).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
 			a.transport(c, p.text, p.muted, p.accent, 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
+				accent := a.trackAccent(tr, p.accent)
+				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, accent.Mix(p.text, 0.30), 14, accent).Grow(1)
 				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
 			})
 		})
 
 		// Keep enough room for every control actually shown.
-		ui.Row(c).Grow(1).Basis(0).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-			if badge {
-				a.qualityBadge(c, p.press, p.faint)
-			}
+		right := ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4)
+		if !compact {
+			right.Grow(1).Basis(0)
+		}
+		right.Children(func() {
 			if mv {
 				a.barMVButton(c)
 			}
@@ -526,7 +563,7 @@ func (a *app) playerBar(c *ui.Context) {
 			if a.nowPlaying {
 				lyr = p.accent
 			}
-			if iconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr)).Clicked() && tr != nil {
+			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), a.nowPlaying && a.npPane != paneQueue).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			if deskHere {
@@ -534,11 +571,34 @@ func (a *app) playerBar(c *ui.Context) {
 				if a.settings.DeskLyrics {
 					on = p.accent
 				}
-				if iconButton(c.Key("desk"), iconDesk, 16, on, l10n.T("桌面歌词")).Clicked() {
+				if toggleIconButton(c.Key("desk"), iconDesk, 16, on, l10n.T("Desktop lyrics"), a.settings.DeskLyrics).Clicked() {
 					a.setDesk(!a.settings.DeskLyrics)
 				}
 			}
-			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, l10n.T("播放队列")).Clicked() && tr != nil {
+			miniColor := p.muted
+			if a.settings.MiniVisible {
+				miniColor = p.accent
+			}
+			if toggleIconButton(c.Key("mini"), iconMini, 16, miniColor, l10n.T("Mini player"), a.settings.MiniVisible).Clicked() {
+				a.settings.MiniVisible = !a.settings.MiniVisible
+				a.changed()
+			}
+			if runtime.GOOS == "windows" {
+				color := p.muted
+				if a.settings.MiniTaskbar {
+					color = p.accent
+				}
+				if toggleIconButton(c.Key("taskbar-player"), iconTaskbarPlayer, 16, color, l10n.T("Taskbar player"), a.settings.MiniTaskbar).Clicked() {
+					a.settings.MiniTaskbar = !a.settings.MiniTaskbar
+					a.changed()
+				}
+			}
+			queueOpen := a.nowPlaying && a.npPane == paneQueue
+			queueColor := p.muted
+			if queueOpen {
+				queueColor = p.accent
+			}
+			if toggleIconButton(c.Key("queue"), iconQueue, 16, queueColor, l10n.T("Queue"), queueOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneQueue
 			}
 			a.connectButton(c)

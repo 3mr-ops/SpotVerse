@@ -68,10 +68,23 @@ func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label
 	return b
 }
 
+func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string, active bool) ui.Element {
+	if !active {
+		return iconButton(c, icon, size, color, label)
+	}
+	b := roundButton(c, size, color, label)
+	b.Children(func() {
+		ui.Box(c).Absolute().Size(size+6, size+6).Radius(999).
+			Background(color.Alpha(0.22)).Shadow(0, 0, 9, 0, color.Alpha(0.42))
+		ui.Icon(c, icon).Size(size, size)
+	})
+	return b
+}
+
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
-	b := roundButton(c, size, color, l10n.T("播放/暂停"))
+	b := roundButton(c, size, color, l10n.T("Play/Pause"))
 	b.Children(func() { playPause(c, b, playing, size) })
 	return b
 }
@@ -218,9 +231,9 @@ func plays(n float64) string {
 	}
 	switch {
 	case n >= 1e8:
-		return fmt.Sprintf(l10n.T("%.1f亿"), n/1e8)
+		return fmt.Sprintf(l10n.T("%.1f hundred million"), n/1e8)
 	case n >= 1e4:
-		return fmt.Sprintf(l10n.T("%.0f万"), n/1e4)
+		return fmt.Sprintf(l10n.T("%.0f ten thousand"), n/1e4)
 	default:
 		return fmt.Sprintf("%.0f", n)
 	}
@@ -230,15 +243,15 @@ func plays(n float64) string {
 func greeting(now time.Time) string {
 	switch h := now.Hour(); {
 	case h < 5:
-		return l10n.T("夜深了")
+		return l10n.T("Up late?")
 	case h < 11:
-		return l10n.T("早上好")
+		return l10n.T("Good morning")
 	case h < 13:
-		return l10n.T("中午好")
+		return l10n.T("Good afternoon")
 	case h < 18:
-		return l10n.T("下午好")
+		return l10n.T("Good afternoon [2]")
 	default:
-		return l10n.T("晚上好")
+		return l10n.T("Good evening")
 	}
 }
 
@@ -312,16 +325,25 @@ func segmented(c *ui.Context, selected *int, labels ...string) bool {
 	at := parts.Track.AnimateTo("at", float32(*selected), ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}})
 	n := len(labels)
 	dark := t.Dark
+	rtl := c.Direction() == ui.RightToLeft
 	parts.Track.Height(height).Padding(inset).Radius(radius).Background(track).Draw(func(p *ui.Painter, r ui.Rect) {
+		start, step := r.X+inset, width
+		if rtl {
+			start, step = r.X+r.W-inset, -width
+		}
 		// Hairlines between segments, but beside the capsule.
 		for i := 1; i < n; i++ {
 			if d := float32(i) - at; d > -1 && d < 2 {
 				continue
 			}
-			x := r.X + inset + float32(i)*width
+			x := start + float32(i)*step
 			p.Fill(ui.Rect{X: x - 0.5, Y: r.Y + 6, W: 1, H: r.H - 12}, divider, 0)
 		}
-		pill := ui.Rect{X: r.X + inset + at*width, Y: r.Y + inset, W: width, H: r.H - 2*inset}
+		x := start + at*step
+		if rtl {
+			x -= width
+		}
+		pill := ui.Rect{X: x, Y: r.Y + inset, W: width, H: r.H - 2*inset}
 		if !dark {
 			p.Shadow(pill, radius-1, 0, 0.5, 1, 0, ui.RGBA(0, 0, 0, 0.2))
 			p.Shadow(pill, radius-1, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06))

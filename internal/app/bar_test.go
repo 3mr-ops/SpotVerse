@@ -20,7 +20,7 @@ func TestPlayerBarKeepsTheSpeaker(t *testing.T) {
 	for _, w := range []int{880, 1180} {
 		tt := ui.NewTester(a.view, w, 600)
 		tt.Frame()
-		r, ok := tt.Find(l10n.T("音量"))
+		r, ok := tt.Find(l10n.T("Volume"))
 		if !ok || r.X+r.W > float32(w) {
 			t.Fatalf("%d wide: the speaker at %+v (found %v), out of the window", w, r, ok)
 		}

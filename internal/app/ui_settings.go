@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"runtime"
+	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -13,6 +15,25 @@ import (
 
 // Only the Windows player has been tried with two protected streams at once.
 var crossfadeHere = runtime.GOOS == "windows"
+
+type settingsSection int
+
+const (
+	settingsAppearance settingsSection = iota
+	settingsLyrics
+	settingsAudio
+	settingsSystem
+	settingsTaskbar
+)
+
+const settingsControls = settingsAudio
+
+func (a *app) openTaskbarSettings() {
+	a.settingsSection = settingsTaskbar
+	a.settingsTabMoved = true
+	a.pageScroll = ui.ScrollState{}
+	a.openSettings()
+}
 
 // openSettings goes to the settings page. The main window comes up first,
 // for the menu's sake: its accelerators reach the app while it lies hidden.
@@ -24,10 +45,14 @@ func (a *app) openSettings() {
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
 	a.settings.save()
-	a.settings.applyAppearance()
+	if a.win != nil {
+		a.settings.applyAppearance()
+	}
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
 	}
+	a.syncMiniPlayer()
+	a.syncTaskbarWidget()
 	a.redraw()
 }
 
@@ -36,311 +61,613 @@ func (a *app) changed() {
 func (a *app) settingsPage(c *ui.Context) {
 	p := a.pal
 	s := &a.settings
+	groupBg := p.text.Alpha(0.038)
 
-	// Tinted as the window the settings had to themselves, so their cards
-	// stand from the page as they did there.
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("settings")).TrackScroll(&a.pageScroll).Grow(1).
-		Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).
-		Background(p.sidebar).Gap(8).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		group := func(title string, rows func()) {
-			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
-			ui.Column(c).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
-		}
-		row := func(label, desc string, control func()) {
-			ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, label).FontSize(13.5).FontWeight(500)
-					if desc != "" {
-						ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+	ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16).Children(func() {
+		ui.Column(c.Key("settings-sections")).Width(154).Shrink(0).Padding(3, 0).Gap(5).Children(func() {
+			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
+			icons := []*ui.SVG{iconBrowse, iconLyrics, iconVolume, iconUser}
+			sections := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
+			if runtime.GOOS == "windows" {
+				sections = append(sections, "Taskbar player")
+				icons = append(icons, iconTaskbarPlayer)
+			}
+			for i, title := range sections {
+				section := settingsSection(i)
+				label := l10n.T(title)
+				b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
+					AlignItems(ui.Center).Justify(ui.Start).Gap(7)
+				bg, ink, mark := ui.Transparent, p.muted, ui.Transparent
+				if a.settingsSection == section {
+					bg, ink, mark = p.press, p.accent, p.accent
+					if a.settings.GlassIntensity > 0 {
+						mark = ui.Transparent
+						bg = p.press.Alpha(0.35)
 					}
+				} else if b.Hovered() {
+					bg = p.hover
+				}
+				a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
+				b.Children(func() {
+					ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
+					ui.Icon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
+					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
 				})
-				control()
-			})
+				if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
+					a.settingsSection = section
+					a.settingsQuery = ""
+					a.settingsTabMoved = true
+					a.pageScroll = ui.ScrollState{}
+				}
+			}
+		})
+		pane := ui.Scroll(c.Key(a.settingsSection)).TrackScroll(&a.pageScroll).Grow(1).
+			Padding(0, 0, bottom+30, 0).MinWidth(0).Gap(8)
+		if a.settingsTabMoved && !c.Preferences().ReduceMotion {
+			pane.Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 7}})
 		}
-
-		group(l10n.T("账号"), func() {
-			if a.profile == nil {
-				row(l10n.T("未登录"), l10n.T("登录 Spotify 后才能听歌，免费账号也能完整播放"), func() {
-					// In the main window already, which the login
-					// window opens over.
-					if ui.PrimaryButton(c.Key("login"), l10n.T("登录")).Clicked() {
-						a.openLogin()
-					}
-				})
+		pane.Children(func() {
+			a.startMark(c)
+			defer a.endMark(c)
+			query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
+			if a.settingsSection == settingsTaskbar && query == "" {
+				a.taskbarSettingsPage(c, p)
 				return
 			}
-			prof := a.profile
-			ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-				a.profileAvatar(c, prof, 36)
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
-					ui.Text(c, cmp.Or(prof.Email, l10n.T("已登录 Spotify"))).FontSize(12).TextColor(p.muted)
-				})
-				if ui.Button(c.Key("logout"), l10n.T("退出登录")).Clicked() {
-					a.signOut()
+			matches := 0
+			group := func(title string, rows func()) {
+				if query != "" {
+					rows()
+					return
 				}
-			})
-		})
+				ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
+				ui.Column(c).Radius(12).Background(groupBg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+			}
+			sectionGroup := func(section settingsSection, title string, rows func()) {
+				if a.settingsSection == section || query != "" {
+					group(title, rows)
+				}
+			}
+			row := func(label, desc string, control func()) {
+				if query != "" && !strings.Contains(strings.ToLower(label+" "+desc), query) {
+					return
+				}
+				matches++
+				ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
+					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+						ui.Text(c, label).FontSize(13.5).FontWeight(500)
+						if desc != "" {
+							ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+						}
+					})
+					control()
+				})
+			}
 
-		// Only on macOS, the one with a notch player.
-		if a.notch != nil {
-			group(l10n.T("刘海播放器"), func() {
-				row(l10n.T("显示刘海播放器"), l10n.T("在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开"), func() {
-					if ui.Switch(c.Key("notch"), &s.Notch).Label(l10n.T("显示刘海播放器")).Changed() {
-						a.changed()
+			sectionGroup(settingsSystem, l10n.T("Account [2]"), func() {
+				if a.profile == nil {
+					row(l10n.T("Not signed in"), l10n.T("Sign in to Spotify to listen. Free accounts can play full songs too. [2]"), func() {
+						// In the main window already, which the login
+						// window opens over.
+						if ui.PrimaryButton(c.Key("login"), l10n.T("Sign in")).Clicked() {
+							a.openLogin()
+						}
+					})
+					return
+				}
+				if query != "" {
+					row(l10n.T("Sign out"), "", func() {
+						if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+							a.signOut()
+						}
+					})
+					return
+				}
+				prof := a.profile
+				ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+					a.profileAvatar(c, prof, 36)
+					ui.Column(c).Grow(1).Gap(2).Children(func() {
+						ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
+						ui.Text(c, cmp.Or(prof.Email, l10n.T("Signed in to Spotify"))).FontSize(12).TextColor(p.muted)
+					})
+					if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+						a.signOut()
 					}
 				})
-				row(l10n.T("播放时显示实时活动"), l10n.T("在刘海两侧显示封面与音频波形，可能遮挡刘海旁的菜单栏图标"), func() {
-					if ui.Switch(c.Key("activity"), &s.NotchActivity).Label(l10n.T("播放时显示实时活动")).Disabled(!s.Notch).Changed() {
-						a.changed()
-					}
-				})
-				row(l10n.T("常驻宽度"), l10n.T("播放时刘海两侧伸出的宽度，调窄可以少挡一些菜单栏图标"), func() {
-					wing := float64(a.notch.wing())
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, fmt.Sprint(wing)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
-						if ui.Slider(c.Key("notch-wing"), &wing, notchWingMin, notchWingMax).Width(140).Step(2).Label(l10n.T("常驻宽度")).Disabled(!s.Notch || !s.NotchActivity).Changed() {
-							s.NotchWing = wing
-							s.save()
-							a.redraw()
+			})
+
+			// Only on macOS, the one with a notch player.
+			if a.notch != nil {
+				sectionGroup(settingsLyrics, l10n.T("Notch player"), func() {
+					row(l10n.T("Show notch player"), l10n.T("Show a mini player at the top of the screen. Hover to expand it."), func() {
+						if ui.Switch(c.Key("notch"), &s.Notch).Label(l10n.T("Show notch player")).Changed() {
+							a.changed()
+						}
+					})
+					row(l10n.T("Show activity during playback"), l10n.T("Show the cover and animated levels beside the notch. This may cover menu bar icons."), func() {
+						if ui.Switch(c.Key("activity"), &s.NotchActivity).Label(l10n.T("Show activity during playback")).Disabled(!s.Notch).Changed() {
+							a.changed()
+						}
+					})
+					row(l10n.T("Resting width"), l10n.T("How far the notch reaches out on each side during playback. Narrower covers fewer menu bar icons."), func() {
+						wing := float64(a.notch.wing())
+						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, fmt.Sprint(wing)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							if ui.Slider(c.Key("notch-wing"), &wing, notchWingMin, notchWingMax).Width(140).Step(2).Label(l10n.T("Resting width")).Disabled(!s.Notch || !s.NotchActivity).Changed() {
+								s.NotchWing = wing
+								s.save()
+								a.redraw()
+							}
+						})
+					})
+					row(l10n.T("Expanded width"), l10n.T("How wide the mini player is when it expands on hover."), func() {
+						width := float64(a.notch.openW())
+						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, fmt.Sprint(width)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							if ui.Slider(c.Key("notch-width"), &width, notchOpenMin, notchOpenMax).Width(140).Step(10).Label(l10n.T("Expanded width")).Disabled(!s.Notch).Changed() {
+								s.NotchWidth = width
+								s.save()
+								a.notch.preview()
+							}
+						})
+					})
+					row(l10n.T("Keep visible on screens without a notch"), l10n.T("When off, move the pointer to the top center to reveal it without covering the menu bar."), func() {
+						if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label(l10n.T("Keep visible on screens without a notch")).Disabled(!s.Notch).Changed() {
+							a.changed()
 						}
 					})
 				})
-				row(l10n.T("展开宽度"), l10n.T("鼠标悬停展开后迷你播放器的宽度"), func() {
-					width := float64(a.notch.openW())
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, fmt.Sprint(width)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
-						if ui.Slider(c.Key("notch-width"), &width, notchOpenMin, notchOpenMax).Width(140).Step(10).Label(l10n.T("展开宽度")).Disabled(!s.Notch).Changed() {
-							s.NotchWidth = width
-							s.save()
-							a.notch.preview()
-						}
-					})
-				})
-				row(l10n.T("在无刘海的屏幕上常驻显示"), l10n.T("关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏"), func() {
-					if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label(l10n.T("在无刘海的屏幕上常驻显示")).Disabled(!s.Notch).Changed() {
-						a.changed()
-					}
-				})
-			})
-		}
+			}
 
-		if deskHere {
-			a.deskSettings(c, group, row)
-		}
+			if deskHere && (a.settingsSection == settingsLyrics || query != "") {
+				a.deskSettings(c, group, row)
+			}
 
-		group(l10n.T("外观"), func() {
-			row(l10n.T("语言"), l10n.T("立即切换界面语言"), func() {
-				labels := make([]string, len(languageOptions))
-				tags := make([]string, len(languageOptions))
-				for i, opt := range languageOptions {
-					tags[i] = opt.tag
-					if opt.label == "" {
-						labels[i] = l10n.T("跟随系统")
-					} else {
+			sectionGroup(settingsAppearance, l10n.T("Appearance"), func() {
+				row(l10n.T("Language"), l10n.T("Change the interface language instantly."), func() {
+					labels := make([]string, len(languageOptions))
+					tags := make([]string, len(languageOptions))
+					for i, opt := range languageOptions {
+						tags[i] = opt.tag
 						labels[i] = opt.label
 					}
-				}
-				chosen := labels[0]
-				for i, tag := range tags {
-					if tag == s.Language {
-						chosen = labels[i]
-					}
-				}
-				if ui.Select(c.Key("language"), &chosen, labels).Label(l10n.T("界面语言")).Width(160).Changed() {
-					for i, label := range labels {
-						if label == chosen {
-							a.chooseLanguage(tags[i])
-							break
+					chosen := labels[0]
+					for i, tag := range tags {
+						if tag == s.Language {
+							chosen = labels[i]
 						}
 					}
-				}
-			})
-			row(l10n.T("外观"), "", func() {
-				modes := []string{"system", "light", "dark"}
-				i := 0
-				for k, m := range modes {
-					if m == s.Appearance {
-						i = k
+					if ui.Select(c.Key("language"), &chosen, labels).Label(l10n.T("Interface language")).Width(160).Changed() {
+						for i, label := range labels {
+							if label == chosen {
+								a.chooseLanguage(tags[i])
+								break
+							}
+						}
 					}
+				})
+				if s.AppTheme == "" {
+					row(l10n.T("Appearance"), "", func() {
+						modes := []string{"system", "light", "dark"}
+						i := 0
+						for k, m := range modes {
+							if m == s.Appearance {
+								i = k
+							}
+						}
+						if segmented(c.Key("appearance"), &i, l10n.T("System"), l10n.T("Light"), l10n.T("Dark")) {
+							s.Appearance = modes[i]
+							a.changed()
+						}
+					})
 				}
-				if segmented(c.Key("appearance"), &i, l10n.T("跟随系统"), l10n.T("浅色"), l10n.T("深色")) {
-					s.Appearance = modes[i]
-					a.changed()
-				}
-			})
-			row(l10n.T("侧栏歌单视图"), "", func() {
-				i := 0
-				if s.MyPlaylistGrid {
-					i = 1
-				}
-				if segmented(c.Key("my-playlist-grid"), &i, l10n.T("列表"), l10n.T("网格")) {
-					s.MyPlaylistGrid = i == 1
-					a.changed()
-				}
-			})
-		})
-
-		group(l10n.T("窗口"), func() {
-			row(l10n.T("关闭窗口时退出"), l10n.T("关掉后音乐停止；不打开时，关闭窗口只是收起，音乐接着放"), func() {
-				if ui.Switch(c.Key("quit-on-close"), &s.QuitOnClose).Label(l10n.T("关闭窗口时退出")).Changed() {
-					a.changed()
-				}
-			})
-		})
-
-		group(l10n.T("全局快捷键"), func() {
-			for _, act := range hotkeyActions {
-				if act.id == "desk" && !deskHere {
-					continue
-				}
-				desc := ""
-				if a.hotkeyErr[act.id] {
-					desc = l10n.T("被占用了，换一个")
-				}
-				row(l10n.T(act.label), desc, func() { a.hotkeyButton(c, act.id, l10n.T(act.label)) })
-			}
-		})
-		ui.Text(c, fmt.Sprintf(l10n.T("快捷键说明"), hotkeyLabel("Ctrl"), hotkeyLabel("Alt"), hotkeyLabel("Super"))).
-			FontSize(12).TextColor(p.muted).LineHeight(1.4).Margin(2, 4, 0, 4)
-
-		group(l10n.T("网络"), func() {
-			desc := l10n.T("留空跟随系统代理；可填 http、https 或 socks5 代理，如 127.0.0.1:7890") + l10n.T(webProxyNote)
-			if a.proxyErr != "" {
-				desc = a.proxyErr
-			}
-			row(l10n.T("代理"), desc, func() {
-				in := ui.TextInput(c.Key("proxy"), &a.proxyText).Placeholder(l10n.T("跟随系统")).Label(l10n.T("代理地址")).Width(200).Error(a.proxyErr)
-				// Set as Enter is pressed or the field is left, not as each
-				// key is typed, a port half written.
-				if in.Submitted() || a.proxyTyping && !in.Focused() {
-					a.setProxy()
-				}
-				a.proxyTyping = in.Focused()
-			})
-		})
-
-		group(l10n.T("实验性功能"), func() {
-			row(l10n.T("进度条烟雾特效"), l10n.T("播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量"), func() {
-				if ui.Switch(c.Key("smoke"), &s.Smoke).Label(l10n.T("进度条烟雾特效")).Changed() {
-					a.changed()
-				}
-			})
-			row(l10n.T("烟雾背景"), l10n.T("播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量"), func() {
-				if ui.Switch(c.Key("fog"), &s.Fog).Label(l10n.T("烟雾背景")).Changed() {
-					a.changed()
-				}
-			})
-		})
-
-		group(l10n.T("音质"), func() {
-			row(l10n.T("高音质 (256k)"), l10n.T("需要 Premium。Spotify 不给某首歌授权时，这首歌自动改用 128k"), func() {
-				if ui.Switch(c.Key("high-quality"), &s.HighQuality).Label(l10n.T("高音质 (256k)")).Changed() {
-					spotify.SetHighQuality(s.HighQuality)
-					a.changed()
-				}
-			})
-		})
-
-		if eqHere {
-			group(l10n.T("均衡器"), func() {
-				row(l10n.T("均衡器"), l10n.T("调整各个频段的音量，每次最多增减 12 分贝"), func() {
-					if ui.Switch(c.Key("eq"), &s.EQ).Label(l10n.T("均衡器")).Changed() {
-						a.applyEqualizer()
+				row(l10n.T("App theme"), "", func() {
+					standard := l10n.T("Standard colors")
+					names := []string{standard}
+					chosen := standard
+					for _, theme := range appThemes {
+						name := l10n.T(theme.name)
+						names = append(names, name)
+						if s.AppTheme == theme.id {
+							chosen = name
+						}
+					}
+					if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
+						s.AppTheme = ""
+						for _, theme := range appThemes {
+							if chosen == l10n.T(theme.name) {
+								s.AppTheme = theme.id
+								break
+							}
+						}
 						a.changed()
 					}
 				})
-				if s.EQ {
-					row(l10n.T("预设"), "", func() {
-						labels := make([]string, len(eqPresets))
-						for i, p := range eqPresets {
-							labels[i] = l10n.T(p.name)
+				row(l10n.T("Custom theme color"), "", func() {
+					color, valid := customThemeColor(s.CustomThemeColor)
+					if !valid {
+						color = p.accent
+					}
+					if ui.ColorPicker(c.Key("custom-color"), &color).Label(l10n.T("Custom theme color")).Changed() {
+						s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
+						a.changed()
+					}
+					if ui.Button(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
+						s.CustomThemeColor = ""
+						a.changed()
+					}
+				})
+				row(l10n.T("Sidebar playlist view"), "", func() {
+					i := 0
+					if s.MyPlaylistGrid {
+						i = 1
+					}
+					if segmented(c.Key("my-playlist-grid"), &i, l10n.T("List"), l10n.T("Grid")) {
+						s.MyPlaylistGrid = i == 1
+						a.changed()
+					}
+				})
+				row(l10n.T("Cover art colors [2]"), "", func() {
+					on := !s.FixedAlbumColors
+					if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {
+						s.FixedAlbumColors = !on
+						a.changed()
+					}
+				})
+				row(l10n.T("Now Playing artwork"), "", func() {
+					keys := []string{"", "vinyl", "disc"}
+					names := []string{l10n.T("Album cover"), l10n.T("Vinyl record"), l10n.T("Compact disc")}
+					chosen := names[0]
+					for i, key := range keys {
+						if s.CoverStyle == key {
+							chosen = names[i]
 						}
-						chosen := eqPresetName(s.EQGains)
-						if chosen == l10n.T("自定义") {
-							labels = append(labels, chosen)
+					}
+					if ui.Select(c.Key("cover-style"), &chosen, names).Label(l10n.T("Now Playing artwork")).Width(180).Changed() {
+						for i, name := range names {
+							if chosen == name {
+								s.CoverStyle = keys[i]
+								a.changed()
+								break
+							}
 						}
-						if a.presetSelect(c.Key("eq-preset"), &chosen, labels) {
-							for _, p := range eqPresets {
-								if l10n.T(p.name) == chosen {
-									s.EQGains = p.gains
+					}
+				})
+				ui.Box(c.Key("artwork-preview")).Height(142).Center().Children(func() {
+					const size = 116
+					var art *artwork
+					if tr := a.pl.Current(); tr != nil && a.art != nil {
+						art = a.art.get(spotify.Sized(tr.Album.PicURL, 120), false)
+					}
+					ui.Box(c.Key(s.CoverStyle)).Size(size, size).Radius(10).
+						Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.91}}).
+						Children(func() { a.styledCover(c, s.CoverStyle, bitmap(art), size, 1, false) })
+				})
+				row(l10n.T("Home shortcuts"), "", func() {
+					on := !s.HideHomeShortcuts
+					if ui.Switch(c.Key("home-shortcuts"), &on).Label(l10n.T("Home shortcuts")).Changed() {
+						s.HideHomeShortcuts = !on
+						a.changed()
+					}
+				})
+				row(l10n.T("Restore sidebar items"), "", func() {
+					if ui.Button(c.Key("restore-sidebar"), l10n.T("Restore sidebar items")).Disabled(len(s.HiddenSidebar) == 0).Clicked() {
+						s.HiddenSidebar = nil
+						a.changed()
+					}
+				})
+				row(l10n.T("Home layout"), "", func() {
+					if ui.Button(c.Key("reset-layout"), l10n.T("Restore Home layout")).Clicked() {
+						s.HiddenHomeShelves = nil
+						s.HideHomeShortcuts = false
+						a.changed()
+					}
+				})
+				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background."), func() {
+					if ui.Slider(c.Key("glass-strength"), &s.GlassIntensity, 0, 1).Step(0.05).Width(165).Label(l10n.T("Glass intensity")).Changed() {
+						a.changed()
+					}
+				})
+				if s.GlassIntensity > 0 {
+					ui.Box(c.Key("glass-preview")).Height(104).Margin(6, 16).Radius(14).Clip().
+						LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
+							{Color: p.accent, At: 0}, {Color: p.sidebar, At: 0.55}, {Color: p.accent, At: 1},
+						}}).Children(func() {
+						ui.Box(c).Absolute().Top(9).Left(26).Right(26).Bottom(9).
+							Radius(18).Material(a.liquidGlass(p.bg))
+					})
+				}
+			})
+
+			sectionGroup(settingsLyrics, l10n.T("Lyrics"), func() {
+				apply := func() {
+					s.save()
+					a.pl.SetLyricsOptions(s.lyricsOptions())
+					a.redraw()
+				}
+				selectOption := func(key, label string, value *string, codes, labels []string) {
+					chosen := labels[0]
+					for i, code := range codes {
+						if *value == code {
+							chosen = labels[i]
+						}
+					}
+					row(label, "", func() {
+						if ui.Select(c.Key(key), &chosen, labels).Label(label).Width(180).Changed() {
+							for i, name := range labels {
+								if chosen == name {
+									*value = codes[i]
+									apply()
+									break
 								}
 							}
-							a.applyEqualizer()
-							a.changed()
 						}
 					})
-					a.eqGraph(c)
-					row(l10n.T("重置"), "", func() {
-						if ui.Button(c.Key("eq-reset"), l10n.T("重置")).Changed() {
-							s.EQGains = [6]float64{}
-							a.applyEqualizer()
-							a.changed()
+				}
+				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), &s.LyricsProvider,
+					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
+				selectOption("lyrics-theme", l10n.T("Lyrics background"), &s.LyricsTheme,
+					[]string{"", "dark", "cover"},
+					[]string{l10n.T("Default"), l10n.T("Dark"), l10n.T("Cover art colors")})
+				selectOption("lyrics-translation", l10n.T("Lyrics translation"), &s.LyricsLanguage,
+					[]string{"off", "ar", "en", "fr", "es", "de", "it", "ja"},
+					[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
+				if a.translationSetup != "" {
+					ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(p.muted).Margin(6, 16)
+				}
+				if s.LyricsLanguage != "" && s.LyricsLanguage != "off" {
+					label := l10n.T("Translation server")
+					row(label, l10n.T("Lyrics are sent to this LibreTranslate server. Press Enter to save."), func() {
+						if ui.TextInput(c.Key("lyrics-server"), &a.lyricsEndpointText).Label(label).Width(220).Submitted() {
+							s.LyricsEndpoint = a.lyricsEndpointText
+							apply()
 						}
 					})
 				}
 			})
-		}
 
-		if crossfadeHere {
-			group(l10n.T("播放选项"), func() {
-				row(l10n.T("歌曲之间淡入淡出"), l10n.T("一首歌快结束时与下一首重叠；同一专辑里相连的歌不会重叠"), func() {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
-						if ui.Slider(c.Key("crossfade"), &s.Crossfade, 0, 12).Width(140).Step(1).Label(l10n.T("歌曲之间淡入淡出")).Changed() {
-							a.pl.SetCrossfade(s.Crossfade)
+			sectionGroup(settingsAppearance, l10n.T("Sidebar items"), func() {
+				for _, item := range []struct{ id, label string }{
+					{"daily", "Daily picks"}, {"charts", "Charts"}, {"browse", "Browse"},
+					{"recent", "Recently played"}, {"song-id", "Song ID"}, {"mine", "My playlists"},
+					{"saved", "Your Library"}, {"artists", "Followed artists"},
+				} {
+					label := l10n.T(item.label)
+					on := !slices.Contains(s.HiddenSidebar, item.id)
+					row(label, "", func() {
+						if ui.Switch(c.Key("sidebar-"+item.id), &on).Label(label).Changed() {
+							if on {
+								s.HiddenSidebar = slices.DeleteFunc(s.HiddenSidebar, func(id string) bool { return id == item.id })
+							} else {
+								s.HiddenSidebar = append(s.HiddenSidebar, item.id)
+							}
 							a.changed()
 						}
 					})
+				}
+				if len(s.HiddenPlaylists) > 0 {
+					label := l10n.T("Restore hidden playlists")
+					row(label, "", func() {
+						names := []string{label}
+						ids := []string{""}
+						for _, id := range s.HiddenPlaylists {
+							name := id
+							for _, lists := range [][]spotify.Playlist{a.mine, a.saved} {
+								if i := slices.IndexFunc(lists, func(pl spotify.Playlist) bool { return pl.ID == id }); i >= 0 {
+									name = lists[i].DisplayName()
+									break
+								}
+							}
+							if slices.Contains(names, name) {
+								name += " · " + id
+							}
+							names, ids = append(names, name), append(ids, id)
+						}
+						chosen := label
+						if ui.Select(c.Key("restore-hidden-playlist"), &chosen, names).Label(label).Width(210).Changed() {
+							if i := slices.Index(names, chosen); i > 0 {
+								s.HiddenPlaylists = slices.DeleteFunc(s.HiddenPlaylists, func(id string) bool { return id == ids[i] })
+								a.changed()
+							}
+						}
+					})
+				}
+			})
+
+			sectionGroup(settingsControls, l10n.T("Window"), func() {
+				row(l10n.T("Quit when closing the window"), l10n.T("Stop playback when the window closes. When off, hide the window and keep playing."), func() {
+					if ui.Switch(c.Key("quit-on-close"), &s.QuitOnClose).Label(l10n.T("Quit when closing the window")).Changed() {
+						a.changed()
+					}
 				})
 			})
-		}
 
-		group(l10n.T("缓存"), func() {
-			row(l10n.T("歌曲缓存"), l10n.T("听过的歌曲（加密的）保存在本机，再次播放更快、不耗流量，但仍要联网授权；")+a.cacheUsage(), func() {
-				labels := make([]string, len(cacheLimits))
-				chosen := l10n.T(cacheLimits[2].label)
-				for i, l := range cacheLimits {
-					labels[i] = l10n.T(l.label)
-					if l.mb == s.CacheMB {
-						chosen = l10n.T(l.label)
+			sectionGroup(settingsControls, l10n.T("Global shortcuts"), func() {
+				shortcutIcons := map[string]*ui.SVG{"play": iconPlay, "next": iconNext, "prev": iconPrev, "desk": iconDesk}
+				for _, act := range hotkeyActions {
+					if act.id == "desk" && !deskHere {
+						continue
 					}
-				}
-				if ui.Select(c.Key("cache"), &chosen, labels).Label(l10n.T("歌曲缓存")).Width(150).Changed() {
-					for _, l := range cacheLimits {
-						if l10n.T(l.label) == chosen {
-							s.CacheMB = l.mb
-						}
+					desc := ""
+					if a.hotkeyErr[act.id] {
+						desc = l10n.T("Already in use. Try another shortcut.")
 					}
-					s.save()
-					a.applyCacheLimit()
+					row(l10n.T(act.label), desc, func() {
+						ui.Icon(c, shortcutIcons[act.id]).Size(14, 14).TextColor(p.muted).Shrink(0)
+						a.hotkeyButton(c, act.id, l10n.T(act.label))
+					})
 				}
 			})
-			if cache := a.partCache(); cache != nil {
-				row(l10n.T("缓存位置"), cmp.Or(a.cacheDirErr, cache.Dir()), func() {
-					if s.CacheDir != "" && ui.Button(c.Key("cache-dir-default"), l10n.T("恢复默认")).Clicked() {
-						a.moveCache("")
+			if a.settingsSection == settingsControls && query == "" {
+				ui.Text(c, fmt.Sprintf(l10n.T("Works in other apps too. Click a button, then press a shortcut with %s, %s or %s. Esc cancels."), hotkeyLabel("Ctrl"), hotkeyLabel("Alt"), hotkeyLabel("Super"))).
+					FontSize(12).TextColor(p.muted).LineHeight(1.4).Margin(2, 4, 0, 4)
+			}
+
+			sectionGroup(settingsSystem, l10n.T("Listening stats"), func() {
+				label := l10n.T("Track listening stats")
+				enabled := !s.DisableStats
+				row(label, l10n.T("Listening history is stored on this device for stats only."), func() {
+					if ui.Switch(c.Key("stats-recording"), &enabled).Label(label).Changed() {
+						s.DisableStats = !enabled
+						a.hear = hearing{}
+						a.changed()
 					}
-					if ui.Button(c.Key("cache-dir"), l10n.T("更改…")).Clicked() {
-						a.chooseCacheDir()
+				})
+			})
+			sectionGroup(settingsSystem, l10n.T("Network"), func() {
+				desc := l10n.T("Leave blank for the system proxy, or enter an HTTP, HTTPS or SOCKS5 proxy, such as 127.0.0.1:7890") + l10n.T(webProxyNote)
+				if a.proxyErr != "" {
+					desc = a.proxyErr
+				}
+				row(l10n.T("Proxy"), desc, func() {
+					in := ui.TextInput(c.Key("proxy"), &a.proxyText).Placeholder(l10n.T("System")).Label(l10n.T("Proxy address")).Width(200).Error(a.proxyErr)
+					// Set as Enter is pressed or the field is left, not as each
+					// key is typed, a port half written.
+					if in.Submitted() || a.proxyTyping && !in.Focused() {
+						a.setProxy()
+					}
+					a.proxyTyping = in.Focused()
+				})
+			})
+
+			sectionGroup(settingsAppearance, l10n.T("Experimental"), func() {
+				row(l10n.T("Progress bar trails"), l10n.T("A glowing trail follows playback. Uses more power."), func() {
+					if ui.Switch(c.Key("smoke"), &s.Smoke).Label(l10n.T("Progress bar trails")).Changed() {
+						a.changed()
+					}
+				})
+				row(l10n.T("Fog background"), l10n.T("Fill Now Playing with slowly moving fog in the cover's colors. Experimental; uses more power."), func() {
+					if ui.Switch(c.Key("fog"), &s.Fog).Label(l10n.T("Fog background")).Changed() {
+						a.changed()
+					}
+				})
+			})
+
+			sectionGroup(settingsAudio, l10n.T("Audio quality"), func() {
+				row(l10n.T("High quality (256k)"), l10n.T("Needs Premium. If Spotify refuses a song's licence, that song plays at 128k instead."), func() {
+					if ui.Switch(c.Key("high-quality"), &s.HighQuality).Label(l10n.T("High quality (256k)")).Changed() {
+						spotify.SetHighQuality(s.HighQuality)
+						a.changed()
+					}
+				})
+			})
+
+			if eqHere {
+				sectionGroup(settingsAudio, l10n.T("Equalizer"), func() {
+					row(l10n.T("Equalizer"), l10n.T("Adjust the volume of each frequency band, up to 12 dB either way"), func() {
+						if ui.Switch(c.Key("eq"), &s.EQ).Label(l10n.T("Equalizer")).Changed() {
+							a.applyEqualizer()
+							a.changed()
+						}
+					})
+					if s.EQ {
+						row(l10n.T("Preset"), "", func() {
+							labels := make([]string, len(eqPresets))
+							for i, p := range eqPresets {
+								labels[i] = l10n.T(p.name)
+							}
+							chosen := eqPresetName(s.EQGains)
+							if chosen == l10n.T("Custom") {
+								labels = append(labels, chosen)
+							}
+							if a.presetSelect(c.Key("eq-preset"), &chosen, labels) {
+								for _, p := range eqPresets {
+									if l10n.T(p.name) == chosen {
+										s.EQGains = p.gains
+									}
+								}
+								a.applyEqualizer()
+								a.changed()
+							}
+						})
+						if query == "" {
+							a.eqGraph(c)
+						}
+						row(l10n.T("Reset"), "", func() {
+							if ui.Button(c.Key("eq-reset"), l10n.T("Reset")).Changed() {
+								s.EQGains = [6]float64{}
+								a.applyEqualizer()
+								a.changed()
+							}
+						})
 					}
 				})
 			}
-			row(l10n.T("清除缓存"), l10n.T("删除保存在本机的全部歌曲"), func() {
-				if ui.Button(c.Key("clear-cache"), l10n.T("清除")).Disabled(a.cacheUsed <= 0).Clicked() {
-					a.clearCache()
-				}
-			})
-			row(l10n.T("清除听歌统计"), l10n.T("删除本机记下的听歌记录，听歌统计从头算起"), func() {
-				if ui.Button(c.Key("clear-plays"), l10n.T("清除")).Clicked() {
-					a.forgetPlays()
-				}
-			})
-		})
 
-		group(l10n.T("关于"), func() { a.aboutRows(c, row) })
+			if crossfadeHere {
+				sectionGroup(settingsAudio, l10n.T("Playback"), func() {
+					row(l10n.T("Crossfade between songs"), l10n.T("The end of a song overlaps the start of the next; songs that follow each other on an album don't overlap"), func() {
+						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							if ui.Slider(c.Key("crossfade"), &s.Crossfade, 0, 12).Width(140).Step(1).Label(l10n.T("Crossfade between songs")).Changed() {
+								a.pl.SetCrossfade(s.Crossfade)
+								a.changed()
+							}
+						})
+					})
+				})
+			}
+
+			sectionGroup(settingsSystem, l10n.T("Cache"), func() {
+				row(l10n.T("Song cache"), l10n.T("Keep encrypted song segments on this device for faster replay with less data. Online authorization is still required. ")+a.cacheUsage(), func() {
+					labels := make([]string, len(cacheLimits))
+					chosen := l10n.T(cacheLimits[2].label)
+					for i, l := range cacheLimits {
+						labels[i] = l10n.T(l.label)
+						if l.mb == s.CacheMB {
+							chosen = l10n.T(l.label)
+						}
+					}
+					if ui.Select(c.Key("cache"), &chosen, labels).Label(l10n.T("Song cache")).Width(150).Changed() {
+						for _, l := range cacheLimits {
+							if l10n.T(l.label) == chosen {
+								s.CacheMB = l.mb
+							}
+						}
+						s.save()
+						a.applyCacheLimit()
+					}
+				})
+				if cache := a.partCache(); cache != nil {
+					row(l10n.T("Cache location"), cmp.Or(a.cacheDirErr, cache.Dir()), func() {
+						if s.CacheDir != "" && ui.Button(c.Key("cache-dir-default"), l10n.T("Reset to default")).Clicked() {
+							a.moveCache("")
+						}
+						if ui.Button(c.Key("cache-dir"), l10n.T("Change…")).Clicked() {
+							a.chooseCacheDir()
+						}
+					})
+				}
+				row(l10n.T("Clear cache"), l10n.T("Delete all locally cached songs"), func() {
+					if ui.Button(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
+						a.clearCache()
+					}
+				})
+				row(l10n.T("Clear listening stats"), l10n.T("Delete the plays noted on this computer and start the stats again"), func() {
+					if ui.Button(c.Key("clear-plays"), l10n.T("Clear")).Clicked() {
+						a.forgetPlays()
+					}
+				})
+			})
+
+			sectionGroup(settingsSystem, l10n.T("About"), func() { a.aboutRows(c, row) })
+			if query != "" {
+				if runtime.GOOS == "windows" {
+					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius"} {
+						label := l10n.T(key)
+						row(label, "", func() {
+							if ui.Button(c.Key(key), l10n.T("Open")).Clicked() {
+								a.settingsQuery = ""
+								a.openTaskbarSettings()
+							}
+						})
+					}
+				}
+				if matches == 0 {
+					ui.Text(c, l10n.T("No matching settings")).TextColor(p.muted).Padding(12, 16)
+				}
+			}
+		})
 	})
 }

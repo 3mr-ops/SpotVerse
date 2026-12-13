@@ -18,8 +18,8 @@ func TestEqualizerCurveIsDragged(t *testing.T) {
 	a, _ := updateApp(nil, nil)
 	a.settings.EQ = true
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tt := settingsTester(a)
-	r, ok := tt.Find("均衡器曲线")
+	tt := settingsTester(a, settingsAudio)
+	r, ok := tt.Find("Equalizer curve")
 	if !ok {
 		t.Fatal("the curve isn't shown")
 	}
@@ -61,7 +61,7 @@ func TestEqualizerBandKeys(t *testing.T) {
 	a, _ := updateApp(nil, nil)
 	a.settings.EQ = true
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tt := settingsTester(a)
+	tt := settingsTester(a, settingsAudio)
 	click(t, tt, "1 kHz")
 	for range 14 {
 		tt.Key(0, ui.KeyUp)
@@ -90,7 +90,7 @@ func TestEqualizerFrames(t *testing.T) {
 		a, _ := updateApp(nil, nil)
 		a.settings.EQ = true
 		a.settings.EQGains = eqPresets[6].gains
-		tt := settingsTester(a)
+		tt := settingsTester(a, settingsAudio)
 		tt.SetDark(dark)
 		tt.Frame()
 		name := "equalizer-light.png"

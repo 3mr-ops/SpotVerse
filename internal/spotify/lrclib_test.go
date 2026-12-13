@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"vinyl/internal/lyrics"
 )
 
 type lyricsTransport func(*http.Request) (*http.Response, error)
@@ -49,6 +52,28 @@ func TestLRCLyrics(t *testing.T) {
 				t.Fatalf("unexpected result: synced=%t plain=%t err=%v", synced != "", plain != "", err)
 			}
 		})
+	}
+}
+
+// An alternate listing may supply real timings only for matching ordered lyrics.
+func TestFindTimedLyricsMatch(t *testing.T) {
+	old := Client
+	defer func() { Client = old }()
+	track := Track{Name: "Song - 2023 Remaster", Artists: []Artist{{Name: "Singer"}}, Duration: 100000}
+	plain := []lyrics.Line{{Text: "first line"}, {Text: "second line"}, {Text: "third line"}, {Text: "last line"}}
+	Client = &http.Client{Transport: lyricsTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("q") != "Song Singer" {
+			t.Fatalf("unexpected alternate query: %v", r.URL)
+		}
+		body := `[
+{"trackName":"Song","artistName":"Singer","duration":100,"syncedLyrics":"[00:02.00]last line\n[00:04.00]third line\n[00:06.00]second line\n[00:08.00]first line"},
+{"trackName":"Song","artistName":"Singer","duration":102.8,"syncedLyrics":"[00:06.00]First line!\n[00:18.00]Second line\n[00:45.00]Third line\n[01:17.00]Last line"}
+]`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	got := FindTimedLyricsMatch(track, plain)
+	if len(got) != 4 || got[0].At != 6*time.Second || got[3].At != 77*time.Second {
+		t.Fatalf("alternate result = %+v", got)
 	}
 }
 

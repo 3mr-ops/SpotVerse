@@ -128,11 +128,11 @@ func (c *CastWakeupClient) Close() {
 
 func validateCastSpeakerAddr(spk *CastSpeaker) (string, error) {
 	if spk == nil {
-		return "", errors.New(l10n.T("未指定 Cast 音响"))
+		return "", errors.New(l10n.T("No Cast speaker specified"))
 	}
 	ip := strings.TrimSpace(spk.IP)
 	if ip == "" {
-		return "", errors.New(l10n.T("Cast 音响地址为空"))
+		return "", errors.New(l10n.T("Cast speaker IP is empty"))
 	}
 	port := spk.Port
 	if port <= 0 {
@@ -177,7 +177,7 @@ func (c *CastWakeupClient) sendCastCommand(ctx context.Context, conn net.Conn, d
 			return ctxErr
 		}
 		log.Printf("cast: %s %s: %v", action, addr, err)
-		return &castError{msg: l10n.T("向 Cast 音响发送指令失败"), cause: err}
+		return &castError{msg: l10n.T("Could not send command to the Cast speaker"), cause: err}
 	}
 	return nil
 }
@@ -189,7 +189,7 @@ func (c *CastWakeupClient) dialAndLaunchReceiver(ctx context.Context, addr strin
 			return nil, ctx.Err()
 		}
 		log.Printf("cast: dial %s: %v", addr, err)
-		return nil, &castError{msg: l10n.T("无法连接 Cast 音响"), cause: err}
+		return nil, &castError{msg: l10n.T("Could not connect to the Cast speaker"), cause: err}
 	}
 
 	deadline := c.now().Add(12 * time.Second)
@@ -253,7 +253,7 @@ func (c *CastWakeupClient) performHandshake(ctx context.Context, conn net.Conn, 
 				return "", "", ctxErr
 			}
 			log.Printf("cast: read frame %s: %v", addr, err)
-			return "", "", &castError{msg: l10n.T("读取 Cast 音响响应失败"), cause: err}
+			return "", "", &castError{msg: l10n.T("Could not read response from the Cast speaker"), cause: err}
 		}
 		if msg.payloadUTF8 == "" {
 			continue
@@ -272,7 +272,7 @@ func (c *CastWakeupClient) performHandshake(ctx context.Context, conn net.Conn, 
 		return "", "", err
 	}
 	log.Printf("cast: handshake with %s timed out", addr)
-	return "", "", errors.New(l10n.T("Cast 握手超时"))
+	return "", "", errors.New(l10n.T("Cast handshake timed out"))
 }
 
 func (c *CastWakeupClient) dispatchHandshakeMessage(
@@ -311,7 +311,7 @@ func (c *CastWakeupClient) handleReceiverMessage(ctx context.Context, conn net.C
 	switch env.Type {
 	case "LAUNCH_ERROR":
 		log.Printf("cast: receiver %s refused to launch Spotify app", addr)
-		return errors.New(l10n.T("音响拒绝启动 Spotify 应用"))
+		return errors.New(l10n.T("Speaker refused to launch the Spotify app"))
 	case "RECEIVER_STATUS":
 		if *transportID != "" || len(env.Status) == 0 {
 			return nil
@@ -376,7 +376,7 @@ func (c *CastWakeupClient) handleSecureMessage(
 	switch env.Type {
 	case "getInfoError", "addUserError":
 		log.Printf("cast: speaker %s rejected Spotify auth (%s)", addr, env.Type)
-		return "", false, errors.New(l10n.T("音响拒绝了 Spotify 认证"))
+		return "", false, errors.New(l10n.T("Speaker rejected Spotify authentication"))
 	case "getInfoResponse":
 		if *sentAddUser {
 			return "", false, nil
@@ -388,7 +388,7 @@ func (c *CastWakeupClient) handleSecureMessage(
 		}
 		if err := json.Unmarshal(env.Payload, &info); err != nil || info.DeviceID == "" {
 			log.Printf("cast: invalid getInfoResponse from %s: %v", addr, err)
-			return "", false, &castError{msg: l10n.T("音响未返回有效的设备信息"), cause: err}
+			return "", false, &castError{msg: l10n.T("Speaker did not return valid device info"), cause: err}
 		}
 		castToken, err := c.fetchDeviceAuthToken(ctx, info.ClientID, info.DeviceID, true)
 		if err != nil {
@@ -463,7 +463,7 @@ func (c *CastWakeupClient) fetchDeviceAuthToken(ctx context.Context, clientID, d
 	id, err := CurrentIdentity()
 	if err != nil {
 		log.Printf("cast: device-auth identity: %v", err)
-		return "", &castError{msg: l10n.T("Cast: 请重新登录"), cause: err}
+		return "", &castError{msg: l10n.T("Cast: Please sign in again"), cause: err}
 	}
 	if clientID == "" {
 		clientID = SpotifyCastClientID
@@ -474,14 +474,14 @@ func (c *CastWakeupClient) fetchDeviceAuthToken(ctx context.Context, clientID, d
 	})
 	if err != nil {
 		log.Printf("cast: device-auth marshal: %v", err)
-		return "", &castError{msg: l10n.T("Cast 授权请求无效"), cause: err}
+		return "", &castError{msg: l10n.T("Invalid Cast authorization request"), cause: err}
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, spclientURL+"/device-auth/v1/refresh", bytes.NewReader(rawBody))
 	if err != nil {
 		log.Printf("cast: device-auth request build: %v", err)
-		return "", &castError{msg: l10n.T("Cast 授权请求无效"), cause: err}
+		return "", &castError{msg: l10n.T("Invalid Cast authorization request"), cause: err}
 	}
 	req.Header.Set("Authorization", "Bearer "+id.Token)
 	if id.ClientToken != "" {
@@ -504,7 +504,7 @@ func (c *CastWakeupClient) fetchDeviceAuthToken(ctx context.Context, clientID, d
 			return "", ctx.Err()
 		}
 		log.Printf("cast: device-auth request: %v", err)
-		return "", &castError{msg: l10n.T("Cast 授权网络请求失败"), cause: err}
+		return "", &castError{msg: l10n.T("Cast authorization network request failed"), cause: err}
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -513,29 +513,29 @@ func (c *CastWakeupClient) fetchDeviceAuthToken(ctx context.Context, clientID, d
 			return "", ctx.Err()
 		}
 		log.Printf("cast: device-auth read response: %v", err)
-		return "", &castError{msg: l10n.T("读取 Cast 授权响应失败"), cause: err}
+		return "", &castError{msg: l10n.T("Could not read the Cast authorization response"), cause: err}
 	}
 	if res.StatusCode == http.StatusUnauthorized && renew {
 		if _, err := RenewedIdentity(); err != nil {
 			log.Printf("cast: device-auth renew identity: %v", err)
-			return "", &castError{msg: l10n.T("Cast 身份刷新失败，请重新登录"), cause: err}
+			return "", &castError{msg: l10n.T("Could not refresh Cast sign-in. Please sign in again."), cause: err}
 		}
 		return c.fetchDeviceAuthToken(ctx, clientID, deviceID, false)
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		log.Printf("cast: device-auth HTTP %d", res.StatusCode)
-		return "", fmt.Errorf(l10n.T("Cast 授权服务返回错误（%d）"), res.StatusCode)
+		return "", fmt.Errorf(l10n.T("Cast authorization service returned an error (%d)"), res.StatusCode)
 	}
 	var reply struct {
 		AccessToken string `json:"accessToken"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil {
 		log.Printf("cast: device-auth invalid json: %v", err)
-		return "", &castError{msg: l10n.T("Cast 授权响应无效"), cause: err}
+		return "", &castError{msg: l10n.T("Invalid Cast authorization response"), cause: err}
 	}
 	if reply.AccessToken == "" {
 		log.Printf("cast: device-auth empty accessToken")
-		return "", errors.New(l10n.T("Cast 授权响应无效"))
+		return "", errors.New(l10n.T("Invalid Cast authorization response"))
 	}
 	return reply.AccessToken, nil
 }

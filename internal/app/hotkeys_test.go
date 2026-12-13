@@ -23,7 +23,7 @@ func swapHotkeys(t *testing.T) map[string]func() {
 func TestHotkeyRecord(t *testing.T) {
 	regs := swapHotkeys(t)
 	a := newTestApp()
-	tt := settingsTester(a)
+	tt := settingsTester(a, settingsControls)
 	click(t, tt, "下一首的快捷键")
 	tt.Key(0, ui.KeyN)
 	tt.Frame()
@@ -51,7 +51,7 @@ func TestHotkeyRecordGivesUp(t *testing.T) {
 	a := newTestApp()
 	a.settings.Hotkeys = map[string]string{"play": "Ctrl+Alt+Space"}
 	a.applyHotkeys()
-	tt := settingsTester(a)
+	tt := settingsTester(a, settingsControls)
 	click(t, tt, "播放/暂停的快捷键")
 	if len(regs) != 0 {
 		t.Fatal("waiting for keys, the shortcuts still take theirs")
@@ -83,7 +83,7 @@ func TestHotkeyRecordGivesUpOnLeaving(t *testing.T) {
 	a := newTestApp()
 	a.settings.Hotkeys = map[string]string{"play": "Ctrl+Alt+Space"}
 	a.applyHotkeys()
-	tt := settingsTester(a)
+	tt := settingsTester(a, settingsControls)
 	click(t, tt, "播放/暂停的快捷键")
 	if len(regs) != 0 {
 		t.Fatal("waiting for keys, the shortcuts still take theirs")

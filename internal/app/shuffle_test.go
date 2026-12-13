@@ -34,7 +34,7 @@ func TestPlaylistPlayKeepsRestoredShuffle(t *testing.T) {
 	a.pl.Restore(player.Session{Queue: []spotify.Track{{ID: "old"}}, Order: []int{0}, Shuffle: true})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	click(t, tt, "播放")
+	click(t, tt, "Play")
 	if cur := a.pl.Current(); !a.pl.Shuffle() || cur == nil || cur.ID != "3" {
 		t.Fatalf("ordinary play: shuffle %v, track %v; want shuffle on and track 3", a.pl.Shuffle(), cur)
 	}
@@ -57,11 +57,11 @@ func TestShuffleButtonIsASwitch(t *testing.T) {
 		open(a)
 		tt := ui.NewTester(a.view, 1200, 800)
 		tt.Frame()
-		click(t, tt, "开启随机播放")
+		click(t, tt, "Enable shuffle")
 		if !a.pl.Shuffle() || a.pl.Current() != nil {
 			t.Fatalf("%s turned on: shuffle %v, playing %v", name, a.pl.Shuffle(), a.pl.Current())
 		}
-		click(t, tt, "关闭随机播放")
+		click(t, tt, "Disable shuffle")
 		if a.pl.Shuffle() || a.pl.Current() != nil {
 			t.Fatalf("%s turned off: shuffle %v, playing %v", name, a.pl.Shuffle(), a.pl.Current())
 		}

@@ -15,7 +15,7 @@ func TestPodcastEpisodes(t *testing.T) {
 	const show = "spotify:show:1"
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "我喜欢的音乐"}, {ID: "spotify:playlist:10", Name: "通勤"}}
+	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "Liked Songs"}, {ID: "spotify:playlist:10", Name: "通勤"}}
 	ep := spotify.Track{ID: "e1", Episode: true, Name: "第一集", Artists: []spotify.Artist{{Name: "德云社"}},
 		Album: spotify.Album{ID: show, Name: "相声精选"}, Duration: 2000000, Released: "2024-03-09"}
 	a.playlists[show] = &spotify.Playlist{ID: show, Name: "相声精选", TrackCount: 300, Tracks: []spotify.Track{ep}}
@@ -26,7 +26,7 @@ func TestPodcastEpisodes(t *testing.T) {
 	r, _ := tt.Find("第一集")
 	tt.Move(r.X+4, r.Y+4)
 	tt.Frame()
-	if _, ok := tt.Find("喜欢"); ok {
+	if _, ok := tt.Find("Like"); ok {
 		t.Error("an episode shows a heart")
 	}
 	if !tt.HasText("2024-03-09") {
@@ -37,7 +37,7 @@ func TestPodcastEpisodes(t *testing.T) {
 	if !tt.HasText("300 集") {
 		t.Errorf("the count shows %q", tt.Texts())
 	}
-	for _, item := range []string{"开启电台", "查看歌曲", "添加到歌单", "查看播客：相声精选"} {
+	for _, item := range []string{"Start radio", "Go to song", "Add to playlist", "查看播客：相声精选"} {
 		tt.RightClickAt(r.X+40, r.Y+r.H/2)
 		if err := tt.ChooseMenuItem(item); err == nil {
 			t.Errorf("an episode's menu offers %s", item)
@@ -46,7 +46,7 @@ func TestPodcastEpisodes(t *testing.T) {
 		tt.Frame()
 	}
 	tt.RightClickAt(r.X+40, r.Y+r.H/2)
-	if err := tt.ChooseMenuItem("下一首播放"); err != nil {
+	if err := tt.ChooseMenuItem("Play next"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -64,8 +64,8 @@ func TestEpisodeDate(t *testing.T) {
 		released string
 		want     string
 	}{
-		{"2026-11-07", "星期六"},
-		{"2026-11-02", "星期一"},
+		{"2026-11-07", "Saturday"},
+		{"2026-11-02", "Monday"},
 		{"2026-11-01", "11-01"},
 		{"2026-03-05", "03-05"},
 		{"2025-12-31", "2025-12-31"},

@@ -59,7 +59,7 @@ type gqlRelease struct {
 func (r gqlRelease) playlist(artist []Artist) Playlist {
 	pl := Playlist{ID: r.URI, Name: r.Name, CoverURL: r.CoverArt.best(), Artists: artist}
 	pl.Creator.Nickname = Track{Artists: artist}.ArtistNamesOf()
-	kind := map[string]string{"ALBUM": "专辑", "SINGLE": "单曲", "EP": "EP", "COMPILATION": "合辑"}[r.Type]
+	kind := map[string]string{"ALBUM": "Album", "SINGLE": "Single", "EP": "EP", "COMPILATION": "Compilation"}[r.Type]
 	switch {
 	case r.Date.Year > 0 && kind != "":
 		pl.Note = strconv.Itoa(r.Date.Year) + " · " + kind

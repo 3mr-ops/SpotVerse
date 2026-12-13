@@ -65,7 +65,7 @@ func TestSongMenuOpensArtistAndAlbum(t *testing.T) {
 	if err := tt.RightClick("孤勇者"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"下一首播放", "添加到待播清单", "开启电台", "-", "复制歌名", "复制歌名和歌手", "-", "复制链接", "-", "查看歌曲", "查看制作人员", "查看歌手：陳奕迅", "查看歌手：合唱团", "查看专辑：孤勇者", "-", "添加到歌单"}
+	want := []string{"Play next", "Add to queue", "Start radio", "-", "Copy song name", "Copy song and artist", "-", "Copy link", "-", "Go to song", "Show credits", "查看歌手：陳奕迅", "查看歌手：合唱团", "查看专辑：孤勇者", "-", "Add to playlist"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("the menu shows %q, want %q", got, want)
 	}
@@ -85,7 +85,7 @@ func TestArtistPagePlaysTopTracks(t *testing.T) {
 	a.route = route{page: pageArtist, artist: easonURI}
 	tt := ui.NewTester(a.view, 1200, 1400)
 	tt.Frame()
-	if err := tt.Click("播放"); err != nil {
+	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -98,6 +98,29 @@ func TestArtistPagePlaysTopTracks(t *testing.T) {
 	tt.Frame()
 	if a.route.artist != "spotify:artist:2MV" {
 		t.Errorf("route %+v, want 張敬軒's page", a.route)
+	}
+}
+
+// Popular rows can recover a missing album name and link from the stream-count response.
+func TestPopularTrackOpensRecoveredAlbum(t *testing.T) {
+	a := artistApp()
+	a.route = route{page: pageArtist, artist: easonURI}
+	id := "spotify:album:recovered"
+	a.loadingPl[id] = true
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	a.streamDetails = map[string]spotify.TrackRowInfo{"5": {
+		Plays: 12345, Album: spotify.Album{ID: id, Name: "Recovered album"},
+	}}
+	tt.Frame()
+	if !tt.HasText("12,345") {
+		t.Fatal("the stream count disappeared when the album was filled in")
+	}
+	if err := tt.Click("Recovered album"); err != nil {
+		t.Fatal(err)
+	}
+	if a.route != (route{page: pagePlaylist, playlist: id}) || a.pl.Current() != nil {
+		t.Fatalf("album click routed to %+v or started playback", a.route)
 	}
 }
 

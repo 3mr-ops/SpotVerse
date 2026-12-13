@@ -12,15 +12,15 @@ import (
 // homeJSON is a home as the web player gets it, cut down: a section of
 // mixed cards, one with nothing the page shows, the recently played, and
 // cards the feed gives one by one.
-const homeJSON = `{"data":{"home":{"greeting":{"transformedLabel":"下午好"},"sectionContainer":{"sections":{"items":[
+const homeJSON = `{"data":{"home":{"greeting":{"transformedLabel":"Good afternoon [2]"},"sectionContainer":{"sections":{"items":[
 {"uri":"spotify:section:mixed","data":{"__typename":"HomeGenericSectionData","title":{"transformedLabel":"热门专辑与单曲"}},
  "sectionItems":{"totalCount":30,"items":[
-  {"content":{"data":{"__typename":"Album","uri":"spotify:album:a1","name":"专辑","coverArt":{"sources":[{"url":"https://i.scdn.co/image/a","width":300}]},"artists":{"items":[{"uri":"spotify:artist:x","profile":{"name":"歌手"}}]}}}},
-  {"content":{"data":{"__typename":"Artist","uri":"spotify:artist:x","profile":{"name":"歌手"}}}},
+  {"content":{"data":{"__typename":"Album","uri":"spotify:album:a1","name":"Album","coverArt":{"sources":[{"url":"https://i.scdn.co/image/a","width":300}]},"artists":{"items":[{"uri":"spotify:artist:x","profile":{"name":"Artist [2]"}}]}}}},
+  {"content":{"data":{"__typename":"Artist","uri":"spotify:artist:x","profile":{"name":"Artist [2]"}}}},
   {"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E3mix","name":"Daily Mix 1"}}},
-  {"content":{"data":{"__typename":"Album","uri":"spotify:album:a1","name":"专辑"}}}]}},
+  {"content":{"data":{"__typename":"Album","uri":"spotify:album:a1","name":"Album"}}}]}},
 {"uri":"spotify:section:onboarding","data":{"__typename":"HomeOnboardingSectionDataV2"},"sectionItems":{"items":[{"content":{}}]}},
-{"uri":"spotify:section:recent","data":{"__typename":"HomeRecentlyPlayedSectionData","title":{"transformedLabel":"最近播放"}},
+{"uri":"spotify:section:recent","data":{"__typename":"HomeRecentlyPlayedSectionData","title":{"transformedLabel":"Recently played"}},
  "sectionItems":{"totalCount":1,"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:p1","name":"Happy Hits!"}}}]}},
 {"uri":"spotify:section:f1","data":{"__typename":"HomeFeedBaselineSectionData","title":{"transformedLabel":"热门专辑与单曲"}},
  "sectionItems":{"items":[{"content":{"data":{"__typename":"Album","uri":"spotify:album:a2","name":"另一张"}}}]}},
@@ -95,7 +95,7 @@ func TestHomeFeedKeepsSpotifysSections(t *testing.T) {
 		ep.Artists[0].Name != "主播" || ep.Unplayable || it.Released != "2026-10-26" {
 		t.Errorf("episode = %+v, released %q", ep, it.Released)
 	}
-	if al := h.Sections[0].Items[0].List; al == nil || al.Creator.Nickname != "歌手" || al.CoverURL == "" {
+	if al := h.Sections[0].Items[0].List; al == nil || al.Creator.Nickname != "Artist [2]" || al.CoverURL == "" {
 		t.Errorf("album = %+v", al)
 	}
 }
@@ -108,7 +108,7 @@ func TestHomeFeedFindsTheDailyMixInTheShortcuts(t *testing.T) {
 {"uri":"spotify:section:shorts","data":{"__typename":"HomeShortsSectionData"},
  "sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E35mix","name":"每日推荐 2"}}}]}},
 {"uri":"spotify:section:radio","data":{"__typename":"HomeGenericSectionData","title":{"transformedLabel":"推荐电台"}},
- "sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E4radio","name":"电台"}}}]}}
+ "sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E4radio","name":"Radio"}}}]}}
 ]}}}}}`)
 	}))
 	defer srv.Close()
@@ -160,6 +160,25 @@ func TestDecorateNamesWhatIsOnlyAURI(t *testing.T) {
 	}
 	if got[0].Name != "A" || got[1].Name != "B" || got[1].UID != "ub" || got[2].UID != "ub2" || got[1].ArtistNames() != "Singer" || got[1].Duration != 1000 || !got[1].Playable() || got[3].ArtistNames() != "Singer" {
 		t.Fatalf("decorated %+v", got)
+	}
+}
+
+// The same track request can recover an album even when Spotify omits the stream count.
+func TestTrackRowDetailsKeepsAlbumWithoutCount(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":{"trackUnion":{"albumOfTrack":{"uri":"spotify:album:x","name":"Original release"}}}}`)
+	}))
+	defer srv.Close()
+	pf := pathfinderURL
+	pathfinderURL = srv.URL
+	SetIdentity(Identity{Token: "t", Expires: time.Now().Add(time.Hour)})
+	defer func() {
+		pathfinderURL = pf
+		SetIdentity(Identity{})
+	}()
+	got, err := TrackRowDetails("spotify:track:song")
+	if err != nil || got.Album.ID != "spotify:album:x" || got.Album.Name != "Original release" || got.Plays != 0 {
+		t.Fatalf("track row metadata = %+v, %v", got, err)
 	}
 }
 
@@ -235,7 +254,7 @@ func TestHomeFeedFindsTheDailyMixMadeForYou(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":{"home":{"sectionContainer":{"sections":{"items":[
 {"uri":"spotify:section:radio","data":{"__typename":"HomeGenericSectionData","title":{"transformedLabel":"推荐电台"}},
- "sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E4radio","name":"电台"}}}]}}
+ "sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:37i9dQZF1E4radio","name":"Radio"}}}]}}
 ]}}}}}`)
 	}))
 	defer srv.Close()

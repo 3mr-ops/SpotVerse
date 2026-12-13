@@ -17,7 +17,7 @@ func (a *app) applyProxy() {
 func (a *app) setProxy() {
 	u, err := spotify.ParseProxy(a.proxyText)
 	if err != nil {
-		a.proxyErr = l10n.T("看不懂这个地址：要像 127.0.0.1:7890、http://… 或 socks5://…，带端口")
+		a.proxyErr = l10n.T("Enter a proxy with a port, such as 127.0.0.1:7890, http://… or socks5://…")
 		return
 	}
 	a.proxyErr, a.settings.Proxy = "", ""

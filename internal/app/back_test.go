@@ -58,7 +58,7 @@ func TestBackKeepsThePlace(t *testing.T) {
 	scroll()
 	row := at("曲目45")
 
-	tt.Click("返回")
+	tt.Click("Back")
 	settle()
 	if a.route.page != pageCharts {
 		t.Fatalf("back went to %+v", a.route)
@@ -67,7 +67,7 @@ func TestBackKeepsThePlace(t *testing.T) {
 		t.Errorf("back shows the charts scrolled to %v, they were left at %v", a.pageScroll.Y, left)
 	}
 
-	tt.Click("前进")
+	tt.Click("Forward")
 	settle()
 	if got := at("曲目45"); got != row {
 		t.Errorf("forward shows the row at %v, it was left at %v", got, row)
@@ -117,7 +117,7 @@ func TestBackFromAlbumToHome(t *testing.T) {
 		t.Fatalf("the card opened %+v", a.route)
 	}
 
-	tt.Click("返回")
+	tt.Click("Back")
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -29,9 +30,20 @@ func updateApp(found *release, fail error) (*app, *int) {
 	return a, relaunched
 }
 
-func settingsTester(a *app) *ui.Tester {
+func settingsTester(a *app, sections ...settingsSection) *ui.Tester {
 	a.open(route{page: pageSettings})
+	if len(sections) > 0 {
+		a.settingsSection = sections[0]
+	}
 	tt := ui.NewTester(a.view, 1200, 2600)
+	tt.Frame()
+	return tt
+}
+
+func updateSettingsTester(a *app) *ui.Tester {
+	tt := settingsTester(a, settingsSystem)
+	tt.Scroll(950, 1000, 0, 10000)
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	return tt
 }
@@ -68,13 +80,13 @@ func TestUpdateInstalls(t *testing.T) {
 		t.Fatal("no 新版本 9.9.0 over the account row")
 	}
 
-	tt := settingsTester(a)
+	tt := updateSettingsTester(a)
 	for _, s := range []string{"有新版本 9.9.0", "· 更快的换歌", "· 新的 MV 小标"} {
 		if !tt.HasText(s) {
 			t.Fatalf("the settings show no %q", s)
 		}
 	}
-	click(t, tt, "更新并重启")
+	click(t, tt, "Update and restart")
 	if want := []float64{0, 0.1, 0.11, 0.5, 1}; !reflect.DeepEqual(reports, want) {
 		t.Fatalf("progress %v, want %v", reports, want)
 	}
@@ -95,8 +107,8 @@ func TestUpdateInstallsTheLatest(t *testing.T) {
 	a, _ := updateApp(rel("9.9.0"), nil)
 	a.checkUpdate(false)
 	a.upd.check = func(context.Context) (*release, error) { return rel("9.9.1"), nil }
-	tt := settingsTester(a)
-	click(t, tt, "更新并重启")
+	tt := updateSettingsTester(a)
+	click(t, tt, "Update and restart")
 	if !reflect.DeepEqual(installed, []string{"9.9.1"}) || a.upd.found.Version != "9.9.1" {
 		t.Fatalf("installed %v, found %s", installed, a.upd.found.Version)
 	}
@@ -106,8 +118,8 @@ func TestUpdateInstallsTheLatest(t *testing.T) {
 	a, _ = updateApp(rel("9.9.0"), nil)
 	a.checkUpdate(false)
 	a.upd.check = func(context.Context) (*release, error) { return nil, errors.New("offline") }
-	tt = settingsTester(a)
-	click(t, tt, "更新并重启")
+	tt = updateSettingsTester(a)
+	click(t, tt, "Update and restart")
 	if !reflect.DeepEqual(installed, []string{"9.9.0"}) {
 		t.Fatalf("installed %v", installed)
 	}
@@ -119,12 +131,12 @@ func TestUpdateInstallFails(t *testing.T) {
 	found.install = func(context.Context, func(int64, int64)) error { return errors.New("signature mismatch") }
 	a, relaunched := updateApp(found, nil)
 	a.checkUpdate(false)
-	tt := settingsTester(a)
-	click(t, tt, "更新并重启")
+	tt := updateSettingsTester(a)
+	click(t, tt, "Update and restart")
 	if a.upd.stage != updateAvailable || *relaunched != 0 {
 		t.Fatalf("stage %v, relaunched %d times", a.upd.stage, *relaunched)
 	}
-	if !tt.HasText("更新没装上：连不上 GitHub，看看网络或代理") || !tt.HasText("更新并重启") {
+	if !tt.HasText("更新没装上：连不上 GitHub，看看网络或代理") || !tt.HasText("Update and restart") {
 		t.Fatal("the failure is not told, or the update not offered again")
 	}
 }
@@ -133,9 +145,9 @@ func TestUpdateInstallFails(t *testing.T) {
 // the app's own that fails says nothing.
 func TestUpdateCheck(t *testing.T) {
 	a, _ := updateApp(nil, nil)
-	tt := settingsTester(a)
-	click(t, tt, "检查更新")
-	if !tt.HasText("已是最新版本") || !a.upd.latest || a.upd.checked.IsZero() {
+	tt := updateSettingsTester(a)
+	click(t, tt, "Check for updates")
+	if !tt.HasText("Up to date") || !a.upd.latest || a.upd.checked.IsZero() {
 		t.Fatal("not up to date after checking")
 	}
 
@@ -144,8 +156,8 @@ func TestUpdateCheck(t *testing.T) {
 	if a.upd.err != "" {
 		t.Fatalf("a check of its own told: %q", a.upd.err)
 	}
-	tt = settingsTester(a)
-	click(t, tt, "检查更新")
+	tt = updateSettingsTester(a)
+	click(t, tt, "Check for updates")
 	if !tt.HasText("检查更新失败：连接 GitHub 超时") {
 		t.Fatal("no 检查更新失败：连接 GitHub 超时")
 	}
@@ -171,13 +183,13 @@ func TestUpdateDisabled(t *testing.T) {
 	if a.upd.stage != updateIdle || !a.upd.checked.IsZero() {
 		t.Fatal("a copy that cannot update checked")
 	}
-	tt := settingsTester(a)
-	for _, s := range []string{"这一份不能自己更新", "打开下载页"} {
+	tt := updateSettingsTester(a)
+	for _, s := range []string{"This copy cannot update itself", "Open downloads"} {
 		if !tt.HasText(s) {
 			t.Fatalf("no %q", s)
 		}
 	}
-	if tt.HasText("自动检查更新") {
+	if tt.HasText("Check automatically") {
 		t.Fatal("自动检查更新 shows where nothing updates")
 	}
 }
@@ -187,10 +199,10 @@ func TestUpdateDisabled(t *testing.T) {
 func TestAutoUpdateSetting(t *testing.T) {
 	a, _ := updateApp(nil, nil)
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tt := settingsTester(a)
+	tt := updateSettingsTester(a)
 	// The switch, at the end of its row: its label is the row's too.
-	label, ok1 := tt.Find("自动检查更新")
-	desc, ok2 := tt.Find("打开时和之后每 12 小时问一次 GitHub，只提示，不自己装")
+	label, ok1 := tt.Find("Check automatically")
+	desc, ok2 := tt.Find("Check GitHub at launch and every 12 hours. Notify only; updates are installed manually.")
 	if !ok1 || !ok2 {
 		t.Fatal("no row for 自动检查更新")
 	}
@@ -226,7 +238,7 @@ func TestNoteLines(t *testing.T) {
 // nothing that could be seen.
 func TestSettingsShowFromUnderNowPlaying(t *testing.T) {
 	a := newTestApp()
-	tt := settingsTester(a)
+	tt := updateSettingsTester(a)
 	a.nowPlaying = true
 	tt.Frame()
 	a.openSettings()

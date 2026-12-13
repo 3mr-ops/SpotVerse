@@ -17,8 +17,8 @@ import (
 // stands in for it.
 func readmeScene(a *app, shot func(string, *mygo.Window), step func(time.Duration, func())) {
 	const (
-		album = "spotify:album:1dtg7IOdq2Q6zA4nIJ5Qsk" // 陳奕迅 What's Going On...?
-		song  = "3cthRwQ2X0SNTaauD7tjn5"               // 富士山下
+		album = "spotify:album:1dtg7IOdq2Q6zA4nIJ5Qsk" // Eason Chan, What's Going On...?
+		song  = "3cthRwQ2X0SNTaauD7tjn5"               // Under Mount Fuji
 		eason = "spotify:artist:2QcZxAgcs2I1q7CtCkl6MI"
 		show  = "spotify:show:3SAEaxDocqSHYNxvtDQ9b1"
 	)
@@ -77,7 +77,7 @@ func readmeScene(a *app, shot func(string, *mygo.Window), step func(time.Duratio
 			break
 		}
 	}
-	_, lists, shows, _ := spotify.SearchLists("陈奕迅", 4)
+	_, lists, shows, _ := spotify.SearchLists("Eason Chan", 4)
 	step(0, func() {
 		if len(a.daily) == 0 {
 			a.daily = daily
@@ -112,7 +112,7 @@ func readmeScene(a *app, shot func(string, *mygo.Window), step func(time.Duratio
 	shot("r2-playing", a.win)
 	page("r3-album", route{page: pagePlaylist, playlist: album}, 4*time.Second)
 	page("r4-artist", route{page: pageArtist, artist: eason}, 6*time.Second)
-	step(0, func() { a.nowPlaying = false; a.search("陈奕迅") })
+	step(0, func() { a.nowPlaying = false; a.search("Eason Chan") })
 	time.Sleep(6 * time.Second)
 	shot("r5-search", a.win)
 	page("r6-browse", route{page: pageBrowse}, 5*time.Second)
@@ -121,7 +121,7 @@ func readmeScene(a *app, shot func(string, *mygo.Window), step func(time.Duratio
 	var pop string
 	mygo.RunOnMain(func() {
 		for _, c := range a.cats {
-			if slices.Contains([]string{"流行", "流行樂", "流行音樂", "Pop", "ポップ"}, c.Name) {
+			if slices.Contains([]string{"Pop", "ポップ"}, c.Name) {
 				pop = c.ID
 			}
 		}

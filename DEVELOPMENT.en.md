@@ -21,9 +21,9 @@ How MySpotify is built, released and debugged. To just use it, the [README](READ
 
 ## Interface languages
 
-Messages live in `internal/l10n/zh-Hans.json`, `zh-Hant.json`, `en.json`, `it.json` and `ja.json`, read by MyGo's `i18n.Catalog`. Use `l10n.T` for app-owned text and `l10n.Count` for ICU plural messages; never translate song titles or user playlist names. The language choice is saved in settings and applied with `mygo.App.SetLocale`. `MYGO_LOCALE=en` previews English without changing the saved language.
+Messages live in the English, Arabic, Italian, and Japanese catalogs under `internal/l10n`, read by MyGo's `i18n.Catalog`. Use `l10n.T` for app-owned text and `l10n.Count` for ICU plural messages; never translate song titles or user playlist names. The language choice is saved in settings and applied with `mygo.App.SetLocale`. `MYGO_LOCALE=en` previews English without changing the saved language.
 
-Keep all catalogs and their formatting arguments in sync; a new language also goes into the language choices in Settings, the check in `settings.go` and `CFBundleLocalizations` in `mygo.json`. `go test ./internal/l10n` checks arguments, count forms, and the terms and punctuation of `zh-Hant.json` against `zh-Hans.json` (the term blacklist is `internal/l10n/testdata/zh_hant_blacklist.json`); `go test ./internal/app -run TestLanguageSelection -count=5` checks language selection. `NM_FRAMES=<directory> go test ./internal/app -run TestEnglishFrames` saves rendered pages at normal and minimum widths.
+Keep all catalogs and their formatting arguments in sync; a new language also goes into the language choices in Settings, the check in `settings.go` and `CFBundleLocalizations` in `mygo.json`. `go test ./internal/l10n` checks format arguments and count forms; `go test ./internal/app -run TestLanguageSelection -count=5` checks language selection. `NM_FRAMES=<directory> go test ./internal/app -run TestEnglishFrames` saves rendered pages at normal and minimum widths.
 
 ## Build from source
 
@@ -89,4 +89,4 @@ A version built without `-H windowsgui` shows these scenes' output in the consol
 
 ## Website
 
-The website is published from `docs/` on `main`, with no build step. `docs/index.html` is Chinese and `docs/en.html` is English; the two have the same structure and share `docs/style.css` and `docs/site.js`. When changing product details, change the pages and READMEs (`README.md`, `README.zh-CN.md`, `README.zh-TW.md`, `README.ja.md`, `README.it.md`).
+The website is published from `docs/` on `main`, with no build step. `docs/index.html` and `docs/en.html` both serve the English page and share `docs/style.css` and `docs/site.js`. When changing product details, change the pages and READMEs (`README.md`, `README.ja.md`, `README.it.md`).

@@ -32,7 +32,7 @@ func TestTrackPage(t *testing.T) {
 	if err := tt.RightClick("一张相片"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("查看歌曲"); err != nil {
+	if err := tt.ChooseMenuItem("Go to song"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -50,7 +50,7 @@ func TestTrackPage(t *testing.T) {
 		{Name: "作曲和作词", People: []spotify.Credit{{Name: "林夕", Artist: "spotify:artist:44z3XbvziSONKWahFuJ1qN", Roles: []string{"作词者"}}}},
 	}}
 	tt.Frame()
-	if err := tt.Click("播放"); err != nil {
+	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
@@ -85,15 +85,15 @@ func TestCreditsDialog(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("查看制作人员"); err != nil {
+	if err := tt.Click("Show credits"); err != nil {
 		t.Fatalf("%v; texts %q", err, tt.Texts())
 	}
 	tt.Frame()
-	if _, loading := tt.Find("正在加载…"); !a.creditsOf.open || <-asked != "1" || !loading {
+	if _, loading := tt.Find("Loading…"); !a.creditsOf.open || <-asked != "1" || !loading {
 		t.Fatalf("dialog open %v, loading %v", a.creditsOf.open, a.loadingCr)
 	}
 

@@ -134,7 +134,7 @@ func buildRemoteConnectEntries(cluster spotify.ConnectCluster, speakers []*spoti
 		}
 		name := device.Name
 		if name == "" {
-			name = l10n.T("Spotify 设备")
+			name = l10n.T("Spotify device")
 		}
 		entries = append(entries, remoteConnectEntry{
 			key:        id,
@@ -215,7 +215,7 @@ func renderConnectRow(c *ui.Context, surf connectSurface, item connectRow) {
 }
 
 func renderLocalConnectRow(c *ui.Context, a *app, surf connectSurface, state *connectState, cluster spotify.ConnectCluster) {
-	title := l10n.T("此电脑")
+	title := l10n.T("This computer")
 	renderConnectRow(c, surf, connectRow{
 		key:       state.client.ID,
 		icon:      iconComputer,
@@ -293,7 +293,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 	if state.isRemoteActive() {
 		color = surf.accent
 	}
-	button := iconButton(c.Key("connect-"+scope), iconDevice, 16, color, l10n.T("播放设备"))
+	button := iconButton(c.Key("connect-"+scope), iconDevice, 16, color, l10n.T("Devices"))
 	if button.Clicked() {
 		state.open = !state.open
 		if state.open {
@@ -315,7 +315,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 	ui.PopoverBase(c.Key("connect-menu-"+scope), button, &state.open, func(panel ui.Element) {
 		panel.AttachTo(button, ui.AnchorTop, ui.AnchorBottom).
 			Width(panelW).Padding(10, 8, 8, 8).TextColor(surf.text).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("选择播放设备")).
+			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("Choose a playback device")).
 			TransformOrigin(0.5, 1).
 			Transition(popoverTransition)
 
@@ -346,7 +346,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 		panel.Children(func() {
 			ui.Column(c).Gap(0).Children(func() {
 				ui.Row(c).Padding(2, 8, 7, 8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, l10n.T("选择播放设备")).FontSize(13.5).FontWeight(600).TextColor(surf.text)
+					ui.Text(c, l10n.T("Choose a playback device")).FontSize(13.5).FontWeight(600).TextColor(surf.text)
 				})
 				ui.Divider(c).Background(surf.divider).Margin(0, 4, 6, 4)
 
@@ -356,7 +356,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 				if !state.receiver || !state.observer {
 					ui.Row(c).Padding(8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconDevice).Size(15, 15).TextColor(surf.muted).Shrink(0)
-						ui.Text(c, l10n.T("正在连接 Spotify…")).FontSize(12.5).TextColor(surf.muted)
+						ui.Text(c, l10n.T("Connecting to Spotify…")).FontSize(12.5).TextColor(surf.muted)
 					})
 					return
 				}
@@ -369,7 +369,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 					}
 					if len(entries) == 0 {
 						ui.Divider(c).Background(surf.divider).Margin(6, 4, 4, 4)
-						ui.Text(c, l10n.T("在同账号的手机或网页打开 Spotify")).FontSize(11.5).TextColor(surf.muted).Padding(2, 8, 2, 8)
+						ui.Text(c, l10n.T("Open Spotify on your phone or the web using the same account")).FontSize(11.5).TextColor(surf.muted).Padding(2, 8, 2, 8)
 					}
 				})
 			})

@@ -17,9 +17,9 @@ func (a *app) syncDockMenu() {
 	if runtime.GOOS != "darwin" {
 		return
 	}
-	toggle := l10n.T("播放")
+	toggle := l10n.T("Play")
 	if a.pl.Playing() {
-		toggle = l10n.T("暂停")
+		toggle = l10n.T("Pause")
 	}
 	idle := a.pl.Current() == nil
 	sig := toggle + fmt.Sprint(idle, a.settings.DeskLyrics, a.settings.DeskLocked)
@@ -35,8 +35,8 @@ func (a *app) syncDockMenu() {
 	}
 	mygo.App.Dock.SetMenu(mygo.NewMenu(append([]*mygo.MenuItem{
 		{Label: toggle, Disabled: idle, Click: run(func() { a.pl.TogglePlay() })},
-		{Label: l10n.T("下一首"), Disabled: idle, Click: run(func() { a.pl.Next() })},
-		{Label: l10n.T("上一首"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
+		{Label: l10n.T("Next"), Disabled: idle, Click: run(func() { a.pl.Next() })},
+		{Label: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
 		mygo.Separator(),
 	}, a.deskMenu(run)...)))
 }
@@ -49,11 +49,11 @@ func (a *app) deskMenu(run func(func()) func(*mygo.MenuItem, *mygo.Window)) []*m
 		return nil
 	}
 	if !a.settings.DeskLyrics {
-		return []*mygo.MenuItem{{Label: l10n.T("显示桌面歌词"), Click: run(func() { a.setDesk(true) })}}
+		return []*mygo.MenuItem{{Label: l10n.T("Show desktop lyrics"), Click: run(func() { a.setDesk(true) })}}
 	}
-	items := []*mygo.MenuItem{{Label: l10n.T("隐藏桌面歌词"), Click: run(func() { a.setDesk(false) })}}
+	items := []*mygo.MenuItem{{Label: l10n.T("Hide desktop lyrics"), Click: run(func() { a.setDesk(false) })}}
 	if a.settings.DeskLocked {
-		items = append(items, &mygo.MenuItem{Label: l10n.T("解锁桌面歌词"), Click: run(func() { a.setDeskLocked(false) })})
+		items = append(items, &mygo.MenuItem{Label: l10n.T("Unlock desktop lyrics"), Click: run(func() { a.setDeskLocked(false) })})
 	}
 	return items
 }
@@ -70,69 +70,69 @@ func (a *app) setMenu() {
 	}
 	name := appName
 	appMenu := []*mygo.MenuItem{
-		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("关于%s"), name)},
-		{Label: l10n.T("检查更新…"), Click: run(func() {
+		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("About %s"), name)},
+		{Label: l10n.T("Check for Updates…"), Click: run(func() {
 			a.openSettings()
 			a.checkUpdate(true)
 		})},
 		mygo.Separator(),
-		{Label: l10n.T("设置…"), Accelerator: "CmdOrCtrl+,", Click: run(a.openSettings)},
+		{Label: l10n.T("Settings…"), Accelerator: "CmdOrCtrl+,", Click: run(a.openSettings)},
 		mygo.Separator(),
 	}
 	// Services and hiding are macOS's alone. Elsewhere MyGo leaves their
 	// items out but keeps the separators around them, which then stack.
 	if runtime.GOOS == "darwin" {
 		appMenu = append(appMenu,
-			&mygo.MenuItem{Role: mygo.RoleServices, Label: l10n.T("服务")},
+			&mygo.MenuItem{Role: mygo.RoleServices, Label: l10n.T("Services")},
 			mygo.Separator(),
-			&mygo.MenuItem{Role: mygo.RoleHide, Label: fmt.Sprintf(l10n.T("隐藏%s"), name)},
-			&mygo.MenuItem{Role: mygo.RoleHideOthers, Label: l10n.T("隐藏其他")},
-			&mygo.MenuItem{Role: mygo.RoleUnhide, Label: l10n.T("全部显示")},
+			&mygo.MenuItem{Role: mygo.RoleHide, Label: fmt.Sprintf(l10n.T("Hide %s"), name)},
+			&mygo.MenuItem{Role: mygo.RoleHideOthers, Label: l10n.T("Hide Others")},
+			&mygo.MenuItem{Role: mygo.RoleUnhide, Label: l10n.T("Show All")},
 			mygo.Separator(),
 		)
 	}
-	appMenu = append(appMenu, &mygo.MenuItem{Role: mygo.RoleQuit, Label: fmt.Sprintf(l10n.T("退出%s"), name)})
+	appMenu = append(appMenu, &mygo.MenuItem{Role: mygo.RoleQuit, Label: fmt.Sprintf(l10n.T("Quit %s"), name)})
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{Label: name, Submenu: appMenu},
-		{Label: l10n.T("文件"), Submenu: []*mygo.MenuItem{
-			{Label: l10n.T("新建歌单…"), Accelerator: "CmdOrCtrl+N", Click: run(func() {
+		{Label: l10n.T("File"), Submenu: []*mygo.MenuItem{
+			{Label: l10n.T("New Playlist…"), Accelerator: "CmdOrCtrl+N", Click: run(func() {
 				a.showMain()
 				a.nowPlaying = false
 				a.newPlaylist(nil)
 			})},
 		}},
-		{Label: l10n.T("编辑"), Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleUndo, Label: l10n.T("撤销")},
-			{Role: mygo.RoleRedo, Label: l10n.T("重做")},
+		{Label: l10n.T("Edit"), Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleUndo, Label: l10n.T("Undo")},
+			{Role: mygo.RoleRedo, Label: l10n.T("Redo")},
 			mygo.Separator(),
-			{Role: mygo.RoleCut, Label: l10n.T("剪切")},
-			{Role: mygo.RoleCopy, Label: l10n.T("拷贝")},
-			{Role: mygo.RolePaste, Label: l10n.T("粘贴")},
-			{Role: mygo.RoleSelectAll, Label: l10n.T("全选")},
+			{Role: mygo.RoleCut, Label: l10n.T("Cut")},
+			{Role: mygo.RoleCopy, Label: l10n.T("Copy")},
+			{Role: mygo.RolePaste, Label: l10n.T("Paste")},
+			{Role: mygo.RoleSelectAll, Label: l10n.T("Select All")},
 		}},
-		{Label: l10n.T("控制"), Submenu: []*mygo.MenuItem{
-			{Label: l10n.T("播放/暂停"), Click: run(func() { a.pl.TogglePlay() })},
-			{Label: l10n.T("下一首"), Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.pl.Next() })},
-			{Label: l10n.T("上一首"), Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.pl.Prev() })},
+		{Label: l10n.T("Controls"), Submenu: []*mygo.MenuItem{
+			{Label: l10n.T("Play/Pause"), Click: run(func() { a.pl.TogglePlay() })},
+			{Label: l10n.T("Next"), Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.pl.Next() })},
+			{Label: l10n.T("Previous"), Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.pl.Prev() })},
 			mygo.Separator(),
-			{Label: l10n.T("喜欢/取消喜欢"), Accelerator: "CmdOrCtrl+D", Click: run(a.likeCurrent)},
+			{Label: l10n.T("Like/Unlike"), Accelerator: "CmdOrCtrl+D", Click: run(a.likeCurrent)},
 			mygo.Separator(),
-			{Label: l10n.T("随机播放"), Click: run(func() { a.pl.ToggleShuffle() })},
-			{Label: l10n.T("切换循环模式"), Click: run(func() { a.pl.CycleRepeat() })},
+			{Label: l10n.T("Shuffle"), Click: run(func() { a.pl.ToggleShuffle() })},
+			{Label: l10n.T("Cycle Repeat Mode"), Click: run(func() { a.pl.CycleRepeat() })},
 			mygo.Separator(),
-			{Label: l10n.T("正在播放"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
+			{Label: l10n.T("Now Playing"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
 			})},
-			{Label: l10n.T("显示/隐藏桌面歌词"), Disabled: !deskHere, Click: run(func() { a.setDesk(!a.settings.DeskLyrics) })},
+			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.setDesk(!a.settings.DeskLyrics) })},
 		}},
-		{Label: l10n.T("窗口"), Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleMinimize, Label: l10n.T("最小化")},
-			{Role: mygo.RoleZoom, Label: l10n.T("缩放")},
-			{Role: mygo.RoleClose, Label: l10n.T("关闭")},
+		{Label: l10n.T("Window"), Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleMinimize, Label: l10n.T("Minimize")},
+			{Role: mygo.RoleZoom, Label: l10n.T("Zoom")},
+			{Role: mygo.RoleClose, Label: l10n.T("Close")},
 			mygo.Separator(),
 			{Label: name, Accelerator: "CmdOrCtrl+0", Click: run(a.showMain)},
-			{Role: mygo.RoleFront, Label: l10n.T("前置全部窗口")},
+			{Role: mygo.RoleFront, Label: l10n.T("Bring All to Front")},
 		}},
 	}))
 }

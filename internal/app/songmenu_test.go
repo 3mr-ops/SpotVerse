@@ -28,11 +28,11 @@ func TestSongMenuCopies(t *testing.T) {
 	tt.Frame()
 
 	for _, c := range []struct{ item, want string }{
-		{"复制歌名", "宝船"},
-		{"复制歌名和歌手", "宝船 - DOUDOU, 小明"},
-		{"复制链接", "https://open.spotify.com/track/1859245776"},
+		{"Copy song name", "宝船"},
+		{"Copy song and artist", "宝船 - DOUDOU, 小明"},
+		{"Copy link", "https://open.spotify.com/track/1859245776"},
 	} {
-		if err := tt.Click("更多"); err != nil {
+		if err := tt.Click("More"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -68,10 +68,10 @@ func TestSongMenuOnRightClick(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := tt.Menu(), []string{"下一首播放", "添加到待播清单", "开启电台", "-", "复制歌名", "复制歌名和歌手", "-", "复制链接", "-", "查看歌曲", "查看制作人员", "-", "添加到歌单"}; !slices.Equal(got, want) {
+	if got, want := tt.Menu(), []string{"Play next", "Add to queue", "Start radio", "-", "Copy song name", "Copy song and artist", "-", "Copy link", "-", "Go to song", "Show credits", "-", "Add to playlist"}; !slices.Equal(got, want) {
 		t.Fatalf("the menu shows %q, want %q", got, want)
 	}
-	if err := tt.ChooseMenuItem("复制链接"); err != nil {
+	if err := tt.ChooseMenuItem("Copy link"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -95,7 +95,7 @@ func TestSongMenuQueues(t *testing.T) {
 	a.route = route{page: pagePlaylist, playlist: "42"}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	for _, c := range []struct{ song, item string }{{"宝船", "添加到待播清单"}, {"一张相片", "下一首播放"}} {
+	for _, c := range []struct{ song, item string }{{"宝船", "Add to queue"}, {"一张相片", "Play next"}} {
 		if err := tt.RightClick(c.song); err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestSongMenuCopiesLyrics(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(tt.Menu(), "复制歌词") {
+	if slices.Contains(tt.Menu(), "Copy lyrics") {
 		t.Errorf("a song that is not playing offers its lyrics: %q", tt.Menu())
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -154,7 +154,7 @@ func TestSongMenuCopiesLyrics(t *testing.T) {
 	if err := tt.RightClick("一张相片"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("复制歌词"); err != nil {
+	if err := tt.ChooseMenuItem("Copy lyrics"); err != nil {
 		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -201,7 +201,7 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -212,7 +212,7 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	}
 	saveTestFrame(t, tt, "np-songmenu-glass.png")
 
-	if err := tt.Click("添加到歌单"); err != nil {
+	if err := tt.Click("Add to playlist"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -247,7 +247,7 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	}
 
 	// Escape closes the open menu.
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -258,11 +258,11 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	}
 
 	// Switching panes closes the open menu.
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("列表"); err != nil {
+	if err := tt.Click("List"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -271,7 +271,7 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	}
 
 	// Leaving Now Playing closes the open menu.
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -288,16 +288,16 @@ func TestNowPlayingSongMenuGlass(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if !a.npSongMenuOpen || !tt.HasText("复制歌名") {
+	if !a.npSongMenuOpen || !tt.HasText("Copy song name") {
 		t.Fatalf("stage song menu did not open (open=%v)", a.npSongMenuOpen)
 	}
-	if err := tt.Click("复制歌名"); err != nil {
+	if err := tt.Click("Copy song name"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

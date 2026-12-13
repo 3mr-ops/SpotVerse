@@ -3,21 +3,36 @@ package l10n
 
 import (
 	"embed"
+	"encoding/json"
 
 	"github.com/egoist/mygo/i18n"
 	// MyGo's own strings, its controls', dialogs' and menus', in the
 	// app's languages that MyGo translates.
 	_ "github.com/egoist/mygo/locales/ja"
-	_ "github.com/egoist/mygo/locales/zh-Hans"
-	_ "github.com/egoist/mygo/locales/zh-Hant"
 	"golang.org/x/text/language"
 )
 
-//go:embed *.json
+//go:embed en.json ar.json it.json ja.json
 var files embed.FS
 
+var arabicKeys = func() map[string]bool {
+	data, err := files.ReadFile("ar.json")
+	if err != nil {
+		panic(err)
+	}
+	var messages map[string]json.RawMessage
+	if err := json.Unmarshal(data, &messages); err != nil {
+		panic(err)
+	}
+	keys := make(map[string]bool, len(messages))
+	for key := range messages {
+		keys[key] = true
+	}
+	return keys
+}()
+
 var catalog = func() *i18n.Catalog {
-	c, err := i18n.NewCatalog(files, "zh-Hans")
+	c, err := i18n.NewCatalog(files, "en")
 	if err != nil {
 		panic(err)
 	}
@@ -26,11 +41,21 @@ var catalog = func() *i18n.Catalog {
 }()
 
 // T translates an app-owned label; user content never goes through it.
-func T(key string) string { return catalog.Format(i18n.Locale(), key, nil) }
+func T(key string) string { return format(key, nil) }
 
 // Count formats a count with the selected language's plural forms.
 func Count(key string, n int) string {
-	return catalog.Format(i18n.Locale(), key, map[string]any{"count": n})
+	return format(key, map[string]any{"count": n})
+}
+
+func format(key string, args map[string]any) string {
+	loc := i18n.Locale()
+	if i18n.Base(loc) == "ar" {
+		if !arabicKeys[key] {
+			loc = "en"
+		}
+	}
+	return catalog.Format(loc, key, args)
 }
 
 // English reports whether the selected interface is English.
@@ -43,6 +68,7 @@ const (
 	LangEN   = "en"
 	LangIT   = "it"
 	LangJA   = "ja"
+	LangAR   = "ar"
 )
 
 // Language is also used for Spotify's localized headings.
@@ -55,6 +81,8 @@ func Language() string {
 		return LangIT
 	case "ja":
 		return LangJA
+	case "ar":
+		return LangAR
 	case "zh":
 		if t, err := language.Parse(loc); err == nil {
 			if script, _ := t.Script(); script.String() == "Hant" {

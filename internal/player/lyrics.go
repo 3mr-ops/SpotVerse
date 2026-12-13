@@ -14,15 +14,75 @@ import (
 )
 
 func trackLyrics(track spotify.Track) []lyrics.Line {
+	return (LyricsOptions{}).lookup(track)
+}
+
+// LyricsOptions controls provider priority and the translated line.
+type LyricsOptions struct {
+	Provider string
+	Language string
+	Endpoint string
+}
+
+func (o LyricsOptions) lookup(track spotify.Track) []lyrics.Line {
+	lines := o.originalLyrics(track)
+	if o.machineTranslation() && !track.Episode {
+		o.TranslateLines(lines)
+	}
+	return lines
+}
+
+func (o LyricsOptions) machineTranslation() bool {
+	return o.Language != "" && o.Language != "zh" && o.Language != "off"
+}
+
+func (o LyricsOptions) originalLyrics(track spotify.Track) []lyrics.Line {
 	if track.Episode {
 		return episodeLyrics(track, transcriptOf)
 	}
-	lines := findLyrics(track, spotify.Lyrics, func(t spotify.Track) (string, string, error) {
+	primary := spotify.Lyrics
+	fallback := func(t spotify.Track) (string, string, error) {
 		return lookupByNames(t, spotify.Decorate, func(t spotify.Track) (string, string, error) {
+			spotifySource := func(t spotify.Track) (string, string, error) {
+				synced, err := spotify.Lyrics(t.ID)
+				return synced, "", err
+			}
+			switch o.Provider {
+			case "netease":
+				return firstTimed(t, spotify.NetEaseLyrics, spotifySource, spotify.LRCLyrics, spotify.LRCSearch)
+			case "lrclib":
+				return firstTimed(t, spotify.LRCLyrics, spotify.LRCSearch, spotifySource, spotify.NetEaseLyrics)
+			}
 			return firstTimed(t, spotify.NetEaseLyrics, spotify.LRCLyrics, spotify.LRCSearch)
 		})
-	})
-	return localize(track, lines, spotify.NetEaseTranslation)
+	}
+	if o.Provider == "netease" || o.Provider == "lrclib" {
+		primary = func(string) (string, error) { return "", nil }
+	}
+	lines := findLyrics(track, primary, fallback)
+	if len(lines) == 0 || lines[0].Unsynced {
+		synced, plain, _ := spotify.LyricsPlus(track)
+		if timed := lyrics.Build(synced, "", ""); len(timed) > 0 {
+			lines = timed
+		} else if len(lines) == 0 {
+			lines = plainLyrics(plain)
+		}
+	}
+	if len(lines) == 0 {
+		_, plain, _ := spotify.OVHLyrics(track)
+		lines = plainLyrics(plain)
+	}
+	if len(lines) > 0 && lines[0].Unsynced {
+		if timed := spotify.FindTimedLyricsMatch(track, lines); len(timed) > 0 {
+			lines = timed
+		}
+	}
+	if o.Language == "" || o.Language == "zh" {
+		lines = localize(track, lines, spotify.NetEaseTranslation)
+	} else {
+		lines = localize(track, lines, nil)
+	}
+	return lines
 }
 
 // SimplifyLyrics has Chinese lyrics show in simplified characters; the app
@@ -47,7 +107,7 @@ func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.
 		}
 		return lines
 	}
-	if len(lines) == 0 || lines[0].Unsynced {
+	if translated == nil || len(lines) == 0 || lines[0].Unsynced {
 		return lines
 	}
 	synced, translation, err := translated(track)
@@ -215,6 +275,10 @@ func findLyrics(track spotify.Track, primary func(string) (string, error), fallb
 	if lines := lyrics.Build(synced, "", ""); len(lines) > 0 {
 		return lines
 	}
+	return plainLyrics(plain)
+}
+
+func plainLyrics(plain string) []lyrics.Line {
 	var lines []lyrics.Line
 	for _, text := range strings.Split(plain, "\n") {
 		if text = strings.TrimSpace(text); text != "" {

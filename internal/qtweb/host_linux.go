@@ -25,15 +25,15 @@ func enabled() bool {
 
 func hostCommand() (*exec.Cmd, error) {
 	if runtime.GOARCH != "amd64" {
-		return nil, errors.New(l10n.T("Qt WebEngine 音频后端目前仅支持已安装官方 Widevine 的 Linux amd64"))
+		return nil, errors.New(l10n.T("The Qt WebEngine audio backend requires Linux amd64 with official Widevine installed"))
 	}
 	flatpak, err := exec.LookPath("flatpak")
 	if err != nil {
-		return nil, errors.New(l10n.T("缺少 Qt WebEngine 运行时，请先运行 Linux 音频组件安装脚本"))
+		return nil, errors.New(l10n.T("Qt WebEngine runtime is missing. Run the Linux audio component installer first."))
 	}
 	cdm := "/opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so"
 	if _, err := os.Stat(cdm); err != nil {
-		return nil, errors.New(l10n.T("缺少官方 Widevine 组件，请先安装 Google Chrome；播放时不会启动 Chrome 浏览器"))
+		return nil, errors.New(l10n.T("Official Widevine is missing. Install Google Chrome first; Chrome will not run during playback."))
 	}
 	cache, err := os.UserCacheDir()
 	if err != nil {

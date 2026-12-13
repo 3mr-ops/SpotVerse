@@ -32,7 +32,7 @@ func TestLikeFromPlayerBar(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	if err := tt.Click("喜欢"); err != nil {
+	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.liked["7"] {
@@ -42,7 +42,7 @@ func TestLikeFromPlayerBar(t *testing.T) {
 		t.Error("asked Spotify to unlike")
 	}
 	tt.Frame()
-	if err := tt.Click("取消喜欢"); err != nil {
+	if err := tt.Click("Unlike"); err != nil {
 		t.Fatal(err)
 	}
 	if a.liked["7"] {
@@ -71,11 +71,11 @@ func TestLikeBurstFrames(t *testing.T) {
 	tt.SetDark(true)
 	tt.Advance(time.Second)
 	tt.Frame()
-	r, ok := tt.Find("喜欢")
+	r, ok := tt.Find("Like")
 	if !ok {
 		t.Fatal("no heart")
 	}
-	tt.Click("喜欢")
+	tt.Click("Like")
 	moments := []time.Duration{0, 60, 120, 200, 300, 420, 600}
 	img := tt.Image()
 	scale := float32(img.Bounds().Dx()) / 1200
@@ -216,7 +216,7 @@ func TestSmokeFrames(t *testing.T) {
 		tt.SetDark(dark)
 		tt.Advance(2 * time.Second)
 		tt.Frame()
-		r, ok := tt.Find("播放进度")
+		r, ok := tt.Find("Playback position")
 		if !ok {
 			t.Fatal("no progress bar")
 		}
@@ -319,11 +319,11 @@ func TestVolumePopoverFrames(t *testing.T) {
 		tt := ui.NewTester(a.view, 1000, 600)
 		tt.SetDark(dark)
 		tt.Frame()
-		r, ok := tt.Find("音量")
+		r, ok := tt.Find("Volume")
 		if !ok {
 			t.Fatal("no volume button")
 		}
-		tt.Click("音量")
+		tt.Click("Volume")
 		tt.Advance(time.Second)
 		tt.Frame()
 		if !a.volumeOpen || !tt.HasText("63%") {
@@ -361,7 +361,7 @@ func TestSegmentedFrames(t *testing.T) {
 		tt.SetScale(2)
 		tt.SetDark(dark)
 		tt.Frame()
-		r, ok := tt.Find("跟随系统")
+		r, ok := tt.Find("System")
 		if !ok {
 			t.Fatal("no segmented control")
 		}
@@ -387,11 +387,11 @@ func TestLikeCurrent(t *testing.T) {
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "宝船"}})
 	a.profile = &spotify.Profile{UserID: "1"}
 	a.likeCurrent()
-	if !a.liked["7"] || a.toast != "已添加到我喜欢的音乐" {
+	if !a.liked["7"] || a.toast != "Added to Liked Songs" {
 		t.Fatalf("liked %v, toast %q", a.liked["7"], a.toast)
 	}
 	a.likeCurrent()
-	if a.liked["7"] || a.toast != "已取消喜欢" {
+	if a.liked["7"] || a.toast != "Removed from Liked Songs" {
 		t.Fatalf("unliked: liked %v, toast %q", a.liked["7"], a.toast)
 	}
 }

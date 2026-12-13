@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 
@@ -88,6 +90,10 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	w, h := c.Size()
+	if len(lines) > 0 && lines[0].Unsynced {
+		a.lyricsPane(c, tr, h)
+		return
+	}
 	f := min(64, max(36, w*0.045))
 	box := ui.Box(c.Key("stage")).Grow(1)
 	if len(lines) == 0 {
@@ -97,7 +103,11 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 					stageSkeleton(c, npShimmer(c), f, w)
 					return
 				}
-				ui.Text(c, fmt.Sprintf(l10n.T("暂无%s"), lyricsName(tr))).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
+				label := fmt.Sprintf(l10n.T("%s unavailable"), lyricsName(tr))
+				if !tr.Episode {
+					label = l10n.T("Lyrics unavailable")
+				}
+				ui.Text(c, label).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.55))
 			})
 		})
 		return
@@ -111,7 +121,7 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	box.Children(func() {
 		ui.Box(c.Key("sung")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Children(func() {
 			// The line before goes as the new one comes.
-			if cur > 0 {
+			if cur > 0 && !c.Preferences().ReduceMotion {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
 					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
@@ -128,12 +138,12 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 			}
 
 			// The translation, and the line coming next, along the foot.
-			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
+			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).PaddingX(w * 0.1).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
 				if cur >= 0 && lines[cur].Translation != "" {
 					ui.Text(c.Key("translation"), lines[cur].Translation).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
 				if cur+1 < len(lines) {
-					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(14).TextColor(white.Alpha(0.32)).TextAlign(ui.Center).SingleLine()
+					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(16).TextColor(white.Alpha(0.58)).TextAlign(ui.Center)
 				}
 			})
 		})
@@ -178,6 +188,27 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+	// Keep Arabic in a single shaped line so the text engine can order it.
+	if arabicLyric(l.Text) {
+		arabicSize := min(f, max(24, h*0.085))
+		t := easeOutCubic(float32((pos - l.At).Seconds()) / 0.43)
+		if c.Preferences().ReduceMotion {
+			t = 1
+		}
+		if t < 1 && a.pl.Playing() {
+			c.AnimationFrame()
+		}
+		lift := (1 - t) * 14
+		if fade < 1 {
+			lift = (fade - 1) * 12
+		}
+		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
+			Center().PaddingX(w*0.11).Translate(0, lift).Opacity(fade * (0.15 + 0.85*t)).PassThrough().Children(func() {
+			ui.Text(c, l.Text).Font("IBM Plex Sans Arabic, system-ui").FillWidth().FontSize(arabicSize).FontWeight(700).
+				LineHeight(1.38).TextAlign(ui.Center).TextColor(white)
+		})
+		return
+	}
 	seed := float64(l.At / time.Millisecond)
 	shapes := stageShapes(c, l, f)
 	// Where the line sits: to one side or the middle, a little up or down.
@@ -191,6 +222,10 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 			a.stageWord(c.Key(i), word, shapes[i], pos, f, accent)
 		}
 	})
+}
+
+func arabicLyric(text string) bool {
+	return strings.ContainsFunc(text, func(r rune) bool { return unicode.Is(unicode.Arabic, r) })
 }
 
 // stageWord shows a word as it is at pos: waiting to be sung, being sung,

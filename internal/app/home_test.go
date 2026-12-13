@@ -23,8 +23,8 @@ func TestHomeSnapshotShowsAgain(t *testing.T) {
 	a.homeShortcuts = a.homeSections[0].Items[:1]
 	a.charts = []spotify.Playlist{{ID: "spotify:playlist:c", Preview: []spotify.ChartLine{{First: "歌", Second: "人"}}}}
 	a.daily = []spotify.Track{{ID: "t1", Name: "一首"}}
-	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "我喜欢的音乐"}}
-	a.followed = []spotify.ArtistCard{{ID: "spotify:artist:a", Name: "艺人"}}
+	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "Liked Songs"}}
+	a.followed = []spotify.ArtistCard{{ID: "spotify:artist:a", Name: "Artist"}}
 	a.keepHome()
 
 	b := newTestApp()
@@ -78,7 +78,7 @@ func TestGridShowsLatelyPlayedThenTopsUp(t *testing.T) {
 	a := newTestApp()
 	a.homeSections = testSections(2)
 	a.homeShortcuts = []spotify.HomeItem{a.homeSections[1].Items[0]}
-	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "我喜欢的音乐"}}
+	a.mine = []spotify.Playlist{{ID: spotify.LikedURI, Name: "Liked Songs"}}
 	var got []string
 	for _, it := range a.gridItems() {
 		got = append(got, it.ID())
@@ -121,7 +121,7 @@ func TestChipChosenAgainShowsAll(t *testing.T) {
 	defer func() { homeFeed = spotify.HomeFeed }()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("播客"); err != nil {
+	if err := tt.Click("Podcasts"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -129,7 +129,7 @@ func TestChipChosenAgainShowsAll(t *testing.T) {
 		t.Fatalf("facet %q, loading %v", a.homeFacet, a.loading)
 	}
 	tt.Advance(time.Second)
-	if err := tt.Click("播客"); err != nil {
+	if err := tt.Click("Podcasts"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

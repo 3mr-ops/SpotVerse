@@ -26,11 +26,11 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !tt.HasText("列表") {
+	if !tt.HasText("List") {
 		t.Fatal("now playing did not open")
 	}
 	// Mid-way out, it still covers the page and the sidebar alike.
-	if err := tt.Click("返回"); err != nil {
+	if err := tt.Click("Back"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -47,7 +47,7 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.HasText("列表") {
+	if tt.HasText("List") {
 		t.Error("now playing still shows after closing")
 	}
 }
