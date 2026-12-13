@@ -19,9 +19,15 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 
 ## Screenshots
 
-| Lyrics and Arabic translation | Taskbar player settings |
+[Browse the full SpotVerse gallery](https://3mr-ops.github.io/SpotVerse/gallery.html) for every visualizer, all five app themes, all eight taskbar themes, Liquid Glass, desktop lyrics, and the mini player.
+
+| Blue Hour and Liquid Glass | Cassette and Arabic lyrics |
 | --- | --- |
-| ![Now Playing with synchronized English and Arabic lyrics](docs/spotverse/lyrics.png) | ![Taskbar player theme and behavior settings](docs/spotverse/taskbar-settings.png) |
+| ![Blue Hour theme with Liquid Glass](docs/spotverse/theme-blue-hour.png) | ![Cassette visualizer and synchronized lyrics](docs/spotverse/visualizer-cassette.png) |
+
+| Taskbar settings | Spectrum Cover |
+| --- | --- |
+| ![Taskbar player settings](docs/spotverse/taskbar-settings.png) | ![Spectrum Cover in Now Playing](docs/spotverse/visualizer-spectrum.png) |
 
 ## Source and credits
 
