@@ -17,6 +17,12 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 - Themes with cover-art colors, Liquid Glass, and alternate Now Playing artwork.
 - Search suggestions, customizable sidebar, and optional local listening stats.
 
+## Screenshots
+
+| Lyrics and Arabic translation | Taskbar player settings |
+| --- | --- |
+| ![Now Playing with synchronized English and Arabic lyrics](docs/spotverse/lyrics.png) | ![Taskbar player theme and behavior settings](docs/spotverse/taskbar-settings.png) |
+
 ## Source and credits
 
 The original MySpotify project and its contributors provide the foundation. SpotVerse credits include **Discord: 0amr**.
