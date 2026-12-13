@@ -1,4 +1,3 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://margbug01.github.io/MySpotify/sitemap.xml
+Sitemap: https://3mr-ops.github.io/SpotVerse/sitemap.xml

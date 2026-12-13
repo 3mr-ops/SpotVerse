@@ -1,59 +1,16 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SpotVerse is an unofficial Windows Spotify player with synced lyrics, automatic Arabic translation, and a customizable taskbar player.">
-  <meta name="theme-color" content="#131925">
-  <link rel="icon" href="spotverse/icon.png">
-  <title>SpotVerse 1.0 Beta</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #131925; color: #eef3fb; }
-    body { margin: 0; }
-    main { max-width: 1030px; margin: auto; padding: 48px 24px; }
-    header { max-width: 650px; }
-    header img { width: 58px; height: 58px; border-radius: 14px; }
-    h1 { font-size: clamp(2.4rem, 8vw, 4.5rem); margin: .2em 0; letter-spacing: -.055em; }
-    h2 { font-size: 1.25rem; }
-    p, figcaption { color: #b8c5d9; line-height: 1.6; }
-    a { color: #b3d4ff; }
-    nav { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0 2.5rem; }
-    nav a { border: 1px solid #53677f; border-radius: 10px; padding: .65rem 1rem; text-decoration: none; }
-    nav a:first-child { background: #b3d4ff; color: #142238; border-color: #b3d4ff; font-weight: 650; }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 20px; }
-    figure { margin: 0; }
-    figure img { width: 100%; height: auto; border: 1px solid #34445a; border-radius: 13px; display: block; box-sizing: border-box; }
-    figcaption { padding: .5rem 0; }
-    footer { border-top: 1px solid #34445a; margin-top: 2rem; padding-top: .75rem; font-size: .9rem; }
-  </style>
-</head>
-<body>
-  <main>
-    <header>
-      <img src="spotverse/icon.png" width="58" height="58" alt="">
-      <h1>SpotVerse</h1>
-      <p>Windows · 1.0 Beta</p>
-      <p>Listen with synced lyrics, automatic Arabic translation, and a taskbar player you can make your own.</p>
-      <nav aria-label="Project links">
-        <a href="https://github.com/3mr-ops/SpotVerse/releases">Releases</a>
-        <a href="https://github.com/3mr-ops/SpotVerse/tree/spotverse-1.0-beta">Source code</a>
-      </nav>
-    </header>
-    <section class="gallery" aria-label="SpotVerse screenshots">
-      <figure>
-        <img src="spotverse/lyrics.png" width="1120" height="780" alt="Turntable beside synced English lyrics and Arabic translations">
-        <figcaption>Now Playing with synced lyrics and Arabic translation</figcaption>
-      </figure>
-      <figure>
-        <img src="spotverse/taskbar-settings.png" width="1120" height="780" alt="Taskbar widget preview above its theme, color, and layout controls">
-        <figcaption>Taskbar player appearance and behavior settings</figcaption>
-      </figure>
-    </section>
-    <section>
-      <h2>Getting started</h2>
-      <p>Extract the Windows x64 ZIP and open SpotVerse.exe. The first run downloads the translation models in the background. Setup needs internet access and about 2 GB of free disk space.</p>
-    </section>
-    <footer><p>Discord: <strong>0amr</strong> · Based on <a href="https://github.com/margbug01/MySpotify">MySpotify</a> · <a href="https://github.com/3mr-ops/SpotVerse/blob/spotverse-1.0-beta/LICENSE">AGPL-3.0</a></p></footer>
-  </main>
-</body>
-</html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows music player | SpotVerse</title>
+<meta name="description" content="Synced lyrics, automatic Arabic translation and a customizable Windows taskbar player.">
+<meta name="theme-color" content="#101523">
+<link rel="canonical" href="https://3mr-ops.github.io/SpotVerse/">
+<link rel="icon" href="spotverse/icon.png">
+<link rel="stylesheet" href="spotverse/site.css">
+</head><body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="site container"><a class="brand" href="index.html"><img src="spotverse/icon.png" width="32" height="32" alt="">SpotVerse</a><nav aria-label="Main navigation"><a href="index.html" aria-current="page">Overview</a><a href="setup.html">Setup</a><a href="desktop-lyrics.html">Lyrics</a><a href="taskbar.html">Taskbar</a><a href="faq.html">FAQ</a></nav></header>
+<main class="container" id="content"><section class="hero"><div><p class="platform">Windows x64 · 1.0 Beta</p><h1>SpotVerse</h1><p class="lead">Follow the lyrics. Keep playback within reach.</p><p>Read synchronized lyrics with automatic Arabic translation, choose your Now Playing artwork, and control playback from the taskbar.</p><div class="actions"><a class="button" href="setup.html">Get started</a><a class="button secondary" href="https://github.com/3mr-ops/SpotVerse/tree/spotverse-1.0-beta">View source</a></div></div><figure><img src="spotverse/lyrics.png" width="1120" height="780" alt="SpotVerse turntable next to English lyrics with Arabic translations"><figcaption>Now Playing with synced lyrics and Arabic translation</figcaption></figure></section><section class="section"><h2>Make it yours</h2><div class="cards"><article><h3><a href="desktop-lyrics.html">Lyrics on screen</a></h3><p>Follow the song in Now Playing or leave a compact lyrics window on your desktop.</p></article><article><h3><a href="taskbar.html">Taskbar player</a></h3><p>Pick a theme, choose where it sits, and decide when it hides.</p></article><article><h3><a href="setup.html#translation">Automatic translation</a></h3><p>SpotVerse prepares the translation models in the background on first launch.</p></article></div></section></main>
+<footer class="container"><p><a href="https://github.com/3mr-ops/SpotVerse/tree/spotverse-1.0-beta">Source</a> <span>·</span> <a href="https://github.com/3mr-ops/SpotVerse/issues">Report an issue</a> <span>·</span> <a href="https://github.com/3mr-ops/SpotVerse/blob/spotverse-1.0-beta/LICENSE">AGPL-3.0</a></p><p>Discord: <strong>0amr</strong> · Based on <a href="https://github.com/margbug01/MySpotify">MySpotify</a></p></footer>
+</body></html>
