@@ -5,16 +5,16 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 
 ## Get started
 
-1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases/tag/v1.0.0-beta).
+1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases/tag/v1.0.0-beta.2).
 2. Extract the ZIP and open **SpotVerse.exe**. Windows WebView2 is required.
 3. Sign in to Spotify. The first run downloads the offline translation runtime and models in the background. Setup needs internet access and about 2 GB of free disk space.
 
 ## Features
 
-- Synchronized lyrics, with fallback providers and a choice of subtitle language.
+- Synchronized lyrics with fallback providers, translated subtitles, and an optional Focused style with flowing word and letter animation.
 - Desktop lyrics with a song and artist header, plus a configurable taskbar player and mini player.
 - Themes with cover-art colors, Liquid Glass, and alternate Now Playing artwork.
-- Search suggestions, customizable sidebar, and optional local listening stats.
+- Smart Shuffle recommendations, search suggestions, a customizable sidebar, and optional local listening stats.
 
 ## Screenshots
 

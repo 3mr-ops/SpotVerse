@@ -179,19 +179,20 @@ type app struct {
 	plDesc         bool      // the sort runs from last to first
 	plOrder        sortCache // the order last worked out, kept while it holds
 
-	nowPlaying  bool
-	npOpen      bool      // Now Playing as it last showed: open or not
-	npChangedAt time.Time // when it last opened or closed
-	npFrom      float32   // how far into the cover it was then (genieAmount)
-	npPane      int       // paneLyrics, paneQueue or paneStage
-	npPaneTop   float32   // how far the cover beside the pane starts below its top
-	lyricScroll ui.ScrollState
-	lyricGlide  lyricGlide
-	lyricAt     int
-	lyricTrack  string
-	lyricRows   lyricRows
-	queueList   ui.ListState
-	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
+	nowPlaying    bool
+	npOpen        bool      // Now Playing as it last showed: open or not
+	npChangedAt   time.Time // when it last opened or closed
+	npFrom        float32   // how far into the cover it was then (genieAmount)
+	npPane        int       // paneLyrics, paneQueue or paneStage
+	npPaneTop     float32   // how far the cover beside the pane starts below its top
+	lyricScroll   ui.ScrollState
+	lyricGlide    lyricGlide
+	lyricAt       int
+	lyricTrack    string
+	lyricRows     lyricRows
+	lyricEstimate lyricEstimate
+	queueList     ui.ListState
+	queueAt       int // the row of the queue pane last scrolled to, -1 while it is hidden
 
 	scrub          float64
 	scrubbing      bool
@@ -432,7 +433,7 @@ func Run(translationAssets fs.FS) error {
 	defer a.syncSpectrum(false)
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
 	mygo.App.SetName("Vinyl Lyrics")
-	mygo.App.SetVersion("1.0.0-beta")
+	mygo.App.SetVersion("1.0.0-beta.2")
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {

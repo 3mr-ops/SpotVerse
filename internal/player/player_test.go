@@ -29,8 +29,13 @@ func TestSmartShuffleKeepsCurrentSong(t *testing.T) {
 	if !p.SmartShuffle([]spotify.Track{{ID: "next"}, {ID: "new"}, {ID: "new"}, {ID: "blocked", Unplayable: true}}) {
 		t.Fatal("Smart Shuffle did not add a playable recommendation")
 	}
-	if p.Current().ID != "current" || !p.Shuffle() || len(p.Queue()) != 3 || p.Queue()[2].ID != "new" {
+	if p.Current().ID != "current" || !p.Shuffle() || !p.SmartShuffleActive() || len(p.Queue()) != 3 || p.Queue()[2].ID != "new" {
 		t.Fatalf("unexpected Smart Shuffle queue: %+v", p.Queue())
+	}
+	p.ToggleShuffle()
+	p.ToggleShuffle()
+	if p.SmartShuffleActive() || !p.Shuffle() {
+		t.Fatal("regular Shuffle still reports Smart Shuffle")
 	}
 }
 

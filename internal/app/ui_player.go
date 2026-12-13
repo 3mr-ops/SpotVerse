@@ -382,7 +382,11 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 			if pl.Shuffle() {
 				shuffle = on
 			}
-			if toggleIconButton(c.Key("shuffle"), iconShuffle, size*0.62, shuffle, l10n.T("Shuffle"), pl.Shuffle()).
+			icon, label := iconShuffle, l10n.T("Shuffle")
+			if pl.SmartShuffleActive() || a.smartShuffling {
+				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
+			}
+			if toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle()).
 				ContextMenu(a.shuffleMenu).Clicked() {
 				pl.ToggleShuffle()
 			}

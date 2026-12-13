@@ -42,6 +42,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	choose("Album cover", "Vinyl record")
 	click(t, view, "Lyrics")
 	choose("Spotify", "LRCLIB")
+	choose("Classic lyrics", "Focused lyrics")
 	choose("العربية", "English")
 	choose("English", "العربية")
 	data, err := os.ReadFile(a.settings.path)
@@ -52,7 +53,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.AppTheme != "velvet-room" || saved.CoverStyle != "vinyl" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" {
+	if saved.AppTheme != "velvet-room" || saved.CoverStyle != "vinyl" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" || saved.LyricsStyle != "focused" {
 		t.Fatalf("wrong saved palette %q or lyrics preferences %+v", saved.AppTheme, saved.lyricsOptions())
 	}
 }
@@ -138,6 +139,7 @@ func TestBetterSpotBundledArabicTranslation(t *testing.T) {
 func TestLyricsThemesKeepLyricsVisible(t *testing.T) {
 	a, view, _ := playingApp()
 	a.nowPlaying = true
+	a.settings.LyricsStyle = "focused"
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]مرحبًا بكم\n[00:04.00]هذه تجربة", "[00:00.00]Welcome\n[00:04.00]This is a test", ""))
 	a.pl.Seek(400 * time.Millisecond)
 	for _, pane := range []struct {
@@ -204,4 +206,65 @@ func TestPlainLyricsHaveNoStatusBanner(t *testing.T) {
 			t.Fatalf("pane %d did not present plain lyrics without the status", pane)
 		}
 	}
+}
+
+// A held word reaches its peak later and settles after the singer finishes it.
+func TestFocusedLyricWordFollowsDuration(t *testing.T) {
+	short := lyrics.Word{Start: time.Second, End: 1200 * time.Millisecond}
+	held := lyrics.Word{Start: time.Second, End: 2 * time.Second}
+	if sungWordEmphasis(900*time.Millisecond, held, 0) != 0 ||
+		sungWordEmphasis(1200*time.Millisecond, short, 0) <= sungWordEmphasis(1200*time.Millisecond, held, 0) ||
+		sungWordEmphasis(2*time.Second, held, 0) != 1 ||
+		sungWordEmphasis(2010*time.Millisecond, held, 0) < 0.99 ||
+		sungWordEmphasis(2250*time.Millisecond, held, 0) != 0.5 ||
+		sungWordEmphasis(2500*time.Millisecond, held, 0) != 0 {
+		t.Fatal("word emphasis did not follow the sung interval")
+	}
+}
+
+// The final word settles through a long silence and is at rest before the next line.
+func TestFocusedLyricLastWordSettlesBeforeNextLine(t *testing.T) {
+	word := lyrics.Word{Start: time.Second, End: 2 * time.Second}
+	next := 6 * time.Second
+	if sungWordEmphasis(3800*time.Millisecond, word, next) != 0.5 ||
+		sungWordEmphasis(5500*time.Millisecond, word, next) <= 0 ||
+		sungWordEmphasis(5600*time.Millisecond, word, next) != 0 {
+		t.Fatal("last-word release did not span the gap up to 400 ms before the next line")
+	}
+}
+
+// Plain lyrics get playback bounds for Focused mode without changing the source lyrics.
+func TestFocusedLyricTimingForPlainText(t *testing.T) {
+	source := []lyrics.Line{{Text: "First two", Translation: "الأول", Unsynced: true}, {Text: "Another line", Unsynced: true}}
+	var estimate lyricEstimate
+	lines := estimate.forTrack("track", source, 10*time.Second)
+	if lines[0].Unsynced || lines[0].Timed || lines[0].Translation != source[0].Translation ||
+		len(lines[0].Words) != 2 || lyrics.Index(lines, 6*time.Second) != 1 || lines[1].End != 10*time.Second {
+		t.Fatalf("plain lyrics got unexpected display timings: %+v", lines)
+	}
+	if !source[0].Unsynced || len(source[0].Words) != 0 {
+		t.Fatal("Focused mode changed the provider's plain lyrics")
+	}
+	cached := estimate.forTrack("track", source, 10*time.Second)
+	if &cached[0] != &lines[0] {
+		t.Fatal("a redraw regenerated the timing")
+	}
+}
+
+// The lift travels from the first grapheme to the last and settles smoothly.
+func TestFocusedLyricWaveTravelsThroughArabicWord(t *testing.T) {
+	if lyricLetterWave(0.27, 0, 3) < 0.99 || lyricLetterWave(0.27, 2, 3) != 0 ||
+		lyricLetterWave(0.73, 2, 3) < 0.99 || lyricLetterWave(0.73, 0, 3) != 0 ||
+		lyricLetterWave(1, 2, 3) > 0.0001 {
+		t.Fatal("letter wave did not travel in logical reading order")
+	}
+	view := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth().Padding(24).Background(ui.Hex("#222033")).Children(func() {
+			ui.RichText(c).Direction(ui.RightToLeft).FillWidth().FontSize(54).Children(func() {
+				focusedLyricWord(c.Key(0), "سَمِعَ ", white, 0.5, 0.65)
+				ui.Text(c.Key(1), "الكلمات").TextColor(white)
+			})
+		})
+	}, 500, 140)
+	saveTestFrame(t, view, "focused-arabic-letter-wave.png")
 }

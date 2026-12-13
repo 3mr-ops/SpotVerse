@@ -3,12 +3,14 @@ package app
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 	"golang.org/x/text/unicode/bidi"
 
 	"vinyl/internal/l10n"
@@ -418,6 +420,76 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 	}
 }
 
+func sungWordEmphasis(pos time.Duration, word lyrics.Word, nextLine time.Duration) float32 {
+	duration := max(120*time.Millisecond, word.End-word.Start)
+	elapsed := pos - word.Start
+	if elapsed <= duration {
+		return smoothWordRamp(float32(elapsed) / float32(duration))
+	}
+	release := lyricWordRelease(word, nextLine)
+	return 1 - smoothWordRamp(float32(elapsed-duration)/float32(release))
+}
+
+func lyricWordRelease(word lyrics.Word, nextLine time.Duration) time.Duration {
+	duration := max(120*time.Millisecond, word.End-word.Start)
+	normal := max(420*time.Millisecond, min(740*time.Millisecond, duration/2))
+	return max(normal, nextLine-word.Start-duration-400*time.Millisecond)
+}
+
+// The slope and acceleration are zero at both ends, including where the
+// growth hands over to the release at the end of the sung word.
+func smoothWordRamp(t float32) float32 {
+	t = clamp01(t)
+	return t * t * t * (10 + t*(-15+6*t))
+}
+
+func lyricLetterWave(progress float32, index, count int) float32 {
+	delay := 0.46 * float32(index) / float32(max(1, count-1))
+	t := (progress - delay) / 0.54
+	if t < 0.5 {
+		return smoothWordRamp(t * 2)
+	}
+	return 1 - smoothWordRamp((t-0.5)*2)
+}
+
+// Inline transforms move shaped glyph clusters without inserting spaces or
+// changing the text used for wrapping and bidi. Joining scripts get less lift.
+func focusedLyricWord(c *ui.Context, text string, ink ui.Color, progress, emphasis float32) {
+	base := text
+	var clusters [][]rune
+	if progress > 0 && progress < 1 {
+		var seg segmenter.Segmenter
+		seg.Init([]rune(strings.TrimRightFunc(text, unicode.IsSpace)))
+		for it := seg.GraphemeIterator(); it.Next(); {
+			clusters = append(clusters, it.Grapheme().Text)
+		}
+		if len(clusters) > 1 {
+			base = ""
+		}
+	}
+	word := ui.Text(c, base).TextColor(ink)
+	if emphasis > 0 {
+		scale := 1 + 0.11*emphasis
+		word.Translate(0, -3.5*emphasis).Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
+	}
+	if len(clusters) < 2 {
+		return
+	}
+	lift := float32(4.5)
+	if lyricDirection(text) == ui.RightToLeft {
+		lift = 1.8
+	}
+	word.Children(func() {
+		for i, cluster := range clusters {
+			ui.Text(c.Key(i), string(cluster)).Translate(0, -lift*lyricLetterWave(progress, i, len(clusters)))
+		}
+		trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
+		if len(trimmed) < len(text) {
+			ui.Text(c.Key("space"), text[len(trimmed):])
+		}
+	})
+}
+
 func lyricDirection(text string) ui.Direction {
 	for _, r := range text {
 		props, _ := bidi.LookupRune(r)
@@ -459,6 +531,10 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		})
 		return
 	}
+	focused := a.settings.LyricsStyle == "focused" && !tr.Episode
+	if lines[0].Unsynced && focused && pl.Duration() > 0 {
+		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
+	}
 	if lines[0].Unsynced {
 		if a.lyricTrack != tr.ID {
 			a.lyricTrack, a.lyricAt = tr.ID, -2
@@ -487,6 +563,14 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
+	lyricSize, translationSize, activeAnchor := float32(30), float32(17), float32(0.3)
+	richSong := focused
+	if richSong && len(lines) <= lyricsAll {
+		width, _ := c.Size()
+		lyricSize = min(43, max(32, width*0.03))
+		translationSize = lyricSize * 0.52
+		activeAnchor = 0.37
+	}
 
 	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
 	// Long lyrics, as an episode's transcript, thousands of lines, are built
@@ -519,6 +603,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
 				alpha := float32(0.28)
+				if richSong && (i == cur-1 || i == cur+1) {
+					alpha = 0.46
+				}
 				if on {
 					alpha = 1
 				} else if line.Hovered() {
@@ -528,7 +615,10 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 					line.Background(white.Alpha(0.06))
 				}
 				scale := float32(0.94)
-				if on {
+				if richSong {
+					scale = 0.91
+				}
+				if on || c.Preferences().ReduceMotion {
 					scale = 1
 				}
 				origin := float32(0)
@@ -542,23 +632,55 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if on && len(l.Words) > 0 {
+						showWords := on
+						var nextLine time.Duration
+						if i+1 < len(lines) {
+							nextLine = lines[i+1].At
+						}
+						if richSong && i == cur-1 && len(l.Words) > 0 {
+							last := l.Words[len(l.Words)-1]
+							duration := max(120*time.Millisecond, last.End-last.Start)
+							showWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
+						}
+						if showWords && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
-							ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
+							ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
 									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-									ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(0.38 + 0.62*lit))
+									opacity := float32(0.38 + 0.62*lit)
+									if richSong {
+										opacity = 0.46 + 0.54*smoothWordRamp(lit)
+									}
+									if richSong && !c.Preferences().ReduceMotion {
+										var releaseBefore time.Duration
+										if wi == len(l.Words)-1 {
+											releaseBefore = nextLine
+										}
+										emphasis := sungWordEmphasis(pos, wd, releaseBefore)
+										progress := float32(pos-wd.Start) / float32(max(220*time.Millisecond, wd.End-wd.Start))
+										focusedLyricWord(c.Key(wi), wd.Text, white.Alpha(opacity), progress, emphasis)
+									} else {
+										ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
+									}
 								}
 							})
 							if pl.Playing() {
-								// Words brighten smoothly enough at 25 frames a second.
-								c.After(40 * time.Millisecond)
+								// Refresh the word fill while playback advances.
+								if richSong {
+									last := l.Words[len(l.Words)-1]
+									duration := max(120*time.Millisecond, last.End-last.Start)
+									if pos < last.Start+duration+lyricWordRelease(last, nextLine) {
+										c.After(time.Second / 60)
+									}
+								} else {
+									c.After(40 * time.Millisecond)
+								}
 							}
 						} else {
-							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
 						}
 						if l.Translation != "" {
-							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
+							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))
 						}
 					})
 				})
@@ -577,7 +699,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 			}
 		})
 	})
-	// Bring the line sung to a third of the way down, once it changed.
+	// Bring the sung line to its reading position when it changes.
 	if cur != a.lyricAt {
 		target := float32(0)
 		if rows != nil {
@@ -586,12 +708,12 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				return // not laid out yet: the next frame scrolls
 			}
 			if cur >= 0 {
-				target = rows.top(cur) - box.H*0.3
+				target = rows.top(cur) - box.H*activeAnchor
 			}
 		} else if active.Valid() {
 			// Where the glide is going, without where it still is.
 			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
-				target = lb.Y - box.Y + a.lyricScroll.Y - box.H*0.3
+				target = lb.Y - box.Y + a.lyricScroll.Y - box.H*activeAnchor
 			} else {
 				return // not laid out yet: the next frame scrolls
 			}
@@ -602,7 +724,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		// Measured lines above cur can differ from their guessed height
 		// (e.g. under Windows font metrics or wrapped text): adjust the
 		// glide target while the listener has not scrolled away.
-		target := min(max(0, rows.top(cur)-box.H*0.3), a.lyricScroll.MaxY)
+		target := min(max(0, rows.top(cur)-box.H*activeAnchor), a.lyricScroll.MaxY)
 		if math.Abs(float64(target-a.lyricGlide.target)) > 0.5 {
 			a.lyricGlide.to(c, &a.lyricScroll, target)
 		}
@@ -616,6 +738,30 @@ const lyricGap = 6
 // song's: more, as an episode's transcript, and only those about what
 // shows are, a frame of thousands taking a tenth of a second.
 const lyricsAll = 150
+
+type lyricEstimate struct {
+	track    string
+	duration time.Duration
+	source   []lyrics.Line
+	lines    []lyrics.Line
+}
+
+func (e *lyricEstimate) forTrack(id string, source []lyrics.Line, duration time.Duration) []lyrics.Line {
+	if e.track == id && e.duration == duration && len(e.source) == len(source) && &e.source[0] == &source[0] {
+		return e.lines
+	}
+	lines := make([]lyrics.Line, len(source))
+	step := duration / time.Duration(len(source))
+	for i, line := range source {
+		line.At = time.Duration(i) * step
+		line.End = time.Duration(i+1) * step
+		line.Unsynced = false
+		line.Words = lyrics.SpreadWords(line.Text, line.At, line.End)
+		lines[i] = line
+	}
+	*e = lyricEstimate{track: id, duration: duration, source: source, lines: lines}
+	return lines
+}
 
 // lyricRows is what long lyrics know of how tall their lines are: as laid
 // out, those built so far, the others as their text would wrap. A line

@@ -19,6 +19,7 @@ type settings struct {
 	LyricsLanguage string `json:"lyricsLanguage,omitempty"`
 	LyricsEndpoint string `json:"lyricsEndpoint,omitempty"`
 	LyricsTheme    string `json:"lyricsTheme,omitempty"`
+	LyricsStyle    string `json:"lyricsStyle,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`

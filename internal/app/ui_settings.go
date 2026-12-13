@@ -412,6 +412,8 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), &s.LyricsProvider,
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
+				selectOption("lyrics-style", l10n.T("Lyrics style"), &s.LyricsStyle,
+					[]string{"", "focused"}, []string{l10n.T("Classic lyrics"), l10n.T("Focused lyrics")})
 				selectOption("lyrics-theme", l10n.T("Lyrics background"), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
 					[]string{l10n.T("Default"), l10n.T("Dark"), l10n.T("Cover art colors")})

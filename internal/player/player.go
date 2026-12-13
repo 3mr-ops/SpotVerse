@@ -74,13 +74,14 @@ type Player struct {
 	// ConfirmGapless checks that a controller owns a matching automatic transition.
 	ConfirmGapless func(current, next spotify.Track) bool
 
-	queue   []spotify.Track
-	order   []int // the queue's indices in play order: shuffled or not
-	at      int   // where in order the current track is, -1 for none
-	shuffle bool
-	repeat  RepeatMode
-	volume  float64
-	eq      []float64 // the gain of each band in dB, nil with the equalizer off
+	queue        []spotify.Track
+	order        []int // the queue's indices in play order: shuffled or not
+	at           int   // where in order the current track is, -1 for none
+	shuffle      bool
+	smartShuffle bool
+	repeat       RepeatMode
+	volume       float64
+	eq           []float64 // the gain of each band in dB, nil with the equalizer off
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
@@ -587,6 +588,7 @@ func (p *Player) PlayQueue(tracks []spotify.Track, start int) {
 
 // playQueue makes tracks the queue here and plays the one at start.
 func (p *Player) playQueue(tracks []spotify.Track, start int) {
+	p.smartShuffle = false
 	p.queue = append([]spotify.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
 	for i := range p.order {
@@ -855,6 +857,7 @@ func (p *Player) SmartShuffle(tracks []spotify.Track) bool {
 	if !p.shuffle {
 		p.ToggleShuffle()
 	}
+	p.smartShuffle = true
 	for i, tr := range add {
 		at := min(len(p.order), p.at+(i+1)*4)
 		p.order = slices.Insert(p.order, at, len(p.queue))
@@ -925,11 +928,17 @@ func (p *Player) shuffleOrder(first int) {
 	}
 }
 
+// SmartShuffleActive reports whether recommendations were mixed into this shuffled queue.
+func (p *Player) SmartShuffleActive() bool {
+	return p.smartShuffle && p.shuffle && !p.IsRemote()
+}
+
 func (p *Player) ToggleShuffle() {
 	if p.control("shuffle", !p.shuffle) {
 		return
 	}
 	p.shuffle = !p.shuffle
+	p.smartShuffle = false
 	if len(p.order) == 0 {
 		return
 	}
