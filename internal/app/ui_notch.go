@@ -500,7 +500,7 @@ func (n *notch) expanded(c *ui.Context, tr *spotify.Track, open, left float32) {
 			a.likeButton(c.Key("like"), tr, 17, white.Alpha(0.6))
 			n.levels(c, tr, 26, 22, 5)
 		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5)).Width(30)
 			a.scrubber(c.Key("notch-scrub"), &n.scrub, white.Alpha(0.18), white.Alpha(0.9), 14, ui.Color{}).Grow(1)
 			ui.Text(c, "-"+clock(pl.Duration()-pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5)).Width(34).TextAlign(ui.End)

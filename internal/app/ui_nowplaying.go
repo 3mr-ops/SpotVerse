@@ -271,8 +271,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint).Margin(0, -8, 0, 0)
 				})
 				progress := a.trackAccent(tr, accent).Mix(white, 0.28)
-				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress)
-				ui.Row(c).Children(func() {
+				ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
+					a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress).Grow(1)
+				})
+				ui.Row(c).Direction(ui.LeftToRight).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 					ui.Spacer(c)
 					status := "-" + clock(pl.Duration()-pl.Position())
@@ -348,7 +350,7 @@ const (
 
 func (a *app) paneTabs(c *ui.Context) {
 	if a.npPane != paneQueue {
-		ui.Row(c).Direction(ui.LeftToRight).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			a.visualizerSelector(c)
 			a.paneTab(c, paneLyrics, lyricsName(a.pl.Current()))
 		})
@@ -363,10 +365,12 @@ func (a *app) paneTabs(c *ui.Context) {
 // it is, and the controls.
 func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color) {
 	pl := a.pl
-	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
+	ui.Column(c).FillWidth().Padding(0, 48, 28, 48).Gap(10).Children(func() {
 		progress := a.trackAccent(tr, accent).Mix(white, 0.28)
-		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), progress, 14, progress)
-		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
+			a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), progress, 14, progress).Grow(1)
+		})
+		ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				if bmp := bitmap(art); bmp != nil {
 					cov := ui.Box(c.Key(tr.ID)).Size(44, 44)
@@ -378,12 +382,12 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 					a.artistLinks(c.Key("by"), tr.Artists, 12, white.Alpha(0.55), white)
 				})
 				a.likeButton(c.Key("like"), tr, 17, white.Alpha(0.6))
-				a.nowPlayingSongMenu(c.Key("more"), tr, 17, white.Alpha(0.6), tint).Margin(0, 0, 0, -10)
+				a.nowPlayingSongMenu(c.Key("more"), tr, 17, white.Alpha(0.6), tint).MarginStart(-10)
 			})
 			a.transport(c, white, white.Alpha(0.45), a.pal.accent, 22)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				a.volumeSlider(c.Key("stage-volume"), white.Alpha(0.85), white.Alpha(0.22), 64)
-				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
+				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).Direction(ui.LeftToRight).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})
 	})
@@ -427,6 +431,13 @@ func lyricDirection(text string) ui.Direction {
 	return ui.LeftToRight
 }
 
+func lyricTranslationAlignment(original, translation string) ui.Align {
+	if lyricDirection(original) == lyricDirection(translation) {
+		return ui.Start
+	}
+	return ui.End
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -458,7 +469,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				for _, line := range lines {
 					ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
 					if line.Translation != "" {
-						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(ui.Start).FontSize(17).TextColor(white.Alpha(0.70))
+						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(17).TextColor(white.Alpha(0.70))
 					}
 				}
 			})
@@ -547,7 +558,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
 						}
 						if l.Translation != "" {
-							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(ui.Start).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
+							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
 						}
 					})
 				})

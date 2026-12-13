@@ -148,9 +148,13 @@ func TestLyricsThemesKeepLyricsVisible(t *testing.T) {
 		for _, theme := range []string{"dark", "cover", ""} {
 			a.settings.LyricsTheme = theme
 			view.Frame()
+			originalText := "مرحبًا بكم"
+			if pane.id == paneStage {
+				originalText = "مرحبًا"
+			}
 			var original, translated bool
 			for _, text := range view.Texts() {
-				original = original || text == "مرحبًا بكم"
+				original = original || strings.TrimSpace(text) == originalText
 				translated = translated || text == "Welcome"
 			}
 			if !original || !translated {

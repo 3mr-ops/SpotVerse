@@ -437,10 +437,12 @@ func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 		label := l10n.T(control.label)
 		ui.Row(c.Key(control.label)).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(pal.muted)
-			if ui.Slider(c, control.value, control.minimum, control.maximum).Direction(ui.LeftToRight).
-				Step(1).Grow(1).MinWidth(0).Label(label).Changed() {
-				a.changed()
-			}
+			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Children(func() {
+				if ui.Slider(c, control.value, control.minimum, control.maximum).
+					Step(1).Grow(1).MinWidth(0).Label(label).Changed() {
+					a.changed()
+				}
+			})
 		})
 	}
 }

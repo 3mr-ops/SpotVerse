@@ -53,12 +53,12 @@ func easeOutCubic(t float32) float32 {
 }
 
 // stageShapes lays out the words of a line at font size f.
-func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
+func stageShapes(c *ui.Context, l *lyrics.Line, f float32, font string, dir ui.Direction) []wordShape {
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
 	widths := make([]float32, len(l.Words))
 	for i, w := range l.Words {
-		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800})
+		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800, Font: font})
 	}
 	for i := range l.Words {
 		ws := seed + float64(i)
@@ -79,6 +79,9 @@ func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
 		if i+1 < len(shapes) {
 			next = widths[i+1] * (shapes[i+1].scale*1.4 - 1) / 2
 			toward = shapes[i].x - shapes[i+1].x
+			if dir == ui.RightToLeft {
+				toward = -toward
+			}
 		}
 		shapes[i].margin = max(f*0.16, grow+next+toward+f*0.08)
 	}
@@ -140,10 +143,10 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 			// The translation, and the line coming next, along the foot.
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).PaddingX(w * 0.1).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
 				if cur >= 0 && lines[cur].Translation != "" {
-					ui.Text(c.Key("translation"), lines[cur].Translation).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
+					ui.Text(c.Key("translation"), lines[cur].Translation).Direction(lyricDirection(lines[cur].Translation)).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
 				if cur+1 < len(lines) {
-					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(16).TextColor(white.Alpha(0.58)).TextAlign(ui.Center)
+					ui.Text(c.Key("next"), lines[cur+1].Text).Direction(lyricDirection(lines[cur+1].Text)).FontSize(16).TextColor(white.Alpha(0.58)).TextAlign(ui.Center)
 				}
 			})
 		})
@@ -188,40 +191,44 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
-	// Keep Arabic in a single shaped line so the text engine can order it.
-	if arabicLyric(l.Text) {
-		arabicSize := min(f, max(24, h*0.085))
-		t := easeOutCubic(float32((pos - l.At).Seconds()) / 0.43)
-		if c.Preferences().ReduceMotion {
-			t = 1
-		}
-		if t < 1 && a.pl.Playing() {
-			c.AnimationFrame()
-		}
-		lift := (1 - t) * 14
-		if fade < 1 {
-			lift = (fade - 1) * 12
-		}
+	dir := lyricDirection(l.Text)
+	font := ""
+	if dir == ui.RightToLeft {
+		font = "IBM Plex Sans Arabic, system-ui"
+		f = min(f, max(24, h*0.085))
+	}
+	// A mixed-direction sentence needs paragraph shaping to keep its embedded
+	// phrases in order. Separate boxes would reorder those phrases.
+	if c.Preferences().ReduceMotion || len(l.Words) == 0 || (dir == ui.RightToLeft && mixedStageWords(l.Words)) {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
-			Center().PaddingX(w*0.11).Translate(0, lift).Opacity(fade * (0.15 + 0.85*t)).PassThrough().Children(func() {
-			ui.Text(c, l.Text).Font("IBM Plex Sans Arabic, system-ui").FillWidth().FontSize(arabicSize).FontWeight(700).
+			Center().PaddingX(w * 0.11).Opacity(fade).PassThrough().Children(func() {
+			ui.Text(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
 				LineHeight(1.38).TextAlign(ui.Center).TextColor(white)
 		})
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
-	shapes := stageShapes(c, l, f)
+	shapes := stageShapes(c, l, f, font, dir)
 	// Where the line sits: to one side or the middle, a little up or down.
 	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
-	ui.Row(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).
+	ui.Row(c.Key(l.At)).Direction(dir).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).
 		Wrap().Justify(justify).AlignContent(ui.Center).AlignItems(ui.Center).Translate(0, lift).
 		Opacity(fade).PassThrough().Children(func() {
 		for i, word := range l.Words {
-			a.stageWord(c.Key(i), word, shapes[i], pos, f, accent)
+			a.stageWord(c.Key(i), word, shapes[i], pos, f, font, accent)
 		}
 	})
+}
+
+func mixedStageWords(words []lyrics.Word) bool {
+	for _, word := range words {
+		if !arabicLyric(word.Text) && strings.ContainsFunc(word.Text, unicode.IsLetter) {
+			return true
+		}
+	}
+	return false
 }
 
 func arabicLyric(text string) bool {
@@ -230,7 +237,7 @@ func arabicLyric(text string) bool {
 
 // stageWord shows a word as it is at pos: waiting to be sung, being sung,
 // or sung.
-func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, accent ui.Color) {
+func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, font string, accent ui.Color) {
 	const lookahead = 80 * time.Millisecond
 	start := word.Start - lookahead
 	end := max(word.End, word.Start+150*time.Millisecond)
@@ -266,13 +273,13 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 
 	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity)
 	box.Children(func() {
-		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
+		text := ui.Text(c.Key("body"), word.Text).Font(font).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
 		if blur > 0.3 {
 			text.Blur(blur)
 		}
 		if glow > 0.01 {
 			// The glow: the word again, in light, blurred around it.
-			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
+			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).Font(font).FontSize(f).FontWeight(800).NoWrap().
 				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
 		}
 	})

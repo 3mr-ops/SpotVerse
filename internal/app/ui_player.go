@@ -334,9 +334,9 @@ func (a *app) muteButton(c *ui.Context, color ui.Color) {
 
 // volumeSlider is a slim slider with the speaker before it, which mutes.
 func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Direction(ui.LeftToRight).Gap(6).AlignItems(ui.Center).Children(func() {
 		a.muteButton(c, color)
-		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Width(width).Height(16).FocusRing(false).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
+		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Direction(ui.LeftToRight).Width(width).Height(16).FocusRing(false).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
 		s.HandleInput(a.scrollVolume)
 		if s.Changed() {
 			a.setVolume(a.volume)
@@ -542,7 +542,7 @@ func (a *app) playerBar(c *ui.Context) {
 		// Controls over the progress.
 		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
 			a.transport(c, p.text, p.muted, p.accent, 18)
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
+			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
 				accent := a.trackAccent(tr, p.accent)
 				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, accent.Mix(p.text, 0.30), 14, accent).Grow(1)

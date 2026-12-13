@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/lyrics"
 	"vinyl/internal/spotify"
 )
 
@@ -274,7 +275,7 @@ func TestEnglishFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip()
 	}
-	for _, lang := range []string{"en", "it", "zh-Hant", "ja"} {
+	for _, lang := range []string{"en", "it", "zh-Hant", "ja", "ar"} {
 		t.Run(lang, func(t *testing.T) { languageFrames(t, dir, lang) })
 	}
 }
@@ -287,6 +288,9 @@ func languageFrames(t *testing.T, dir, lang string) {
 		a.settings = defaultSettings()
 		a.settings.Language = lang
 		tt := ui.NewTester(a.view, width, 780)
+		if lang == "ar" {
+			tt.SetDirection(ui.RightToLeft)
+		}
 		save := func(name string) {
 			t.Helper()
 			tt.Frame()
@@ -316,8 +320,23 @@ func languageFrames(t *testing.T, dir, lang string) {
 		save("settings-dark")
 		a.pl.Cue([]spotify.Track{{ID: "preview", Name: "A song with a longer title", Artists: []spotify.Artist{{Name: "Original Artist"}}, Duration: 200000}})
 		a.nowPlaying, a.npPane = true, paneLyrics
+		if lang == "ar" {
+			a.pl.SetLyrics(lyrics.Build("[00:00.00]أول كلمة في السطر\n[00:04.00]والسطر التالي", "", ""))
+			a.pl.Hold(1500 * time.Millisecond)
+		}
 		tt.Move(float32(width)/2, 300)
 		save("now-playing")
+		if lang == "ar" {
+			a.npPane = paneStage
+			save("stage")
+			a.npPane = paneQueue
+			save("queue")
+			a.npPane = paneLyrics
+			lines := lyrics.Build("[00:00.00]An example lyric in English\n[00:04.00]The next line", "", "")
+			lines[0].Translation = "مثال لسطر غنائي مترجم إلى العربية"
+			a.pl.SetLyrics(lines)
+			save("translated-lyrics")
+		}
 	}
 }
 

@@ -284,20 +284,25 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
-				row(l10n.T("Custom theme color"), "", func() {
-					color, valid := customThemeColor(s.CustomThemeColor)
-					if !valid {
-						color = p.accent
-					}
-					if ui.ColorPicker(c.Key("custom-color"), &color).Label(l10n.T("Custom theme color")).Changed() {
-						s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
-						a.changed()
-					}
-					if ui.Button(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
-						s.CustomThemeColor = ""
-						a.changed()
-					}
-				})
+				customColorLabel := l10n.T("Custom theme color")
+				if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
+					matches++
+					ui.Column(c.Key("custom-color-row")).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Start).Children(func() {
+						ui.Text(c, customColorLabel).FontSize(13.5).FontWeight(500)
+						color, valid := customThemeColor(s.CustomThemeColor)
+						if !valid {
+							color = p.accent
+						}
+						if ui.ColorPicker(c.Key("custom-color"), &color).Label(customColorLabel).Changed() {
+							s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
+							a.changed()
+						}
+						if ui.Button(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
+							s.CustomThemeColor = ""
+							a.changed()
+						}
+					})
+				}
 				row(l10n.T("Sidebar playlist view"), "", func() {
 					i := 0
 					if s.MyPlaylistGrid {

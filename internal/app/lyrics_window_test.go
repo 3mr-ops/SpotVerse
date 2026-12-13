@@ -15,6 +15,7 @@ func TestArabicSearchClearsWindowControls(t *testing.T) {
 	testLanguage(t, "ar")
 	a := newTestApp()
 	view := ui.NewTester(a.view, 1100, 660)
+	view.SetDirection(ui.RightToLeft)
 	view.SetTitleBar(ui.TitleBar{Height: 34, Right: 138})
 	view.Frame()
 	search, ok := view.AccessByRole(ui.RoleTextField, "بحث")
@@ -36,11 +37,12 @@ func TestArabicStageFullScreen(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]فاتك كتير كلام محبوس وجوايا ولسه عندي كلام كتير عايز أقوله\n[00:04.00]حتى إنت مش نفس الشخص اللي معايا", "", ""))
 	a.pl.Seek(400 * time.Millisecond)
 	view := ui.NewTester(a.view, 1100, 660)
+	view.SetDirection(ui.RightToLeft)
 	view.Frame()
 	view.Key(0, ui.KeyF11)
 	view.Frame()
 	text := strings.Join(view.Texts(), " ")
-	if !a.lyricsFull || a.npPane != paneStage || !strings.Contains(text, "فاتك كتير كلام محبوس وجوايا") {
+	if !a.lyricsFull || a.npPane != paneStage || !strings.Contains(text, "فاتك") || !strings.Contains(text, "جوايا") {
 		t.Fatalf("Stage was lost in full screen: %v, %q", a.lyricsFull, text)
 	}
 	saveTestFrame(t, view, "betterspot-arabic-stage-full.png")
@@ -87,6 +89,7 @@ func TestArabicMiniPlayerSeek(t *testing.T) {
 		return true
 	}
 	view := ui.NewTester(a.miniView, 440, 158)
+	view.SetDirection(ui.RightToLeft)
 	view.Frame()
 	rail, ok := view.AccessByRole(ui.RoleSlider, "تقدّم التشغيل")
 	if !ok {
@@ -105,6 +108,7 @@ func TestArabicMiniPlayerTabs(t *testing.T) {
 	a, _, _ := playingApp()
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]سطر للتجربة", "", ""))
 	view := ui.NewTester(a.miniView, 440, 348)
+	view.SetDirection(ui.RightToLeft)
 	view.Frame()
 	if view.HasText("الكلمات") {
 		t.Fatal("mini player tabs are visible before opening the gear")
@@ -127,5 +131,70 @@ func TestArabicMiniPlayerTabs(t *testing.T) {
 		if a.miniPage != step.page || !view.HasText(step.text) {
 			t.Fatalf("tab %q selected page %d, visible text: %q", step.label, a.miniPage, view.Texts())
 		}
+	}
+}
+
+// The Arabic Stage uses a left-to-right volume rail with matching pointer input.
+func TestArabicStageVolume(t *testing.T) {
+	testLanguage(t, "ar")
+	a, _, _ := playingApp()
+	a.volume = 0.25
+	var sought time.Duration
+	a.pl.Control = func(name string, value any) bool {
+		if name == "seek" {
+			sought = value.(time.Duration)
+		}
+		return true
+	}
+	view := ui.NewTester(func(c *ui.Context) {
+		a.stageBar(c, a.pl.Current(), nil, white, white)
+	}, 900, 120)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	rail, ok := view.AccessByRole(ui.RoleSlider, "مستوى الصوت")
+	if !ok {
+		t.Fatal("Stage volume slider is missing")
+	}
+	x, y := rail.Bounds.X+0.75*rail.Bounds.W, rail.Bounds.Y+rail.Bounds.H/2
+	view.Move(x, y)
+	view.Press(x, y)
+	view.Frame()
+	view.Release(x, y)
+	view.Frame()
+	if a.volume < 0.65 || a.volume > 0.85 {
+		t.Fatalf("volume = %.2f after clicking at 75%% of the rail", a.volume)
+	}
+	progress, ok := view.AccessByRole(ui.RoleSlider, "تقدّم التشغيل")
+	if !ok {
+		t.Fatal("Stage seek slider is missing")
+	}
+	view.ClickAt(progress.Bounds.X+0.75*progress.Bounds.W, progress.Bounds.Y+progress.Bounds.H/2)
+	if frac := float64(sought) / float64(a.pl.Duration()); frac < 0.65 || frac > 0.85 {
+		t.Fatalf("seek selected %.2f of the track, want about 0.75", frac)
+	}
+}
+
+// A timed Arabic line uses the Stage's word renderer while a mixed line keeps its shaping.
+func TestArabicStageWords(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	line := lyrics.Build("[00:00.00]أول كلمة في السطر\n[00:04.00]والسطر التالي", "", "")[0]
+	view := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).FillWidth().Grow(1).Background(ui.Hex("#23283b")).Children(func() {
+			a.stageLine(c, &line, 1500*time.Millisecond, 42, 900, 400, 1, white)
+		})
+	}, 900, 400)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	if !view.HasText("أول") || !view.HasText("كلمة") || view.HasText(line.Text) {
+		t.Fatalf("Stage did not build individual Arabic words: %q", view.Texts())
+	}
+	saveTestFrame(t, view, "arabic-stage-words.png")
+
+	line.Text = "أول كلمة Stage في السطر"
+	line.Words = lyrics.SpreadWords(line.Text, 0, 4*time.Second)
+	view.Frame()
+	if !view.HasText(line.Text) {
+		t.Fatalf("Stage did not preserve the mixed-direction sentence: %q", view.Texts())
 	}
 }
