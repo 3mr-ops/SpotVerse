@@ -28,7 +28,7 @@ func appFont() string {
 	case l10n.Language() == l10n.LangAR:
 		return "IBM Plex Sans Arabic, Inter, system-ui"
 	}
-	return "Inter, IBM Plex Sans Arabic, Microsoft YaHei UI, system-ui"
+	return "Inter, IBM Plex Sans Arabic, system-ui"
 }
 
 func (a *app) view(c *ui.Context) {
@@ -55,7 +55,8 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
-	if !c.Focused(a.searchBox) && !c.Focused(a.filterBox) {
+	a.localHotkeys(c, root)
+	if a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the

@@ -36,7 +36,7 @@ func (a *app) applyHotkeys() {
 	a.hotkeyErr = map[string]bool{}
 	for _, act := range hotkeyActions {
 		acc := a.settings.Hotkeys[act.id]
-		if acc == "" {
+		if acc == "" || localHotkey(acc) != ui.KeyUnknown {
 			continue
 		}
 		if err := registerHotkey(acc, func() { act.do(a); a.redraw() }); err != nil {
@@ -137,15 +137,15 @@ func (a *app) stopRecording() {
 }
 
 // accelerator names the keys of ev as GlobalShortcut takes them, by where
-// they are on the keyboard, as macOS registers them. Keys alone, or with
-// Shift alone, are what is typed everywhere: "", save the F keys.
+// they are on the keyboard, as macOS registers them. The caller routes
+// unmodified typing keys to the app window.
 func accelerator(ev ui.InputEvent) string {
 	key := ev.PhysicalKey
 	if key == ui.KeyUnknown {
 		key = ev.Key
 	}
 	name := keyName(key)
-	if name == "" || ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) == 0 && !(key >= ui.KeyF1 && key <= ui.KeyF12) {
+	if name == "" || ev.Mods == 0 && key == ui.KeyEnter {
 		return ""
 	}
 	var parts []string
@@ -158,6 +158,53 @@ func accelerator(ev ui.InputEvent) string {
 		}
 	}
 	return strings.Join(append(parts, name), "+")
+}
+
+func localHotkey(acc string) ui.Key {
+	if acc == "" || strings.Contains(acc, "+") {
+		return ui.KeyUnknown
+	}
+	if len(acc) == 1 {
+		switch {
+		case acc[0] >= 'A' && acc[0] <= 'Z':
+			return ui.KeyA + ui.Key(acc[0]-'A')
+		case acc[0] >= '0' && acc[0] <= '9':
+			return ui.Key0 + ui.Key(acc[0]-'0')
+		}
+	}
+	for key, name := range keyNames {
+		switch key {
+		case ui.KeyEnter, ui.KeyTab, ui.KeyBackspace, ui.KeyDelete:
+			continue
+		}
+		if name == acc {
+			return key
+		}
+	}
+	return ui.KeyUnknown
+}
+
+func (a *app) hasLocalHotkey(name string) bool {
+	for _, shortcut := range a.settings.Hotkeys {
+		if shortcut == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) localHotkeys(c *ui.Context, root ui.Element) {
+	if a.recording != "" || a.route.page == pageSettings || c.Focused(a.searchBox) || c.Focused(a.filterBox) ||
+		a.naming.open || a.deleting.open {
+		return
+	}
+	for _, act := range hotkeyActions {
+		if key := localHotkey(a.settings.Hotkeys[act.id]); key != ui.KeyUnknown {
+			run := func() { act.do(a); a.redraw() }
+			root.OnShortcut(0, key, run)
+			c.OnShortcut(0, key, run)
+		}
+	}
 }
 
 func keyName(k ui.Key) string {

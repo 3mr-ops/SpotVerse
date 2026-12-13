@@ -232,6 +232,13 @@ func (d *desk) tools(c *ui.Context, shown float32) {
 			pl.Next()
 		}
 		ui.Box(c).Size(1, 16).Margin(0, 8).Background(white.Alpha(0.25))
+		label := l10n.T("Show song and artist")
+		title := toggleIconButton(c.Key("desk-track-title"), iconNote, 16, white, label, a.settings.DeskTrackTitle).Tooltip(label)
+		if title.Clicked() {
+			a.settings.DeskTrackTitle = !a.settings.DeskTrackTitle
+			a.settings.save()
+			a.redraw()
+		}
 		if iconButton(c.Key("lock"), iconUnlock, 16, white, l10n.T("Lock desktop lyrics")).Clicked() {
 			a.setDeskLocked(true)
 		}

@@ -492,3 +492,18 @@ func changeFrames(t *testing.T, a *app, d *desk, dir, style string) {
 		f.Close()
 	}
 }
+
+// The desktop overlay's hover controls can show and hide song and artist.
+func TestDeskTrackTitleHoverToggle(t *testing.T) {
+	a, _, view := deskApp(t)
+	a.settings.DeskTrackTitle = false
+	for _, want := range []bool{true, false} {
+		if err := view.Click("Show song and artist"); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+		if a.settings.DeskTrackTitle != want {
+			t.Fatalf("song and artist header enabled = %v, want %v", a.settings.DeskTrackTitle, want)
+		}
+	}
+}

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"fmt"
 	"time"
 	"unsafe"
 
@@ -344,7 +345,16 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		utility := ui.Row(c.Key("utility")).AlignItems(ui.Center).Gap(3).Shrink(0)
 		utility.Children(func() {
 			if !compact {
-				volume := control("volume", volumeIcon(a.volume), 14, 24, l10n.T("Volume")+" · "+l10n.T("Scroll to change"))
+				hint := fmt.Sprintf("%d%% · %s", int(a.volume*100+0.5), l10n.T("Scroll to change"))
+				volume := ui.ButtonBase(c.Key("volume")).Size(31, controlHeight).Shrink(0).Radius(999).
+					Center().Label(l10n.T("Volume")).Description(hint).TextColor(muted)
+				volume.Children(func() {
+					if !preview && volume.Hovered() {
+						ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(10).FontWeight(700).SingleLine()
+					} else {
+						ui.Icon(c, volumeIcon(a.volume)).Size(14, 14)
+					}
+				})
 				if !preview {
 					volume.HandleInput(a.scrollVolume)
 				}

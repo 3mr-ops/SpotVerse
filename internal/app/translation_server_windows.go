@@ -37,6 +37,10 @@ func (a *app) startBundledTranslation(assets fs.FS) func() {
 }
 
 func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string) {
+	if err := os.MkdirAll(data, 0700); err != nil {
+		log.Printf("translation profile: %v", err)
+		return
+	}
 	output, err := os.Create(filepath.Join(data, "translation.log"))
 	if err != nil {
 		log.Printf("translation server: %v", err)
@@ -56,13 +60,25 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 		})
 	}
 	if dir == "" {
-		dir, err = installTranslation(ctx, assets, output)
-		if err != nil {
-			if ctx.Err() == nil {
-				log.Printf("translation setup: %v", err)
-				status("Offline translation setup failed. Restart SpotVerse to retry.", false)
+		for attempt := 0; attempt < 3; attempt++ {
+			dir, err = installTranslation(ctx, assets, output)
+			if err == nil {
+				break
 			}
-			return
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("translation setup attempt %d: %v", attempt+1, err)
+			if attempt == 2 {
+				status("Offline translation setup could not finish. Details are in translation.log.", false)
+				return
+			}
+			status("Retrying offline lyrics setup…", false)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Duration(attempt+1) * 5 * time.Second):
+			}
 		}
 	}
 	cmd := exec.CommandContext(ctx, filepath.Join(dir, "python", "python.exe"), "-u", filepath.Join(dir, "serve.py"), player.BundledTranslationPort, data)
@@ -71,7 +87,7 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 	cmd.Stdout, cmd.Stderr = output, output
 	if err := cmd.Start(); err != nil {
 		log.Printf("translation server: %v", err)
-		status("Offline translation setup failed. Restart SpotVerse to retry.", false)
+		status("Offline translation could not start. Details are in translation.log.", false)
 		return
 	}
 	done := make(chan error, 1)
@@ -84,7 +100,7 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 		case err := <-done:
 			if ctx.Err() == nil {
 				log.Printf("translation server: %v", err)
-				status("Offline translation setup failed. Restart SpotVerse to retry.", false)
+				status("Offline translation could not start. Details are in translation.log.", false)
 			}
 			return
 		case <-ctx.Done():
@@ -104,7 +120,7 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 			err = <-done
 			if ctx.Err() == nil {
 				log.Printf("translation server: %v", err)
-				status("Offline translation setup failed. Restart SpotVerse to retry.", false)
+				status("Offline translation could not start. Details are in translation.log.", false)
 			}
 			return
 		}
@@ -133,7 +149,7 @@ func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (str
 		}
 	}
 	powershell := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := exec.Command(powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-spotverse-translation.ps1"), "-InstallDirectory", dir)
+	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-spotverse-translation.ps1"), "-InstallDirectory", dir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 	cmd.Stdout, cmd.Stderr = output, output
 	if err := cmd.Start(); err != nil {

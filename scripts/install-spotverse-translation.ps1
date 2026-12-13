@@ -1,6 +1,6 @@
 param(
-    [string]$CacheDirectory = (Join-Path $env:LOCALAPPDATA 'SpotVerse\downloads'),
-    [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA 'SpotVerse\LibreTranslate')
+    [string]$CacheDirectory,
+    [string]$InstallDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,6 +9,8 @@ $env:PSModulePath = (Join-Path $PSHOME 'Modules') + [IO.Path]::PathSeparator + $
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+if (!$CacheDirectory) { $CacheDirectory = Join-Path $env:LOCALAPPDATA 'SpotVerse\downloads' }
+if (!$InstallDirectory) { $InstallDirectory = Join-Path $env:LOCALAPPDATA 'SpotVerse\LibreTranslate' }
 $InstallDirectory = [IO.Path]::GetFullPath($InstallDirectory)
 $null = New-Item -ItemType Directory -Force (Split-Path -Parent $InstallDirectory)
 $lock = $null
@@ -18,7 +20,9 @@ for($attempt=0; !$lock -and $attempt -lt 600; $attempt++) {
 }
 if(!$lock) { throw 'Another translation setup is still running.' }
 
-if (Test-Path -LiteralPath (Join-Path $InstallDirectory 'serve.py')) {
+if ((Test-Path -LiteralPath (Join-Path $InstallDirectory 'serve.py') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $InstallDirectory 'python\python.exe') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $InstallDirectory 'models\en_ar\model\model.bin') -PathType Leaf)) {
     'Offline translation is already installed. Open SpotVerse.'
     exit 0
 }
@@ -32,7 +36,7 @@ function Get-Asset($name, $url, $sha256) {
     if (!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -ne $sha256) {
         $download = "$path.$([guid]::NewGuid().ToString('N')).download"
         Write-Host "Downloading $name"
-        & curl.exe --fail --location --retry 2 --silent --show-error --output $download $url
+        & curl.exe -q --connect-timeout 25 --fail --location --retry 2 --silent --show-error --output $download $url
         if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $download).Hash -ne $sha256) {
             throw "Could not verify $name."
         }
@@ -47,7 +51,8 @@ $pythonDir = Join-Path $stage 'python'
 $pth = Join-Path $pythonDir 'python312._pth'
 [IO.File]::WriteAllText($pth, [IO.File]::ReadAllText($pth).Replace('#import site', 'import site'))
 $pipBootstrap = Join-Path $stage 'get-pip.py'
-Invoke-WebRequest -UseBasicParsing -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $pipBootstrap
+& curl.exe -q --connect-timeout 25 --fail --location --retry 3 --silent --show-error --output $pipBootstrap https://bootstrap.pypa.io/get-pip.py
+if ($LASTEXITCODE) { throw 'Could not download the Python package installer.' }
 $python = Join-Path $pythonDir 'python.exe'
 & $python $pipBootstrap --disable-pip-version-check
 if ($LASTEXITCODE) { throw 'Python package installer setup failed.' }

@@ -21,7 +21,7 @@ import (
 // go build, or a copy where it cannot write (still in the disk image), can
 // only point to the releases page.
 
-const releasesPage = "https://github.com/margbug01/MySpotify/releases"
+const releasesPage = "https://github.com/3mr-ops/SpotVerse/releases"
 
 type updateStage int
 
@@ -215,7 +215,7 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 	p := a.pal
 	u := &a.upd
 	row(appName+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() {
-		ui.Link(c, "GitHub", "https://github.com/margbug01/MySpotify")
+		ui.Link(c, "GitHub", "https://github.com/3mr-ops/SpotVerse")
 	})
 	row(l10n.T("Credits"), "", func() {
 		ui.Text(c, "Discord: 0amr").FontSize(13).TextColor(p.text)

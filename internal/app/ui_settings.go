@@ -500,7 +500,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 			})
 			if a.settingsSection == settingsControls && query == "" {
-				ui.Text(c, fmt.Sprintf(l10n.T("Works in other apps too. Click a button, then press a shortcut with %s, %s or %s. Esc cancels."), hotkeyLabel("Ctrl"), hotkeyLabel("Alt"), hotkeyLabel("Super"))).
+				ui.Text(c, l10n.T("Single keys work inside SpotVerse. Modifier combinations and function keys work globally. Esc cancels.")).
 					FontSize(12).TextColor(p.muted).LineHeight(1.4).Margin(2, 4, 0, 4)
 			}
 
