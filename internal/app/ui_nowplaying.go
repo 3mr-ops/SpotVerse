@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/text/unicode/bidi"
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
@@ -165,6 +166,11 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	})
 }
 
+var nowPlayingPaneTransition = ui.ElementTransition{
+	Duration: 220 * time.Millisecond,
+	Enter:    &ui.Motion{Y: 6},
+}
+
 func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
 	if a.npPane != paneQueue {
@@ -211,8 +217,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			a.stage(c, tr, accent)
-			a.stageBar(c, tr, art, tint, accent)
+			ui.Column(c.Key("stage-content")).Grow(1).Transition(nowPlayingPaneTransition).Children(func() {
+				a.stage(c, tr, accent)
+				a.stageBar(c, tr, art, tint, accent)
+			})
 			return
 		}
 
@@ -301,12 +309,13 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					c.AnimationFrame() // not laid out yet: the next frame places it
 				}
 				ui.Box(c).Height(a.npPaneTop)
-				switch a.npPane {
-				case paneLyrics:
-					a.lyricsPane(c, tr, h)
-				default:
-					a.queuePane(c)
-				}
+				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
+					if a.npPane == paneLyrics {
+						a.lyricsPane(c, tr, h)
+					} else {
+						a.queuePane(c)
+					}
+				})
 			})
 		})
 	}
@@ -372,7 +381,8 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 				a.nowPlayingSongMenu(c.Key("more"), tr, 17, white.Alpha(0.6), tint).Margin(0, 0, 0, -10)
 			})
 			a.transport(c, white, white.Alpha(0.45), a.pal.accent, 22)
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Children(func() {
+			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+				a.volumeSlider(c.Key("stage-volume"), white.Alpha(0.85), white.Alpha(0.22), 64)
 				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})
@@ -404,6 +414,19 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 	}
 }
 
+func lyricDirection(text string) ui.Direction {
+	for _, r := range text {
+		props, _ := bidi.LookupRune(r)
+		switch props.Class() {
+		case bidi.R, bidi.AL:
+			return ui.RightToLeft
+		case bidi.L:
+			return ui.LeftToRight
+		}
+	}
+	return ui.LeftToRight
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -431,11 +454,11 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 			a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 		}
 		ui.Scroll(c.Key("plain-lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, 24, 0).Children(func() {
-			ui.Column(c).Gap(16).Padding(10, 12).Children(func() {
+			ui.Column(c).FillWidth().Gap(16).Padding(10, 12).Children(func() {
 				for _, line := range lines {
-					ui.Text(c, line.Text).FontSize(30).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
+					ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
 					if line.Translation != "" {
-						ui.Text(c, line.Translation).FontSize(17).TextColor(white.Alpha(0.70))
+						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(ui.Start).FontSize(17).TextColor(white.Alpha(0.70))
 					}
 				}
 			})
@@ -476,13 +499,13 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	// The lines, held back by how far the glide to the line sung has still
 	// to go (lyricGlide).
 	scroll.Children(func() {
-		ui.Column(c).Gap(lyricGap).Translate(0, -lag).Children(func() {
+		ui.Column(c).FillWidth().Gap(lyricGap).Translate(0, -lag).Children(func() {
 			if lo > 0 {
 				ui.Box(c.Key("above")).Height(rows.top(lo) - lyricGap)
 			}
 			for i := lo; i < hi; i++ {
 				l := lines[i]
-				line := ui.ButtonBase(c.Key(i)).Column().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
+				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
 				alpha := float32(0.28)
 				if on {
@@ -498,19 +521,19 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 					scale = 1
 				}
 				origin := float32(0)
-				if c.Direction() == ui.RightToLeft {
+				if lyricDirection(l.Text) == ui.RightToLeft {
 					origin = 1
 				}
 				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}})
 				line.Children(func() {
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
-					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
+					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
 						if on && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
-							ui.RichText(c.Key("words")).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
+							ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
 									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
 									ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(0.38 + 0.62*lit))
@@ -521,10 +544,10 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 								c.After(40 * time.Millisecond)
 							}
 						} else {
-							ui.Text(c, l.Text).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
 						}
 						if l.Translation != "" {
-							ui.Text(c, l.Translation).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
+							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(ui.Start).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
 						}
 					})
 				})
