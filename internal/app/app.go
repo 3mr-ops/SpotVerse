@@ -224,6 +224,8 @@ type app struct {
 	taskbarScrub          scrubState
 	taskbarColorOpen      bool
 	taskbarRefresh        bool
+	taskbarPausedAt       time.Time
+	taskbarTab            int
 	sidebarViewport       float32
 	sidebarWidthRendered  float32
 	sidebarWidthFrom      float32

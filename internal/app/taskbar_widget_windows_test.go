@@ -167,3 +167,22 @@ func TestTaskbarFullscreenBounds(t *testing.T) {
 		t.Fatal("a maximized window was mistaken for fullscreen")
 	}
 }
+
+// The pause timer starts hiding at the selected threshold and resets on playback.
+func TestTaskbarPauseVisibility(t *testing.T) {
+	s := settings{TaskbarPauseMinutes: 5}
+	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	if s.taskbarHiddenForPlayback(true, now.Add(-4*time.Minute), now) {
+		t.Fatal("widget hid before the pause timeout")
+	}
+	if !s.taskbarHiddenForPlayback(true, now.Add(-5*time.Minute), now) {
+		t.Fatal("widget remained visible at the pause timeout")
+	}
+	if s.taskbarHiddenForPlayback(true, time.Time{}, now) {
+		t.Fatal("widget stayed hidden after playback resumed")
+	}
+	s.TaskbarHideIdle = true
+	if !s.taskbarHiddenForPlayback(false, time.Time{}, now) {
+		t.Fatal("idle visibility setting was ignored")
+	}
+}

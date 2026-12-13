@@ -88,6 +88,7 @@ func (a *app) syncTaskbarWidget() {
 		return
 	}
 	if !a.settings.MiniTaskbar {
+		a.taskbarPausedAt = time.Time{}
 		if a.taskbarWidget != nil {
 			w := a.taskbarWidget
 			a.taskbarWidget = nil
@@ -95,7 +96,18 @@ func (a *app) syncTaskbarWidget() {
 		}
 		return
 	}
-	a.placeTaskbarWidget()
+	hasTrack := a.pl.Current() != nil
+	now := time.Now()
+	if !hasTrack || a.pl.Playing() {
+		a.taskbarPausedAt = time.Time{}
+	} else if a.taskbarPausedAt.IsZero() {
+		a.taskbarPausedAt = now
+	}
+	if a.settings.taskbarHiddenForPlayback(hasTrack, a.taskbarPausedAt, now) {
+		a.hideTaskbarWidget()
+	} else {
+		a.placeTaskbarWidget()
+	}
 	if a.taskbarRefresh {
 		return
 	}
@@ -106,6 +118,20 @@ func (a *app) syncTaskbarWidget() {
 			a.syncTaskbarWidget()
 		})
 	})
+}
+
+func (a *app) hideTaskbarWidget() {
+	if a.taskbarWidget != nil {
+		taskbarShow.Call(a.taskbarWidget.NativeHandle(), 0)
+	}
+}
+
+func (s settings) taskbarHiddenForPlayback(hasTrack bool, pausedAt, now time.Time) bool {
+	if !hasTrack {
+		return s.TaskbarHideIdle
+	}
+	return s.TaskbarPauseMinutes > 0 && !pausedAt.IsZero() &&
+		now.Sub(pausedAt) >= time.Duration(s.TaskbarPauseMinutes)*time.Minute
 }
 
 func (a *app) placeTaskbarWidget() {
@@ -122,10 +148,9 @@ func (a *app) placeTaskbarWidget() {
 	px := func(dp int32) int32 { return dp * int32(dpi) / 96 }
 	barWidth, barHeight := bounds.right-bounds.left, bounds.bottom-bounds.top
 	foreground, _, _ := taskbarForeground.Call()
-	if (a.taskbarWidget == nil || foreground != a.taskbarWidget.NativeHandle()) && taskbarFullscreen(foreground, bar, px(2)) {
-		if a.taskbarWidget != nil {
-			taskbarShow.Call(a.taskbarWidget.NativeHandle(), 0)
-		}
+	if !a.settings.TaskbarShowFullscreen && (a.taskbarWidget == nil || foreground != a.taskbarWidget.NativeHandle()) &&
+		taskbarFullscreen(foreground, bar, px(2)) {
+		a.hideTaskbarWidget()
 		return
 	}
 	availableEnd := barWidth - px(180)
@@ -150,9 +175,7 @@ func (a *app) placeTaskbarWidget() {
 	width := min(px(int32(taskbarPreferredWidth(a.settings.TaskbarWidth))), end-start)
 	height := min(px(46), barHeight-px(2))
 	if width < px(164) || height < px(23) || barWidth <= barHeight {
-		if a.taskbarWidget != nil {
-			taskbarShow.Call(a.taskbarWidget.NativeHandle(), 0)
-		}
+		a.hideTaskbarWidget()
 		return
 	}
 	if a.taskbarWidget != nil {

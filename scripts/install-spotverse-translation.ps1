@@ -56,7 +56,12 @@ if ($LASTEXITCODE) { throw 'Could not download the Python package installer.' }
 $python = Join-Path $pythonDir 'python.exe'
 & $python $pipBootstrap --disable-pip-version-check
 if ($LASTEXITCODE) { throw 'Python package installer setup failed.' }
-& $python -m pip --disable-pip-version-check install --cache-dir (Join-Path $CacheDirectory 'pip-cache') 'libretranslate==1.9.4' 'argos-translate-lt==1.12.1'
+$pipCache = Join-Path $CacheDirectory 'pip-cache'
+& $python -m pip --disable-pip-version-check install --cache-dir $pipCache 'setuptools==80.9.0' 'wheel==0.45.1'
+if ($LASTEXITCODE) { throw 'Python build tools setup failed.' }
+# The embedded interpreter ignores pip's isolated PYTHONPATH. Build the
+# packages that only ship source with these tools in the interpreter itself.
+& $python -m pip --disable-pip-version-check install --no-build-isolation --cache-dir $pipCache 'libretranslate==1.9.4' 'argos-translate-lt==1.12.1'
 if ($LASTEXITCODE) { throw 'LibreTranslate setup failed.' }
 
 $models = @(

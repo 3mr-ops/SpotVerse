@@ -56,35 +56,38 @@ type settings struct {
 	// (deskStyles), empty for words rising and dissolving.
 	DeskStyle string `json:"deskStyle,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
-	Appearance         string   `json:"appearance"`
-	AppTheme           string   `json:"appTheme,omitempty"`
-	GlassIntensity     float64  `json:"glassIntensity"`
-	FixedAlbumColors   bool     `json:"fixedAlbumColors,omitempty"`
-	SidebarCollapsed   bool     `json:"sidebarCollapsed,omitempty"`
-	HiddenSidebar      []string `json:"hiddenSidebar,omitempty"`
-	HiddenPlaylists    []string `json:"hiddenPlaylists,omitempty"`
-	DisableStats       bool     `json:"disableStats,omitempty"`
-	HiddenHomeShelves  []string `json:"hiddenHomeShelves,omitempty"`
-	HideHomeShortcuts  bool     `json:"hideHomeShortcuts,omitempty"`
-	CoverStyle         string   `json:"coverStyle,omitempty"`
-	LyricsVisualizer   string   `json:"lyricsVisualizer,omitempty"`
-	MiniVisible        bool     `json:"miniVisible,omitempty"`
-	MiniTop            bool     `json:"miniTop,omitempty"`
-	MiniTaskbar        bool     `json:"miniTaskbar,omitempty"`
-	TaskbarSide        string   `json:"taskbarSide,omitempty"`
-	TaskbarPosition    float64  `json:"taskbarPosition"`
-	TaskbarWidth       float64  `json:"taskbarWidth,omitempty"`
-	TaskbarRadius      *float64 `json:"taskbarRadius,omitempty"`
-	TaskbarTheme       string   `json:"taskbarTheme,omitempty"`
-	TaskbarPalette     string   `json:"taskbarPalette,omitempty"`
-	TaskbarMode        string   `json:"taskbarMode,omitempty"`
-	TaskbarColor       string   `json:"taskbarColor,omitempty"`
-	CustomThemeColor   string   `json:"customThemeColor,omitempty"`
-	SidebarWidth       float32  `json:"sidebarWidth,omitempty"`
-	MiniCompact        bool     `json:"miniCompact,omitempty"`
-	MiniNoCover        bool     `json:"miniNoCover,omitempty"`
-	MiniTheme          string   `json:"miniTheme,omitempty"`
-	MiniLyricsUnlinked bool     `json:"miniLyricsUnlinked,omitempty"`
+	Appearance            string   `json:"appearance"`
+	AppTheme              string   `json:"appTheme,omitempty"`
+	GlassIntensity        float64  `json:"glassIntensity"`
+	FixedAlbumColors      bool     `json:"fixedAlbumColors,omitempty"`
+	SidebarCollapsed      bool     `json:"sidebarCollapsed,omitempty"`
+	HiddenSidebar         []string `json:"hiddenSidebar,omitempty"`
+	HiddenPlaylists       []string `json:"hiddenPlaylists,omitempty"`
+	DisableStats          bool     `json:"disableStats,omitempty"`
+	HiddenHomeShelves     []string `json:"hiddenHomeShelves,omitempty"`
+	HideHomeShortcuts     bool     `json:"hideHomeShortcuts,omitempty"`
+	CoverStyle            string   `json:"coverStyle,omitempty"`
+	LyricsVisualizer      string   `json:"lyricsVisualizer,omitempty"`
+	MiniVisible           bool     `json:"miniVisible,omitempty"`
+	MiniTop               bool     `json:"miniTop,omitempty"`
+	MiniTaskbar           bool     `json:"miniTaskbar,omitempty"`
+	TaskbarSide           string   `json:"taskbarSide,omitempty"`
+	TaskbarPosition       float64  `json:"taskbarPosition"`
+	TaskbarWidth          float64  `json:"taskbarWidth,omitempty"`
+	TaskbarRadius         *float64 `json:"taskbarRadius,omitempty"`
+	TaskbarPauseMinutes   int      `json:"taskbarPauseMinutes,omitempty"`
+	TaskbarShowFullscreen bool     `json:"taskbarShowFullscreen,omitempty"`
+	TaskbarHideIdle       bool     `json:"taskbarHideIdle,omitempty"`
+	TaskbarTheme          string   `json:"taskbarTheme,omitempty"`
+	TaskbarPalette        string   `json:"taskbarPalette,omitempty"`
+	TaskbarMode           string   `json:"taskbarMode,omitempty"`
+	TaskbarColor          string   `json:"taskbarColor,omitempty"`
+	CustomThemeColor      string   `json:"customThemeColor,omitempty"`
+	SidebarWidth          float32  `json:"sidebarWidth,omitempty"`
+	MiniCompact           bool     `json:"miniCompact,omitempty"`
+	MiniNoCover           bool     `json:"miniNoCover,omitempty"`
+	MiniTheme             string   `json:"miniTheme,omitempty"`
+	MiniLyricsUnlinked    bool     `json:"miniLyricsUnlinked,omitempty"`
 	// MyPlaylistGrid shows the listener's own and saved playlists in the
 	// sidebar as a two-column grid of covers rather than a list.
 	MyPlaylistGrid bool `json:"myPlaylistGrid"`
