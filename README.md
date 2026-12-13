@@ -1,12 +1,11 @@
-# SpotVerse 1.0 BETA
-
-<img src="resources/spotverse.png" width="104" alt="SpotVerse logo">
+<p align="center"><img src="resources/spotverse.png" width="104" alt="SpotVerse logo"></p>
+<h1 align="center">SpotVerse 1.0 BETA</h1>
 
 SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://github.com/margbug01/MySpotify). It adds automatic Arabic lyric translation, a taskbar player, desktop lyrics, and customizable Now Playing artwork.
 
 ## Get started
 
-1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases), when available.
+1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases/tag/v1.0.0-beta).
 2. Extract the ZIP and open **SpotVerse.exe**. Windows WebView2 is required.
 3. Sign in to Spotify. The first run downloads the offline translation runtime and models in the background. Setup needs internet access and about 2 GB of free disk space.
 
@@ -19,15 +18,15 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 
 ## Screenshots
 
-[Browse the full SpotVerse gallery](https://3mr-ops.github.io/SpotVerse/gallery.html) for every visualizer, all five app themes, all eight taskbar themes, Liquid Glass, desktop lyrics, and the mini player.
+[Open the full-size screenshots](https://3mr-ops.github.io/SpotVerse/gallery.html).
 
-| Blue Hour and Liquid Glass | Cassette and Arabic lyrics |
+| Cassette · VOGUE | Compact Disc · Flower In A Hurricane |
 | --- | --- |
-| ![Blue Hour theme with Liquid Glass](docs/spotverse/theme-blue-hour.png) | ![Cassette visualizer and synchronized lyrics](docs/spotverse/visualizer-cassette.png) |
+| ![VOGUE playing in Cassette mode](docs/spotverse/vogue-cassette.png) | ![Flower In A Hurricane playing in Compact Disc mode](docs/spotverse/flower-compact-disc.png) |
 
-| Taskbar settings | Spectrum Cover |
+| Turntable · TOXIC | Stage · TOXIC |
 | --- | --- |
-| ![Taskbar player settings](docs/spotverse/taskbar-settings.png) | ![Spectrum Cover in Now Playing](docs/spotverse/visualizer-spectrum.png) |
+| ![TOXIC playing in Turntable mode](docs/spotverse/toxic-turntable.png) | ![TOXIC playing in Stage mode](docs/spotverse/toxic-stage.png) |
 
 ## Source and credits
 
