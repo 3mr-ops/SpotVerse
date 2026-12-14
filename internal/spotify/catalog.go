@@ -1211,39 +1211,55 @@ func Save(uri string, save bool) error {
 	return query(op, map[string]any{"libraryItemUris": []string{uri}}, &res)
 }
 
-// SearchLists returns the albums, playlists and podcasts matching q, the
-// best first, limit of each.
-func SearchLists(q string, limit int) (albums, playlists, podcasts []Playlist, err error) {
-	vars := map[string]any{
+type searchListResults struct {
+	Items []struct {
+		Data gqlEntity `json:"data"`
+	} `json:"items"`
+}
+
+func (f searchListResults) lists() []Playlist {
+	var out []Playlist
+	for _, it := range f.Items {
+		if pl, ok := it.Data.playlist(); ok {
+			out = append(out, pl)
+		}
+	}
+	return out
+}
+
+func searchListVars(q string, limit int) map[string]any {
+	return map[string]any{
 		"searchTerm": q, "offset": 0, "limit": limit, "numberOfTopResults": 5,
 		"includeAudiobooks": false, "includePreReleases": false, "includeAuthors": false,
 	}
-	type found struct {
-		Items []struct {
-			Data gqlEntity `json:"data"`
-		} `json:"items"`
-	}
-	lists := func(f found) []Playlist {
-		var out []Playlist
-		for _, it := range f.Items {
-			if pl, ok := it.Data.playlist(); ok {
-				out = append(out, pl)
-			}
-		}
-		return out
-	}
-	var a, p, s struct {
+}
+
+// SearchAlbums returns the albums matching q, the best first.
+func SearchAlbums(q string, limit int) ([]Playlist, error) {
+	var result struct {
 		SearchV2 struct {
-			AlbumsV2  found `json:"albumsV2"`
-			Playlists found `json:"playlists"`
-			Podcasts  found `json:"podcasts"`
+			Albums searchListResults `json:"albumsV2"`
+		} `json:"searchV2"`
+	}
+	err := query("searchAlbums", searchListVars(q, limit), &result)
+	return result.SearchV2.Albums.lists(), err
+}
+
+// SearchLists returns the albums, playlists and podcasts matching q, the
+// best first, limit of each.
+func SearchLists(q string, limit int) (albums, playlists, podcasts []Playlist, err error) {
+	vars := searchListVars(q, limit)
+	var p, s struct {
+		SearchV2 struct {
+			Playlists searchListResults `json:"playlists"`
+			Podcasts  searchListResults `json:"podcasts"`
 		} `json:"searchV2"`
 	}
 	var errA, errP, errS error
 	var wg sync.WaitGroup
-	wg.Go(func() { errA = query("searchAlbums", vars, &a) })
+	wg.Go(func() { albums, errA = SearchAlbums(q, limit) })
 	wg.Go(func() { errP = query("searchPlaylists", vars, &p) })
 	wg.Go(func() { errS = query("searchPodcasts", vars, &s) })
 	wg.Wait()
-	return lists(a.SearchV2.AlbumsV2), lists(p.SearchV2.Playlists), lists(s.SearchV2.Podcasts), cmp.Or(errA, errP, errS)
+	return albums, p.SearchV2.Playlists.lists(), s.SearchV2.Podcasts.lists(), cmp.Or(errA, errP, errS)
 }

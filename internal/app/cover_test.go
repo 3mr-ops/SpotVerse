@@ -127,3 +127,21 @@ func TestCoverSlidesWithTheSong(t *testing.T) {
 		}
 	}
 }
+
+// Caching the compact disc must preserve the open center and the visible disc face.
+func TestCompactDiscKeepsSpindleCutout(t *testing.T) {
+	const size = 160
+	a := newTestApp()
+	frame := ui.Render(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#123456")).Children(func() {
+			a.styledCover(c, "disc", nil, size, 1, false)
+		})
+	}, size, size, 1)
+	center := frame.RGBAAt(size/2, size/2)
+	if corner := frame.RGBAAt(0, 0); center != corner {
+		t.Fatalf("spindle cutout is %v, want the background %v", center, corner)
+	}
+	if face := frame.RGBAAt(size/2, size/6); face == center {
+		t.Fatal("disc face is missing")
+	}
+}

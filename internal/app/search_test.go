@@ -31,8 +31,8 @@ func TestSearchShortcutAndSuggestions(t *testing.T) {
 	testLanguage(t, "en")
 	a := newTestApp()
 	a.settings.SidebarCollapsed = true
-	a.suggestions.cache = map[string][]spotify.Track{
-		"be": {{ID: "song", Name: "Bésame Mucho"}},
+	a.suggestions.cache = map[string][]searchSuggestion{
+		"be": {{name: "Bésame Mucho", destination: route{page: pageTrack, track: "song"}}},
 	}
 	tt := ui.NewTester(a.view, 1200, 820)
 	tt.Frame()
@@ -135,8 +135,8 @@ func TestSearchFrames(t *testing.T) {
 func TestArabicSearchSuggestionOpensTrack(t *testing.T) {
 	testLanguage(t, "ar")
 	a := newTestApp()
-	a.suggestions.cache = map[string][]spotify.Track{
-		"ليل": {{ID: "night-track", Name: "ليل (Live)", Artists: []spotify.Artist{{Name: "فنان"}}}},
+	a.suggestions.cache = map[string][]searchSuggestion{
+		"ليل": {{name: "ليل (Live)", subtitle: "فنان", destination: route{page: pageTrack, track: "night-track"}}},
 	}
 	view := ui.NewTester(a.view, 1000, 700)
 	view.SetDirection(ui.RightToLeft)
@@ -149,5 +149,92 @@ func TestArabicSearchSuggestionOpensTrack(t *testing.T) {
 	click(t, view, "ليل (Live)")
 	if a.route.page != pageTrack || a.route.track != "night-track" {
 		t.Fatalf("the RTL suggestion opened %+v", a.route)
+	}
+}
+
+// Artist and album names should rank ahead of songs whose credits happen to match.
+func TestSearchSuggestionDirectMatches(t *testing.T) {
+	tracks := []spotify.Track{{ID: "track", Name: "Hits (Live)", Artists: []spotify.Artist{{Name: "Beyoncé"}}}}
+	artists := []spotify.ArtistCard{{ID: "artist", Name: "Beyoncé"}}
+	albums := []spotify.Playlist{{ID: "album", Name: "Hits"}}
+	for _, test := range []struct {
+		query string
+		want  route
+	}{
+		{"beyonce", route{page: pageArtist, artist: "artist"}},
+		{"beyo", route{page: pageArtist, artist: "artist"}},
+		{"hits", route{page: pagePlaylist, playlist: "album"}},
+		{"hits live", route{page: pageTrack, track: "track"}},
+	} {
+		results := rankSuggestions(test.query, tracks, artists, albums)
+		if len(results) == 0 || results[0].destination != test.want {
+			t.Errorf("search %q ranked %+v, want %+v first", test.query, results, test.want)
+		}
+	}
+}
+
+// Selecting an artist suggestion opens the artist page directly.
+func TestSearchSuggestionOpensArtist(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	artist := spotify.ArtistCard{ID: "spotify:artist:beyonce", Name: "Beyoncé"}
+	a.suggestions.cache = map[string][]searchSuggestion{
+		"beyo": rankSuggestions("beyo", nil, []spotify.ArtistCard{artist}, nil),
+	}
+	view := ui.NewTester(a.view, 1000, 700)
+	view.Frame()
+	view.Key(ui.Cmd, ui.KeyK)
+	view.Frame()
+	view.Type("beyo")
+	view.Frame()
+	view.Advance(300 * time.Millisecond)
+	view.Frame()
+	click(t, view, artist.Name)
+	if a.route.page != pageArtist || a.route.artist != artist.ID {
+		t.Fatalf("artist suggestion opened %+v", a.route)
+	}
+}
+
+// A matching song title outranks artist and album names that contain extra words.
+func TestSearchSuggestionsRankByWords(t *testing.T) {
+	artists := []spotify.ArtistCard{{ID: "artist", Name: "Midnight Echo"}}
+	albums := []spotify.Playlist{{ID: "album", Name: "Midnight Drive Deluxe"}}
+	tracks := []spotify.Track{{ID: "song", Name: "Midnight Drive", Artists: []spotify.Artist{{Name: "Night Shift"}}}}
+	for _, query := range []string{"midnight drive", "drive midnight", "midnight drive night shift"} {
+		results := rankSuggestions(query, tracks, artists, albums)
+		if len(results) == 0 || results[0].destination.track != "song" {
+			t.Errorf("%q ranked %+v, want the song first", query, results)
+		}
+	}
+}
+
+// Live Spotify suggestions should return the entity that best matches each query.
+func TestLiveSearchSuggestions(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE to run the public Spotify search smoke test")
+	}
+	spotify.SetIdentity(spotify.Identity{})
+	spotify.SignOut()
+	oldRenew := spotify.RenewGuest
+	spotify.RenewGuest = spotify.AnonymousIdentity
+	defer func() { spotify.RenewGuest = oldRenew; spotify.SignOut() }()
+	for _, test := range []struct {
+		query string
+		page  pageKind
+	}{
+		{"Taylor Swift", pageArtist},
+		{"Blinding Lights", pageTrack},
+		{"Abbey Road", pagePlaylist},
+	} {
+		results, complete := fetchSearchSuggestions(test.query)
+		if !complete || len(results) == 0 {
+			t.Errorf("%q: incomplete Spotify results", test.query)
+			continue
+		}
+		top := results[0]
+		t.Logf("%s -> %s (%s)", test.query, top.name, top.subtitle)
+		if top.destination.page != test.page || searchText(top.name) != searchText(test.query) {
+			t.Errorf("%q: unexpected top suggestion %+v", test.query, top)
+		}
 	}
 }

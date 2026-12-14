@@ -290,50 +290,57 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 		// transform the cached disc without rebuilding those layers each frame.
 		record := ui.Box(c.Key(style)).Fill().Center().Clip().Cache().Rotate(angle)
 		hub := size * 0.038
+		paintFace := func(record ui.Element, hub float32) {
+			record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
+				{Color: ui.Transparent, At: hub/size - 0.002},
+				{Color: white, At: hub/size + 0.002},
+				{Color: white, At: 1},
+			}})
+			record.Draw(func(p *ui.Painter, r ui.Rect) {
+				outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
+				if disc {
+					p.FillConicGradient(r, ui.ConicGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Stops: []ui.GradientStop{
+						{Color: ui.Hex("#a6afb9"), At: 0}, {Color: ui.Hex("#eef5ff"), At: 0.13},
+						{Color: ui.Hex("#b7cfec"), At: 0.23}, {Color: ui.Hex("#c6b8dc"), At: 0.30},
+						{Color: ui.Hex("#a5adb5"), At: 0.47}, {Color: ui.Hex("#f9f9ff"), At: 0.60},
+						{Color: ui.Hex("#b6dce1"), At: 0.70}, {Color: ui.Hex("#e2d9bf"), At: 0.80},
+						{Color: ui.Hex("#a6afb9"), At: 1},
+					}}, r.W/2)
+					groove = ui.Hex("#d5def3").Alpha(0.65)
+				} else {
+					p.Fill(r, outer, r.W/2)
+				}
+				rings := 13
+				if disc {
+					rings = 3
+				}
+				for i := 1; i < rings; i++ {
+					inset := r.W * float32(i) * 0.017
+					p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
+						groove, (r.W-2*inset)/2, 1)
+				}
+			}).Children(func() {
+				label := size * 0.48
+				if disc {
+					label = size * 0.63
+				}
+				ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
+					Children(func() { artImage(c, art, label/2, in) })
+				if disc {
+					ring := size * 0.23
+					ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
+						Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
+				}
+			})
+		}
 		if disc {
 			hub = size * 0.125
+			// Cache the spindle cutout with the CD face. On the rotating
+			// element the mask clips the cached image again on every frame.
+			record.Children(func() { paintFace(ui.Box(c.Key("disc-face")).Fill().Center(), hub) })
+			return
 		}
-		record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
-			{Color: ui.Transparent, At: hub/size - 0.002},
-			{Color: white, At: hub/size + 0.002},
-			{Color: white, At: 1},
-		}})
-		record.Draw(func(p *ui.Painter, r ui.Rect) {
-			outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
-			if disc {
-				p.FillConicGradient(r, ui.ConicGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Stops: []ui.GradientStop{
-					{Color: ui.Hex("#a6afb9"), At: 0}, {Color: ui.Hex("#eef5ff"), At: 0.13},
-					{Color: ui.Hex("#b7cfec"), At: 0.23}, {Color: ui.Hex("#c6b8dc"), At: 0.30},
-					{Color: ui.Hex("#a5adb5"), At: 0.47}, {Color: ui.Hex("#f9f9ff"), At: 0.60},
-					{Color: ui.Hex("#b6dce1"), At: 0.70}, {Color: ui.Hex("#e2d9bf"), At: 0.80},
-					{Color: ui.Hex("#a6afb9"), At: 1},
-				}}, r.W/2)
-				groove = ui.Hex("#d5def3").Alpha(0.65)
-			} else {
-				p.Fill(r, outer, r.W/2)
-			}
-			rings := 13
-			if disc {
-				rings = 3
-			}
-			for i := 1; i < rings; i++ {
-				inset := r.W * float32(i) * 0.017
-				p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
-					groove, (r.W-2*inset)/2, 1)
-			}
-		}).Children(func() {
-			label := size * 0.48
-			if disc {
-				label = size * 0.63
-			}
-			ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
-				Children(func() { artImage(c, art, label/2, in) })
-			if disc {
-				ring := size * 0.23
-				ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
-					Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
-			}
-		})
+		paintFace(record, hub)
 	default:
 		artImage(c, art, 16, in)
 	}

@@ -1,11 +1,14 @@
 package app
 
 import (
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
@@ -13,8 +16,110 @@ type searchSuggestions struct {
 	query   string
 	open    bool
 	timer   *time.Timer
-	results []spotify.Track
-	cache   map[string][]spotify.Track
+	results []searchSuggestion
+	cache   map[string][]searchSuggestion
+}
+
+type searchSuggestion struct {
+	name, subtitle, cover string
+	destination           route
+}
+
+func fetchSearchSuggestions(q string) ([]searchSuggestion, bool) {
+	const limit = 6
+	var tracks []spotify.Track
+	var artists []spotify.ArtistCard
+	var albums []spotify.Playlist
+	var trackErr, artistErr, albumErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { tracks, trackErr = spotify.Search(q, limit) })
+	wg.Go(func() { artists, artistErr = spotify.SearchArtists(q, limit) })
+	wg.Go(func() { albums, albumErr = spotify.SearchAlbums(q, limit) })
+	wg.Wait()
+	return rankSuggestions(q, tracks, artists, albums), trackErr == nil && artistErr == nil && albumErr == nil
+}
+
+func rankSuggestions(q string, tracks []spotify.Track, artists []spotify.ArtistCard, albums []spotify.Playlist) []searchSuggestion {
+	var results []searchSuggestion
+	for _, artist := range artists {
+		results = append(results, searchSuggestion{artist.Name, "Artist", artist.Avatar, route{page: pageArtist, artist: artist.ID}})
+	}
+	for _, album := range albums {
+		results = append(results, searchSuggestion{album.Name, "Album", album.CoverURL, route{page: pagePlaylist, playlist: album.ID}})
+	}
+	for _, track := range rankSearchTracks(q, tracks) {
+		results = append(results, searchSuggestion{track.Name, track.ArtistNames(), track.Album.PicURL, route{page: pageTrack, track: track.ID}})
+	}
+
+	query := searchText(q)
+	terms := strings.Fields(query)
+	artistInCredits := slices.ContainsFunc(tracks, func(track spotify.Track) bool {
+		return slices.ContainsFunc(track.Artists, func(artist spotify.Artist) bool { return searchText(artist.Name) == query })
+	})
+	score := func(result searchSuggestion) int {
+		name := searchText(result.name)
+		if query == "" {
+			return 0
+		}
+		if name == query {
+			switch result.destination.page {
+			case pageArtist:
+				// Artist names can collide with popular song and album titles.
+				if artistInCredits {
+					return 70
+				}
+				return 64
+			case pageTrack:
+				if len(tracks) > 0 && result.destination.track == tracks[0].ID {
+					return 68
+				}
+			}
+			return 65
+		}
+		if result.destination.page == pageTrack {
+			credit := searchText(result.subtitle)
+			if name+" "+credit == query || credit+" "+name == query {
+				return 60
+			}
+		}
+		if strings.HasPrefix(name, query) {
+			return 50
+		}
+		words := strings.Fields(name)
+		if len(words) == len(terms) && !slices.ContainsFunc(terms, func(term string) bool { return !slices.Contains(words, term) }) {
+			return 55
+		}
+		if !slices.ContainsFunc(terms, func(term string) bool {
+			return !slices.ContainsFunc(words, func(word string) bool { return strings.HasPrefix(word, term) })
+		}) {
+			return 40
+		}
+		if result.destination.page == pageTrack {
+			words = append(words, strings.Fields(searchText(result.subtitle))...)
+			if !slices.ContainsFunc(terms, func(term string) bool { return !slices.Contains(words, term) }) {
+				return 30
+			}
+			// Keep Spotify's track ordering as a fallback for fuzzy matches.
+			return 1
+		}
+		return 0
+	}
+	type rankedSuggestion struct {
+		result searchSuggestion
+		score  int
+	}
+	ranked := make([]rankedSuggestion, 0, len(results))
+	for _, result := range results {
+		if relevance := score(result); relevance > 0 {
+			ranked = append(ranked, rankedSuggestion{result, relevance})
+		}
+	}
+	slices.SortStableFunc(ranked, func(a, b rankedSuggestion) int { return b.score - a.score })
+	visible := make([]searchSuggestion, 0, min(6, len(ranked)))
+	for _, item := range ranked[:min(6, len(ranked))] {
+		visible = append(visible, item.result)
+	}
+	return visible
 }
 
 func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
@@ -28,16 +133,14 @@ func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
 		}
 		if _, cached := s.cache[q]; !cached && a.win != nil {
 			s.timer = time.AfterFunc(160*time.Millisecond, func() {
-				results, err := spotify.Search(q, 6)
-				if err != nil {
-					return
-				}
-				results = rankSearchTracks(q, results)
+				results, complete := fetchSearchSuggestions(q)
 				a.post(func() {
-					if s.cache == nil || len(s.cache) >= 32 {
-						s.cache = make(map[string][]spotify.Track)
+					if complete {
+						if s.cache == nil || len(s.cache) >= 32 {
+							s.cache = make(map[string][]searchSuggestion)
+						}
+						s.cache[q] = results
 					}
-					s.cache[q] = results
 					if s.query == q {
 						s.results = results
 					}
@@ -59,27 +162,29 @@ func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
 		panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(5, 0, 0, 0).
 			Width(max(230, field.Bounds().W)).Padding(5).Gap(2).Radius(12).Background(pop.fill).
 			Border(0.5, pop.edge).Transition(popoverTransition)
-		for i := range s.results[:min(6, len(s.results))] {
-			tr := &s.results[i]
-			row := ui.ButtonBase(c.Key(tr.ID)).KeepFocus().Height(44).PaddingX(9).Radius(7).Gap(8).
-				AlignItems(ui.Center).Justify(ui.Start).Label(tr.Name)
+		for _, result := range s.results {
+			row := ui.ButtonBase(c.Key(result.destination)).KeepFocus().Height(44).PaddingX(9).Radius(7).Gap(8).
+				AlignItems(ui.Center).Justify(ui.Start).Label(result.name)
 			if row.Hovered() {
 				row.Background(a.pal.hover)
 			}
 			row.Children(func() {
 				if a.art != nil {
-					a.cover(c, tr.Album.PicURL, 80, 32, 5).Shrink(0)
+					a.cover(c, result.cover, 80, 32, 5).Shrink(0)
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, tr.Name).Direction(lyricDirection(tr.Name)).FillWidth().TextAlign(ui.Start).FontSize(13).SingleLine()
-					artist := tr.ArtistNames()
-					ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(11).TextColor(a.pal.muted).SingleLine()
+					ui.Text(c, result.name).Direction(lyricDirection(result.name)).FillWidth().TextAlign(ui.Start).FontSize(13).SingleLine()
+					subtitle := result.subtitle
+					if result.destination.page != pageTrack {
+						subtitle = l10n.T(subtitle)
+					}
+					ui.Text(c, subtitle).Direction(lyricDirection(subtitle)).FillWidth().TextAlign(ui.Start).FontSize(11).TextColor(a.pal.muted).SingleLine()
 				})
 			})
 			if row.Clicked() {
 				s.open = false
-				a.query = tr.Name
-				a.open(route{page: pageTrack, track: tr.ID})
+				a.query = result.name
+				a.open(result.destination)
 			}
 		}
 	})
