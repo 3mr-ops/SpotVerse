@@ -11,7 +11,7 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 
 ## Features
 
-- Synchronized lyrics with fallback providers, translated subtitles, and an optional Focused style with flowing word and letter animation.
+- Synchronized lyrics with fallback providers, translated subtitles, and an optional Focused style with eased word glow and scaling.
 - Desktop lyrics with a song and artist header, plus a configurable taskbar player and mini player.
 - Themes with cover-art colors, Liquid Glass, and alternate Now Playing artwork.
 - Smart Shuffle recommendations, search suggestions, a customizable sidebar, and optional local listening stats.

@@ -69,14 +69,18 @@ func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label
 }
 
 func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string, active bool) ui.Element {
-	if !active {
-		return iconButton(c, icon, size, color, label)
-	}
 	b := roundButton(c, size, color, label)
+	target := float32(0)
+	if active {
+		target = 1
+	}
+	glow := b.AnimateTo("active-icon-glow", target, ui.Snappy)
 	b.Children(func() {
-		ui.Box(c).Absolute().Size(size+6, size+6).Radius(999).
-			Background(color.Alpha(0.22)).Shadow(0, 0, 9, 0, color.Alpha(0.42))
-		ui.Icon(c, icon).Size(size, size)
+		if glow > 0.01 {
+			ui.Icon(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
+				TextColor(color.Alpha(0.75 * glow)).Blur(3).PassThrough()
+		}
+		ui.Icon(c.Key("icon"), icon).Size(size, size)
 	})
 	return b
 }

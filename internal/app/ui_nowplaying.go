@@ -3,14 +3,12 @@ package app
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-	"github.com/go-text/typesetting/segmenter"
 	"golang.org/x/text/unicode/bidi"
 
 	"vinyl/internal/l10n"
@@ -443,53 +441,6 @@ func smoothWordRamp(t float32) float32 {
 	return t * t * t * (10 + t*(-15+6*t))
 }
 
-func lyricLetterWave(progress float32, index, count int) float32 {
-	delay := 0.46 * float32(index) / float32(max(1, count-1))
-	t := (progress - delay) / 0.54
-	if t < 0.5 {
-		return smoothWordRamp(t * 2)
-	}
-	return 1 - smoothWordRamp((t-0.5)*2)
-}
-
-// Inline transforms move shaped glyph clusters without inserting spaces or
-// changing the text used for wrapping and bidi. Joining scripts get less lift.
-func focusedLyricWord(c *ui.Context, text string, ink ui.Color, progress, emphasis float32) {
-	base := text
-	var clusters [][]rune
-	if progress > 0 && progress < 1 {
-		var seg segmenter.Segmenter
-		seg.Init([]rune(strings.TrimRightFunc(text, unicode.IsSpace)))
-		for it := seg.GraphemeIterator(); it.Next(); {
-			clusters = append(clusters, it.Grapheme().Text)
-		}
-		if len(clusters) > 1 {
-			base = ""
-		}
-	}
-	word := ui.Text(c, base).TextColor(ink)
-	if emphasis > 0 {
-		scale := 1 + 0.11*emphasis
-		word.Translate(0, -3.5*emphasis).Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
-	}
-	if len(clusters) < 2 {
-		return
-	}
-	lift := float32(4.5)
-	if lyricDirection(text) == ui.RightToLeft {
-		lift = 1.8
-	}
-	word.Children(func() {
-		for i, cluster := range clusters {
-			ui.Text(c.Key(i), string(cluster)).Translate(0, -lift*lyricLetterWave(progress, i, len(clusters)))
-		}
-		trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
-		if len(trimmed) < len(text) {
-			ui.Text(c.Key("space"), text[len(trimmed):])
-		}
-	})
-}
-
 func lyricDirection(text string) ui.Direction {
 	for _, r := range text {
 		props, _ := bidi.LookupRune(r)
@@ -657,8 +608,11 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 											releaseBefore = nextLine
 										}
 										emphasis := sungWordEmphasis(pos, wd, releaseBefore)
-										progress := float32(pos-wd.Start) / float32(max(220*time.Millisecond, wd.End-wd.Start))
-										focusedLyricWord(c.Key(wi), wd.Text, white.Alpha(opacity), progress, emphasis)
+										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
+										if emphasis > 0 {
+											scale := 1 + 0.11*emphasis
+											word.Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
+										}
 									} else {
 										ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
 									}

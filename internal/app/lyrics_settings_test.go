@@ -250,21 +250,3 @@ func TestFocusedLyricTimingForPlainText(t *testing.T) {
 		t.Fatal("a redraw regenerated the timing")
 	}
 }
-
-// The lift travels from the first grapheme to the last and settles smoothly.
-func TestFocusedLyricWaveTravelsThroughArabicWord(t *testing.T) {
-	if lyricLetterWave(0.27, 0, 3) < 0.99 || lyricLetterWave(0.27, 2, 3) != 0 ||
-		lyricLetterWave(0.73, 2, 3) < 0.99 || lyricLetterWave(0.73, 0, 3) != 0 ||
-		lyricLetterWave(1, 2, 3) > 0.0001 {
-		t.Fatal("letter wave did not travel in logical reading order")
-	}
-	view := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth().Padding(24).Background(ui.Hex("#222033")).Children(func() {
-			ui.RichText(c).Direction(ui.RightToLeft).FillWidth().FontSize(54).Children(func() {
-				focusedLyricWord(c.Key(0), "سَمِعَ ", white, 0.5, 0.65)
-				ui.Text(c.Key(1), "الكلمات").TextColor(white)
-			})
-		})
-	}, 500, 140)
-	saveTestFrame(t, view, "focused-arabic-letter-wave.png")
-}
