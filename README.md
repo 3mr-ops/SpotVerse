@@ -15,6 +15,7 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 - Desktop lyrics with a song and artist header, plus a configurable taskbar player and mini player.
 - Themes with cover-art colors, Liquid Glass, and alternate Now Playing artwork.
 - Smart Shuffle recommendations, search suggestions, a customizable sidebar, and optional local listening stats.
+- all types of customization, from themes to lyrics to visualizers to colrors to liquid glass, all in one software.
 
 ## Screenshots
 
@@ -31,5 +32,6 @@ SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://g
 ## Source and credits
 
 The original MySpotify project and its contributors provide the foundation. SpotVerse credits include **Discord: 0amr**.
+for any problems/suggestions feel free to start a ticket. or hit me up via discord @0amr
 
 SpotVerse is released under the [AGPL-3.0 license](LICENSE). Third-party notices are in [licenses](licenses). Spotify is unaffiliated with this project.
