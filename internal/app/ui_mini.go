@@ -190,9 +190,10 @@ func (a *app) miniView(c *ui.Context) {
 					if tr != nil {
 						title = tr.Name
 					}
-					ui.Text(c, title).FontSize(15).FontWeight(700).SingleLine()
+					ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(15).FontWeight(700).SingleLine()
 					if tr != nil {
-						ui.Text(c, tr.ArtistNames()).FontSize(12).TextColor(pal.muted).SingleLine()
+						artist := tr.ArtistNames()
+						ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(12).TextColor(pal.muted).SingleLine()
 					}
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Gap(5).AlignItems(ui.Center).Children(func() {

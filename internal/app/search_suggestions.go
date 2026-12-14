@@ -71,8 +71,9 @@ func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
 					a.cover(c, tr.Album.PicURL, 80, 32, 5).Shrink(0)
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, tr.Name).FontSize(13).SingleLine()
-					ui.Text(c, tr.ArtistNames()).FontSize(11).TextColor(a.pal.muted).SingleLine()
+					ui.Text(c, tr.Name).Direction(lyricDirection(tr.Name)).FillWidth().TextAlign(ui.Start).FontSize(13).SingleLine()
+					artist := tr.ArtistNames()
+					ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(11).TextColor(a.pal.muted).SingleLine()
 				})
 			})
 			if row.Clicked() {

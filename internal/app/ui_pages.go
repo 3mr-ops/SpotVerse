@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -159,7 +160,7 @@ func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float3
 
 // coverPlayButton plays a playlist from its card, without opening it.
 func (a *app) coverPlayButton(c *ui.Context, id string, shown bool) {
-	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
+	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).End(10).Size(38, 38).Radius(999).Center().
 		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label(l10n.T("Play")).FocusRing(false).
 		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
 	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
@@ -271,7 +272,19 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 					// The latest episodes list; the podcast has them all.
 					n = max(n, pl.TrackCount)
 				}
-				ui.Text(c, l10n.Count(countKey, n)).FontSize(13).TextColor(p.muted).Shrink(0)
+				summary := l10n.Count(countKey, n)
+				if countKey == "songCount" {
+					var total time.Duration
+					for i := range pl.Tracks {
+						total += max(0, pl.Tracks[i].Length())
+					}
+					if total >= time.Minute {
+						summary += " · " + listened(total)
+					} else if total > 0 {
+						summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
+					}
+				}
+				ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
 			})
 			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)

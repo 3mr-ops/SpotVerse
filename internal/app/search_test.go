@@ -130,3 +130,24 @@ func TestSearchFrames(t *testing.T) {
 		f.Close()
 	}
 }
+
+// Choosing a mixed-script suggestion from an RTL search opens the right track.
+func TestArabicSearchSuggestionOpensTrack(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	a.suggestions.cache = map[string][]spotify.Track{
+		"ليل": {{ID: "night-track", Name: "ليل (Live)", Artists: []spotify.Artist{{Name: "فنان"}}}},
+	}
+	view := ui.NewTester(a.view, 1000, 700)
+	view.SetDirection(ui.RightToLeft)
+	click(t, view, "بحث")
+	view.Type("ليل")
+	view.Frame()
+	view.Advance(300 * time.Millisecond)
+	view.Frame()
+	saveTestFrame(t, view, "ar-search-suggestions.png")
+	click(t, view, "ليل (Live)")
+	if a.route.page != pageTrack || a.route.track != "night-track" {
+		t.Fatalf("the RTL suggestion opened %+v", a.route)
+	}
+}

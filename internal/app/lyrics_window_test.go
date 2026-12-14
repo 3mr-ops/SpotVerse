@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/lyrics"
+	"vinyl/internal/spotify"
 )
 
 // An Arabic sidebar search stays below the Windows title-bar buttons.
@@ -106,6 +107,7 @@ func TestArabicMiniPlayerSeek(t *testing.T) {
 func TestArabicMiniPlayerTabs(t *testing.T) {
 	testLanguage(t, "ar")
 	a, _, _ := playingApp()
+	a.pl.Cue([]spotify.Track{{ID: "preview", Name: "ليل (Live)", Artists: []spotify.Artist{{Name: "فنان"}}, Duration: 200000}})
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]سطر للتجربة", "", ""))
 	view := ui.NewTester(a.miniView, 440, 348)
 	view.SetDirection(ui.RightToLeft)
@@ -113,6 +115,7 @@ func TestArabicMiniPlayerTabs(t *testing.T) {
 	if view.HasText("الكلمات") {
 		t.Fatal("mini player tabs are visible before opening the gear")
 	}
+	saveTestFrame(t, view, "ar-mini-player.png")
 	click(t, view, "الإعدادات")
 	view.Advance(300 * time.Millisecond)
 	view.Frame()

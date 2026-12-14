@@ -186,3 +186,30 @@ func TestTaskbarPauseVisibility(t *testing.T) {
 		t.Fatal("idle visibility setting was ignored")
 	}
 }
+
+// Arabic labels and titles leave the timeline direction and seek input in sync.
+func TestArabicTaskbarTimeline(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	a.settings.TaskbarMode = "timeline"
+	a.pl.Cue([]spotify.Track{{ID: "night", Name: "ليل (Live)", Artists: []spotify.Artist{{Name: "فنان"}}, Duration: 180000}})
+	view := ui.NewTester(a.taskbarView, 344, 40)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	saveTestFrame(t, view, "ar-taskbar-timeline.png")
+	slider, ok := view.AccessByRole(ui.RoleSlider, "تقدّم التشغيل")
+	if !ok {
+		t.Fatal("Arabic timeline has no seek control")
+	}
+	var seek time.Duration
+	a.pl.Control = func(action string, value any) bool {
+		if action == "seek" {
+			seek = value.(time.Duration)
+		}
+		return true
+	}
+	view.ClickAt(slider.Bounds.X+slider.Bounds.W*0.75, slider.Bounds.Y+slider.Bounds.H/2)
+	if seek < 117*time.Second || seek > 153*time.Second {
+		t.Fatalf("the RTL taskbar timeline sought to %v", seek)
+	}
+}

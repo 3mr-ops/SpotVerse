@@ -110,3 +110,44 @@ func colloquialArabic(original, translated string) string {
 	}
 	return translated
 }
+
+var trailingVocalAdlib = regexp.MustCompile(`(?s)^(.*?)[[:space:]]*(\([^()]*\)|\[[^\[\]]*\])([.!?…[:space:]]*)$`)
+
+// Send the lyric and the nonlexical backing vocal through separate paths.
+func splitArabicVocalAdlib(text string) (body, adlib string) {
+	match := trailingVocalAdlib.FindStringSubmatch(text)
+	if match == nil || strings.TrimSpace(match[1]) == "" || !standaloneAdlib.MatchString(match[2]) {
+		return text, ""
+	}
+	parts := strings.FieldsFunc(strings.ToLower(match[2]), func(r rune) bool {
+		return r < 'a' || r > 'z'
+	})
+	for i, part := range parts {
+		switch {
+		case strings.HasPrefix(part, "ye"):
+			parts[i] = "إيه"
+		case strings.HasPrefix(part, "hm"), strings.HasPrefix(part, "mm"):
+			parts[i] = "همم"
+		default:
+			parts[i] = "آه"
+		}
+	}
+	return strings.TrimSpace(match[1]) + strings.TrimSpace(match[3]), " (" + strings.Join(parts, "، ") + ")"
+}
+
+var arabicSlangInput = regexp.MustCompile(`(?i)\bmosh[ -]?pit\b|\bice on (?:me|my (?:wrist|neck))\b`)
+
+func arabicLyricInput(text string) string {
+	return arabicSlangInput.ReplaceAllStringFunc(text, func(phrase string) string {
+		switch strings.ToLower(phrase) {
+		case "ice on my wrist":
+			return "diamonds on my wrist"
+		case "ice on my neck":
+			return "diamonds around my neck"
+		case "ice on me":
+			return "diamonds I am wearing"
+		default:
+			return "crowd dancing wildly near the stage"
+		}
+	})
+}

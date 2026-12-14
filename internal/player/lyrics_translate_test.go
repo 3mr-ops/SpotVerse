@@ -90,3 +90,30 @@ func TestArabicCapesBeforeProviderTranslation(t *testing.T) {
 		t.Fatalf("split lines: %+v", split)
 	}
 }
+
+// Filler vocals stay separate while contextual slang goes through as its intended meaning.
+func TestArabicTranslationSeparatesAdlibsAndContextualSlang(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Text []string `json:"q"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
+			!slices.Equal(req.Text, []string{"I have diamonds I am wearing!", "We jumped into the crowd dancing wildly near the stage"}) {
+			t.Errorf("unexpected translation input: %q, %v", req.Text, err)
+			http.Error(w, "unexpected input", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprint(w, `{"translatedText":["لابس ألماس!","نطّينا بين الناس اللي عم ترقص قدّام المسرح"]}`)
+	}))
+	defer server.Close()
+	lines := []lyrics.Line{
+		{Text: "I have ice on me (yeah, oh)!", At: time.Second},
+		{Text: "(yeah)"},
+		{Text: "We jumped into the moshpit"},
+	}
+	(LyricsOptions{Language: "ar", Endpoint: server.URL}).TranslateLines(lines)
+	if lines[0].Translation != "لابس ألماس! (إيه، آه)" || lines[0].At != time.Second ||
+		lines[1].Translation != "" || lines[2].Translation != "نطّينا بين الناس اللي عم ترقص قدّام المسرح" {
+		t.Fatalf("unexpected translations: %+v", lines)
+	}
+}

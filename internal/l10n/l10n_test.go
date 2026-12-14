@@ -20,7 +20,13 @@ func TestArabicMessages(t *testing.T) {
 	if got := T("Lyrics"); got != "الكلمات" {
 		t.Fatalf("Arabic lyrics label = %q", got)
 	}
-	if got := T("Search failed. Please try again later."); got != "Search failed. Please try again later." {
+	if got := T("Search failed. Please try again later."); got != "تعذّر البحث. حاول مرة أخرى لاحقًا." {
+		t.Fatalf("Arabic search failure = %q", got)
+	}
+	if got := Count("songCount", 2); got != "أغنيتان" {
+		t.Fatalf("Arabic dual count = %q", got)
+	}
+	if got := T("Uncatalogued test label"); got != "Uncatalogued test label" {
 		t.Fatalf("Arabic fallback label = %q", got)
 	}
 }

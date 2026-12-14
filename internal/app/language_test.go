@@ -318,6 +318,11 @@ func languageFrames(t *testing.T, dir, lang string) {
 		}
 		tt.SetDark(true)
 		save("settings-dark")
+		if lang == "ar" {
+			a.settingsSection = settingsTaskbar
+			a.pageScroll = ui.ScrollState{}
+			save("taskbar-settings")
+		}
 		a.pl.Cue([]spotify.Track{{ID: "preview", Name: "A song with a longer title", Artists: []spotify.Artist{{Name: "Original Artist"}}, Duration: 200000}})
 		a.nowPlaying, a.npPane = true, paneLyrics
 		if lang == "ar" {

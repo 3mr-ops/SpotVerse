@@ -39,12 +39,27 @@ func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
 	}
 	text := make([]string, 0, len(lines))
 	ends := make([]int, len(lines))
+	bodies := make([]string, len(lines))
+	adlibs := make([]string, len(lines))
 	for i, line := range lines {
 		if fixed[i] {
 			ends[i] = len(text)
 			continue
 		}
-		input := line.Text
+		if standaloneAdlib.MatchString(line.Text) {
+			fixed[i], lines[i].Translation = true, ""
+			ends[i] = len(text)
+			continue
+		}
+		body := line.Text
+		if o.Language == "ar" {
+			body, adlibs[i] = splitArabicVocalAdlib(body)
+		}
+		bodies[i] = body
+		input := body
+		if o.Language == "ar" {
+			input = arabicLyricInput(input)
+		}
 		if o.Language == "en" {
 			input = englishLyricInput(input)
 		}
@@ -123,14 +138,10 @@ func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
 		}
 		translated := translation.String()
 		start = end
-		if standaloneAdlib.MatchString(lines[i].Text) {
-			lines[i].Translation = ""
-			continue
+		if o.Language == "ar" && strings.TrimSpace(translated) != "" && translated != bodies[i] {
+			translated = colloquialArabic(bodies[i], translated) + adlibs[i]
 		}
-		if o.Language == "ar" && strings.TrimSpace(translated) != "" && translated != lines[i].Text {
-			translated = colloquialArabic(lines[i].Text, translated)
-		}
-		if translated = strings.TrimSpace(translated); translated != lines[i].Text {
+		if translated = strings.TrimSpace(translated); translated != lines[i].Text && translated != bodies[i] {
 			lines[i].Translation = translated
 		}
 	}

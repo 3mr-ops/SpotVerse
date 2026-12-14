@@ -318,9 +318,9 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 						})
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(0).Justify(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(13).FontWeight(650).TextColor(foreground).SingleLine()
+					ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(13).FontWeight(650).TextColor(foreground).SingleLine()
 					if mode != "minimal" && artist != "" && height >= 32 {
-						ui.Text(c, artist).FontSize(10.5).TextColor(muted).SingleLine()
+						ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(10.5).TextColor(muted).SingleLine()
 					}
 				})
 			})
@@ -426,7 +426,7 @@ func (a *app) taskbarTimeline(c *ui.Context, style taskbarStyle, title string, w
 	timeline := ui.Column(c.Key("timeline")).Grow(1).MinWidth(0).PaddingX(4).Gap(0).Justify(ui.Center)
 	timeline.Children(func() {
 		if height >= 32 {
-			ui.Text(c, title).FontSize(11).FontWeight(700).TextColor(style.ink).SingleLine()
+			ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(11).FontWeight(700).TextColor(style.ink).SingleLine()
 		}
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 			at := clock(a.pl.Position())
