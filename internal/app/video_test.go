@@ -26,19 +26,19 @@ func TestMVButtonTurnsVideosOnAndOff(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if _, ok := tt.Find("播放 MV"); ok {
+	if _, ok := tt.Find("Play MV"); ok {
 		t.Fatal("MV offered for a song without one")
 	}
 	a.pl.SetMedia(&spotify.Media{Video: "160a9d67"})
 	tt.Frame()
-	if err := tt.Click("播放 MV"); err != nil {
+	if err := tt.Click("Play MV"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !a.pl.VideoOn() {
 		t.Fatal("music videos did not turn on")
 	}
-	if err := tt.Click("关闭 MV"); err != nil {
+	if err := tt.Click("Close MV"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -178,13 +178,13 @@ func TestMVShowsTheLyricsAsSubtitles(t *testing.T) {
 	}
 	tt.Move(600, 300)
 	tt.Frame()
-	if err := tt.Click("隐藏歌词"); err != nil {
+	if err := tt.Click("Hide Lyrics"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := line("I'm on my way"); ok || a.settings.MVLyrics {
 		t.Fatal("the subtitles stay, turned off")
 	}
-	if err := tt.Click("显示歌词"); err != nil {
+	if err := tt.Click("Show Lyrics"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := line("I'm on my way"); !ok {
@@ -307,12 +307,12 @@ func TestMVInThePlayerBar(t *testing.T) {
 	a.pl.Cue([]spotify.Track{{ID: "1", Name: "APT.", Duration: 170000}})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if _, ok := tt.Find("播放 MV"); ok {
+	if _, ok := tt.Find("Play MV"); ok {
 		t.Fatal("a song without a video offers one")
 	}
 	a.pl.SetMedia(&spotify.Media{Video: "video"})
 	tt.Frame()
-	if err := tt.Click("播放 MV"); err != nil {
+	if err := tt.Click("Play MV"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -322,7 +322,7 @@ func TestMVInThePlayerBar(t *testing.T) {
 	a.nowPlaying = false
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("关闭 MV"); err != nil {
+	if err := tt.Click("Close MV"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -343,12 +343,12 @@ func TestMVTagsInTrackLists(t *testing.T) {
 	a.route = route{page: pagePlaylist, playlist: "42"}
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	tag, ok := tt.Find("播放 MV")
+	tag, ok := tt.Find("Play MV")
 	row, _ := tt.Find("APT.")
 	if !ok || tag.Y < row.Y || tag.Y+tag.H > row.Y+row.H {
 		t.Fatalf("the mark is at %v, the song with a video at %v", tag, row)
 	}
-	if err := tt.Click("播放 MV"); err != nil {
+	if err := tt.Click("Play MV"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -379,7 +379,7 @@ func TestMVHasTheQueueBesideIt(t *testing.T) {
 	}
 	frame()
 	video, _ := tt.Find("Video")
-	queue, ok := tt.Find("Queue [2]")
+	queue, ok := tt.Find("Queue")
 	if !ok || video.W >= 1200 || queue.X < video.X+video.W {
 		t.Fatalf("the queue at %v, the video at %v", queue, video)
 	}

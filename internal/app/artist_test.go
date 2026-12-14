@@ -59,17 +59,18 @@ func TestArtistNameInRowOpensTheirPage(t *testing.T) {
 
 // A song's menu opens the page of each of its artists, and its album's.
 func TestSongMenuOpensArtistAndAlbum(t *testing.T) {
+	testLanguage(t, "en")
 	a := artistApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("孤勇者"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Play next", "Add to queue", "Start radio", "-", "Copy song name", "Copy song and artist", "-", "Copy link", "-", "Go to song", "Show credits", "查看歌手：陳奕迅", "查看歌手：合唱团", "查看专辑：孤勇者", "-", "Add to playlist"}
+	want := []string{"Play next", "Add to queue", "Start radio", "-", "Copy song name", "Copy song and artist", "-", "Copy link", "-", "Go to song", "Show credits", "Go to artist: 陳奕迅", "Go to artist: 合唱团", "Go to album: 孤勇者", "-", "Add to playlist"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("the menu shows %q, want %q", got, want)
 	}
-	if err := tt.ChooseMenuItem("查看歌手：合唱团"); err != nil {
+	if err := tt.ChooseMenuItem("Go to artist: 合唱团"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

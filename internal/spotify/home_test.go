@@ -71,9 +71,9 @@ func TestHomeFeedKeepsSpotifysSections(t *testing.T) {
 	want := []string{
 		// The album twice is once; the feed's card of the same title joins it.
 		"热门专辑与单曲|spotify:section:mixed|30|[spotify:album:a1 spotify:artist:x spotify:playlist:37i9dQZF1E3mix spotify:album:a2]",
-		"最近播放|spotify:section:recent|1|[spotify:playlist:p1]",
+		"Recently played|spotify:section:recent|1|[spotify:playlist:p1]",
 		"你可能喜欢的单集||1|[spotify:episode:e1]",
-		"更多推荐||1|[spotify:playlist:p2]",
+		"More recommendations||1|[spotify:playlist:p2]",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("sections\n got %q\nwant %q", got, want)

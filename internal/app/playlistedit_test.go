@@ -198,6 +198,7 @@ func TestCreatePlaylistForSong(t *testing.T) {
 // Renaming a playlist from the sidebar's menu shows its new name at once,
 // and asks Spotify to rename it.
 func TestRenamePlaylist(t *testing.T) {
+	testLanguage(t, "en")
 	type rename struct{ id, name string }
 	calls := make(chan rename, 1)
 	renamePlaylist = func(id, name string) error { calls <- rename{id, name}; return nil }
@@ -218,7 +219,7 @@ func TestRenamePlaylist(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("助眠")
-	if err := tt.Click("Save [2]"); err != nil {
+	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

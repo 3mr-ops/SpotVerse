@@ -105,11 +105,11 @@ func TestLoadSettingsLanguageValidation(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`{"language":"zh-Hant"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"language":"ar"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadSettings().Language; got != "zh-Hant" {
-		t.Fatalf("valid zh-Hant loaded as %q", got)
+	if got := loadSettings().Language; got != "ar" {
+		t.Fatalf("valid Arabic loaded as %q", got)
 	}
 	if err := os.WriteFile(path, []byte(`{"language":"xx-Invalid"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -126,28 +126,22 @@ func TestLoadSettingsLanguageValidation(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"language":""}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadSettings().Language; got != "" {
-		t.Fatalf("explicit system language loaded as %q", got)
+	if got := loadSettings().Language; got != "en" {
+		t.Fatalf("legacy system language loaded as %q, want English", got)
 	}
 }
 
-// Traditional Chinese dates, compact counts, and media actions keep Chinese formatting with zh-Hant terms.
-func TestTraditionalChineseFormatting(t *testing.T) {
-	testLanguage(t, "zh-Hant")
+// Arabic release dates and daily headings use Arabic month and weekday names.
+func TestArabicDateFormatting(t *testing.T) {
+	testLanguage(t, "ar")
 	day := time.Date(2026, time.November, 10, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct{ got, want string }{
-		{shortDate(day, false), "11月10日"}, {shortDate(day, true), "2026年11月10日"},
-		{dailyMonth(day), "11月 · 星期二"}, {dailyDate(day), "11月10日 星期二"},
-		{plays(12000), "1萬"}, {plays(120000000), "1.2億"},
-		{mvAction("Play", "影片"), "播放影片"}, {mvAction("Play", "MV"), "播放 MV"},
-		{dailyArtists([]spotify.Track{
-			{Artists: []spotify.Artist{{Name: "周杰倫"}}},
-			{Artists: []spotify.Artist{{Name: "林俊傑"}}},
-		}), "周杰倫、林俊傑 等 2 首"},
-	} {
-		if tc.got != tc.want {
-			t.Errorf("got %q, want %q", tc.got, tc.want)
+	for _, got := range []string{shortDate(day, false), shortDate(day, true), dailyDate(day), dailyMonth(day)} {
+		if !strings.Contains(got, "نوفمبر") || strings.Contains(got, "月") {
+			t.Errorf("date %q does not use the Arabic month", got)
 		}
+	}
+	if got := dailyDate(day); !strings.Contains(got, "الثلاثاء") {
+		t.Errorf("date %q misses the Arabic weekday", got)
 	}
 }
 
@@ -196,7 +190,7 @@ func TestHomeCacheLanguage(t *testing.T) {
 	a.homeSections = testSections(1)
 	a.mine = []spotify.Playlist{{ID: "spotify:playlist:mine", Name: "我的原名"}}
 	a.keepHome()
-	testLanguage(t, "en")
+	testLanguage(t, "ar")
 	b := newTestApp()
 	b.homeFile = a.homeFile
 	b.restoreHome()
@@ -207,8 +201,7 @@ func TestHomeCacheLanguage(t *testing.T) {
 		t.Fatal("restored headings from the previous language")
 	}
 
-	// Legacy empty-language home snapshots only restore headings under zh-CN,
-	// never under zh-TW, while preserving account profile and library lists.
+	// A snapshot without a locale keeps profile and library data only.
 	legacy, err := json.Marshal(homeSnapshot{
 		Profile:  a.profile,
 		Sections: testSections(1),
@@ -220,22 +213,12 @@ func TestHomeCacheLanguage(t *testing.T) {
 	if err := os.WriteFile(a.homeFile, legacy, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	testLanguage(t, "zh-Hant")
-	tw := newTestApp()
-	tw.homeFile = a.homeFile
-	tw.restoreHome()
-	if tw.profile == nil || len(tw.mine) != 1 || tw.mine[0].Name != "我的原名" {
-		t.Fatal("account data was lost or renamed on legacy cache under zh-TW")
-	}
-	if len(tw.homeSections) != 0 {
-		t.Fatal("restored legacy empty-language headings under zh-TW")
-	}
 	testLanguage(t, "en")
-	cn := newTestApp()
-	cn.homeFile = a.homeFile
-	cn.restoreHome()
-	if len(cn.homeSections) != 1 {
-		t.Fatalf("legacy empty-language headings under zh-CN: got %d, want 1", len(cn.homeSections))
+	restored := newTestApp()
+	restored.homeFile = a.homeFile
+	restored.restoreHome()
+	if restored.profile == nil || len(restored.mine) != 1 || restored.mine[0].Name != "我的原名" || len(restored.homeSections) != 0 {
+		t.Fatal("legacy cache lost account data or restored headings of unknown language")
 	}
 }
 

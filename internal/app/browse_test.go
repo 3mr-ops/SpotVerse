@@ -12,6 +12,7 @@ import (
 // A tile of the browse page opens its category, whose rows show a row of
 // cards each, all of them on asking.
 func TestBrowseCategory(t *testing.T) {
+	testLanguage(t, "en")
 	asked := make(chan string, 1)
 	real := categoryDetail
 	categoryDetail = func(uri string) (*spotify.CategoryPage, error) { asked <- uri; return nil, spotify.ErrNotFound }
@@ -39,14 +40,14 @@ func TestBrowseCategory(t *testing.T) {
 	}
 	a.catPages = map[string]*spotify.CategoryPage{pop: {Name: "Pop", Shelves: []spotify.Shelf{{Title: "热门流行", Lists: lists}}}}
 	tt.Frame()
-	if _, ok := tt.Find("歌单11"); ok {
+	if _, ok := tt.Find("Playlist11"); ok {
 		t.Fatal("the whole row shows before asking")
 	}
 	if err := tt.Click("Show all"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tt.Find("歌单11"); !ok {
+	if _, ok := tt.Find("Playlist11"); !ok {
 		t.Error("the whole row does not show after asking")
 	}
 }

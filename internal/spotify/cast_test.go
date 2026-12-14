@@ -400,14 +400,14 @@ func TestCastHandshakeWhitespaceAndReorderedJSON(t *testing.T) {
 	}
 }
 
-// Cast handshake and device-auth return localized errors without leaking raw English transport errors into Simplified Chinese messages.
+// Cast handshake and device-auth return localized errors without leaking raw English transport errors into Arabic messages.
 func TestCastHandshakeErrorPayloads(t *testing.T) {
 	previousLocale := i18n.Locale()
 	i18n.SetLocaleFunc(func() string {
 		if v := os.Getenv("MYGO_LOCALE"); v != "" {
 			return v
 		}
-		return "zh-Hans"
+		return "ar"
 	})
 	defer i18n.SetLocaleFunc(func() string { return previousLocale })
 
@@ -568,18 +568,18 @@ func TestCastHandshakeErrorPayloads(t *testing.T) {
 			)
 			defer client.Close()
 
-			t.Setenv("MYGO_LOCALE", "zh-Hans")
-			_, zhErr := client.ConnectSpeaker(context.Background(), &CastSpeaker{ID: "spk-err", Name: "Speaker", IP: "127.0.0.1", Port: 8009})
-			if zhErr == nil {
-				t.Fatal("expected error in zh-Hans")
+			t.Setenv("MYGO_LOCALE", "ar")
+			_, arErr := client.ConnectSpeaker(context.Background(), &CastSpeaker{ID: "spk-err", Name: "Speaker", IP: "127.0.0.1", Port: 8009})
+			if arErr == nil {
+				t.Fatal("expected error in ar")
 			}
-			if strings.Contains(zhErr.Error(), "%") {
-				t.Fatalf("zh-Hans error contains unformatted verb: %q", zhErr.Error())
+			if strings.Contains(arErr.Error(), "%") {
+				t.Fatalf("ar error contains unformatted verb: %q", arErr.Error())
 			}
-			if hasRawEnglishWord(zhErr.Error()) {
-				t.Fatalf("zh-Hans error mixes raw English text: %q", zhErr.Error())
+			if hasRawEnglishWord(arErr.Error()) {
+				t.Fatalf("ar error mixes raw English text: %q", arErr.Error())
 			}
-			if tc.dialErr != nil && !errors.Is(zhErr, tc.dialErr) {
+			if tc.dialErr != nil && !errors.Is(arErr, tc.dialErr) {
 				t.Fatalf("expected dial error to remain unwrappable via errors.Is")
 			}
 
@@ -591,8 +591,8 @@ func TestCastHandshakeErrorPayloads(t *testing.T) {
 			if !strings.Contains(strings.ToLower(enErr.Error()), strings.ToLower(tc.wantEnSub)) {
 				t.Fatalf("en error = %q, want substring %q", enErr.Error(), tc.wantEnSub)
 			}
-			if zhErr.Error() == enErr.Error() {
-				t.Fatalf("expected distinct localized errors for zh-Hans vs en, got %q", zhErr.Error())
+			if arErr.Error() == enErr.Error() {
+				t.Fatalf("expected distinct localized errors for ar vs en, got %q", arErr.Error())
 			}
 		})
 	}

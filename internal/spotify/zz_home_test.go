@@ -1,8 +1,14 @@
 package spotify
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestLiveGuestHome(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE to run the public Spotify smoke test")
+	}
 	SetIdentity(Identity{})
 	SignOut()
 	RenewGuest = AnonymousIdentity

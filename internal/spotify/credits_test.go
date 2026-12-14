@@ -69,7 +69,7 @@ func TestTrackCreditsReadsEveryPage(t *testing.T) {
 	for _, g := range cr.Groups {
 		groups = append(groups, fmt.Sprint(g.Name, len(g.People)))
 	}
-	if want := []string{"艺人1", "作曲和作词1", "表演者97", "制作兼工程2"}; !slices.Equal(groups, want) {
+	if want := []string{"Artist1", "作曲和作词1", "表演者97", "制作兼工程2"}; !slices.Equal(groups, want) {
 		t.Errorf("groups %v, want %v", groups, want)
 	}
 	if w := cr.Groups[1].People[0]; w.Name != "周杰倫" || w.Artist != "spotify:artist:jay" || !slices.Equal(w.Roles, []string{"作曲者", "作词者"}) {

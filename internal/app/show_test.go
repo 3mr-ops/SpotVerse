@@ -12,6 +12,7 @@ import (
 // A podcast's page lists its episodes, which queue and play as songs do,
 // but have no radio, page, playlist or heart of a song.
 func TestPodcastEpisodes(t *testing.T) {
+	testLanguage(t, "en")
 	const show = "spotify:show:1"
 	a := newTestApp()
 	a.settings = defaultSettings()
@@ -34,10 +35,10 @@ func TestPodcastEpisodes(t *testing.T) {
 	}
 	a.pl.Cue([]spotify.Track{{ID: "8", Name: "正在放"}})
 	tt.Frame()
-	if !tt.HasText("300 集") {
+	if !tt.HasText("300 episodes") {
 		t.Errorf("the count shows %q", tt.Texts())
 	}
-	for _, item := range []string{"Start radio", "Go to song", "Add to playlist", "查看播客：相声精选"} {
+	for _, item := range []string{"Start radio", "Go to song", "Add to playlist", "Go to podcast: 相声精选"} {
 		tt.RightClickAt(r.X+40, r.Y+r.H/2)
 		if err := tt.ChooseMenuItem(item); err == nil {
 			t.Errorf("an episode's menu offers %s", item)

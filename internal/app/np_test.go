@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -26,14 +27,17 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !tt.HasText("List") {
+	if !slices.Contains(tt.Texts(), "Close Now Playing") {
 		t.Fatal("now playing did not open")
 	}
 	// Mid-way out, it still covers the page and the sidebar alike.
-	if err := tt.Click("Back"); err != nil {
+	if err := tt.Click("Close Now Playing"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if a.nowPlaying {
+		t.Fatal("the Now Playing close button did not close the view")
+	}
 	tt.Advance(60 * time.Millisecond)
 	tt.Frame()
 	img := tt.Image()
@@ -47,8 +51,8 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.HasText("List") {
-		t.Error("now playing still shows after closing")
+	if slices.Contains(tt.Texts(), "Close Now Playing") {
+		t.Error("now playing still exposes its close control after closing")
 	}
 }
 

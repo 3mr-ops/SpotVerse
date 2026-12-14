@@ -11,6 +11,7 @@ import (
 
 // Shelf arrows and horizontal wheel input expose later cards without moving another shelf or opening a card.
 func TestHomeShelvesScrollIndependently(t *testing.T) {
+	testLanguage(t, "en")
 	a := newTestApp()
 	sections := testSections(2)
 	for index := range sections {
@@ -41,7 +42,7 @@ func TestHomeShelvesScrollIndependently(t *testing.T) {
 	if first.MaxX <= 0 || second.MaxX <= 0 {
 		t.Fatal("cards were truncated instead of placed in a scrollable row")
 	}
-	if err := tt.Click("分区 0：向右滑动"); err != nil {
+	if err := tt.Click("分区 0: scroll right"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -50,7 +51,7 @@ func TestHomeShelvesScrollIndependently(t *testing.T) {
 	if first.X <= 0 || second.X != 0 || a.next != nil {
 		t.Fatal("arrow did not scroll just its own shelf")
 	}
-	if err := tt.Click("分区 0：向左滑动"); err != nil {
+	if err := tt.Click("分区 0: scroll left"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -69,7 +70,7 @@ func TestHomeShelvesScrollIndependently(t *testing.T) {
 	first.X = first.MaxX
 	tt.Frame()
 	before := first.X
-	tt.Click("分区 0：向右滑动")
+	tt.Click("分区 0: scroll right")
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

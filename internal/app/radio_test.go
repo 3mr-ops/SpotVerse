@@ -14,6 +14,7 @@ import (
 // queued after; the chip over its title in Now Playing leaves the radio,
 // the song playing on.
 func TestRadioFromPlayingSong(t *testing.T) {
+	testLanguage(t, "en")
 	seeds := make(chan string, 2)
 	real := radioTracks
 	radioTracks = func(seed string) ([]spotify.Track, error) { seeds <- seed; return nil, nil }
@@ -40,7 +41,7 @@ func TestRadioFromPlayingSong(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !tt.HasText("晚风 电台") {
+	if !tt.HasText("晚风 Radio") {
 		t.Fatalf("no chip: %q", tt.Texts())
 	}
 	if err := tt.Click("Leave radio"); err != nil {

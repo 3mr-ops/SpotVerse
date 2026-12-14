@@ -74,9 +74,7 @@ func TestPlayerBarResizeKeepsControlsVisible(t *testing.T) {
 						labels = append(labels, l10n.T("Shuffle"))
 					}
 					var optional []string
-					if !tc.empty {
-						optional = append(optional, "256k")
-					}
+
 					if tc.video {
 						optional = append(optional, mvAction(l10n.T("Play"), mvName(a.pl.Current())))
 					}

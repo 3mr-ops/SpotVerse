@@ -71,17 +71,17 @@ func TestUpdateInstalls(t *testing.T) {
 	}
 	main := ui.NewTester(a.view, 1000, 700)
 	main.Frame()
-	if main.HasText("新版本 9.9.0") {
+	if main.HasText("New version 9.9.0") {
 		t.Fatal("a new version shows before any check")
 	}
 	a.checkUpdate(false)
 	main.Frame()
-	if !main.HasText("新版本 9.9.0") {
-		t.Fatal("no 新版本 9.9.0 over the account row")
+	if !main.HasText("New version 9.9.0") {
+		t.Fatal("no New version 9.9.0 over the account row")
 	}
 
 	tt := updateSettingsTester(a)
-	for _, s := range []string{"有新版本 9.9.0", "· 更快的换歌", "· 新的 MV 小标"} {
+	for _, s := range []string{"New version 9.9.0", "· 更快的换歌", "· 新的 MV 小标"} {
 		if !tt.HasText(s) {
 			t.Fatalf("the settings show no %q", s)
 		}
@@ -136,7 +136,7 @@ func TestUpdateInstallFails(t *testing.T) {
 	if a.upd.stage != updateAvailable || *relaunched != 0 {
 		t.Fatalf("stage %v, relaunched %d times", a.upd.stage, *relaunched)
 	}
-	if !tt.HasText("更新没装上：连不上 GitHub，看看网络或代理") || !tt.HasText("Update and restart") {
+	if !tt.HasText("Could not install the update: Could not connect to GitHub. Check your connection or proxy.") || !tt.HasText("Update and restart") {
 		t.Fatal("the failure is not told, or the update not offered again")
 	}
 }
@@ -158,8 +158,8 @@ func TestUpdateCheck(t *testing.T) {
 	}
 	tt = updateSettingsTester(a)
 	click(t, tt, "Check for updates")
-	if !tt.HasText("检查更新失败：连接 GitHub 超时") {
-		t.Fatal("no 检查更新失败：连接 GitHub 超时")
+	if !tt.HasText("Could not check for updates: Connection to GitHub timed out") {
+		t.Fatal("no Could not check for updates: Connection to GitHub timed out")
 	}
 
 	// A version found before stays found when a later check fails.

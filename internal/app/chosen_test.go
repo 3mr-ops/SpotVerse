@@ -61,6 +61,7 @@ func TestChooseSongsWithClicks(t *testing.T) {
 // The menu of songs chosen takes them all out of the playlist in one go,
 // and Undo puts each back where it was (#72, #73).
 func TestRemoveChosenSongsAndUndo(t *testing.T) {
+	testLanguage(t, "en")
 	a, _ := moveApp(t)
 	removed := make(chan []string, 1)
 	removeFromPlaylist = func(pid string, uids ...string) error { removed <- uids; return nil }
@@ -82,7 +83,7 @@ func TestRemoveChosenSongsAndUndo(t *testing.T) {
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(tt.Menu(), "已选 2 首") {
+	if !slices.Contains(tt.Menu(), "2 songs chosen") {
 		t.Fatalf("the menu of two songs chosen shows %q", tt.Menu())
 	}
 	if err := tt.ChooseMenuItem("Remove from playlist"); err != nil {

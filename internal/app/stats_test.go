@@ -16,7 +16,7 @@ import (
 // statsSong is a song of the stats tests, by artist ar on album al.
 func statsSong(id, name, ar, al string) spotify.Track {
 	return spotify.Track{ID: id, Name: name, Duration: 200000,
-		Artists: []spotify.Artist{{ID: ar, Name: "Artist [2]" + ar}}, Album: spotify.Album{ID: "spotify:album:" + al, Name: "Album" + al}}
+		Artists: []spotify.Artist{{ID: ar, Name: "Artist " + ar}}, Album: spotify.Album{ID: "spotify:album:" + al, Name: "Album" + al}}
 }
 
 // A song counts once it has been heard 30 seconds, or half of a short one,
@@ -57,7 +57,7 @@ func TestTallyTops(t *testing.T) {
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local)
 	a, b, c := statsSong("a", "一张相片", "1", "x"), statsSong("b", "宝船", "2", "y"), statsSong("c", "晴天", "3", "x")
 	viaConnect := a
-	viaConnect.Artists = []spotify.Artist{{ID: "spotify:artist:1", Name: "歌手1"}}
+	viaConnect.Artists = []spotify.Artist{{ID: "spotify:artist:1", Name: "Artist One (Connect)"}}
 	plays := []playNote{
 		{At: now.AddDate(-1, 0, 0), Heard: time.Hour, Track: c},
 		{At: now.AddDate(0, 0, -1), Heard: 3 * time.Minute, Track: a},
@@ -80,8 +80,8 @@ func TestTallyTops(t *testing.T) {
 	if month.plays != 5 || month.heard != 11*time.Minute {
 		t.Errorf("the month counts %d plays over %v, want 5 over 11m", month.plays, month.heard)
 	}
-	if len(month.artists) != 3 || month.artists[0].Name != "歌手2" || month.artists[1].ID != "spotify:artist:1" {
-		t.Errorf("the month's artists %+v, want 歌手2 then 歌手1 once", month.artists)
+	if len(month.artists) != 3 || month.artists[0].Name != "Artist 2" || month.artists[1].ID != "spotify:artist:1" {
+		t.Errorf("the month's artists %+v, want Artist 2 then Artist 1 once", month.artists)
 	}
 	if len(month.albums) != 2 || month.albums[0].ID != "spotify:album:x" {
 		t.Errorf("the month's albums %+v, want x first, played thrice", month.albums)
@@ -149,7 +149,7 @@ func TestStatsPage(t *testing.T) {
 	if cur := a.pl.Current(); cur == nil || cur.ID != "o" {
 		t.Errorf("clicking the top song plays %v", cur)
 	}
-	if err := tt.Click("歌手3"); err != nil {
+	if err := tt.Click("Artist 3"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

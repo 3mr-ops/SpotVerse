@@ -16,6 +16,8 @@ import (
 func TestCoveredPageKeepsItsPlace(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
+	// These tests check movement and scroll position, independent of the glass effect.
+	a.settings.GlassIntensity = 0
 	tracks := make([]spotify.Track, 200)
 	for i := range tracks {
 		tracks[i] = spotify.Track{ID: strconv.Itoa(i + 1), Name: fmt.Sprintf("曲目%d", i+1)}

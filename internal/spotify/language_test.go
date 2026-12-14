@@ -30,10 +30,10 @@ func TestRequestLanguage(t *testing.T) {
 	for _, tc := range []struct{ locale, header, liked string }{
 		{"en", "en", "Liked Songs"},
 		{"zh-Hans", "zh-CN", likedName},
-		{"zh-Hant", "zh-TW", "已按讚的歌曲"},
-		{"zh-TW", "zh-TW", "已按讚的歌曲"},
-		{"zh-HK", "zh-TW", "已按讚的歌曲"},
-		{"zh-MO", "zh-TW", "已按讚的歌曲"},
+		{"zh-Hant", "zh-TW", likedName},
+		{"zh-TW", "zh-TW", likedName},
+		{"zh-HK", "zh-TW", likedName},
+		{"zh-MO", "zh-TW", likedName},
 	} {
 		t.Setenv("MYGO_LOCALE", tc.locale)
 		_, err := do(func() (*http.Request, error) { return http.NewRequest(http.MethodGet, "https://example.test/", nil) })

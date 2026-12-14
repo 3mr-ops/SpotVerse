@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 
 	"vinyl/internal/l10n"
 )
@@ -95,6 +96,19 @@ func (a *app) reloadLocalizedPages() {
 }
 
 func shortDate(day time.Time, year bool) string {
+	switch l10n.Language() {
+	case l10n.LangAR:
+		skeleton := "MMMd"
+		if year {
+			skeleton = "yMMMd"
+		}
+		return i18n.FormatDate(l10n.LangAR, day, i18n.DateOptions{Skeleton: skeleton})
+	case l10n.LangJA:
+		if year {
+			return fmt.Sprintf("%d年%d月%d日", day.Year(), day.Month(), day.Day())
+		}
+		return fmt.Sprintf("%d月%d日", day.Month(), day.Day())
+	}
 	if l10n.Language() == l10n.LangIT {
 		if year {
 			return fmt.Sprintf("%d/%d/%d", day.Day(), day.Month(), day.Year())
@@ -114,6 +128,12 @@ func shortDate(day time.Time, year bool) string {
 }
 
 func dailyMonth(day time.Time) string {
+	switch l10n.Language() {
+	case l10n.LangAR:
+		return i18n.FormatDate(l10n.LangAR, day, i18n.DateOptions{Skeleton: "MMMM"}) + " · " + weekday(day)
+	case l10n.LangJA:
+		return fmt.Sprintf("%d月 · %s", day.Month(), weekday(day))
+	}
 	if l10n.Language() == l10n.LangIT {
 		return fmt.Sprintf("%s · %s", [...]string{"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"}[day.Month()-1], weekday(day))
 	}
@@ -124,6 +144,9 @@ func dailyMonth(day time.Time) string {
 }
 
 func dailyDate(day time.Time) string {
+	if l10n.Language() == l10n.LangAR {
+		return weekday(day) + "، " + shortDate(day, false)
+	}
 	if l10n.Language() == l10n.LangIT {
 		return fmt.Sprintf("%s %d/%d", weekday(day), day.Day(), day.Month())
 	}

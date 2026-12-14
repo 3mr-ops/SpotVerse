@@ -15,6 +15,8 @@ import (
 func coverApp(t *testing.T) (*app, *ui.Tester, ui.Rect) {
 	a := newTestApp()
 	a.settings = defaultSettings()
+	// These tests check movement and scroll position, independent of the glass effect.
+	a.settings.GlassIntensity = 0
 	a.pl.Cue([]spotify.Track{{ID: "1", Name: "一"}, {ID: "2", Name: "二"}, {ID: "3", Name: "三"}})
 	a.pl.Next()
 	a.pl.SetLyrics(nil)

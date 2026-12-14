@@ -191,7 +191,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
 			back := ui.Row(c.Key("close-reveal")).Absolute().Top(0).Start(left).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(back, pointerIn).Children(func() {
-				if iconButton(c.Key("close"), backIcon, 18, white.Alpha(0.7), l10n.T("Back")).Clicked() {
+				if iconButton(c.Key("close"), backIcon, 18, white.Alpha(0.7), l10n.T("Close Now Playing")).Clicked() {
 					a.nowPlaying = false
 				}
 			})
@@ -349,16 +349,19 @@ const (
 )
 
 func (a *app) paneTabs(c *ui.Context) {
-	if a.npPane != paneQueue {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			a.visualizerSelector(c)
-			a.paneTab(c, paneLyrics, lyricsName(a.pl.Current()))
-		})
-	} else {
-		a.paneTab(c, paneLyrics, lyricsName(a.pl.Current()))
+	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
+	width := float32(0)
+	for _, label := range labels {
+		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 13, Weight: 600})
+		width = max(width, w+28)
 	}
-	a.paneTab(c, paneStage, l10n.T("Stage"))
-	a.paneTab(c, paneQueue, l10n.T("List"))
+	if a.npPane != paneQueue {
+		ui.Row(c.Key("visualizer-slot")).Absolute().Start(-39).Top(0).Bottom(0).AlignItems(ui.Center).
+			Children(func() { a.visualizerSelector(c) })
+	}
+	for _, tab := range []int{paneLyrics, paneStage, paneQueue} {
+		a.paneTab(c, tab, labels[tab], width)
+	}
 }
 
 // stageBar is the slim bar along the foot of the stage: what plays, where
@@ -393,8 +396,8 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 	})
 }
 
-func (a *app) paneTab(c *ui.Context, i int, label string) {
-	b := ui.ButtonBase(c.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(label)
+func (a *app) paneTab(c *ui.Context, i int, label string, width float32) {
+	b := ui.ButtonBase(c.Key(i)).Width(width).Center().Padding(6, 14).Radius(999).FocusRing(false).Label(label)
 	bg, fg := ui.Transparent, white.Alpha(0.55)
 	if a.npPane == i {
 		bg, fg = white.Alpha(0.14), white
