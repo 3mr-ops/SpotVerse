@@ -148,14 +148,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	swirl := smoothstep(0.35, 0.72, fbm(p*0.38-rise*0.4+vec2(8.3, 2.1)))
 	deep := mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
 	fog := mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
-	c := mix(deep, fog, min(cloud*m*(0.94+0.48*Bass), 1.0))
+	c := mix(deep, fog, min(cloud*m*0.94, 1.0))
 	// A broad glow behind it all, darker at the corners.
 	g := length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25))
 	c *= 1.08 - 0.45*smoothstep(0.2, 0.85, g)
-	// Broad light that follows the audio without needing the clouds to move.
-	glowCenter := vec2(0.48, 0.45) + (q-vec2(0.5))*0.22
-	glowDistance := length((uv-glowCenter)*vec2(1.05, 0.9))
-	c += fog * (0.25*Bass) * (1.0-smoothstep(0.03, 0.68, glowDistance))
 	if Still >= 0.5 {
 		return vec4(clamp(c, vec3(0), vec3(1)), 1)
 	}
@@ -226,15 +222,24 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
 		}
 		moving := fog && gpu && !still
-		lv, live := pl.Levels()
-		moved := bd.step(now, pl.Playing() && moving, lv, live && moving, motion)
+		var lv [player.Bands]float32
+		live := false
+		if moving && pl.Playing() && a.spectrum != nil && !a.spectrum.done.Load() {
+			if sample := a.spectrum.sample.Load(); sample != nil && time.Since(sample.at) < 225*time.Millisecond {
+				live = true
+				for i := range lv {
+					lv[i] = sample.bands[i*len(sample.bands)/len(lv)]
+				}
+			}
+		}
+		moved := bd.step(now, pl.Playing() && moving, lv, live, motion)
 		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
 		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
 			if bd.canvas == nil {
 				bd.canvas = ui.NewCanvas(cw, ch)
 			}
 			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
-			bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35)
+			bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35) * float32(motion)
 			var pal coverPalette
 			if art != nil && art.pal != nil {
 				pal = *art.pal
@@ -261,7 +266,7 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 				bd.before = nil
 			}
 		}
-		if moved {
+		if moved || moving && pl.Playing() && a.spectrum != nil && !a.spectrum.done.Load() {
 			p.After(backdropFrame)
 		}
 	})

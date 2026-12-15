@@ -68,7 +68,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	npOpen, npSettled := a.npState(c)
 	a.syncSpectrum(npOpen && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
-		(a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
+		(a.settings.Fog || a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
 			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
 	a.syncFullScreen(npOpen)
 	root.Children(func() {

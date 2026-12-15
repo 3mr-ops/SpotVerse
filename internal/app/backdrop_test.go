@@ -151,8 +151,8 @@ func TestBackdropDriftFrames(t *testing.T) {
 	png.Encode(f, out)
 }
 
-// Zero motion freezes the clouds while still smoothing the audio signal for glow.
-func TestBackdropZeroMotionKeepsAudioGlow(t *testing.T) {
+// Zero motion freezes the clouds even when audio levels change.
+func TestBackdropZeroMotionStopsDrift(t *testing.T) {
 	var bd backdropCache
 	var levels [player.Bands]float32
 	levels[0] = 0.9

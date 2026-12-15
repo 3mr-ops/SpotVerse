@@ -1,11 +1,11 @@
 <p align="center"><img src="resources/spotverse.png" width="104" alt="SpotVerse logo"></p>
-<h1 align="center">SpotVerse 1.0 BETA</h1>
+<h1 align="center">SpotVerse 1.0 Official</h1>
 
 SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://github.com/margbug01/MySpotify). It adds automatic Arabic lyric translation, a taskbar player, desktop lyrics, and customizable Now Playing artwork.
 
 ## Get started
 
-1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases/tag/v1.0.0-beta.2).
+1. Download the Windows x64 ZIP from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases/tag/v1.0.0).
 2. Extract the ZIP and open **SpotVerse.exe**. Windows WebView2 is required.
 3. Sign in to Spotify. The first run downloads the offline translation runtime and models in the background. Setup needs internet access and about 2 GB of free disk space.
 

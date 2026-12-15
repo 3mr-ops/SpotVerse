@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
@@ -12,9 +13,14 @@ import (
 
 type spectrumMeter struct {
 	cancel context.CancelFunc
-	bands  atomic.Pointer[[4]float32]
+	sample atomic.Pointer[spectrumSample]
 	done   atomic.Bool
 	gain   atomic.Uint64
+}
+
+type spectrumSample struct {
+	bands [4]float32
+	at    time.Time
 }
 
 func (a *app) syncSpectrum(active bool) {
@@ -68,8 +74,7 @@ func (a *app) syncSpectrum(active bool) {
 			for i, next := range levels {
 				smooth[i] += (next - smooth[i]) * 0.32
 			}
-			bands := smooth
-			meter.bands.Store(&bands)
+			meter.sample.Store(&spectrumSample{bands: smooth, at: time.Now()})
 		})
 	}()
 }
@@ -153,13 +158,14 @@ func (a *app) spectrumView(c *ui.Context, tint ui.Color, mode string, background
 			if a.spectrum == nil || a.spectrum.done.Load() {
 				return
 			}
-			bands := a.spectrum.bands.Load()
-			if bands == nil {
+			sample := a.spectrum.sample.Load()
+			if sample == nil {
 				p.AnimationFrame()
 				return
 			}
+			bands := sample.bands
 			if mode == "mosaic" {
-				drawSpectrumMosaic(p, r, *bands)
+				drawSpectrumMosaic(p, r, bands)
 				p.AnimationFrame()
 				return
 			}
