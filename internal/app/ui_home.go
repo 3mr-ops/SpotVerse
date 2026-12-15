@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -358,32 +359,82 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 	name := itemName(it)
 	b := ui.ButtonBase(c).Height(height).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(name)
 	hovered := b.Hovered()
-	bg := a.pal.text.Alpha(0.06)
-	if hovered {
-		bg = a.pal.text.Alpha(0.12)
-	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-	if a.settings.GlassIntensity > 0 {
-		fill := a.pal.sidebar.Alpha(0.32)
-		if hovered {
-			fill = a.pal.press.Alpha(0.48)
-		}
-		a.glassHighlight(b.Radius(8), fill)
-	}
 	var tint ui.Color
 	b.Children(func() {
 		ui.Box(c).Size(height, height).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
 			tint = a.itemArt(c, it, 120, 6)
 		})
-		ui.Text(c, name).FontSize(14).FontWeight(700).MaxLines(2).LineHeight(1.3).Grow(1).Shrink(1).MinWidth(0)
+		a.shortcutTitle(c, name, height, tint, hovered)
 		if hovered {
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
 		}
 	})
+	p := a.pal
+	bg := p.text.Alpha(0.06)
+	fill := p.sidebar.Alpha(0.32)
+	if hovered {
+		bg = p.text.Alpha(0.12)
+		fill = p.press.Alpha(0.48)
+	}
+	anim := ui.Animation{Duration: 180 * time.Millisecond}
+	b.Background(b.AnimateColor("bg", bg, anim))
+	if a.settings.GlassIntensity > 0 {
+		if tint != (ui.Color{}) && !c.Preferences().HighContrast {
+			fill = fill.Mix(tint.Alpha(0.61), 0.48)
+		}
+		a.glassHighlight(b.Radius(8), b.AnimateColor("art-glass", fill, anim))
+	}
 	if b.Clicked() {
 		a.openItem(it)
 	}
 	return tint, hovered
+}
+
+func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered bool) {
+	title, flag := shortcutFlag(name)
+	p := a.pal
+	tint = cmp.Or(tint, p.accent)
+	tall := height >= 80
+	size, weight, tintAmount := float32(15), 600, float32(0.14)
+	row := ui.Row(c.Key("shortcut-title")).MinWidth(0).Grow(1).Shrink(1).AlignItems(ui.Center).Gap(8)
+	if tall {
+		size, weight, tintAmount = min(25, 20+(height-80)*0.16), 650, 0.28
+	}
+	if !p.dark {
+		tintAmount *= 0.65
+	}
+	if c.Preferences().HighContrast {
+		tintAmount = 0
+	}
+	row.Children(func() {
+		text := ui.Text(c.Key("label"), title).FontSize(size).FontWeight(weight).MaxLines(2).LineHeight(1.18).
+			TextColor(p.text.Mix(tint, tintAmount)).Direction(lyricDirection(title)).Shrink(1).MinWidth(0)
+		if !c.Preferences().HighContrast {
+			glow := text.AnimateTo("hover-glow", b2f(hovered), ui.Animation{Duration: 150 * time.Millisecond})
+			text.TextShadow(0, 0, 8, tint.Alpha(0.20+0.16*glow))
+		}
+		if flag != "" && a.art != nil {
+			url := "https://flagcdn.com/w40/" + flag + ".png"
+			if flagImage := bitmap(a.art.get(url, false)); flagImage != nil {
+				ui.Image(c, flagImage).Size(size*1.25, size*0.82).Fit(ui.Contain).Radius(2).Shrink(0)
+			}
+		}
+	})
+}
+
+// shortcutFlag separates a trailing regional-indicator pair from its title.
+// Windows commonly shapes the pair as letters, so the tile can draw the flag.
+func shortcutFlag(name string) (title, country string) {
+	runes := []rune(strings.TrimRightFunc(name, unicode.IsSpace))
+	if len(runes) < 2 {
+		return name, ""
+	}
+	a, b := runes[len(runes)-2], runes[len(runes)-1]
+	const first, last = '🇦', '🇿'
+	if a < first || a > last || b < first || b > last {
+		return name, ""
+	}
+	return strings.TrimSpace(string(runes[:len(runes)-2])), string([]rune{'a' + a - first, 'a' + b - first})
 }
 
 // shelf shows a section's cards in an independently scrolling row.

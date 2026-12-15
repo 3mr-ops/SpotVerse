@@ -181,3 +181,45 @@ func TestHomeShortcutsResize(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Only regional-indicator pairs become flags; literal country codes and other emoji stay in the title.
+func TestHomeShortcutFlag(t *testing.T) {
+	for _, tc := range []struct{ input, title, code string }{
+		{"Ollie ! 🇪🇸", "Ollie !", "es"},
+		{"أغاني 🇯🇵", "أغاني", "jp"},
+		{"Ollie ! ES", "Ollie ! ES", ""},
+		{"Shuffle 😌", "Shuffle 😌", ""},
+	} {
+		if title, code := shortcutFlag(tc.input); title != tc.title || code != tc.code {
+			t.Errorf("%q became %q / %q", tc.input, title, code)
+		}
+	}
+}
+
+// Shortcut titles stay vertically centered at every height in each interface language.
+func TestHomeShortcutTitlePlacement(t *testing.T) {
+	names := map[string]string{"en": "Ollie !", "ar": "أغاني", "it": "Preferiti", "ja": "お気に入り"}
+	for _, language := range languageOptions {
+		t.Run(language.tag, func(t *testing.T) {
+			testLanguage(t, language.tag)
+			a := newTestApp()
+			for _, height := range []float32{56, 112} {
+				title := names[language.tag]
+				view := ui.NewTester(func(c *ui.Context) {
+					ui.Row(c).Width(350).Height(height).AlignItems(ui.Center).Children(func() {
+						a.shortcutTitle(c, title, height, ui.Hex("#ffba59"), false)
+					})
+				}, 350, 160)
+				if language.tag == "ar" {
+					view.SetDirection(ui.RightToLeft)
+				}
+				view.Frame()
+				bounds, ok := view.Find(title)
+				middle := bounds.Y + bounds.H/2
+				if !ok || middle < height/2-2 || middle > height/2+2 {
+					t.Fatalf("height %v has title bounds %+v", height, bounds)
+				}
+			}
+		})
+	}
+}
