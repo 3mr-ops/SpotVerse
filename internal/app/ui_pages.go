@@ -318,12 +318,12 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 					if mine != nil || shareURL != "" {
 						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 						more.Menu(func(m *ui.Menu) {
-							if shareURL != "" && m.Item(l10n.T("Copy link")).Chosen() {
+							if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
 								copyText(shareURL)
 							}
 							if strings.HasPrefix(pl.ID, "spotify:playlist:") {
 								a.playlistContributorsMenu(m, pl)
-								if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
+								if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
 									if a.settings.HidePlaylistDates == nil {
 										a.settings.HidePlaylistDates = make(map[string]bool)
 									}
@@ -339,11 +339,11 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 								if shareURL != "" {
 									m.Separator()
 								}
-								if m.Item(l10n.T("Rename…")).Chosen() {
+								if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
 									a.startRename(mine)
 								}
 								m.Separator()
-								if m.Item(l10n.T("Delete Playlist…")).Chosen() {
+								if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
 									a.confirmDelete(mine)
 								}
 							}
@@ -433,7 +433,7 @@ func (a *app) playlistHeaderContributors(c *ui.Context, users []*spotify.Playlis
 
 func (a *app) playlistContributorsMenu(m *ui.Menu, pl *spotify.Playlist) {
 	if users := playlistContributors(pl); len(users) > 0 {
-		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) })
+		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) }).Icon(menuIcon(iconUser))
 	}
 }
 
@@ -824,7 +824,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		key := chosenKey(tr, at)
 		chosen := a.chosen.Has(key)
 		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			ContextMenu(a.rowItems(tracks, pid, at, key))
+			PopoverMenu(a.rowItems(tracks, pid, at, key), a.frostedContextMenu())
 		hovered := row.Hovered()
 		bg := ui.Transparent
 		switch {
@@ -903,9 +903,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			}
 			// Reserve the count column before asynchronous metadata arrives.
 			if !isShow {
-				ui.Box(c).Width(countWidth).MarginStart(countGap).Shrink(0).Children(func() {
+				ui.Row(c).Width(countWidth).MarginStart(countGap).Shrink(0).Justify(ui.End).Children(func() {
 					if count != "" {
-						ui.Text(c, count).FillWidth().Direction(ui.LeftToRight).TextAlign(ui.End).FontSize(12).
+						ui.Text(c, count).Direction(ui.LeftToRight).FontSize(12).
 							TextColor(p.muted).FontFeatures("tnum").SingleLine()
 					}
 				})
@@ -1021,10 +1021,10 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 			items(m)
 			return
 		}
-		if at > 0 && m.Item(l10n.T("Move up")).Chosen() {
+		if at > 0 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at)
 		}
-		if at+1 < n && m.Item(l10n.T("Move down")).Chosen() {
+		if at+1 < n && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at+3)
 		}
 		if at > 0 || at+1 < n {

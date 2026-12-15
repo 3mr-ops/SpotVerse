@@ -106,7 +106,7 @@ func (a *app) chosenItems(songs []spotify.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		m.Item(l10n.Count("chosenSongCount", len(songs))).Disabled(true)
 		m.Separator()
-		if m.Item(l10n.T("Add to queue")).Chosen() {
+		if m.Item(l10n.T("Add to queue")).Icon(menuIcon(iconQueue)).Chosen() {
 			queued := a.pl.Current() != nil
 			for _, tr := range songs {
 				if tr.Playable() {

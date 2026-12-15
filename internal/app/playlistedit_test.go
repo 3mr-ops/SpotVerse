@@ -448,25 +448,32 @@ func TestSaveAlbumAndPlaylist(t *testing.T) {
 
 // The same More menu copies share links on albums and on playlists we don't own.
 func TestCollectionCopyLink(t *testing.T) {
-	testLanguage(t, "en")
-	old := copyText
-	defer func() { copyText = old }()
-	for _, kind := range []string{"playlist", "album"} {
-		t.Run(kind, func(t *testing.T) {
-			var copied string
-			copyText = func(s string) error { copied = s; return nil }
-			a := newTestApp()
-			id := "spotify:" + kind + ":example"
-			a.playlists[id] = &spotify.Playlist{ID: id, Name: "Collection"}
-			a.open(route{page: pagePlaylist, playlist: id})
-			view := ui.NewTester(a.view, 1200, 800)
-			view.Frame()
-			click(t, view, "More")
-			if err := view.ChooseMenuItem("Copy link"); err != nil {
-				t.Fatal(err)
-			}
-			if want := "https://open.spotify.com/" + kind + "/example"; copied != want {
-				t.Errorf("copied %q, want %q", copied, want)
+	for _, language := range languageOptions {
+		t.Run(language.tag, func(t *testing.T) {
+			testLanguage(t, language.tag)
+			old := copyText
+			defer func() { copyText = old }()
+			for _, kind := range []string{"playlist", "album"} {
+				t.Run(kind, func(t *testing.T) {
+					var copied string
+					copyText = func(s string) error { copied = s; return nil }
+					a := newTestApp()
+					id := "spotify:" + kind + ":example"
+					a.playlists[id] = &spotify.Playlist{ID: id, Name: "Collection"}
+					a.open(route{page: pagePlaylist, playlist: id})
+					view := ui.NewTester(a.view, 1200, 800)
+					if language.tag == "ar" {
+						view.SetDirection(ui.RightToLeft)
+					}
+					view.Frame()
+					click(t, view, l10n.T("More"))
+					if err := view.ChooseMenuItem(l10n.T("Copy link")); err != nil {
+						t.Fatal(err)
+					}
+					if want := "https://open.spotify.com/" + kind + "/example"; copied != want {
+						t.Errorf("copied %q, want %q", copied, want)
+					}
+				})
 			}
 		})
 	}
@@ -474,57 +481,80 @@ func TestCollectionCopyLink(t *testing.T) {
 
 // Counts arriving after paint must not shift the album column; the playlist menu can hide dates.
 func TestPlaylistColumnsStayAligned(t *testing.T) {
-	testLanguage(t, "en")
-	a := newTestApp()
-	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	id := "spotify:playlist:collab"
-	a.playlists[id] = &spotify.Playlist{ID: id, Name: "Shared mix", Tracks: []spotify.Track{
-		{ID: "one", Name: "First song", Album: spotify.Album{Name: "First record"}, AddedAt: "2026-10-10T12:00:00Z", AddedBy: &spotify.PlaylistContributor{Name: "Alex"}},
-		{ID: "two", Name: "Second song", Album: spotify.Album{Name: "Second record"}},
-	}}
-	a.open(route{page: pagePlaylist, playlist: id})
-	view := ui.NewTester(a.view, 1400, 900)
-	view.Frame()
-	before, ok := view.Find("First record")
-	if !ok {
-		t.Fatal("album column missing")
-	}
-	a.streamDetails = map[string]spotify.TrackRowInfo{"one": {Plays: 12345}}
-	view.Frame()
-	after, ok := view.Find("First record")
-	other, otherOK := view.Find("Second record")
-	if !ok || !otherOK || after.X != before.X || after.X != other.X {
-		t.Fatalf("album column shifted: before %v, after %v, next row %v", before, after, other)
-	}
-	click(t, view, "More")
-	if err := view.ChooseMenuItem("Show date added"); err != nil {
-		t.Fatal(err)
-	}
-	view.Frame()
-	if !a.settings.HidePlaylistDates[id] || view.HasText("Date added") || !view.HasText("Alex") {
-		t.Fatal("date toggle should hide the date and keep the contributor")
+	for _, language := range languageOptions {
+		t.Run(language.tag, func(t *testing.T) {
+			testLanguage(t, language.tag)
+			a := newTestApp()
+			a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+			id := "spotify:playlist:collab"
+			a.playlists[id] = &spotify.Playlist{ID: id, Name: "Shared mix", Tracks: []spotify.Track{
+				{ID: "one", Name: "First song", Album: spotify.Album{Name: "First record"}, AddedAt: "2026-10-10T12:00:00Z", AddedBy: &spotify.PlaylistContributor{Name: "Alex"}},
+				{ID: "two", Name: "Second song", Album: spotify.Album{Name: "Second record"}},
+			}}
+			a.open(route{page: pagePlaylist, playlist: id})
+			view := ui.NewTester(a.view, 1400, 900)
+			if language.tag == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			view.Frame()
+			if !view.HasText(l10n.T("Date added")) || !view.HasText(l10n.T("Added by")) {
+				t.Fatal("localized contributor or date column missing")
+			}
+			before, ok := view.Find("First record")
+			if !ok {
+				t.Fatal("album column missing")
+			}
+			a.streamDetails = map[string]spotify.TrackRowInfo{"one": {Plays: 12345}}
+			view.Frame()
+			after, ok := view.Find("First record")
+			other, otherOK := view.Find("Second record")
+			start := func(r ui.Rect) float32 {
+				if language.tag == "ar" {
+					return r.X + r.W
+				}
+				return r.X
+			}
+			if !ok || !otherOK || max(start(after)-start(before), start(before)-start(after)) > 0.1 || max(start(after)-start(other), start(other)-start(after)) > 0.1 {
+				t.Fatalf("album column shifted: before %v, after %v, next row %v", before, after, other)
+			}
+			click(t, view, l10n.T("More"))
+			if err := view.ChooseMenuItem(l10n.T("Show date added")); err != nil {
+				t.Fatal(err)
+			}
+			view.Frame()
+			if !a.settings.HidePlaylistDates[id] || view.HasText(l10n.T("Date added")) || !view.HasText("Alex") {
+				t.Fatal("date toggle should hide the date and keep the contributor")
+			}
+		})
 	}
 }
 
 // Clicking the Duration header sorts the playlist and reverses the order on a second click.
 func TestPlaylistDurationHeaderSorts(t *testing.T) {
-	testLanguage(t, "en")
-	a := newTestApp()
-	id := "spotify:playlist:duration"
-	a.playlists[id] = &spotify.Playlist{ID: id, Name: "Duration mix", Tracks: []spotify.Track{
-		{ID: "long", Name: "Long track", Duration: 300000},
-		{ID: "short", Name: "Short track", Duration: 60000},
-	}}
-	a.open(route{page: pagePlaylist, playlist: id})
-	view := ui.NewTester(a.view, 1200, 850)
-	view.Frame()
-	for _, descending := range []bool{false, true} {
-		click(t, view, "Duration")
-		view.Frame()
-		short, hasShort := view.Find("Short track")
-		long, hasLong := view.Find("Long track")
-		if !hasShort || !hasLong || a.plSort != sortLength || a.plDesc != descending || (short.Y > long.Y) != descending {
-			t.Fatalf("duration order descending=%t: short %v, long %v", descending, short, long)
-		}
+	for _, language := range languageOptions {
+		t.Run(language.tag, func(t *testing.T) {
+			testLanguage(t, language.tag)
+			a := newTestApp()
+			id := "spotify:playlist:duration"
+			a.playlists[id] = &spotify.Playlist{ID: id, Name: "Duration mix", Tracks: []spotify.Track{
+				{ID: "long", Name: "Long track", Duration: 300000},
+				{ID: "short", Name: "Short track", Duration: 60000},
+			}}
+			a.open(route{page: pagePlaylist, playlist: id})
+			view := ui.NewTester(a.view, 1200, 850)
+			if language.tag == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			view.Frame()
+			for _, descending := range []bool{false, true} {
+				click(t, view, l10n.T("Duration"))
+				view.Frame()
+				short, hasShort := view.Find("Short track")
+				long, hasLong := view.Find("Long track")
+				if !hasShort || !hasLong || a.plSort != sortLength || a.plDesc != descending || (short.Y > long.Y) != descending {
+					t.Fatalf("duration order descending=%t: short %v, long %v", descending, short, long)
+				}
+			}
+		})
 	}
 }

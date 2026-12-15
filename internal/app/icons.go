@@ -91,3 +91,11 @@ var (
 	iconRecordMode    = strokeIcon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/>`)
 	iconDiscMode      = strokeIcon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/><path d="m15 9 2-2m-8 8-2 2"/>`)
 )
+
+var (
+	iconCopy     = strokeIcon(`<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`)
+	iconLink     = strokeIcon(`<path d="m10 13 4-4m-5 5-2 2a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0m4 2 2-2a3 3 0 1 0-4-4l-2 2"/>`)
+	iconMoveUp   = strokeIcon(`<path d="M12 19V5m-5 5 5-5 5 5"/>`)
+	iconMoveDown = strokeIcon(`<path d="M12 5v14m-5-5 5 5 5-5"/>`)
+	iconEdit     = strokeIcon(`<path d="M4 20h4L20 8l-4-4L4 16zM14 6l4 4"/>`)
+)

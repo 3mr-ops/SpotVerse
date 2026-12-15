@@ -758,23 +758,23 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
 	})
 	switch {
 	case mine && !pl.Liked():
-		b.ContextMenu(func(m *ui.Menu) {
+		b.PopoverMenu(func(m *ui.Menu) {
 			a.hidePlaylistItem(m, pl.ID)
-			if m.Item(l10n.T("Rename…")).Chosen() {
+			if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
 				a.startRename(pl)
 			}
 			m.Separator()
-			if m.Item(l10n.T("Delete Playlist…")).Chosen() {
+			if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
 				a.confirmDelete(pl)
 			}
-		})
+		}, a.frostedContextMenu())
 	case !mine:
-		b.ContextMenu(func(m *ui.Menu) {
+		b.PopoverMenu(func(m *ui.Menu) {
 			a.hidePlaylistItem(m, pl.ID)
-			if m.Item(l10n.T("Remove from Library")).Chosen() {
+			if m.Item(l10n.T("Remove from Library")).Icon(menuIcon(iconMinus)).Chosen() {
 				a.toggleSaved(pl)
 			}
-		})
+		}, a.frostedContextMenu())
 	}
 	if b.Clicked() {
 		a.open(route{page: pagePlaylist, playlist: pl.ID})
@@ -782,7 +782,7 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
 }
 
 func (a *app) hidePlaylistItem(m *ui.Menu, id string) {
-	if m.Item(l10n.T("Hide from sidebar")).Chosen() && !slices.Contains(a.settings.HiddenPlaylists, id) {
+	if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() && !slices.Contains(a.settings.HiddenPlaylists, id) {
 		a.settings.HiddenPlaylists = append(a.settings.HiddenPlaylists, id)
 		a.changed()
 	}

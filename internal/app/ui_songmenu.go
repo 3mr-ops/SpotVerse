@@ -2,9 +2,11 @@ package app
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
@@ -16,20 +18,44 @@ import (
 // copyText puts text on the clipboard; tests replace it.
 var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.TextData(text)) }
 
+var contextMenuIcons sync.Map
+
+func menuIcon(icon *ui.SVG) *mygo.MenuIcon {
+	if icon == nil {
+		return nil
+	}
+	if cached, ok := contextMenuIcons.Load(icon); ok {
+		return cached.(*mygo.MenuIcon)
+	}
+	image, _ := mygo.NewMenuIconSVG(icon, true)
+	contextMenuIcons.Store(icon, image)
+	return image
+}
+
+func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
+	return ui.PopoverMenuOptions{
+		Panel: func(panel ui.Element) {
+			tint := a.pal.accent.Mix(a.pal.bg, 0.88)
+			panel.Padding(5).Radius(12).Material(glass.Glass{Style: glass.Regular, Tint: tint.Alpha(0.52)})
+		},
+		Item: func(item ui.Element) { item.Radius(7) },
+	}
+}
+
 // menuBuilder is the subset of ui.Menu used by songItems and playlistItems,
 // shared by the native menu and Now Playing's Liquid Glass menu.
 type menuBuilder struct {
-	item      func(label string) bool
+	item      func(label string, icon *ui.SVG) bool
 	separator func()
-	submenu   func(label string, fn func(menuBuilder))
+	submenu   func(label string, icon *ui.SVG, fn func(menuBuilder))
 }
 
 func nativeMenu(m *ui.Menu) menuBuilder {
 	return menuBuilder{
-		item:      func(label string) bool { return m.Item(label).Chosen() },
+		item:      func(label string, icon *ui.SVG) bool { return m.Item(label).Icon(menuIcon(icon)).Chosen() },
 		separator: m.Separator,
-		submenu: func(label string, fn func(menuBuilder)) {
-			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenu(sub)) })
+		submenu: func(label string, icon *ui.SVG, fn func(menuBuilder)) {
+			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenu(sub)) }).Icon(menuIcon(icon))
 		},
 	}
 }
@@ -62,7 +88,7 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 			needSep = false
 		}
 	}
-	styleRow := func(row ui.Element, label string, isSub bool) {
+	styleRow := func(row ui.Element, label string, icon *ui.SVG, isSub bool) {
 		row.Label(label).Padding(7, 10).Radius(8).AlignItems(ui.Center).Gap(8).Shrink(0)
 		bg := ui.Transparent
 		if row.Highlighted() {
@@ -70,9 +96,13 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 		}
 		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
 		row.Children(func() {
+			if icon != nil {
+				ui.Icon(c, icon).Size(16, 16).TextColor(npGlassMuted).Shrink(0)
+			}
 			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(npGlassText).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			if isSub {
-				ui.Icon(c, iconForward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
+				_, forward := navChevrons(c)
+				ui.Icon(c, forward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
 			}
 		})
 	}
@@ -82,20 +112,20 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 				needSep = true
 			}
 		},
-		item: func(label string) bool {
+		item: func(label string, icon *ui.SVG) bool {
 			flushSep()
 			hasItem = true
 			c.Key(nextKey(false, label))
 			row := m.Item()
-			styleRow(row, label, false)
+			styleRow(row, label, icon, false)
 			return row.Clicked()
 		},
-		submenu: func(label string, fn func(menuBuilder)) {
+		submenu: func(label string, icon *ui.SVG, fn func(menuBuilder)) {
 			flushSep()
 			hasItem = true
 			c.Key(nextKey(true, label))
 			row := m.SubmenuItem()
-			styleRow(row, label, true)
+			styleRow(row, label, icon, true)
 			m.Submenu(row, func(subPanel ui.Element) {
 				fn(newGlassMenuBuilder(c, m, tint, subPanel, true))
 			})
@@ -144,13 +174,13 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		// when Spotify Connect could not take it and said why, such as
 		// while it reconnects: saying it was queued hid that it was not.
 		queued := a.pl.Current() != nil
-		if b.item(l10n.T("Play next")) {
+		if b.item(l10n.T("Play next"), iconNext) {
 			a.pl.PlayNext(*tr)
 			if queued && a.toast == "" {
 				a.toast = l10n.T("Playing next")
 			}
 		}
-		if b.item(l10n.T("Add to queue")) {
+		if b.item(l10n.T("Add to queue"), iconQueue) {
 			switch {
 			case !a.pl.AddToQueue(*tr):
 				a.toast = l10n.T("This song is already in the queue")
@@ -158,19 +188,19 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 				a.toast = l10n.T("Added to queue")
 			}
 		}
-		if !tr.Episode && b.item(l10n.T("Start radio")) {
+		if !tr.Episode && b.item(l10n.T("Start radio"), iconRadio) {
 			a.startRadio(tr.URI(), tr.Name)
 		}
 		b.separator()
 	}
-	if b.item(l10n.T("Copy song name")) {
+	if b.item(l10n.T("Copy song name"), iconCopy) {
 		copyText(tr.Name)
 	}
-	if b.item(l10n.T("Copy song and artist")) {
+	if b.item(l10n.T("Copy song and artist"), iconCopy) {
 		copyText(tr.Name + " - " + tr.ArtistNames())
 	}
 	b.separator()
-	if b.item(l10n.T("Copy link")) {
+	if b.item(l10n.T("Copy link"), iconLink) {
 		copyText(tr.URL())
 	}
 	// The lyrics are the playing song's alone: only it has them loaded.
@@ -180,20 +210,20 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 			if tr.Episode {
 				name = "Copy transcript"
 			}
-			if b.item(l10n.T(name)) {
+			if b.item(l10n.T(name), iconLyrics) {
 				copyText(lyricsText(lines))
 			}
 		}
 	}
 	b.separator()
-	if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("Go to song")) {
+	if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("Go to song"), iconNote) {
 		a.goTo(here)
 	}
-	if !tr.Episode && tr.ID != "" && b.item(l10n.T("Show credits")) {
+	if !tr.Episode && tr.ID != "" && b.item(l10n.T("Show credits"), iconUser) {
 		a.showCredits(tr)
 	}
 	for _, ar := range tr.Artists {
-		if ar.ID != "" && b.item(l10n.T("Go to artist: ")+ar.Name) {
+		if ar.ID != "" && b.item(l10n.T("Go to artist: ")+ar.Name, iconUser) {
 			a.openArtist(ar.ID)
 		}
 	}
@@ -201,7 +231,7 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 	if tr.Episode {
 		album = l10n.T("Go to podcast: ")
 	}
-	if tr.Album.ID != "" && a.route != (route{page: pagePlaylist, playlist: tr.Album.ID}) && b.item(album+tr.Album.Name) {
+	if tr.Album.ID != "" && a.route != (route{page: pagePlaylist, playlist: tr.Album.ID}) && b.item(album+tr.Album.Name, iconDiscMode) {
 		a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
 	}
 	a.buildPlaylistItems(b, []spotify.Track{*tr}, pid)

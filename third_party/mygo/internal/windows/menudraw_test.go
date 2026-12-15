@@ -118,7 +118,7 @@ func TestFluentPalette(t *testing.T) {
 
 // Items over the material wear WinUI's Acrylic tint over it, at the opacity
 // of its luminosity layer: over any material, a menu is its fallback color
-// but for the seventh of the material that shows through, which keeps it as
+// apart from the small amount of material that shows through, keeping it as
 // light as the shell's flyouts over a dark desktop.
 func TestMenuVeil(t *testing.T) {
 	screen, _, _ := procGetDC.Call(0)
@@ -228,11 +228,11 @@ func TestMenuFrame(t *testing.T) {
 	fillTint(img.dc, &rect{0, 0, 4, 4}, p.veil)
 	procGdiFlush.Call()
 	px := img.px[5]
-	// 0.85 of the fallback #F9F9F9, premultiplied.
-	if got, want := px>>24, uint32(217); got != want {
+	// 0.90 of the fallback #F9F9F9, premultiplied.
+	if got, want := px>>24, uint32(230); got != want {
 		t.Errorf("the frame is %#x opaque, want %#x", got, want)
 	}
-	if got, want := px&0xFF, uint32(212); got != want {
+	if got, want := px&0xFF, uint32(224); got != want {
 		t.Errorf("the frame is %#x, want %#x", got, want)
 	}
 }

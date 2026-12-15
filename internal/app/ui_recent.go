@@ -115,6 +115,11 @@ func (a *app) playFrom(from spotify.HomeItem, tracks []spotify.Track, start int)
 			from.List = &pl
 		}
 		a.queuedFrom = &queued{from, tracks[0].ID, len(tracks)}
+		// Local playback has accepted the source as soon as the queue is
+		// installed. Home should show it even while audio is buffering.
+		if !a.isRemote() {
+			a.notePlayedFrom()
+		}
 	}
 }
 

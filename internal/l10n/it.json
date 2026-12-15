@@ -1,4 +1,9 @@
 {
+  "Added by": "Aggiunto da",
+  "Contributors": "Collaboratori",
+  "Date added": "Data di aggiunta",
+  "Show date added": "Mostra data di aggiunta",
+  "Streams": "Riproduzioni",
   "Corner radius": "Raggio degli angoli",
   "Liquid Glass": "Vetro liquido",
   "@@locale": "it",
@@ -603,6 +608,7 @@
   "Expand sidebar": "Espandi barra laterale",
   "Home shortcuts": "Scorciatoie Home",
   "Home layout": "Layout Home",
+  "Drag to resize Home shortcuts": "Trascina per ridimensionare i collegamenti della Home",
   "Restore Home layout": "Ripristina layout Home",
   "Restore sidebar items": "Ripristina elementi della barra laterale",
   "Hide %s [2]": "Nascondi %s",

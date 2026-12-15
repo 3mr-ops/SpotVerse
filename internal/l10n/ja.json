@@ -1,4 +1,9 @@
 {
+  "Added by": "追加したユーザー",
+  "Contributors": "共同編集者",
+  "Date added": "追加日",
+  "Show date added": "追加日を表示",
+  "Streams": "再生回数",
   "Corner radius": "角の丸み",
   "Liquid Glass": "リキッドガラス",
   "@@locale": "ja",
@@ -603,6 +608,7 @@
   "Expand sidebar": "サイドバーを展開",
   "Home shortcuts": "ホームのショートカット",
   "Home layout": "ホームのレイアウト",
+  "Drag to resize Home shortcuts": "ドラッグしてホームのショートカットのサイズを変更",
   "Restore Home layout": "ホームのレイアウトを復元",
   "Restore sidebar items": "サイドバーの項目を復元",
   "Hide %s [2]": "%sを非表示",

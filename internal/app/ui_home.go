@@ -75,7 +75,7 @@ func (a *app) homePage(c *ui.Context) {
 		return
 	}
 	top, bottom := a.insets(c)
-	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).ContextMenu(a.homeLayoutMenu)
+	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	a.homeWash(c, page, top)
 	page.Children(func() {
 		a.startMark(c)
@@ -295,9 +295,11 @@ func (a *app) shortcutGrid(c *ui.Context) {
 		return
 	}
 	var tint ui.Color
-	ui.Grid(c).Columns(a.shortcutColumns(c)).Gap(8).Margin(0, 0, 8, 0).Children(func() {
+	columns := a.shortcutColumns(c)
+	height := a.homeShortcutHeight()
+	ui.Grid(c).Columns(columns).Gap(8).Children(func() {
 		for i := range items {
-			if t, hovered := a.shortcutTile(c.Key(items[i].ID()), &items[i]); hovered || i == 0 && tint == (ui.Color{}) {
+			if t, hovered := a.shortcutTile(c.Key(items[i].ID()), &items[i], height); hovered || i == 0 && tint == (ui.Color{}) {
 				tint = cmp.Or(t, tint)
 			}
 		}
@@ -305,6 +307,40 @@ func (a *app) shortcutGrid(c *ui.Context) {
 	if tint != (ui.Color{}) {
 		a.homeTint = tint
 	}
+	a.shortcutResizer(c, (len(items)+columns-1)/columns)
+}
+
+const defaultHomeShortcutHeight = 56
+
+func (a *app) homeShortcutHeight() float32 {
+	height := a.settings.HomeShortcutHeight
+	if height == 0 {
+		return defaultHomeShortcutHeight
+	}
+	return min(112, max(44, height))
+}
+
+func (a *app) shortcutResizer(c *ui.Context, rows int) {
+	ui.Row(c.Key("shortcut-resize-row")).Justify(ui.Center).Children(func() {
+		label := l10n.T("Drag to resize Home shortcuts")
+		grip := ui.Box(c.Key("shortcut-resizer")).Size(72, 18).Center().
+			Cursor(ui.CursorResizeNS).Label(label).Tooltip(label)
+		color := a.pal.muted.Alpha(0.35)
+		if grip.Hovered() || a.shortcutSizing {
+			color = a.pal.accent.Alpha(0.8)
+		}
+		grip.Children(func() { ui.Box(c).Size(32, 3).Radius(2).Background(color) })
+		if _, dy, dragged := grip.Dragged(); dragged {
+			if dy != 0 {
+				a.settings.HomeShortcutHeight = min(112, max(44, a.homeShortcutHeight()+dy/float32(rows)))
+				a.redraw()
+			}
+			a.shortcutSizing = true
+		} else if a.shortcutSizing {
+			a.shortcutSizing = false
+			a.settings.save()
+		}
+	})
 }
 
 // shortcutColumns is how many columns the grid has: four where they fit.
@@ -318,9 +354,9 @@ func (a *app) shortcutColumns(c *ui.Context) int {
 
 // shortcutTile is a cover and a name, in a row of the grid: it returns the
 // cover's color, once loaded, and whether the pointer is on it.
-func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem) (ui.Color, bool) {
+func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) (ui.Color, bool) {
 	name := itemName(it)
-	b := ui.ButtonBase(c).Height(56).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(name)
+	b := ui.ButtonBase(c).Height(height).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(name)
 	hovered := b.Hovered()
 	bg := a.pal.text.Alpha(0.06)
 	if hovered {
@@ -336,7 +372,7 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem) (ui.Color, bool)
 	}
 	var tint ui.Color
 	b.Children(func() {
-		ui.Box(c).Size(56, 56).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
+		ui.Box(c).Size(height, height).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
 			tint = a.itemArt(c, it, 120, 6)
 		})
 		ui.Text(c, name).FontSize(14).FontWeight(700).MaxLines(2).LineHeight(1.3).Grow(1).Shrink(1).MinWidth(0)
@@ -368,12 +404,12 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 	if all := a.sectionAll[sectionKey(s)]; len(all) > len(items) {
 		items = all
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).ContextMenu(func(m *ui.Menu) {
-		if m.Item(l10n.T("Hide from Home")).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
+	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).PopoverMenu(func(m *ui.Menu) {
+		if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
 			a.settings.HiddenHomeShelves = append(a.settings.HiddenHomeShelves, sectionKey(s))
 			a.changed()
 		}
-	}).Children(func() {
+	}, a.frostedContextMenu()).Children(func() {
 		a.homeShelfTitle(c, l10n.T(s.Title))
 		if len(items) > cols {
 			step := cardWidth * float32(max(1, cols-1))

@@ -87,7 +87,7 @@ func (a *app) sidebarMenu(m *ui.Menu) {
 	if a.settings.SidebarCollapsed {
 		label = l10n.T("Expand sidebar")
 	}
-	if m.Item(label).Chosen() {
+	if m.Item(label).Icon(menuIcon(iconSidebar)).Chosen() {
 		a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
 		a.changed()
 	}
@@ -104,7 +104,7 @@ func (a *app) sidebarMenu(m *ui.Menu) {
 		if hidden {
 			action = l10n.T("Show %s")
 		}
-		if m.Item(fmt.Sprintf(action, l10n.T(entry.name))).Chosen() {
+		if m.Item(fmt.Sprintf(action, l10n.T(entry.name))).Icon(menuIcon(iconSidebar)).Chosen() {
 			if hidden {
 				a.settings.HiddenSidebar = slices.DeleteFunc(a.settings.HiddenSidebar, func(key string) bool { return key == entry.key })
 				a.changed()
@@ -113,7 +113,7 @@ func (a *app) sidebarMenu(m *ui.Menu) {
 			}
 		}
 	}
-	if m.Item(l10n.T("Restore sidebar items")).Disabled(len(a.settings.HiddenSidebar) == 0).Chosen() {
+	if m.Item(l10n.T("Restore sidebar items")).Icon(menuIcon(iconSidebar)).Disabled(len(a.settings.HiddenSidebar) == 0).Chosen() {
 		a.settings.HiddenSidebar = nil
 		a.changed()
 	}
@@ -137,12 +137,12 @@ func (a *app) homeLayoutMenu(m *ui.Menu) {
 	if a.settings.HideHomeShortcuts {
 		label = l10n.T("Show shortcuts")
 	}
-	if m.Item(label).Chosen() {
+	if m.Item(label).Icon(menuIcon(iconHome)).Chosen() {
 		a.settings.HideHomeShortcuts = !a.settings.HideHomeShortcuts
 		a.changed()
 	}
-	if m.Item(l10n.T("Restore Home layout")).Disabled(!a.settings.HideHomeShortcuts && len(a.settings.HiddenHomeShelves) == 0).Chosen() {
-		a.settings.HideHomeShortcuts, a.settings.HiddenHomeShelves = false, nil
+	if m.Item(l10n.T("Restore Home layout")).Icon(menuIcon(iconHome)).Disabled(!a.settings.HideHomeShortcuts && len(a.settings.HiddenHomeShelves) == 0 && a.settings.HomeShortcutHeight == 0).Chosen() {
+		a.settings.HideHomeShortcuts, a.settings.HiddenHomeShelves, a.settings.HomeShortcutHeight = false, nil, 0
 		a.changed()
 	}
 }

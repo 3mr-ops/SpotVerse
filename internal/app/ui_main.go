@@ -341,7 +341,7 @@ func (a *app) sidebar(c *ui.Context) {
 	if a.settings.SidebarCollapsed {
 		padding = 8
 	}
-	ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().ContextMenu(a.sidebarMenu).Children(func() {
+	ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu()).Children(func() {
 		toggleLabel := l10n.T("Collapse sidebar")
 		if a.settings.SidebarCollapsed {
 			toggleLabel = l10n.T("Expand sidebar")
@@ -441,11 +441,11 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		b.PaddingX(0).Justify(ui.Center)
 	}
 	if id != "" {
-		b.ContextMenu(func(m *ui.Menu) {
-			if m.Item(l10n.T("Hide from sidebar")).Chosen() {
+		b.PopoverMenu(func(m *ui.Menu) {
+			if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() {
 				a.hideSidebarItem(id)
 			}
-		})
+		}, a.frostedContextMenu())
 	}
 	bg := ui.Transparent
 	switch {

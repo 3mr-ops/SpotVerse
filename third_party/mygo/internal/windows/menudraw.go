@@ -67,7 +67,7 @@ const (
 	menuItemMargin      = 2  // the highlight from the item's top and bottom
 	menuEdge            = 2  // the menu's padding above its first item and below its last
 	menuPadding         = 11 // the text from the highlight's sides
-	menuRadius          = 4
+	menuRadius          = 7
 	menuMarkColumn      = 16 + 12 // a check, and the gap after it
 	menuAccelGap        = 24      // the least between a label and its shortcut
 	menuChevronGap      = 24      // the least between a label and a submenu's chevron
@@ -251,10 +251,9 @@ func fluentPalette(dark bool) menuPalette {
 		veil: tint{0xF9F9F9, acrylicLuminosity}}
 }
 
-// acrylicLuminosity is how much of WinUI's Acrylic is its tint, over the
-// material, rather than the material's own color (AcrylicBrush's
-// TintLuminosityOpacity, 0.85 in the light and the dark appearance).
-const acrylicLuminosity = 0.85
+// acrylicLuminosity gives the Windows acrylic backdrop a denser tint while
+// leaving some of the blurred background visible in both appearances.
+const acrylicLuminosity = 0.90
 
 // menuBrush returns a brush of a color, made once.
 func (b *Backend) menuBrush(color uint32) uintptr {

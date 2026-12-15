@@ -387,7 +387,7 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
 			if toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle()).
-				ContextMenu(a.shuffleMenu).Clicked() {
+				PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 				pl.ToggleShuffle()
 			}
 		}

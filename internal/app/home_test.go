@@ -141,3 +141,43 @@ func TestChipChosenAgainShowsAll(t *testing.T) {
 		t.Error("all of the home does not show again")
 	}
 }
+
+// A playlist started in SpotVerse appears in Home shortcuts even while audio is loading.
+func TestHomeShortcutsShowPlaylistOnPlay(t *testing.T) {
+	a := newTestApp()
+	a.profile = &spotify.Profile{UserID: "listener"}
+	pl := &spotify.Playlist{ID: "spotify:playlist:active", Name: "Active Playlist", Tracks: []spotify.Track{{ID: "track", Name: "Song"}}}
+	a.homeShortcuts = []spotify.HomeItem{{List: &spotify.Playlist{ID: "spotify:playlist:older", Name: "Older Playlist"}}}
+	a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, 0)
+	tiles := a.gridItems()
+	if len(tiles) == 0 || tiles[0].ID() != pl.ID {
+		t.Fatalf("first shortcut did not update when starting the playlist: %+v", tiles)
+	}
+}
+
+// Dragging the Home grip resizes the tiles and saves the height on release.
+func TestHomeShortcutsResize(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.homeSections = testSections(2)
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	view := ui.NewTester(a.view, 1400, 900)
+	view.Frame()
+	grip, ok := view.Find("Drag to resize Home shortcuts")
+	if !ok {
+		t.Fatal("Home shortcuts have no resize handle")
+	}
+	x, y := grip.X+grip.W/2, grip.Y+grip.H/2
+	view.Press(x, y)
+	view.Move(x, y+64)
+	view.Frame()
+	view.Release(x, y+64)
+	view.Frame()
+	taller, ok := view.Find("Drag to resize Home shortcuts")
+	if !ok || taller.Y <= grip.Y || a.homeShortcutHeight() <= defaultHomeShortcutHeight {
+		t.Fatalf("drag did not make Home shortcuts taller: before %v, after %v, height %.1f", grip, taller, a.homeShortcutHeight())
+	}
+	if _, err := os.ReadFile(a.settings.path); err != nil {
+		t.Fatal(err)
+	}
+}

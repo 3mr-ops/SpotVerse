@@ -68,6 +68,7 @@ type settings struct {
 	DisableStats          bool            `json:"disableStats,omitempty"`
 	HiddenHomeShelves     []string        `json:"hiddenHomeShelves,omitempty"`
 	HideHomeShortcuts     bool            `json:"hideHomeShortcuts,omitempty"`
+	HomeShortcutHeight    float32         `json:"homeShortcutHeight,omitempty"`
 	CoverStyle            string          `json:"coverStyle,omitempty"`
 	LyricsVisualizer      string          `json:"lyricsVisualizer,omitempty"`
 	MiniVisible           bool            `json:"miniVisible,omitempty"`

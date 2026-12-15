@@ -234,6 +234,7 @@ type app struct {
 	sidebarWidthStart     time.Time
 
 	sidebarSizing   bool
+	shortcutSizing  bool
 	miniQueueList   ui.ListState
 	miniLyricsList  ui.ListState
 	miniLyricsTrack string

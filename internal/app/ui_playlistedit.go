@@ -414,8 +414,8 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 		return
 	}
 	b.separator()
-	b.submenu(l10n.T("Add to playlist"), func(b menuBuilder) {
-		if b.item(l10n.T("New Playlist…")) {
+	b.submenu(l10n.T("Add to playlist"), iconPlus, func(b menuBuilder) {
+		if b.item(l10n.T("New Playlist…"), iconPlus) {
 			a.newPlaylist(songs)
 		}
 		var to []*spotify.Playlist
@@ -428,13 +428,13 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 			b.separator()
 		}
 		for _, pl := range to {
-			if b.item(pl.Name) {
+			if b.item(pl.Name, nil) {
 				a.addTo(pl.ID, songs)
 			}
 		}
 	})
 	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
-	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist")) {
+	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist"), iconMinus) {
 		a.removeFrom(pid, songs)
 	}
 }
