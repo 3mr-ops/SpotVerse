@@ -38,7 +38,9 @@ type Track struct {
 	Unplayable bool `json:"unplayable,omitempty"`
 	// UID is its place in the playlist it is listed in, which taking it
 	// out of the playlist names.
-	UID string `json:"uid,omitempty"`
+	UID     string               `json:"uid,omitempty"`
+	AddedBy *PlaylistContributor `json:"addedBy,omitempty"`
+	AddedAt string               `json:"addedAt,omitempty"`
 
 	// Episode says it is a podcast's episode, its album the podcast and
 	// its artist who publishes it.
@@ -80,6 +82,41 @@ func (t *Track) kind() string {
 	return "track"
 }
 
+// PlaylistContributor identifies the Spotify user credited with adding an entry.
+type PlaylistContributor struct {
+	Name      string `json:"name,omitempty"`
+	Username  string `json:"username,omitempty"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+}
+
+type gqlPlaylistContributor struct {
+	PlaylistContributor
+	Avatar gqlImage                `json:"avatar"`
+	URI    string                  `json:"uri"`
+	Data   *gqlPlaylistContributor `json:"data"`
+}
+
+func (user *gqlPlaylistContributor) contributor() *PlaylistContributor {
+	if user == nil {
+		return nil
+	}
+	if user.Data != nil {
+		user = user.Data
+	}
+	c := user.PlaylistContributor
+	c.AvatarURL = user.Avatar.best()
+	if c.Username == "" {
+		if username, ok := strings.CutPrefix(user.URI, "spotify:user:"); ok {
+			c.Username = username
+		}
+	}
+	c.Name = cmp.Or(c.Name, c.Username)
+	if c.Name == "" {
+		return nil
+	}
+	return &c
+}
+
 // Playlist is a list of tracks the pages show as one: a playlist, an
 // album, or the listener's liked songs.
 type Playlist struct {
@@ -117,6 +154,19 @@ const LikedURI = "spotify:collection:tracks"
 const likedName = "Liked Songs"
 
 // Liked reports whether p is the listener's liked songs.
+// URL returns the Spotify link for a shareable collection.
+func (p *Playlist) URL() string {
+	kind, id, ok := strings.Cut(strings.TrimPrefix(p.ID, "spotify:"), ":")
+	if !ok || id == "" || !strings.HasPrefix(p.ID, "spotify:") || strings.ContainsAny(id, ":/?#") {
+		return ""
+	}
+	switch kind {
+	case "playlist", "album", "show":
+		return "https://open.spotify.com/" + kind + "/" + id
+	}
+	return ""
+}
+
 func (p *Playlist) Liked() bool { return p.ID == LikedURI }
 
 // DisplayName localizes the built-in collection, preserving listeners' names.
@@ -237,6 +287,8 @@ type millis struct {
 
 // gqlTrack is a track as the GraphQL queries give it.
 type gqlTrack struct {
+	addedBy      *PlaylistContributor
+	addedAt      string
 	Typename     string     `json:"__typename"`
 	URI          string     `json:"uri"`
 	Name         string     `json:"name"`
@@ -271,6 +323,8 @@ func (t *gqlTrack) track(album *Album) Track {
 		Duration:   max(t.Duration.TotalMilliseconds, t.TrackDuration.TotalMilliseconds),
 		Unplayable: !t.Playability.Playable,
 		UID:        t.uid,
+		AddedBy:    t.addedBy,
+		AddedAt:    t.addedAt,
 		Video:      t.AssociationsV3.VideoAssociations.TotalCount > 0,
 	}
 	if album != nil {
@@ -911,7 +965,11 @@ func playlistPage(uri string, offset, limit int) (*pagedPlaylist, error) {
 			Content struct {
 				TotalCount int `json:"totalCount"`
 				Items      []struct {
-					UID    string `json:"uid"`
+					UID     string                  `json:"uid"`
+					AddedBy *gqlPlaylistContributor `json:"addedBy"`
+					AddedAt struct {
+						ISO string `json:"isoString"`
+					} `json:"addedAt"`
 					ItemV2 struct {
 						Data *gqlTrack `json:"data"`
 					} `json:"itemV2"`
@@ -933,6 +991,7 @@ func playlistPage(uri string, offset, limit int) (*pagedPlaylist, error) {
 	for i, it := range p.Content.Items {
 		if items[i] = it.ItemV2.Data; items[i] != nil {
 			items[i].uid = it.UID
+			items[i].addedBy, items[i].addedAt = it.AddedBy.contributor(), it.AddedAt.ISO
 		}
 	}
 	pl.Tracks = tracks(items, nil)

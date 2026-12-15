@@ -259,6 +259,9 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 				if len(pl.Artists) > 0 {
 					a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
 					ui.Text(c, " · ").FontSize(13).TextColor(p.muted)
+				} else if contributors := playlistContributors(pl); len(contributors) > 0 {
+					a.playlistHeaderContributors(c, contributors)
+					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
 				} else if pl.Owner != "" {
 					if link(c.Key("owner"), pl.Creator.Nickname, 13, p.muted, p.text).Clicked() {
 						a.goTo(route{page: pageUser, user: pl.Owner})
@@ -311,15 +314,38 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 							a.toggleSaved(pl)
 						}
 					}
-					if mine := a.editable(pl.ID); mine != nil {
+					mine, shareURL := a.editable(pl.ID), pl.URL()
+					if mine != nil || shareURL != "" {
 						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 						more.Menu(func(m *ui.Menu) {
-							if m.Item(l10n.T("Rename…")).Chosen() {
-								a.startRename(mine)
+							if shareURL != "" && m.Item(l10n.T("Copy link")).Chosen() {
+								copyText(shareURL)
 							}
-							m.Separator()
-							if m.Item(l10n.T("Delete Playlist…")).Chosen() {
-								a.confirmDelete(mine)
+							if strings.HasPrefix(pl.ID, "spotify:playlist:") {
+								a.playlistContributorsMenu(m, pl)
+								if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
+									if a.settings.HidePlaylistDates == nil {
+										a.settings.HidePlaylistDates = make(map[string]bool)
+									}
+									if a.settings.HidePlaylistDates[pl.ID] {
+										delete(a.settings.HidePlaylistDates, pl.ID)
+									} else {
+										a.settings.HidePlaylistDates[pl.ID] = true
+									}
+									a.settings.save()
+								}
+							}
+							if mine != nil {
+								if shareURL != "" {
+									m.Separator()
+								}
+								if m.Item(l10n.T("Rename…")).Chosen() {
+									a.startRename(mine)
+								}
+								m.Separator()
+								if m.Item(l10n.T("Delete Playlist…")).Chosen() {
+									a.confirmDelete(mine)
+								}
 							}
 						})
 					}
@@ -357,6 +383,66 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			})
 		})
 	})
+}
+
+func hasPlaylistDate(track spotify.Track) bool { return track.AddedAt != "" }
+
+// playlistContributors lists the people credited with adding visible tracks.
+func playlistContributors(pl *spotify.Playlist) []*spotify.PlaylistContributor {
+	seen := make(map[string]bool)
+	var users []*spotify.PlaylistContributor
+	for i := range pl.Tracks {
+		user := pl.Tracks[i].AddedBy
+		if user == nil {
+			continue
+		}
+		id := user.Username
+		if id == "" {
+			id = user.Name
+		}
+		if !seen[id] {
+			seen[id] = true
+			users = append(users, user)
+		}
+	}
+	return users
+}
+
+func (a *app) playlistHeaderContributors(c *ui.Context, users []*spotify.PlaylistContributor) {
+	p := a.pal
+	ui.Row(c).MinWidth(0).Shrink(1).Gap(8).AlignItems(ui.Center).Children(func() {
+		for i, user := range users[:min(2, len(users))] {
+			ui.Row(c.Key(i)).Gap(5).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
+				if user.AvatarURL != "" && a.art != nil {
+					a.avatar(c.Key("avatar"), user.AvatarURL, 20, p.hover)
+				}
+				if user.Username == "" {
+					ui.Text(c, user.Name).FontSize(13).TextColor(p.muted).SingleLine()
+				} else if link(c.Key("profile"), user.Name, 13, p.muted, p.text).Clicked() {
+					a.goTo(route{page: pageUser, user: user.Username})
+				}
+			})
+		}
+		if len(users) > 2 {
+			link(c.Key("all-contributors"), fmt.Sprintf("+%d", len(users)-2), 13, p.muted, p.text).
+				Label(l10n.T("Contributors")).Tooltip(l10n.T("Contributors")).Shrink(0).
+				Menu(func(m *ui.Menu) { a.contributorItems(m, users) })
+		}
+	})
+}
+
+func (a *app) playlistContributorsMenu(m *ui.Menu, pl *spotify.Playlist) {
+	if users := playlistContributors(pl); len(users) > 0 {
+		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) })
+	}
+}
+
+func (a *app) contributorItems(m *ui.Menu, users []*spotify.PlaylistContributor) {
+	for _, user := range users {
+		if m.Item(user.Name).Disabled(user.Username == "").Chosen() {
+			a.goTo(route{page: pageUser, user: user.Username})
+		}
+	}
 }
 
 // sortKey is what a playlist's songs are put in order by.
@@ -616,6 +702,14 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		pid = a.route.playlist
 	}
 	isShow := strings.HasPrefix(pid, "spotify:show:")
+	isPlaylist := strings.HasPrefix(pid, "spotify:playlist:")
+	showContributor := isPlaylist && slices.ContainsFunc(tracks, func(tr spotify.Track) bool { return tr.AddedBy != nil })
+	showDate := isPlaylist && !a.settings.HidePlaylistDates[pid] && slices.ContainsFunc(tracks, hasPlaylistDate)
+	wide = wide || (showContributor || showDate) && w-a.sidebarSize() > 610
+	contributorWidth, dateWidth, countWidth, countGap := float32(112), float32(108), float32(104), float32(22)
+	if !wide {
+		contributorWidth, dateWidth, countWidth, countGap = 88, 85, 68, 0
+	}
 	// The songs of the listener's own playlist are dragged to where they
 	// should be, when nothing narrows or sorts the list: its rows are then
 	// the playlist's, in its order.
@@ -626,6 +720,8 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 	timeWidth := float32(44)
 	if isShow {
 		timeWidth = 148
+	} else if isPlaylist || pid == spotify.LikedURI {
+		timeWidth = 75
 	}
 	// The header, footer and end mark follow the rows the filter leaves.
 	rows := len(tracks)
@@ -655,6 +751,53 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			ui.Column(c).Children(func() {
 				a.startMark(c)
 				header(c)
+				if isPlaylist || pid == spotify.LikedURI {
+					ui.Row(c).PaddingX(12).Gap(14).Height(30).AlignItems(ui.Center).Children(func() {
+						label := func(s string) ui.Element {
+							return ui.Text(c, l10n.T(s)).FontSize(11).FontWeight(600).TextColor(p.muted).SingleLine()
+						}
+						label("#").Width(26).TextAlign(ui.Center).Shrink(0)
+						if covers {
+							ui.Box(c).Width(38).Shrink(0)
+						}
+						label("Title").Grow(3).Basis(0).MinWidth(0)
+						if wide {
+							label("Album").Grow(2).Basis(0).MinWidth(0)
+						}
+						if showContributor {
+							label("Added by").Width(contributorWidth).Shrink(0)
+						}
+						if showDate {
+							label("Date added").Width(dateWidth).Shrink(0)
+						}
+						label("Streams").Width(countWidth).MarginStart(countGap).TextAlign(ui.End).Shrink(0)
+						ui.Box(c).Width(32).Shrink(0)
+						duration := l10n.T("Duration")
+						active := a.plSort == sortLength
+						color := p.muted
+						if active {
+							color = p.accent
+							if a.plDesc {
+								duration += " ↓"
+							} else {
+								duration += " ↑"
+							}
+						}
+						button := ui.ButtonBase(c.Key("sort-duration")).Width(timeWidth).Shrink(0).
+							Justify(ui.End).AlignItems(ui.Center).Height(30).Radius(6).
+							Label(l10n.T("Duration")).Disabled(len(tracks) < 2)
+						if button.Hovered() {
+							button.Background(p.hover).Cursor(ui.CursorPointer)
+						}
+						button.Children(func() {
+							ui.Text(c, duration).FontSize(11).FontWeight(600).TextColor(color).SingleLine()
+						})
+						if button.Clicked() {
+							a.plDesc = active && !a.plDesc
+							a.plSort = sortLength
+						}
+					})
+				}
 			})
 			return
 		}
@@ -680,7 +823,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		playing := cur != nil && cur.ID == tr.ID
 		key := chosenKey(tr, at)
 		chosen := a.chosen.Has(key)
-		row := ui.ButtonBase(c.Key(tr.ID)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			ContextMenu(a.rowItems(tracks, pid, at, key))
 		hovered := row.Hovered()
 		bg := ui.Transparent
@@ -735,9 +878,37 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 					}
 				})
 			}
-			if count != "" {
-				ui.Text(c, count).Width(104).Direction(ui.LeftToRight).TextAlign(ui.End).FontSize(12).TextColor(p.muted).
-					FontFeatures("tnum").MarginStart(22).SingleLine().Shrink(0)
+			if showContributor {
+				ui.Row(c).Width(contributorWidth).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+					if user := tr.AddedBy; user != nil {
+						if user.AvatarURL != "" && a.art != nil {
+							a.avatar(c.Key("contributor-avatar"), user.AvatarURL, 19, p.hover)
+						}
+						if user.Username != "" {
+							if link(c.Key("contributor"), user.Name, 12, p.muted, p.text).Clicked() {
+								a.goTo(route{page: pageUser, user: user.Username})
+							}
+						} else {
+							ui.Text(c, user.Name).FontSize(12).TextColor(p.muted).SingleLine()
+						}
+					}
+				})
+			}
+			if showDate {
+				date := ""
+				if added, err := time.Parse(time.RFC3339, tr.AddedAt); err == nil {
+					date = shortDate(added.Local(), true)
+				}
+				ui.Text(c, date).Width(dateWidth).Shrink(0).FontSize(12).TextColor(p.muted).SingleLine()
+			}
+			// Reserve the count column before asynchronous metadata arrives.
+			if !isShow {
+				ui.Box(c).Width(countWidth).MarginStart(countGap).Shrink(0).Children(func() {
+					if count != "" {
+						ui.Text(c, count).FillWidth().Direction(ui.LeftToRight).TextAlign(ui.End).FontSize(12).
+							TextColor(p.muted).FontFeatures("tnum").SingleLine()
+					}
+				})
 			}
 			// A liked song's heart shows; the others' as the pointer is on them.
 			ui.Box(c).Size(32, 32).Center().Children(func() {
