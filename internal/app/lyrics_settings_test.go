@@ -250,3 +250,34 @@ func TestFocusedLyricTimingForPlainText(t *testing.T) {
 		t.Fatal("a redraw regenerated the timing")
 	}
 }
+
+// The regular Arabic lyrics grow on a wider viewport while Artwork wash stays compact.
+func TestWideLyricsScaleByView(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.GlassIntensity = 0
+	track := spotify.Track{ID: "wide", Name: "Demo", Duration: 120000}
+	a.pl.Cue([]spotify.Track{track})
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]نص الأغنية\n[00:04.00]موعد جديد", "", ""))
+	a.pl.Hold(time.Second)
+	a.npPane = paneLyrics
+	height := func(width int, visualizer string) float32 {
+		t.Helper()
+		a.settings.LyricsVisualizer = visualizer
+		a.lyricTrack = ""
+		view := ui.NewTester(func(c *ui.Context) { a.lyricsPane(c, &track, 620) }, width, 620)
+		view.Frame()
+		bounds, ok := view.Find("نص الأغنية")
+		if !ok {
+			t.Fatal("lyrics missing")
+		}
+		return bounds.H
+	}
+	compact := height(1100, "")
+	if wide := height(1910, ""); wide < compact*1.35 {
+		t.Fatalf("wide lyrics height = %v, windowed = %v", wide, compact)
+	}
+	if wash := height(1910, "artwork-wash"); wash != compact {
+		t.Fatalf("Artwork wash height = %v, windowed regular height = %v", wash, compact)
+	}
+}

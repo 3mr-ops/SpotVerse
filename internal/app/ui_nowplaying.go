@@ -3,12 +3,14 @@ package app
 import (
 	"fmt"
 	"math"
+	"sync"
 	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 	"golang.org/x/text/unicode/bidi"
 
 	"vinyl/internal/l10n"
@@ -17,6 +19,11 @@ import (
 	"vinyl/internal/spotify"
 )
 
+var lyricsEdgeBlur = sync.OnceValue(func() *shader.Shader {
+	return shader.MustCompile(
+		"package main\nfunc Fragment(dst vec4, pos vec2) vec4 { return backdropSample(pos) }",
+	)
+})
 var white = ui.RGB(255, 255, 255)
 
 var (
@@ -109,7 +116,18 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	art := a.art.get(spotify.Sized(tr.Album.PicURL, 600), true)
+	coverURL := spotify.Sized(tr.Album.PicURL, 600)
+	artURL := coverURL
+	if a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" {
+		// Track metadata already picks the largest source Spotify supplied.
+		// Use its original pixels for the immersive view, with the normal
+		// cover as a fallback if the original fails.
+		artURL = tr.Album.PicURL
+	}
+	art := a.art.get(artURL, true)
+	if art != nil && art.failed && artURL != coverURL {
+		art = a.art.get(coverURL, true)
+	}
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
@@ -157,12 +175,53 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				PassThrough().Radius(14).Material(a.liquidGlass(tint))
 		}
+		if a.immersiveArtwork(art) {
+			a.nowPlayingArtworkWash(c, bitmap(art), w)
+		}
 		if a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars" {
 			a.spectrumView(c, accent, a.settings.LyricsVisualizer, true)
 		}
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
 		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
+	})
+}
+
+func (a *app) immersiveArtwork(art *artwork) bool {
+	return a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" &&
+		bitmap(art) != nil && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+}
+
+func artworkWashLayout(width float32) (side, inset, gap float32) {
+	inset, gap = min(48, width*0.05), min(60, width*0.06)
+	side = max(0, width-2*inset-gap) * 0.52
+	return
+}
+
+func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float32) {
+	side, inset, gap := artworkWashLayout(width)
+	artWidth := inset + side + gap + min(86, width*0.07)
+	angle := float32(90)
+	if c.Direction() == ui.RightToLeft {
+		angle = 270
+	}
+	ui.Box(c.Key("artwork-wash")).Absolute().Start(0).Top(0).Bottom(0).Width(artWidth).PassThrough().
+		MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
+			{Color: white, At: 0},
+			{Color: white, At: 0.54},
+			{Color: white.Alpha(0.58), At: 0.72},
+			{Color: white.Alpha(0.07), At: 0.88},
+			{Color: ui.Transparent, At: 0.98},
+		}}).Children(func() {
+		ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+			Fit(ui.Cover).Opacity(0.92).PassThrough()
+		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
+			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: ui.Hex("#090810").Alpha(0.42), At: 0},
+				{Color: ui.Transparent, At: 0.20},
+				{Color: ui.Transparent, At: 0.53},
+				{Color: ui.Hex("#090810").Alpha(0.87), At: 1},
+			}})
 	})
 }
 
@@ -224,16 +283,25 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
-		side := float32(math.Min(float64(w)*0.36, 440))
+		immersive := a.immersiveArtwork(art)
+		side := min(w*0.36, 440)
+		inset, gap := float32(72), float32(72)
+		if immersive {
+			side, inset, gap = artworkWashLayout(w)
+		}
 		// The cover leaves room below it for the song's details and controls.
 		coverSize := max(48, min(side, h-404))
-		ui.Row(c).Grow(1).Padding(0, 72, 44, 72).Gap(72).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).Padding(0, inset, 44, inset).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
-			ui.Column(c).Width(side).Justify(ui.Center).Gap(0).Children(func() {
+			controls := ui.Column(c).Width(side).Justify(ui.Center).Gap(0)
+			if immersive {
+				controls.Justify(ui.End).Padding(0, 4, 18, 4)
+			}
+			controls.Children(func() {
 				coverTop = ui.Box(c.Key("cover-top")).Height(0).LayoutBounds().Y
 				if pl.ShowsVideo() && a.mvPage() != nil {
 					a.npVideo(c, side, coverSize)
-				} else {
+				} else if !immersive {
 					a.npCover(c, tr, art, coverSize)
 				}
 
@@ -302,7 +370,9 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			pane.Children(func() {
 				// The pane starts level with the cover beside it.
 				b := pane.LayoutBounds()
-				if b.H > 0 && coverTop > 0 {
+				if immersive {
+					// The artwork extends behind the header and does not anchor the lyrics.
+				} else if b.H > 0 && coverTop > 0 {
 					if top := max(0, coverTop-b.Y); top != a.npPaneTop {
 						a.npPaneTop = top
 						c.AnimationFrame()
@@ -310,10 +380,26 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				} else {
 					c.AnimationFrame() // not laid out yet: the next frame places it
 				}
-				ui.Box(c).Height(a.npPaneTop)
+				if !immersive {
+					ui.Box(c).Height(a.npPaneTop)
+				} else {
+					ui.Box(c).Height(12)
+				}
 				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
 					if a.npPane == paneLyrics {
-						a.lyricsPane(c, tr, h)
+						lyricsView := ui.Column(c.Key("lyric-window")).Grow(1).MinHeight(0)
+						if immersive {
+							lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
+								Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
+						}
+						lyricsView.Children(func() {
+							a.lyricsPane(c, tr, h)
+							lines, _ := a.pl.Lyrics()
+							if len(lines) > 0 && !c.Preferences().HighContrast {
+								drawLyricEdge(c, min(104, h*0.16), true)
+								drawLyricEdge(c, min(166, h*0.25), false)
+							}
+						})
 					} else {
 						a.queuePane(c)
 					}
@@ -321,6 +407,24 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			})
 		})
 	}
+}
+
+func drawLyricEdge(c *ui.Context, height float32, top bool) {
+	edge := ui.Box(c.Key(top)).Absolute().Left(0).Right(0).Height(height).PassThrough()
+	angle := float32(180)
+	if top {
+		edge.Top(0)
+		angle = 0
+	} else {
+		edge.Bottom(0)
+	}
+	edge.Draw(func(p *ui.Painter, r ui.Rect) {
+		lyricsEdgeBlur().Draw(p, r, shader.Options{BackdropBlur: 7})
+	}).MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
+		{Color: ui.Transparent, At: 0},
+		{Color: white.Alpha(0.35), At: 0.5},
+		{Color: white, At: 1},
+	}})
 }
 
 // reveal fades e in while the pointer is in the window, and out when it
@@ -486,6 +590,22 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		return
 	}
 	focused := a.settings.LyricsStyle == "focused" && !tr.Episode
+	lyricSize, translationSize, activeAnchor := float32(30), float32(17), float32(0.3)
+	width, _ := c.Size()
+	if focused && len(lines) <= lyricsAll {
+		lyricSize = min(43, max(32, width*0.03))
+		translationSize = lyricSize * 0.52
+		activeAnchor = 0.37
+	}
+	if a.npPane == paneLyrics && a.settings.LyricsVisualizer != "artwork-wash" && !tr.Episode {
+		wideSize := min(54, 30+max(0, width-1200)*0.032)
+		if a.lyricsFull || a.win != nil && a.win.IsFullScreen() {
+			wideSize = max(wideSize, 39)
+		}
+		if wideSize > lyricSize {
+			lyricSize, translationSize = wideSize, wideSize*0.54
+		}
+	}
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
 	}
@@ -497,9 +617,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		ui.Scroll(c.Key("plain-lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, 24, 0).Children(func() {
 			ui.Column(c).FillWidth().Gap(16).Padding(10, 12).Children(func() {
 				for _, line := range lines {
-					ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(30).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
+					ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
 					if line.Translation != "" {
-						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(17).TextColor(white.Alpha(0.70))
+						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(translationSize).TextColor(white.Alpha(0.70))
 					}
 				}
 			})
@@ -517,14 +637,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
-	lyricSize, translationSize, activeAnchor := float32(30), float32(17), float32(0.3)
 	richSong := focused
-	if richSong && len(lines) <= lyricsAll {
-		width, _ := c.Size()
-		lyricSize = min(43, max(32, width*0.03))
-		translationSize = lyricSize * 0.52
-		activeAnchor = 0.37
-	}
 
 	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
 	// Long lyrics, as an episode's transcript, thousands of lines, are built
@@ -535,7 +648,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	box := scroll.Bounds()
 	if len(lines) > lyricsAll {
 		rows = &a.lyricRows
-		rows.fit(tr.ID, lines, box.W)
+		rows.fit(tr.ID, lines, box.W, lyricSize, translationSize)
 		view := box.H
 		if view <= 0 {
 			view = h
@@ -557,6 +670,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
 				alpha := float32(0.28)
+				if !tr.Episode && cur >= 0 && i > cur+2 {
+					alpha = max(0.11, 0.28-0.045*float32(i-cur-2))
+				}
 				if richSong && (i == cur-1 || i == cur+1) {
 					alpha = 0.46
 				}
@@ -725,24 +841,25 @@ func (e *lyricEstimate) forTrack(id string, source []lyrics.Line, duration time.
 // built once and left keeps the room it took, so that what shows does not
 // move as lines are built and let go about it.
 type lyricRows struct {
-	track string
-	width float32
-	lines []lyrics.Line
-	h     []float32 // as laid out; 0 for a line never built
-	guess []float32 // as its text would wrap; 0 until asked
+	track                     string
+	width                     float32
+	textSize, translationSize float32
+	lines                     []lyrics.Line
+	h                         []float32 // as laid out; 0 for a line never built
+	guess                     []float32 // as its text would wrap; 0 until asked
 }
 
 // fit makes r track's lines', as wide as width: laid out again at another
 // width, they are measured again.
-func (r *lyricRows) fit(track string, lines []lyrics.Line, width float32) {
-	if r.track != track || len(r.h) != len(lines) || math.Abs(float64(r.width-width)) > 0.5 {
-		*r = lyricRows{track: track, width: width, lines: lines, h: make([]float32, len(lines)), guess: make([]float32, len(lines))}
+func (r *lyricRows) fit(track string, lines []lyrics.Line, width, textSize, translationSize float32) {
+	if r.track != track || len(r.h) != len(lines) || math.Abs(float64(r.width-width)) > 0.5 || r.textSize != textSize || r.translationSize != translationSize {
+		*r = lyricRows{track: track, width: width, textSize: textSize, translationSize: translationSize, lines: lines, h: make([]float32, len(lines)), guess: make([]float32, len(lines))}
 	}
 	r.lines = lines
 }
 
 // height is how tall line i is: as laid out, or as its text would wrap at
-// 30 points, Chinese a character to the point size, Latin half that.
+// the current font size, using full-width estimates for CJK.
 func (r *lyricRows) height(i int) float32 {
 	if r.h[i] > 0 {
 		return r.h[i]
@@ -753,15 +870,15 @@ func (r *lyricRows) height(i int) float32 {
 	width := float32(0)
 	for _, ch := range r.lines[i].Text {
 		if unicode.In(ch, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) {
-			width += 30
+			width += r.textSize
 		} else {
-			width += 15
+			width += r.textSize / 2
 		}
 	}
 	room := max(r.width-8-24, 120)
-	h := float32(math.Ceil(float64(max(width, 1)/room)))*37.5 + 20
+	h := float32(math.Ceil(float64(max(width, 1)/room)))*r.textSize*1.25 + 20
 	if r.lines[i].Translation != "" {
-		h += 6 + 22
+		h += 6 + r.translationSize*(22.0/17)
 	}
 	r.guess[i] = h
 	return h
@@ -827,8 +944,8 @@ type lyricGlide struct {
 }
 
 // lyricOmega is the spring's ω: a line or two away, it comes within half a
-// pixel in about 800 ms.
-const lyricOmega = 10
+// pixel in about 900 ms.
+const lyricOmega = 9
 
 // at returns the lag at now, and how fast it changes, in DIPs a second.
 func (g *lyricGlide) at(now time.Time) (lag, v float64) {

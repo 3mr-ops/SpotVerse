@@ -122,9 +122,10 @@ func mixVivid(a, b vec3, t float) vec3 {
 func Fragment(dst vec4, pos vec2) vec4 {
 	size := rectSize()
 	uv := pos / size
-	p := pos / size.y * 2.4
+	p := pos / size.y * 1.75
 	t := Time
-	rise := vec2(0, t*0.1)
+	rise := vec2(sin(t*0.58)*0.55 + Bass*0.12, t*0.21 + sin(t*0.73)*0.27)
+	p += vec2(sin(uv.y*4.6-t*0.8), cos(uv.x*4.2+t*0.64)) * (0.15 + Bass*0.19)
 	q := vec2(0.5)
 	cloud := 0.0
 	if Still < 0.5 {
@@ -132,7 +133,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		f := fbm(p + rise + 0.9*q)
 		// Broad banks of it, and the puffs within them.
 		bank := fbm(p*0.45 + rise*0.6 + vec2(3.7, 0))
-		cloud = smoothstep(0.3-0.06*Bass, 0.78, f) * (0.45 + 0.75*smoothstep(0.3, 0.65, bank))
+		cloud = smoothstep(0.24-0.11*Bass, 0.71, f) * (0.52 + 0.58*smoothstep(0.28, 0.71, bank))
 	} else {
 		cloud = 0.32 * (1.0 - uv.y)
 	}
@@ -147,10 +148,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	swirl := smoothstep(0.35, 0.72, fbm(p*0.38-rise*0.4+vec2(8.3, 2.1)))
 	deep := mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
 	fog := mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
-	c := mix(deep, fog, min(cloud*m*(0.85+0.35*Bass), 1.0))
+	c := mix(deep, fog, min(cloud*m*(0.94+0.48*Bass), 1.0))
 	// A broad glow behind it all, darker at the corners.
 	g := length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25))
 	c *= 1.08 - 0.45*smoothstep(0.2, 0.85, g)
+	// Broad light that follows the audio without needing the clouds to move.
+	glowCenter := vec2(0.48, 0.45) + (q-vec2(0.5))*0.22
+	glowDistance := length((uv-glowCenter)*vec2(1.05, 0.9))
+	c += fog * (0.25*Bass) * (1.0-smoothstep(0.03, 0.68, glowDistance))
 	if Still >= 0.5 {
 		return vec4(clamp(c, vec3(0), vec3(1)), 1)
 	}
@@ -165,7 +170,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		d := length((fract(sp)-at)*cell) / max(cell*0.05, 0.7)
 		glint := 0.5 + 0.5*sin(t*(1.5+2.0*h)+h*40.0)
 		spark := mix(vec3(0.78, 0.85, 1.0), clamp(fog*1.5, vec3(0), vec3(1)), 0.4)
-		c += spark * exp(-d*d) * glint * (0.25 + 0.3*m)
+		c += spark * exp(-d*d) * glint * (0.04 + 0.10*m)
 	}
 	return vec4(clamp(c, vec3(0), vec3(1)), 1)
 }
@@ -174,7 +179,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 var fogShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile(fogSource) })
 
 // backdropFrame is how often the fog is painted while it moves.
-const backdropFrame = time.Second / 30
+const backdropFrame = time.Second / 60
 
 // backdropFade is how long another song's backdrop takes to fade in.
 const backdropFade = 700 * time.Millisecond
@@ -199,13 +204,14 @@ type backdropCache struct {
 func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 	pl := a.pl
 	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
+	motion := min(1, max(0, a.settings.FogSpeed))
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		// The CPU, drawing the fog for want of a GPU, paints far fewer
 		// pixels, and those once a song: the fog stays still.
 		gpu := p.Accelerated()
 		div := float32(8)
 		if fog && gpu {
-			div = 2
+			div = 3
 		}
 		cw, ch := int(r.W/div)+1, int(r.H/div)+1
 		bd := &a.backdropCache
@@ -221,14 +227,14 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		}
 		moving := fog && gpu && !still
 		lv, live := pl.Levels()
-		moved := bd.step(now, pl.Playing() && moving, lv, live && moving)
+		moved := bd.step(now, pl.Playing() && moving, lv, live && moving, motion)
 		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
 		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
 			if bd.canvas == nil {
 				bd.canvas = ui.NewCanvas(cw, ch)
 			}
 			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
-			bass := bd.level.group(0, 6)
+			bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35)
 			var pal coverPalette
 			if art != nil && art.pal != nil {
 				pal = *art.pal
@@ -263,24 +269,25 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 
 // step moves the drift and the pulse on to now, and reports whether
 // either still moves.
-func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]float32, live bool) bool {
+func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]float32, live bool, motion float64) bool {
 	dt := now.Sub(bd.last).Seconds()
 	if bd.last.IsZero() || dt > 0.2 {
-		dt = 1.0 / 30
+		dt = backdropFrame.Seconds()
 	}
 	bd.last = now
 	to := 0.0
 	if playing {
-		to = 1
+		to = motion
 	}
 	// The drift eases in as the music plays, and glides to a stop.
 	bd.speed += (to - bd.speed) * min(1, 2.5*dt)
 	if math.Abs(to-bd.speed) < 0.005 {
 		bd.speed = to
 	}
-	bd.drift += bd.speed * dt
-	bd.level.step(now, lv, live)
-	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
+	bd.level.step(now, lv, live && playing)
+	energy := float64(bd.level.group(0, 16))
+	bd.drift += bd.speed * dt * (1.0 + 1.6*energy)
+	return bd.speed > 0 || bd.level.group(0, 16) > 0.004
 }
 
 // drawBackdrop paints the still backdrop of pal in r.

@@ -22,9 +22,9 @@ func TestBackdropDrifts(t *testing.T) {
 	var bd backdropCache
 	now := time.Unix(0, 0)
 	var quiet [player.Bands]float32
-	for range 120 {
+	for range int(4 * time.Second / backdropFrame) {
 		now = now.Add(backdropFrame)
-		bd.step(now, true, quiet, true)
+		bd.step(now, true, quiet, true, 1)
 	}
 	if bd.speed != 1 || bd.drift <= 0 {
 		t.Fatalf("playing: speed %v, drift %v", bd.speed, bd.drift)
@@ -34,21 +34,21 @@ func TestBackdropDrifts(t *testing.T) {
 		loud[i] = 1
 	}
 	now = now.Add(backdropFrame)
-	bd.step(now, true, loud, true)
+	bd.step(now, true, loud, true, 1)
 	if bd.level.group(0, 6) <= 0.2 {
 		t.Errorf("bass %v on a beat", bd.level.group(0, 6))
 	}
 	moving := true
-	for range 120 {
+	for range int(4 * time.Second / backdropFrame) {
 		now = now.Add(backdropFrame)
-		moving = bd.step(now, false, quiet, false)
+		moving = bd.step(now, false, quiet, false, 1)
 	}
 	if moving || bd.speed != 0 {
 		t.Errorf("paused: still moving, speed %v", bd.speed)
 	}
 	at := bd.drift
 	now = now.Add(time.Second)
-	bd.step(now, false, quiet, false)
+	bd.step(now, false, quiet, false, 1)
 	if bd.drift != at {
 		t.Error("drifted while paused")
 	}
@@ -149,4 +149,19 @@ func TestBackdropDriftFrames(t *testing.T) {
 	f, _ := os.Create(filepath.Join(dir, "drift.png"))
 	defer f.Close()
 	png.Encode(f, out)
+}
+
+// Zero motion freezes the clouds while still smoothing the audio signal for glow.
+func TestBackdropZeroMotionKeepsAudioGlow(t *testing.T) {
+	var bd backdropCache
+	var levels [player.Bands]float32
+	levels[0] = 0.9
+	now := time.Unix(0, 0)
+	for range 24 {
+		now = now.Add(backdropFrame)
+		bd.step(now, true, levels, true, 0)
+	}
+	if bd.drift != 0 || bd.speed != 0 || bd.level.group(0, 6) < 0.10 {
+		t.Fatalf("zero motion: drift %v, speed %v, bass %v", bd.drift, bd.speed, bd.level.group(0, 6))
+	}
 }

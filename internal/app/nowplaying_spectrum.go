@@ -100,9 +100,9 @@ func normalizedSpectrum(energy [4]float64, frames, rate int, reference *float64)
 }
 
 func (a *app) visualizerSelector(c *ui.Context) {
-	options := []string{l10n.T("Visualizer off"), l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Spectrum")}
-	modes := []string{"", "album", "turntable", "cassette", "vinyl", "disc", "spectrum", "bars"}
-	icons := []*ui.SVG{iconMinus, iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconSpectrum}
+	options := []string{l10n.T("Visualizer off"), l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum")}
+	modes := []string{"", "album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars"}
+	icons := []*ui.SVG{iconMinus, iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum}
 	ink := white.Alpha(0.65)
 	if a.settings.LyricsVisualizer != "" {
 		ink = white

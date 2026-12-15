@@ -542,6 +542,13 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
+				row(l10n.T("Fog motion speed"), "", func() {
+					if ui.Slider(c.Key("fog-speed"), &s.FogSpeed, 0, 1).Width(150).Step(0.05).
+						Label(l10n.T("Fog motion speed")).Disabled(!s.Fog).Changed() {
+						a.changed()
+					}
+					ui.Text(c, fmt.Sprintf("%d%%", int(s.FogSpeed*100+0.5))).FontSize(12).TextColor(p.muted)
+				})
 			})
 
 			sectionGroup(settingsAudio, l10n.T("Audio quality"), func() {

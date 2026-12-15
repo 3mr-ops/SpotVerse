@@ -118,7 +118,8 @@ type settings struct {
 	// Fog fills Now Playing's backdrop with fog of the cover's color,
 	// rising and swelling with the bass: an experiment the listener turns
 	// on.
-	Fog bool `json:"fog"`
+	Fog      bool    `json:"fog"`
+	FogSpeed float64 `json:"fogSpeed"`
 	// MVFill has music videos fill Now Playing, rather than show where
 	// the cover goes; and MVLyrics shows the lines sung over them then.
 	MVFill   bool `json:"mvFill"`
@@ -158,7 +159,7 @@ func (s settings) lyricsOptions() player.LyricsOptions {
 
 func defaultSettings() settings {
 	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
-		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1}
+		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45}
 }
 
 func settingsPath() (string, error) {
