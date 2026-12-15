@@ -135,6 +135,7 @@ func (a *app) notePlayedFrom() {
 		return
 	}
 	id := q.from.ID()
+	a.playingFrom = id
 	rest := slices.DeleteFunc(slices.Clone(a.playedFrom), func(it spotify.HomeItem) bool { return it.ID() == id })
 	a.playedFrom = append([]spotify.HomeItem{q.from}, rest[:min(len(rest), maxPlayedFrom-1)]...)
 	a.keepPlayed("played-from.json", a.playedFrom)

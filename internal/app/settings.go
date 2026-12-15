@@ -93,7 +93,9 @@ type settings struct {
 	MiniLyricsUnlinked    bool            `json:"miniLyricsUnlinked,omitempty"`
 	// MyPlaylistGrid shows the listener's own and saved playlists in the
 	// sidebar as a two-column grid of covers rather than a list.
-	MyPlaylistGrid bool `json:"myPlaylistGrid"`
+	MyPlaylistGrid     bool   `json:"myPlaylistGrid"`
+	SidebarLibraryView string `json:"sidebarLibraryView,omitempty"`
+	SidebarLibrarySort string `json:"sidebarLibrarySort,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
 	// for a few percent of a core: the listener turns it on.
 	Smoke bool `json:"smoke"`

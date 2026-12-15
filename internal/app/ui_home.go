@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -365,7 +366,9 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 			tint = a.itemArt(c, it, 120, 6)
 		})
 		a.shortcutTitle(c, name, height, tint, hovered)
-		if hovered {
+		if a.playingFrom != "" && a.playingFrom == it.ID() && a.pl.Current() != nil && a.pl.Playing() {
+			a.shortcutPlayingBars(c)
+		} else if hovered {
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
 		}
 	})
@@ -388,6 +391,24 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 		a.openItem(it)
 	}
 	return tint, hovered
+}
+
+func (a *app) shortcutPlayingBars(c *ui.Context) {
+	color := a.pal.accent
+	reducedMotion := c.Preferences().ReduceMotion
+	ui.Box(c.Key("playing-shortcut")).Size(32, 32).Shrink(0).Center().Label(l10n.T("Now Playing")).Children(func() {
+		ui.Box(c).Size(17, 15).Draw(func(p *ui.Painter, r ui.Rect) {
+			var phase float64
+			if !reducedMotion {
+				phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
+				p.AnimationFrameRate(30)
+			}
+			for i := range 4 {
+				h := float32(8 + 4*math.Sin(phase+float64(i)*1.6))
+				p.Fill(ui.Rect{X: r.X + float32(i)*4.5, Y: r.Y + r.H - h, W: 2.5, H: h}, color, 1)
+			}
+		})
+	})
 }
 
 func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered bool) {

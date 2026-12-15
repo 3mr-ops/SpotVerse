@@ -406,6 +406,9 @@ func (a *app) sidebar(c *ui.Context) {
 			if shazam.CanRecord {
 				a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
 			}
+			if !a.settings.SidebarCollapsed && (len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0) {
+				a.sidebarLibraryControls(c)
+			}
 			a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
 			a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
 			a.sidebarGroup("artists", func() { a.followedArtists(c) })

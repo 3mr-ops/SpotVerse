@@ -1144,17 +1144,21 @@ func AccountEmail(cookies string) (string, error) {
 type Library struct {
 	Made, Saved []Playlist
 	Artists     []ArtistCard
+	AddedAt     map[string]string
 }
 
 // UserLibrary returns the library of user, the listener signed in.
 func UserLibrary(user string) (*Library, error) {
-	lib := &Library{Made: []Playlist{{ID: LikedURI, Name: likedName}}}
+	lib := &Library{Made: []Playlist{{ID: LikedURI, Name: likedName}}, AddedAt: make(map[string]string)}
 	for offset := 0; ; {
 		var res struct {
 			Me struct {
 				LibraryV3 struct {
 					TotalCount int `json:"totalCount"`
 					Items      []struct {
+						AddedAt struct {
+							ISO string `json:"isoString"`
+						} `json:"addedAt"`
 						Item struct {
 							Data gqlEntity `json:"data"`
 						} `json:"item"`
@@ -1173,6 +1177,9 @@ func UserLibrary(user string) (*Library, error) {
 		page := res.Me.LibraryV3
 		for _, it := range page.Items {
 			e := it.Item.Data
+			if e.URI != "" && it.AddedAt.ISO != "" {
+				lib.AddedAt[e.URI] = it.AddedAt.ISO
+			}
 			if e.Typename == "PseudoPlaylist" && e.URI == LikedURI {
 				lib.Made[0].TrackCount = e.Content.TotalCount
 				continue

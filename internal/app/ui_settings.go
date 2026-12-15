@@ -304,14 +304,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					})
 				}
 				row(l10n.T("Sidebar playlist view"), "", func() {
-					i := 0
-					if s.MyPlaylistGrid {
-						i = 1
-					}
-					if segmented(c.Key("my-playlist-grid"), &i, l10n.T("List"), l10n.T("Grid")) {
-						s.MyPlaylistGrid = i == 1
-						a.changed()
-					}
+					a.libraryViewButton(c.Key("my-playlist-view"))
 				})
 				row(l10n.T("Cover art colors [2]"), "", func() {
 					on := !s.FixedAlbumColors

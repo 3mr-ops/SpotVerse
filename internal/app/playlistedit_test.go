@@ -558,3 +558,48 @@ func TestPlaylistDurationHeaderSorts(t *testing.T) {
 		})
 	}
 }
+
+// All four library modes can be selected in the sidebar, including in RTL.
+func TestSidebarLibraryViewChooser(t *testing.T) {
+	for _, tag := range []string{"en", "ar"} {
+		t.Run(tag, func(t *testing.T) {
+			testLanguage(t, tag)
+			a := editTestApp()
+			view := ui.NewTester(a.view, 1200, 850)
+			if tag == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			view.Frame()
+			for _, layout := range libraryViews {
+				click(t, view, l10n.T("Library layout"))
+				click(t, view, l10n.T(layout.title))
+				view.Frame()
+				if a.libraryView() != layout.mode {
+					t.Fatalf("selected %q, want %q", a.libraryView(), layout.mode)
+				}
+			}
+		})
+	}
+}
+
+// Library filtering and sort orders leave the original collection slices intact.
+func TestSidebarLibrarySortAndFilter(t *testing.T) {
+	a := newTestApp()
+	z := spotify.Playlist{ID: "z", Name: "Zulu"}
+	z.Creator.Nickname = "A creator"
+	x := spotify.Playlist{ID: "a", Name: "Álpha"}
+	x.Creator.Nickname = "Z creator"
+	rows := []spotify.Playlist{z, x}
+	a.playedFrom = []spotify.HomeItem{{List: &x}}
+	a.libraryAdded = map[string]string{"z": "2026-10-12", "a": "2026-10-11"}
+	for _, item := range []struct{ mode, want string }{{"", "a"}, {"added", "z"}, {"name", "a"}, {"creator", "z"}} {
+		a.settings.SidebarLibrarySort = item.mode
+		if got := a.sidebarPlaylists(rows); len(got) != 2 || got[0].ID != item.want {
+			t.Fatalf("sort %q: got %v, want %q first", item.mode, got, item.want)
+		}
+	}
+	a.libraryFilter = "alpha"
+	if got := a.sidebarPlaylists(rows); len(got) != 1 || got[0].ID != "a" || rows[0].ID != "z" {
+		t.Fatalf("filter changed source or returned the wrong rows: %v", got)
+	}
+}

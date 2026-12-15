@@ -3,7 +3,6 @@ package app
 import (
 	"log"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -357,22 +356,22 @@ func (a *app) followedArtists(c *ui.Context) {
 	}
 	p := a.pal
 	ui.Text(c, l10n.T("Followed artists")).FontSize(11.5).FontWeight(600).TextColor(p.faint).Margin(18, 4, 6, 10)
-	for i := range a.followed {
-		ar := &a.followed[i]
-		selected := a.route.page == pageArtist && a.route.artist == ar.ID && !a.nowPlaying
-		b := ui.ButtonBase(c.Key(ar.ID)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(ar.Name)
-		switch {
-		case selected:
-			b.Background(p.press)
-		case b.Hovered():
-			a.glassHighlight(b, b.AnimateColor("bg", p.hover, ui.Animation{Duration: 100 * time.Millisecond}))
+	artists := a.sidebarArtists()
+	draw := func() {
+		for i := range artists {
+			ar := &artists[i]
+			selected := a.route.page == pageArtist && a.route.artist == ar.ID && !a.nowPlaying
+			b := a.sidebarLibraryItem(c, ar.ID, ar.Name, l10n.T("Artist"), selected, func(c *ui.Context) {
+				a.coverFill(c, ar.Avatar, 200, 999)
+			})
+			if b.Clicked() {
+				a.openArtist(ar.ID)
+			}
 		}
-		b.Children(func() {
-			a.avatar(c, ar.Avatar, 22, p.press)
-			ui.Text(c, ar.Name).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
-		})
-		if b.Clicked() {
-			a.openArtist(ar.ID)
-		}
+	}
+	if a.libraryView().grid() {
+		ui.Grid(c.Key("followed-grid")).Columns(2).Gap(6).Children(draw)
+	} else {
+		draw()
 	}
 }

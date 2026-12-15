@@ -97,6 +97,7 @@ type app struct {
 	radioStarting                       string               // the radio asked for its first songs, or ""
 	played                              []spotify.Track      // the songs Vinyl played, the latest first
 	playedFrom                          []spotify.HomeItem   // the lists, artists and podcasts Vinyl played them from
+	playingFrom                         string               // the collection that started the active queue
 	queuedFrom                          *queued              // what the queue was played from, until it plays
 	recentLists                         []spotify.Playlist   // what the listener played in Spotify's apps
 	recentArtists                       []spotify.ArtistCard
@@ -233,20 +234,24 @@ type app struct {
 	sidebarWidthTarget    float32
 	sidebarWidthStart     time.Time
 
-	sidebarSizing   bool
-	shortcutSizing  bool
-	miniQueueList   ui.ListState
-	miniLyricsList  ui.ListState
-	miniLyricsTrack string
-	miniLyricsAt    int
-	lyricsFull      bool
-	npArt           *artwork   // the cover whose colors Now Playing shows
-	npCoverState    coverState // the cover of Now Playing, as it is tilted and flicked
-	sig             playerSig
-	dockSig         string // what the Dock's menu was last set for
-	thumbSig        string // what the taskbar preview's buttons were last set for
-	thumbDark       bool   // whether the taskbar, and so its previews, is dark
-	quitting        bool
+	sidebarSizing     bool
+	libraryMenuOpen   bool
+	librarySearchOpen bool
+	libraryFilter     string
+	libraryAdded      map[string]string
+	shortcutSizing    bool
+	miniQueueList     ui.ListState
+	miniLyricsList    ui.ListState
+	miniLyricsTrack   string
+	miniLyricsAt      int
+	lyricsFull        bool
+	npArt             *artwork   // the cover whose colors Now Playing shows
+	npCoverState      coverState // the cover of Now Playing, as it is tilted and flicked
+	sig               playerSig
+	dockSig           string // what the Dock's menu was last set for
+	thumbSig          string // what the taskbar preview's buttons were last set for
+	thumbDark         bool   // whether the taskbar, and so its previews, is dark
+	quitting          bool
 
 	// How the music video shows (mvInCover, mvTheater, mvFullScreen), and
 	// the way it showed before full screen, which leaving it goes back to.

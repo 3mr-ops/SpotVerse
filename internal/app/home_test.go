@@ -153,6 +153,13 @@ func TestHomeShortcutsShowPlaylistOnPlay(t *testing.T) {
 	if len(tiles) == 0 || tiles[0].ID() != pl.ID {
 		t.Fatalf("first shortcut did not update when starting the playlist: %+v", tiles)
 	}
+	if a.playingFrom != pl.ID {
+		t.Fatalf("playing source = %q, want %q", a.playingFrom, pl.ID)
+	}
+	a.playQueue([]spotify.Track{{ID: "different", Name: "Other Song"}}, 0)
+	if a.playingFrom != "" {
+		t.Fatal("a standalone song kept the old playlist's playing indicator")
+	}
 }
 
 // Dragging the Home grip resizes the tiles and saves the height on release.
@@ -221,5 +228,29 @@ func TestHomeShortcutTitlePlacement(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The active shortcut shows its indicator before audio levels arrive and while hovered.
+func TestHomeShortcutPlayingIndicator(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	pl := &spotify.Playlist{ID: "spotify:playlist:active", Name: "Active Shortcut", Tracks: []spotify.Track{{ID: "track", Name: "Song"}}}
+	a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, 0)
+	view := ui.NewTester(a.shortcutGrid, 900, 150)
+	view.Frame()
+	indicator, ok := view.Find("Now Playing")
+	if !ok {
+		t.Fatal("the active shortcut did not show an indicator")
+	}
+	view.Move(indicator.X+indicator.W/2, indicator.Y+indicator.H/2)
+	view.Frame()
+	if _, ok := view.Find("Now Playing"); !ok {
+		t.Fatal("hover hid the indicator")
+	}
+	a.playQueue([]spotify.Track{{ID: "other", Name: "Other Song"}}, 0)
+	view.Frame()
+	if _, ok := view.Find("Now Playing"); ok {
+		t.Fatal("playing an unrelated song left the old indicator visible")
 	}
 }

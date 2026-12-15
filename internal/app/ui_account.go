@@ -661,7 +661,7 @@ func (a *app) receiveMine(uid string, gen int, lib *spotify.Library, err error) 
 		return
 	}
 	if lib != nil {
-		a.mine, a.saved, a.followed = lib.Made, lib.Saved, lib.Artists
+		a.mine, a.saved, a.followed, a.libraryAdded = lib.Made, lib.Saved, lib.Artists, lib.AddedAt
 		a.keepHome()
 	}
 }
@@ -691,6 +691,7 @@ func (a *app) scheduleMine() {
 // myPlaylists lists the listener's playlists in the sidebar: those they
 // made, if mine, with a button to make one and a menu to rename them.
 func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist, mine bool) {
+	lists = a.sidebarPlaylists(lists)
 	if len(lists) == 0 {
 		return
 	}
@@ -703,58 +704,28 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 			}
 		})
 	}
-	if a.settings.MyPlaylistGrid && !a.settings.SidebarCollapsed {
+	if a.libraryView().grid() && !a.settings.SidebarCollapsed {
 		ui.Grid(c.Key(title + "-grid")).Columns(2).Gap(6).Children(func() {
 			for i := range lists {
-				a.myPlaylist(c, &lists[i], mine, true)
+				a.myPlaylist(c, &lists[i], mine)
 			}
 		})
 		return
 	}
 	for i := range lists {
-		a.myPlaylist(c, &lists[i], mine, false)
+		a.myPlaylist(c, &lists[i], mine)
 	}
 }
 
 // myPlaylist is one of the listener's lists in the sidebar: a row, or in the
 // grid a cover over its name.
-func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
+func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 	if slices.Contains(a.settings.HiddenPlaylists, pl.ID) {
 		return
 	}
-	p := a.pal
 	selected := a.route.page == pagePlaylist && a.route.playlist == pl.ID && !a.nowPlaying
-	b := ui.ButtonBase(c.Key(pl.ID)).Radius(8).FocusRing(false).Label(pl.DisplayName())
-	if grid {
-		b.Column().Padding(6).Gap(6).AlignItems(ui.Stretch)
-	} else {
-		b.Height(34).PaddingX(8).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
-		if a.settings.SidebarCollapsed {
-			b.PaddingX(0).Justify(ui.Center)
-		}
-	}
-	switch {
-	case selected:
-		a.glassHighlight(b, p.press)
-	case b.Hovered():
-		a.glassHighlight(b, p.hover)
-	}
-	b.Children(func() {
-		if grid {
-			ui.Box(c).AspectRatio(1).Radius(6).Children(func() { a.listArt(c, pl, 200, 6) })
-			ui.Text(c, pl.DisplayName()).FontSize(12.5).SingleLine()
-			return
-		}
-		if a.settings.SidebarCollapsed {
-			ui.Box(c).Size(24, 24).Shrink(0).Children(func() { a.listArt(c, pl, 80, 5) })
-			return
-		}
-		if pl.Liked() {
-			ui.Box(c).Size(22, 22).Children(func() { likedArt(c, 5, 12) })
-		} else {
-			a.cover(c, pl.Cover(), 80, 22, 5)
-		}
-		ui.Text(c, pl.DisplayName()).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
+	b := a.sidebarLibraryItem(c, pl.ID, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
+		a.listArt(c, pl, 200, 6)
 	})
 	switch {
 	case mine && !pl.Liked():
