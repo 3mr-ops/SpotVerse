@@ -213,3 +213,20 @@ func TestArabicTaskbarTimeline(t *testing.T) {
 		t.Fatalf("the RTL taskbar timeline sought to %v", seek)
 	}
 }
+
+func TestTaskbarCoveringWindowOverlap(t *testing.T) {
+	player := taskbarRect{-320, 1000, -20, 1040}
+	for _, tc := range []struct {
+		w    taskbarRect
+		want bool
+	}{
+		{taskbarRect{-500, 300, 0, 1000}, false},
+		{taskbarRect{-500, 300, 0, 1001}, true},
+		{taskbarRect{0, 300, 900, 1040}, false},
+		{taskbarRect{-350, 1030, -50, 1060}, true},
+	} {
+		if got := taskbarRectsOverlap(tc.w, player); got != tc.want {
+			t.Errorf("overlap of %+v = %v, want %v", tc.w, got, tc.want)
+		}
+	}
+}

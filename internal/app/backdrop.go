@@ -317,6 +317,10 @@ func coverRect(r ui.Rect, w, h float32) ui.Rect {
 // drawFog paints the fog of pal in r at drift seconds, lit by bass, or
 // still, with no fog.
 func drawFog(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool) {
+	drawFogWithRadius(p, r, pal, drift, bass, still, 0)
+}
+
+func drawFogWithRadius(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool, radius float32) {
 	d1, f1 := fogColors(pal.c1, pal)
 	d2, f2 := fogColors(pal.c2, pal)
 	d3, f3 := fogColors(pal.c3, pal)
@@ -324,7 +328,7 @@ func drawFog(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, st
 	if still {
 		s = 1
 	}
-	fogShader().Draw(p, r, shader.Options{Uniforms: map[string]any{
+	fogShader().Draw(p, r, shader.Options{Radius: radius, Uniforms: map[string]any{
 		"Time": drift, "Bass": min(bass, 1), "Still": s,
 		"Deep1": d1, "Fog1": f1, "Deep2": d2, "Fog2": f2, "Deep3": d3, "Fog3": f3,
 		// The cover shows at the left: its colors lean that way.

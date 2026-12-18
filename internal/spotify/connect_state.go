@@ -24,7 +24,8 @@ type ConnectCluster struct {
 	Timestamp looseInt                 `json:"server_timestamp_ms"`
 	Devices   map[string]ConnectDevice `json:"devices"`
 	Player    struct {
-		Track ConnectTrack `json:"track"`
+		ContextURI string       `json:"context_uri"`
+		Track      ConnectTrack `json:"track"`
 		// Next is what plays after Track, as Spotify's apps list it.
 		Next []ConnectTrack `json:"next_tracks"`
 		// Prev is what played before Track.
@@ -148,7 +149,8 @@ type ConnectOptions struct {
 
 type ConnectMachine struct {
 	Attributes struct {
-		Options ConnectOptions `json:"options"`
+		Options    ConnectOptions `json:"options"`
+		ContextURI string         `json:"context_uri"`
 	} `json:"attributes"`
 	ID     string `json:"state_machine_id"`
 	Tracks []struct {

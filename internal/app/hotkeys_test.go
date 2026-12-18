@@ -95,3 +95,18 @@ func TestHotkeyRecordGivesUpOnLeaving(t *testing.T) {
 		t.Fatalf("left the settings: waiting for %q, registered %d", a.recording, len(regs))
 	}
 }
+
+func TestHotkeyGlobalSingleOptIn(t *testing.T) {
+	regs := swapHotkeys(t)
+	a := newTestApp()
+	a.settings.Hotkeys = map[string]string{"next": "N", "prev": "F8"}
+	a.applyHotkeys()
+	if regs["N"] != nil || regs["F8"] == nil {
+		t.Fatalf("single typing key must stay local by default, function keys must stay global: %v", regs)
+	}
+	a.settings.GlobalSingleKeyShortcuts = true
+	a.applyHotkeys()
+	if regs["N"] == nil || regs["F8"] == nil {
+		t.Fatalf("global single-key opt-in did not register the configured binding: %v", regs)
+	}
+}

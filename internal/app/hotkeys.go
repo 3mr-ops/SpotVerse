@@ -20,7 +20,7 @@ var hotkeyActions = []struct {
 	{"play", "Play/Pause", func(a *app) { a.pl.TogglePlay() }},
 	{"next", "Next", func(a *app) { a.pl.Next() }},
 	{"prev", "Previous", func(a *app) { a.pl.Prev() }},
-	{"desk", "Show/Hide desktop lyrics", func(a *app) { a.setDesk(!a.settings.DeskLyrics) }},
+	{"desk", "Show/Hide desktop lyrics", func(a *app) { a.toggleDesk() }},
 }
 
 // MyGo's global shortcuts, which need the app running: tests swap them.
@@ -36,7 +36,7 @@ func (a *app) applyHotkeys() {
 	a.hotkeyErr = map[string]bool{}
 	for _, act := range hotkeyActions {
 		acc := a.settings.Hotkeys[act.id]
-		if acc == "" || localHotkey(acc) != ui.KeyUnknown {
+		if acc == "" || !a.settings.GlobalSingleKeyShortcuts && localHotkey(acc) != ui.KeyUnknown {
 			continue
 		}
 		if err := registerHotkey(acc, func() { act.do(a); a.redraw() }); err != nil {
@@ -199,7 +199,7 @@ func (a *app) localHotkeys(c *ui.Context, root ui.Element) {
 		return
 	}
 	for _, act := range hotkeyActions {
-		if key := localHotkey(a.settings.Hotkeys[act.id]); key != ui.KeyUnknown {
+		if key := localHotkey(a.settings.Hotkeys[act.id]); key != ui.KeyUnknown && (!a.settings.GlobalSingleKeyShortcuts || a.hotkeyErr[act.id]) {
 			run := func() { act.do(a); a.redraw() }
 			root.OnShortcut(0, key, run)
 			c.OnShortcut(0, key, run)

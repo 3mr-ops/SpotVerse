@@ -39,7 +39,6 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	}
 
 	choose("Standard colors", "Velvet Room")
-	choose("Album cover", "Vinyl record")
 	click(t, view, "Lyrics")
 	choose("Spotify", "LRCLIB")
 	choose("Classic lyrics", "Focused lyrics")
@@ -53,7 +52,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.AppTheme != "velvet-room" || saved.CoverStyle != "vinyl" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" || saved.LyricsStyle != "focused" {
+	if saved.AppTheme != "velvet-room" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" || saved.LyricsStyle != "focused" {
 		t.Fatalf("wrong saved palette %q or lyrics preferences %+v", saved.AppTheme, saved.lyricsOptions())
 	}
 }

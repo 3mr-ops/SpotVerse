@@ -1,9 +1,12 @@
 package app
 
 import (
+	"errors"
 	"log"
 	"strings"
+	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
@@ -47,28 +50,72 @@ func (a *app) loadArtist(uri string) {
 			}
 			a.artists[uri] = pg
 		})
+		if err != nil {
+			return
+		}
+		radio, err := spotify.ArtistRadioCard(uri)
+		if err != nil {
+			return
+		}
+		a.post(func() {
+			if a.artists[uri] != pg {
+				return
+			}
+			pg.FeaturedOn = artistFeaturingWithRadio(pg.FeaturedOn, *radio)
+		})
 	}()
+}
+
+func artistFeaturingWithRadio(playlists []spotify.Playlist, radio spotify.Playlist) []spotify.Playlist {
+	out := make([]spotify.Playlist, 1, len(playlists)+1)
+	out[0] = radio
+	for _, pl := range playlists {
+		if pl.ID != radio.ID {
+			out = append(out, pl)
+		}
+	}
+	return out
 }
 
 // loadReleases loads all of an artist's releases of kind, in place of the
 // few the page came with.
 func (a *app) loadReleases(pg *spotify.ArtistPage, kind spotify.ReleaseKind) {
 	key := pg.ID + "#" + string(kind)
-	if a.loadingRel[key] {
+	if a.loadingRel[key] || (kind == spotify.KindAppearsOn && time.Now().Before(pg.GuestTracksRetryAt)) {
 		return
 	}
 	a.loadingRel[key] = true
+	if kind == spotify.KindAppearsOn {
+		pg.AppearsOnError = ""
+	}
 	uri, name := pg.ID, pg.Name
+	prior := pg.AppearsOn
 	go func() {
-		all, err := spotify.ArtistReleases(uri, name, kind)
+		var all spotify.Releases
+		var err error
+		if kind == spotify.KindAppearsOn {
+			all, err = spotify.MoreArtistAppearances(uri, prior)
+		} else {
+			all, err = spotify.ArtistReleases(uri, name, kind)
+		}
 		a.post(func() {
 			delete(a.loadingRel, key)
 			pg := a.artists[uri]
-			if err != nil || pg == nil {
+			if pg == nil {
+				return
+			}
+			if kind == spotify.KindAppearsOn {
+				pg.AppearsOn, pg.AppearsOnLoaded = all, err == nil && all.Total <= len(all.Items)
 				if err != nil {
 					log.Printf("releases %s: %v", key, err)
-					a.toast = l10n.T("Could not load. Please try again later.")
+					noteArtistAppearanceThrottle(pg, err, time.Now())
+					pg.AppearsOnError = artistAppearanceError(err)
 				}
+				return
+			}
+			if err != nil {
+				log.Printf("releases %s: %v", key, err)
+				a.toast = l10n.T("Could not load. Please try again later.")
 				return
 			}
 			switch kind {
@@ -81,6 +128,18 @@ func (a *app) loadReleases(pg *spotify.ArtistPage, kind spotify.ReleaseKind) {
 			}
 		})
 	}()
+}
+
+func artistAppearanceError(err error) string {
+	var throttled *spotify.Throttled
+	switch {
+	case errors.As(err, &throttled):
+		return l10n.T("Spotify is rate-limiting this list. Try again later.")
+	case errors.Is(err, spotify.ErrSignedOut), strings.Contains(err.Error(), " 401 "), strings.Contains(err.Error(), " 403 "):
+		return l10n.T("Spotify did not grant access to more appearances.")
+	default:
+		return l10n.T("Spotify could not load more appearances.")
+	}
 }
 
 // toggleFollow follows the artist of pg, or stops following them, at once
@@ -121,9 +180,24 @@ func (a *app) artistPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
+	if a.discographyArtist != pg.ID {
+		a.discographyArtist, a.discographyFilter = pg.ID, ""
+		a.artistPopularExpanded = false
+	}
+	var shown []int
+	if len(pg.TopTracks) > 5 {
+		count := 5
+		if a.artistPopularExpanded {
+			count = min(10, len(pg.TopTracks))
+		}
+		shown = make([]int, count)
+		for i := range shown {
+			shown[i] = i
+		}
+	}
 	a.trackRows(c, pg.TopTracks, true,
 		func(c *ui.Context) { a.artistHeader(c, pg) },
-		func(c *ui.Context) { a.artistFooter(c, pg) }, nil)
+		func(c *ui.Context) { a.artistFooter(c, pg) }, shown)
 }
 
 // artistHeader is the top of an artist's page: their banner, if they have
@@ -180,7 +254,7 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 				a.playFrom(spotify.HomeItem{Artist: &pg.ArtistCard}, pg.TopTracks, a.playStart(pg.TopTracks))
 			}
 			a.shuffleSwitch(c)
-			label := l10n.T("Radio")
+			label := l10n.T("Artist Radio")
 			if a.radioStarting == radioName(pg.ID, pg.Name) {
 				label = l10n.T("Starting…")
 			}
@@ -206,6 +280,23 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 	p := a.pal
 	ui.Column(c).PaddingX(12).Children(func() {
+		if len(pg.TopTracks) > 5 {
+			label := l10n.T("Show more")
+			if a.artistPopularExpanded {
+				label = l10n.T("Show less")
+			}
+			ui.Row(c.Key("popular-more-row")).FillWidth().Justify(ui.Start).Margin(8, 0, 3, 0).Children(func() {
+				b := ui.ButtonBase(c.Key("toggle-popular-tracks")).Label(label).
+					Height(30).PaddingX(10).Radius(7).AlignItems(ui.Center)
+				if b.Hovered() || b.Pressed() {
+					b.Background(p.hover)
+				}
+				b.Children(func() { ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(p.text) })
+				if b.Clicked() {
+					a.artistPopularExpanded = !a.artistPopularExpanded
+				}
+			})
+		}
 		cols := a.columns(c, 168)
 		cards := func(list []spotify.Playlist) {
 			ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
@@ -214,30 +305,91 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 				}
 			})
 		}
-		if len(pg.Popular) > 0 {
-			a.section(c, l10n.T("Discography"))
-			cards(pg.Popular)
+		if a.discographyArtist != pg.ID {
+			a.discographyArtist, a.discographyFilter = pg.ID, ""
 		}
-		for _, s := range []struct {
+		a.section(c, l10n.T("Discography"))
+		filters := []struct {
+			kind  spotify.ReleaseKind
+			label string
 			rs    *spotify.Releases
-			title string
-		}{{&pg.Albums, l10n.T("albums")}, {&pg.Singles, l10n.T("Singles and EPs")}, {&pg.Compilations, l10n.T("compilations")}} {
-			if len(s.rs.Items) == 0 {
-				continue
-			}
-			ui.Row(c.Key(s.title)).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
-				ui.Text(c, s.title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
-				if more := s.rs.Total - len(s.rs.Items); more > 0 {
-					label := l10n.T("Show all ") + plays(float64(s.rs.Total))
-					if a.loadingRel[pg.ID+"#"+string(s.rs.Kind)] {
-						label = l10n.T("Loading…")
+		}{
+			{"", "Popular", nil},
+			{spotify.KindAlbums, "Albums", &pg.Albums},
+			{spotify.KindSingles, "Singles and EPs", &pg.Singles},
+			{spotify.KindAppearsOn, "Appears On", &pg.AppearsOn},
+			{spotify.KindFeaturedTracks, "Featured Tracks", nil},
+		}
+		ui.Row(c.Key("discography-filters")).Wrap().Gap(8).Margin(0, 0, 18, 0).Children(func() {
+			for _, f := range filters {
+				label := artistFeatureLabel(f.label)
+				chip := ui.ButtonBase(c.Key(f.kind)).Label(label).Padding(7, 12).Radius(999)
+				color := p.text
+				if a.discographyFilter == f.kind {
+					chip.Background(p.accent)
+					color = p.onAccent
+				} else {
+					chip.Background(p.hover.Over(p.bg))
+				}
+				chip.Children(func() { ui.Text(c, label).TextColor(color).FontSize(13).FontWeight(600) })
+				if chip.Clicked() {
+					if a.discographyFilter != f.kind {
+						pg.GuestTracksNearEnd = false
 					}
-					if ui.Button(c.Key("all"), label).Clicked() {
-						a.loadReleases(pg, s.rs.Kind)
+					a.discographyFilter = f.kind
+					if f.kind == spotify.KindFeaturedTracks && pg.GuestTracks.ReleaseIndex == 0 && pg.GuestTracks.AlbumOffset == 0 && len(pg.GuestTracks.Tracks) == 0 && pg.GuestTracksError == "" {
+						a.loadGuestTracks(pg)
+					}
+					if f.kind == spotify.KindAppearsOn && !pg.AppearsOnLoaded && len(pg.AppearsOn.Items) == 0 && pg.AppearsOnError == "" {
+						a.loadReleases(pg, f.kind)
 					}
 				}
-			})
-			cards(s.rs.Items)
+			}
+		})
+		for _, f := range filters {
+			if f.kind != a.discographyFilter {
+				continue
+			}
+			if f.kind == spotify.KindFeaturedTracks {
+				a.artistGuestTrackRows(c, pg)
+				continue
+			}
+			items := pg.Popular
+			if f.rs != nil {
+				items = f.rs.Items
+			}
+			loading := a.loadingRel[pg.ID+"#"+string(f.kind)]
+			if len(items) != 0 {
+				cards(items)
+			}
+			switch {
+			case loading:
+				ui.Text(c, l10n.T("Loading.")).TextColor(p.muted).Padding(10, 0)
+			case f.kind == spotify.KindAppearsOn && pg.AppearsOnError != "":
+				ui.Text(c, pg.AppearsOnError).TextColor(p.muted).Padding(10, 0)
+				wait := time.Until(pg.GuestTracksRetryAt)
+				if wait > 0 {
+					c.After(wait + time.Millisecond)
+				}
+				if ui.Button(c.Key("retry-features"), l10n.T("Retry")).Disabled(wait > 0).Clicked() {
+					a.loadReleases(pg, f.kind)
+				}
+			case len(items) == 0:
+				ui.Text(c, l10n.T("No releases in this category")).TextColor(p.muted).Padding(10, 0)
+			case f.kind == spotify.KindAppearsOn && !pg.AppearsOnLoaded:
+				if ui.Button(c.Key("load-more-appearances"), l10n.T("Load more appearances")).Margin(12, 0, 0, 0).Clicked() {
+					a.loadReleases(pg, f.kind)
+				}
+			case f.rs != nil && f.rs.Total > len(items):
+				label := l10n.T("Show all ") + plays(float64(f.rs.Total))
+				if ui.Button(c.Key("all-releases"), label).Margin(12, 0, 0, 0).Clicked() {
+					a.loadReleases(pg, f.kind)
+				}
+			}
+		}
+		if len(pg.FeaturedOn) > 0 {
+			a.section(c, l10n.T("Featured on"))
+			cards(pg.FeaturedOn)
 		}
 		if len(pg.Related) > 0 {
 			a.section(c, l10n.T("Related artists"))
@@ -247,10 +399,63 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 				}
 			})
 		}
-		if bio := strings.TrimSpace(pg.Bio); bio != "" {
-			a.section(c, l10n.T("About [2]"))
-			ui.Text(c, bio).FontSize(13).TextColor(p.muted).LineHeight(1.6).MaxLines(8)
+		a.artistAbout(c, pg)
+	})
+}
+
+var (
+	artistInstagramIcon = strokeIcon(`<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>`)
+	artistXIcon         = strokeIcon(`<path d="M4 4h4l12 16h-4zM20 4l-7 8M11 12l-7 8"/>`)
+	artistFacebookIcon  = strokeIcon(`<path d="M14 21v-8h3l.5-4H14V7c0-1 .4-2 2-2h2V2.5a15 15 0 0 0-3-.3c-3 0-5 1.8-5 5V9H7v4h3v8"/>`)
+	artistWikipediaIcon = strokeIcon(`<path d="m3 6 5 13 4-9 4 9 5-13M2 6h4m12 0h4m-13 0h6"/>`)
+	artistWebsiteIcon   = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/>`)
+)
+
+func artistLinkIcon(label string) *ui.SVG {
+	switch label {
+	case "Instagram":
+		return artistInstagramIcon
+	case "X":
+		return artistXIcon
+	case "Facebook":
+		return artistFacebookIcon
+	case "Wikipedia":
+		return artistWikipediaIcon
+	default:
+		return artistWebsiteIcon
+	}
+}
+
+func (a *app) artistAbout(c *ui.Context, pg *spotify.ArtistPage) {
+	p := a.pal
+	bio := strings.TrimSpace(pg.Bio)
+	if bio == "" && len(pg.SocialLinks) == 0 {
+		return
+	}
+	a.section(c, l10n.T("About [2]"))
+	ui.Column(c.Key("artist-about-card")).Padding(20).Gap(14).Radius(16).
+		Background(p.hover.Over(p.bg)).Border(1, p.text.Alpha(.12)).Children(func() {
+		if bio != "" {
+			ui.Text(c, pg.Name).FontSize(18).FontWeight(700).TextColor(p.text)
+			ui.Text(c, bio).FontSize(14).TextColor(p.muted.Mix(p.text, .36)).
+				MaxWidth(720).LineHeight(1.65)
 		}
+		if len(pg.SocialLinks) == 0 {
+			return
+		}
+		if bio != "" {
+			ui.Box(c).FillWidth().Height(1).Background(p.text.Alpha(.12))
+		}
+		ui.Text(c, l10n.T("Artist links")).FontSize(13).FontWeight(650).TextColor(p.text)
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			for _, link := range pg.SocialLinks {
+				if pillButton(c.Key(link.URL), artistLinkIcon(link.Label), artistFeatureLabel(link.Label), p.bg, p.text).Clicked() {
+					if err := mygo.Shell.OpenExternal(link.URL); err != nil {
+						log.Printf("open artist link: %v", err)
+					}
+				}
+			}
+		})
 	})
 }
 

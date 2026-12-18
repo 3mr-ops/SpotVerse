@@ -20,6 +20,8 @@ func TestSized(t *testing.T) {
 		{"https://image-cdn-ak.spotifycdn.com/image/ab67706c0000da84aa", 600, "https://image-cdn-ak.spotifycdn.com/image/ab67706c0000da84aa#600"},
 		{"https://i.scdn.co/image/ab6761610000e5eb438e5730e9e86121f329d2dd", 78, "https://i.scdn.co/image/ab6761610000f178438e5730e9e86121f329d2dd#78"},
 		{"https://i.scdn.co/image/ab6761610000e5eb438e5730e9e86121f329d2dd", 300, "https://i.scdn.co/image/ab67616100005174438e5730e9e86121f329d2dd#300"},
+		{"https://i.scdn.co/image/ab67616d00001e024cacd8997b3641fca4bbff99", 1024, "https://i.scdn.co/image/ab67616d000082c14cacd8997b3641fca4bbff99#1024"},
+		{"https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02f907de96b9a4fbc04accc0d5", 1400, "https://image-cdn-ak.spotifycdn.com/image/ab67616d000082c1f907de96b9a4fbc04accc0d5#1400"},
 		{"", 600, ""},
 	} {
 		if got := Sized(c.in, c.n); got != c.want {
@@ -53,5 +55,19 @@ func TestParseIdentity(t *testing.T) {
 	}
 	if _, ok := ParseIdentity(`{"clientToken":"c"}`); ok {
 		t.Fatal("no token, yet ok")
+	}
+}
+
+// The renderer can sample the original even when the display texture is small.
+func TestOriginalCoverKeepsPhysicalDecodeCap(t *testing.T) {
+	const prefix = "https://i.scdn.co/image/ab67616d0000"
+	const suffix = "4cacd8997b3641fca4bbff99"
+	source := prefix + "b273" + suffix
+	if got := OriginalCover(source, 600); got != prefix+"82c1"+suffix+"#600" {
+		t.Fatalf("master request = %s", got)
+	}
+	supplied := "https://image-cdn-ak.spotifycdn.com/image/ab67706c0000da84aa"
+	if got := OriginalCover(supplied, 600); got != supplied+"#600" {
+		t.Fatalf("custom playlist artwork URL rewritten: %s", got)
 	}
 }

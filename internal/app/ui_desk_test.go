@@ -9,9 +9,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
@@ -504,6 +506,327 @@ func TestDeskTrackTitleHoverToggle(t *testing.T) {
 		view.Frame()
 		if a.settings.DeskTrackTitle != want {
 			t.Fatalf("song and artist header enabled = %v, want %v", a.settings.DeskTrackTitle, want)
+		}
+	}
+}
+
+// The desktop toolbar changes its own preferences without opening the main window.
+func TestDeskOverlayQuickSettings(t *testing.T) {
+	a, d, tt := deskApp(t)
+	click(t, tt, "Desktop lyrics settings")
+	if !d.options {
+		t.Fatal("Desktop Lyrics settings did not open")
+	}
+	click(t, tt, "Style")
+	if err := tt.ChooseMenuItem("Fade"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.DeskStyle != "fade" {
+		t.Fatal("style did not change")
+	}
+	click(t, tt, "Highlight color")
+	if err := tt.ChooseMenuItem("Blue"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.DeskColor != "blue" {
+		t.Fatal("sung color did not change")
+	}
+	click(t, tt, "Second line")
+	if err := tt.ChooseMenuItem("None"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.DeskUnder != "none" {
+		t.Fatal("second line did not change")
+	}
+	click(t, tt, "Hide when paused")
+	if !a.settings.DeskHidePaused {
+		t.Fatal("pause visibility did not change")
+	}
+	click(t, tt, "Close desktop lyrics settings")
+	if d.options {
+		t.Fatal("Desktop Lyrics settings did not close")
+	}
+}
+
+// The translation follows the real main-line word or bidi timing instead
+// of finishing its own separate, shorter fade.
+func TestDeskTranslationDissolveSharesMainTiming(t *testing.T) {
+	at := 10 * time.Second
+	ends := []time.Duration{at + time.Second, at + 3*time.Second, at + 4*time.Second}
+	words := []lyrics.Word{{End: ends[0]}, {End: ends[1]}, {End: ends[2]}}
+	fade := deskFade{at: at, enters: true, n: len(words), primary: words, change: at + 6*time.Second}
+	for _, dt := range []time.Duration{-time.Millisecond, 10 * time.Millisecond, 200 * time.Millisecond, 750 * time.Millisecond, 1500 * time.Millisecond, 5 * time.Second, 5500 * time.Millisecond, 6 * time.Second, 7 * time.Second} {
+		fade.pos = at + dt
+		for _, rtl := range []bool{false, true} {
+			fade.joined = rtl
+			var want float32
+			if rtl {
+				i, o := fade.easedWord(len(words)/2, 0)
+				want = i * (1 - o)
+			} else {
+				for i, end := range ends {
+					wi, wo := fade.easedWord(i, end)
+					want += wi * (1 - wo)
+				}
+				want /= float32(len(words))
+			}
+			alpha, y, blur := fade.underPose()
+			if abs32(alpha-want) > .001 || y < -7.01 || y > 8.01 || blur < 0 || blur > 13.01 {
+				t.Fatalf("RTL=%t at %s: pose %.3f, %.3f, %.3f; opacity want %.3f", rtl, dt, alpha, y, blur, want)
+			}
+		}
+	}
+}
+
+// An overlong tagged line is fitted as whole words, not cut by flexing its letters.
+func TestDeskLongDissolveKeepsAllWordsInside(t *testing.T) {
+	a, d, _ := deskApp(t)
+	lines, _ := a.pl.Lyrics()
+	line := &lines[1]
+	line.Text = "Magnificent imagination embraces spectacular fragmentation with unmistakable determination before morning"
+	line.Words = lyrics.SpreadWords(line.Text, line.At, line.End)
+	a.pl.Seek(14000 * time.Millisecond)
+	tt := ui.NewTester(d.view, deskW, deskH)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	first, ok1 := tt.Find("Magnificent ")
+	last, ok2 := tt.Find("morning")
+	if !ok1 || !ok2 || first.X < 31 || last.X+last.W > deskW-31 {
+		t.Fatalf("first and last words outside safe bounds: %v %v %v %v", first, ok1, last, ok2)
+	}
+}
+
+// An enabled overlay hidden during a pause can be opened from the toolbar without starting playback.
+func TestDeskToggleRecoversPauseForEditing(t *testing.T) {
+	a := newTestApp()
+	d := &desk{a: a, shown: true}
+	a.desk = d
+	a.settings.DeskLyrics, a.settings.DeskHidePaused = true, true
+	a.syncDesk()
+	if a.deskShown() || d.shown {
+		t.Fatal("pause did not hide the overlay")
+	}
+	a.toggleDesk()
+	if !a.deskShown() || !d.shown || !d.options || a.pl.Playing() {
+		t.Fatal("explicit toggle did not open the paused options preview")
+	}
+	a.toggleDesk()
+	if a.settings.DeskLyrics || d.preview || d.options || d.shown {
+		t.Fatal("closing the preview did not restore normal visibility")
+	}
+}
+
+// Drag snapping uses the secondary monitor work area and signed coordinates;
+// the wider release radius prevents subpixel jitter around the snap point.
+func TestDeskDragCentersAndReleasesOnNegativeMonitor(t *testing.T) {
+	var drag deskSnapDrag
+	work := deskSnapRect{-1920, -200, 0, 840}
+	w, h := int32(860), int32(156)
+	rect := func(x, y int32) deskSnapRect { return deskSnapRect{x, y, x + w, y + h} }
+	if got := drag.place(rect(-1077, 247), work, 1, 144); got != rect(-1077, 242) || drag.guide != deskGuideY {
+		t.Fatalf("first drag = %+v, guides %v", got, drag.guide)
+	}
+	if got := drag.place(rect(-1375, 248), work, 1, 144); got != rect(-1390, 242) || drag.guide != deskGuideX|deskGuideY {
+		t.Fatalf("snap = %+v, guides %v", got, drag.guide)
+	}
+	if got := drag.place(rect(-1363, 258), work, 1, 144); got != rect(-1390, 242) {
+		t.Fatalf("jitter released the magnet: %+v", got)
+	}
+	if got := drag.place(rect(-1350, 284), work, 1, 144); got != rect(-1350, 284) || drag.guide != 0 {
+		t.Fatalf("drag did not release: %+v %v", got, drag.guide)
+	}
+	drag.place(rect(-1390, 242), work, 1, 144)
+	other := deskSnapRect{0, 0, 1600, 900}
+	if got := drag.place(rect(389, 400), other, 2, 96); got != rect(389, 400) || drag.guide != 0 {
+		t.Fatalf("guide leaked between monitors: %+v", got)
+	}
+	drag.reset()
+	if drag.monitor != 0 || drag.guide != 0 {
+		t.Fatal("drag exit left a visible alignment guide")
+	}
+}
+
+// An uppercase primary line plus title cannot push the Arabic translation
+// into the bottom mask at its incoming or settled position.
+func TestDeskUppercaseAboveArabicTranslationPaintBudget(t *testing.T) {
+	a, d, _ := deskApp(t)
+	a.settings.DeskTrackTitle = true
+	a.settings.DeskSize = "large"
+	lines, _ := a.pl.Lyrics()
+	line := &lines[1]
+	line.Text = "THE BRIGHTEST HORIZON BREAKS THROUGH THE SHADOWS TONIGHT"
+	line.Words = lyrics.SpreadWords(line.Text, line.At, line.End)
+	translated := "سوف تضيء النجوم سماء الليل عندما نعود إلى الديار"
+	line.Translation = translated
+	track := a.pl.Current()
+	title := track.Name + " · " + track.ArtistNames()
+	var titleWidth, arabicWidth float32
+	for _, at := range []time.Duration{line.At + 130*time.Millisecond, line.At + 1750*time.Millisecond} {
+		a.pl.Seek(at)
+		tt := ui.NewTester(func(c *ui.Context) {
+			d.view(c)
+			titleWidth, _ = c.MeasureText(0, ui.Span{Text: title, Size: 15 * a.settings.deskScale(), Weight: 650})
+			arabicWidth, _ = c.MeasureText(0, ui.Span{Text: translated, Size: 18 * a.settings.deskScale(), Weight: 600})
+		}, deskW, deskH)
+		tt.Frame()
+		text, ok := tt.Find(translated)
+		if !ok || text.X < 30 || text.X+text.W > deskW-30 || text.Y < deskTop+deskTool || text.Y+text.H > deskH-8 {
+			t.Fatalf("Arabic translation leaves paint budget at %s: %v, found %t", at, text, ok)
+		}
+		if meta, ok := tt.Find(title); !ok || meta.W < titleWidth*.94 || text.W < arabicWidth*.94 {
+			t.Fatalf("support text shrank: title %.1f/%.1f, translation %.1f/%.1f", meta.W, titleWidth, text.W, arabicWidth)
+		}
+		if _, ok := tt.Find("HORIZON "); !ok {
+			t.Fatalf("uppercase main lyric changed at %s", at)
+		}
+	}
+}
+
+// The old saved overlay height expands on the same display, without
+// moving past either its usable bottom edge or its signed top edge.
+func TestDeskReadableBoundsMigratesSavedPosition(t *testing.T) {
+	work := mygo.Rectangle{X: -1920, Y: -220, Width: 1920, Height: 900}
+	bounds := mygo.Rectangle{X: -1300, Y: 496, Width: deskW, Height: 156}
+	got := deskReadableBounds(bounds, work)
+	if got.X != bounds.X || got.Width != bounds.Width || got.Height != deskH || got.Y+got.Height > work.Y+work.Height {
+		t.Fatalf("migrated saved bounds %+v outside %+v", got, work)
+	}
+	if again := deskReadableBounds(got, work); again != got {
+		t.Fatal("already-sized window moved again")
+	}
+	bounds.Y = work.Y
+	if got := deskReadableBounds(bounds, work); got.Y != work.Y {
+		t.Fatalf("window left negative display: %+v", got)
+	}
+}
+
+// Short and dense lines retain the preferred main font. The dense line
+// wraps whole words while the title and Arabic text retain their space.
+func TestDeskReadableLyricWrapRendersAtChosenSize(t *testing.T) {
+	a, d, _ := deskApp(t)
+	a.settings.DeskTrackTitle = true
+	a.settings.DeskSize = "large"
+	lines, _ := a.pl.Lyrics()
+	line := &lines[1]
+	translation := "سوف تضيء النجوم سماء الليل عندما نعود إلى الديار"
+	for _, sample := range []struct {
+		text, start, end string
+		wrap             bool
+	}{
+		{"Hold me closer", "Hold ", "closer", false},
+		{"HOLD THE LIGHT ABOVE US UNTIL THE MORNING BREAKS INTO A THOUSAND STARS", "HOLD ", "STARS", true},
+	} {
+		line.Text = sample.text
+		line.Words = lyrics.SpreadWords(line.Text, line.At, line.End)
+		line.Translation = translation
+		a.pl.Seek(line.At + 1600*time.Millisecond)
+		var want float32
+		tt := ui.NewTester(func(c *ui.Context) {
+			d.view(c)
+			want, _ = c.MeasureText(0, ui.Span{Text: strings.TrimSpace(sample.start), Size: 36 * a.settings.deskScale(), Weight: 800})
+		}, deskW, deskH)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		first, okF := tt.Find(sample.start)
+		last, okL := tt.Find(sample.end)
+		under, okU := tt.Find(translation)
+		if !okF || !okL || !okU || first.W < want*.95 || first.X < 30 || last.X+last.W > deskW-30 || under.Y+under.H > deskH-8 {
+			t.Fatalf("cropped or shrunken lyric %q: first=%+v/%t (preferred width %.1f), last=%+v/%t, translation=%+v/%t", sample.text, first, okF, want, last, okL, under, okU)
+		}
+		if (last.Y > first.Y+8) != sample.wrap {
+			t.Fatalf("wrapping mismatch %q: first=%+v last=%+v", sample.text, first, last)
+		}
+		if sample.wrap && os.Getenv("NM_FRAMES") != "" {
+			f, err := os.Create(filepath.Join(os.Getenv("NM_FRAMES"), "desk-readable-dense.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, tt.Image()); err != nil {
+				f.Close()
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// The target monitor's usable top can be negative, and the same guide
+// releases without affecting the existing center or horizontal magnets.
+func TestDeskSnapTopNegativeMonitor(t *testing.T) {
+	var drag deskSnapDrag
+	work := deskSnapRect{-1920, -1200, 0, -160}
+	width, height := int32(860), int32(332)
+	r := func(x, y int32) deskSnapRect { return deskSnapRect{x, y, x + width, y + height} }
+	if got := drag.place(r(-1910, -1190), work, 5, 144); got != r(-1920, -1200) || drag.guide != deskGuideLeft|deskGuideTop {
+		t.Fatalf("top left snap missed: %+v %v", got, drag.guide)
+	}
+	if got := drag.place(r(-1910, -1168), work, 5, 144); got.top != work.top || drag.guide&deskGuideTop == 0 {
+		t.Fatal("top magnet jittered out")
+	}
+	if got := drag.place(r(-1910, -1158), work, 5, 144); got.top != -1158 || drag.guide&deskGuideTop != 0 {
+		t.Fatal("downward drag did not release top")
+	}
+	if got := drag.place(r(-1500, -1260), work, 5, 144); got.top != work.top {
+		t.Fatal("native title area may leave the usable monitor top")
+	}
+}
+
+// Near the screen edge it is the lyric that moves up, not just the panel.
+// The hover toolbar stays below the text and cannot shift it when shown.
+func TestDeskTopDockRaisesLyricsWithoutHoverShift(t *testing.T) {
+	a, d, _ := deskApp(t)
+	a.settings.DeskTrackTitle = false
+	a.settings.DeskSize = "large"
+	lines, _ := a.pl.Lyrics()
+	line := &lines[1]
+	line.Text = "HOLD THE LIGHT ABOVE US UNTIL THE MORNING BREAKS INTO A THOUSAND STARS"
+	line.Words = lyrics.SpreadWords(line.Text, line.At, line.End)
+	line.Translation = "سوف تضيء النجوم سماء الليل عندما نعود إلى الديار"
+	a.pl.Seek(line.At + 1600*time.Millisecond)
+	tt := ui.NewTester(d.view, deskW, deskH)
+	tt.Frame()
+	tt.Advance(time.Second)
+	normal, ok := tt.Find("HOLD ")
+	if !ok {
+		t.Fatal("initial lyric not rendered")
+	}
+	d.setTopDock(true)
+	d.hover = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	up, ok := tt.Find("HOLD ")
+	trans, okT := tt.Find(line.Translation)
+	if !ok || !okT || up.Y >= 30 || up.Y >= normal.Y-30 || trans.Y+trans.H >= deskToolbarY(deskH) {
+		t.Fatalf("bad docked layout, initial %+v, top %+v, translation %+v", normal, up, trans)
+	}
+	d.hover = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	withTools, ok := tt.Find("HOLD ")
+	gear, okG := tt.Find("Desktop lyrics settings")
+	if !ok || !okG || abs32(up.Y-withTools.Y) > 1 || gear.Y <= trans.Y+trans.H || gear.Y+gear.H > deskH {
+		t.Fatalf("hover moved lyrics or left unsafe controls: no hover %+v, hover %+v, gear %+v", up, withTools, gear)
+	}
+	if path := os.Getenv("NM_FRAMES"); path != "" {
+		f, err := os.Create(filepath.Join(path, "desk-readable-top-dock.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = png.Encode(f, tt.Image()); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err = f.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

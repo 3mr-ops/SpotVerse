@@ -116,18 +116,12 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	coverURL := spotify.Sized(tr.Album.PicURL, 600)
-	artURL := coverURL
+	coverSize := max(48, min(w*0.36, 440, h-404))
 	if a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" {
-		// Track metadata already picks the largest source Spotify supplied.
-		// Use its original pixels for the immersive view, with the normal
-		// cover as a fallback if the original fails.
-		artURL = tr.Album.PicURL
+		side, _, gap := artworkWashLayout(w)
+		coverSize = side + gap
 	}
-	art := a.art.get(artURL, true)
-	if art != nil && art.failed && artURL != coverURL {
-		art = a.art.get(coverURL, true)
-	}
+	art := a.art.getCover(tr.Album.PicURL, max(600, artPixels(coverSize, c.PixelScale())), true)
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
@@ -267,11 +261,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				}
 			})
 		})
-		if a.npPane != paneQueue && a.translationSetup != "" &&
-			a.settings.LyricsEndpoint == player.BundledTranslationURL &&
-			a.settings.LyricsLanguage != "" && a.settings.LyricsLanguage != "off" && a.settings.LyricsLanguage != "zh" {
-			ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(white.Alpha(0.82)).
-				TextAlign(ui.Center).FillWidth().Padding(2, 20, 6, 20)
+		if a.npPane != paneQueue {
+			if status := a.lyricsTranslationNotice(); status != "" {
+				ui.Text(c, l10n.T(status)).FontSize(12).TextColor(white.Alpha(0.82)).
+					TextAlign(ui.Center).FillWidth().Padding(2, 20, 6, 20)
+			}
 		}
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
@@ -1059,4 +1053,23 @@ func (a *app) queuePane(c *ui.Context) {
 			pl.Jump(i)
 		}
 	}).Grow(1).Padding(8, 14, 40, 0).Gap(2) // the right, the scrollbar's: it does not cover the rows
+}
+
+func (a *app) lyricsTranslationNotice() string {
+	if a.pl == nil || a.pl.Current() == nil || a.pl.Current().Episode || !a.translationEnabled() || a.pl.HasLyricsTranslation() {
+		return ""
+	}
+	if a.translationSetup != "" && a.settings.LyricsEndpoint == player.BundledTranslationURL {
+		return a.translationSetup
+	}
+	return a.pl.LyricsTranslationStatus()
+}
+
+func (a *app) translationEnabled() bool {
+	switch a.settings.LyricsLanguage {
+	case "", "off", "zh":
+		return false
+	default:
+		return true
+	}
 }

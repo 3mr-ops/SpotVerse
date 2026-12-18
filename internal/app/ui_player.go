@@ -576,7 +576,7 @@ func (a *app) playerBar(c *ui.Context) {
 					on = p.accent
 				}
 				if toggleIconButton(c.Key("desk"), iconDesk, 16, on, l10n.T("Desktop lyrics"), a.settings.DeskLyrics).Clicked() {
-					a.setDesk(!a.settings.DeskLyrics)
+					a.toggleDesk()
 				}
 			}
 			miniColor := p.muted

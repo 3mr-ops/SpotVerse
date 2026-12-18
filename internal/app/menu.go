@@ -52,6 +52,9 @@ func (a *app) deskMenu(run func(func()) func(*mygo.MenuItem, *mygo.Window)) []*m
 		return []*mygo.MenuItem{{Label: l10n.T("Show desktop lyrics"), Click: run(func() { a.setDesk(true) })}}
 	}
 	items := []*mygo.MenuItem{{Label: l10n.T("Hide desktop lyrics"), Click: run(func() { a.setDesk(false) })}}
+	if !a.deskShown() {
+		items = append([]*mygo.MenuItem{{Label: l10n.T("Show desktop lyrics"), Click: run(func() { a.setDesk(true) })}}, items...)
+	}
 	if a.settings.DeskLocked {
 		items = append(items, &mygo.MenuItem{Label: l10n.T("Unlock desktop lyrics"), Click: run(func() { a.setDeskLocked(false) })})
 	}
@@ -124,7 +127,7 @@ func (a *app) setMenu() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
 			})},
-			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.setDesk(!a.settings.DeskLyrics) })},
+			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.toggleDesk() })},
 		}},
 		{Label: l10n.T("Window"), Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleMinimize, Label: l10n.T("Minimize")},

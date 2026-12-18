@@ -152,11 +152,30 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
 		})
 	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"))
+	cards := make([]settingsCard, 0, 4)
+	defer func() {
+		if a.taskbarTab != 0 {
+			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Volume")
+		}
+		settingsCards(c, a.settingsContentWidth(c), cards)
+	}()
 	card := func(label string, children func()) {
-		ui.Column(c.Key(label)).Padding(14, 16).Gap(12).Radius(14).Background(p.text.Alpha(0.04)).Border(1, p.hairline).Children(func() {
-			ui.Text(c, l10n.T(label)).FontSize(14).FontWeight(700)
-			children()
-		})
+		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme", draw: func(_ bool) {
+			glyph := iconTaskbarPlayer
+			if label == "Visibility" || label == "Taskbar position" {
+				glyph = iconSidebar
+			}
+			if label == "Volume" {
+				glyph = iconVolume
+			}
+			ui.Column(c.Key(label)).Padding(12, 14).Gap(9).Radius(12).Background(p.text.Alpha(0.065)).Border(1, p.hairline).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Icon(c, glyph).Size(16, 16).TextColor(p.accent)
+					ui.Text(c, l10n.T(label)).FontSize(14).FontWeight(700).TextColor(p.text)
+				})
+				children()
+			})
+		}})
 	}
 	if a.taskbarTab == 0 {
 		card("Widget theme", func() {
@@ -262,6 +281,25 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 		})
 		return
 	}
+	card("Monitor", func() {
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			choose := func(id, title string) {
+				if s.TaskbarDisplay == id {
+					title += " ✓"
+				}
+				if ui.Button(c.Key("monitor-"+id), title).Clicked() {
+					s.TaskbarDisplay = id
+					a.changed()
+					a.syncTaskbarWidget()
+				}
+			}
+			choose("", l10n.T("Primary monitor"))
+			for _, display := range secondaryTaskbarDisplays() {
+				choose(display.id, fmt.Sprintf("%s %s", l10n.T("Monitor"), display.id[len(display.id)-min(len(display.id), 8):]))
+			}
+		})
+		ui.Text(c, l10n.T("Turn on Show my taskbar on all displays in Windows to use a secondary monitor.")).TextColor(p.muted)
+	})
 	card("Taskbar position", func() {
 		a.taskbarPlacementSettings(c, p)
 		radius := float64(taskbarRadius(s.TaskbarRadius))

@@ -105,14 +105,19 @@ func normalizedSpectrum(energy [4]float64, frames, rate int, reference *float64)
 }
 
 func (a *app) visualizerSelector(c *ui.Context) {
-	options := []string{l10n.T("Visualizer off"), l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum")}
-	modes := []string{"", "album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars"}
-	icons := []*ui.SVG{iconMinus, iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum}
+	options := []string{l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum")}
+	modes := []string{"album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars"}
+	icons := []*ui.SVG{iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum}
+	mode := a.settings.LyricsVisualizer
+	if mode == "" {
+		mode = "album"
+	}
+	active := mode != "album"
 	ink := white.Alpha(0.65)
-	if a.settings.LyricsVisualizer != "" {
+	if active {
 		ink = white
 	}
-	button := toggleIconButton(c.Key("visualizer-icon"), iconSpectrum, 17, ink, l10n.T("Visualizer"), a.settings.LyricsVisualizer != "")
+	button := toggleIconButton(c.Key("visualizer-icon"), iconSpectrum, 17, ink, l10n.T("Visualizer"), active)
 	if button.Clicked() {
 		a.visualizerOpen = !a.visualizerOpen
 	}
@@ -122,7 +127,7 @@ func (a *app) visualizerSelector(c *ui.Context) {
 			Radius(16).Background(pop.fill).Border(0.5, pop.edge).
 			Shadow(0, 10, 26, -6, ui.RGBA(0, 0, 0, 0.45)).Transition(popoverTransition)
 		for i, label := range options {
-			selected := a.settings.LyricsVisualizer == modes[i]
+			selected := mode == modes[i]
 			row := ui.ButtonBase(c.Key(modes[i])).FillWidth().Height(35).PaddingX(10).Gap(8).AlignItems(ui.Center).Radius(8).Label(label)
 			fill := ui.Transparent
 			switch {

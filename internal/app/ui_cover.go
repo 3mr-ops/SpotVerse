@@ -181,10 +181,26 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	}
 
 	// It tilts toward the pointer, and swings as it is dragged.
+	if a.npPane != paneLyrics {
+		wrap.ContextMenu(func(m *ui.Menu) {
+			for _, option := range []struct{ style, label string }{
+				{"", "Album cover"}, {"vinyl", "Vinyl record"}, {"disc", "Compact disc"},
+			} {
+				label := l10n.T(option.label)
+				if option.style == a.settings.CoverStyle {
+					label = "✓ " + label
+				}
+				if m.Item(label).Chosen() {
+					a.settings.CoverStyle = option.style
+					a.changed()
+				}
+			}
+		})
+	}
 	style := a.settings.CoverStyle
 	if a.npPane == paneLyrics {
 		switch a.settings.LyricsVisualizer {
-		case "album", "bars", "artwork-wash":
+		case "", "album", "bars", "artwork-wash":
 			style = ""
 		case "turntable", "spectrum", "cassette", "vinyl", "disc":
 			style = a.settings.LyricsVisualizer

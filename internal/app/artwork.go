@@ -6,7 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"math"
 	"strconv"
 	"strings"
@@ -68,6 +68,23 @@ func (c *artCache) sweep(now time.Time) {
 
 // get returns the cover at url, or nil while it loads.
 func (c *artCache) get(url string, backdrop bool) *artwork {
+	return c.getWithSource(url, backdrop, "")
+}
+
+// Normal surfaces request a bounded CDN rendition. Only the opened cover viewer asks for the master.
+func (c *artCache) getCover(source string, pixels int, backdrop bool) *artwork {
+	return c.getWithSource(regularCoverRequest(source, pixels), backdrop, source)
+}
+
+func regularCoverRequest(source string, pixels int) string {
+	return spotify.Sized(source, min(640, pixels))
+}
+
+func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *artwork {
+	return c.getWithSource(spotify.OriginalCover(source, pixels), backdrop, source)
+}
+
+func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
 	if url == "" {
 		return nil
 	}
@@ -87,7 +104,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	c.busy[key] = true
 	go func() {
 		c.sem <- struct{}{}
-		bmp, img, err := loadArt(c.dir, url)
+		bmp, img, err := loadArt(c.dir, url, source)
 		<-c.sem
 		var blurred *image.RGBA
 		var pal coverPalette
@@ -130,21 +147,40 @@ var keepArtPixels bool
 
 // loadArt fetches the cover at url, kept in dir or not, as a bitmap to draw
 // and an image to measure.
-func loadArt(dir, url string) (*ui.Bitmap, image.Image, error) {
-	// spotify.Sized says the size wanted after "#".
-	url, size, _ := strings.Cut(url, "#")
+func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
+	_, size, _ := strings.Cut(sized, "#")
 	want, _ := strconv.Atoi(size)
-	b, err := fetchCover(dir, url)
-	if err != nil {
-		return nil, nil, err
+	failure := image.ErrFormat
+	for _, src := range spotify.CoverSources(sized, supplied) {
+		b, err := fetchCover(dir, src)
+		if err == nil {
+			var bmp *ui.Bitmap
+			var img image.Image
+			bmp, img, err = decodeArt(b, want)
+			if err == nil {
+				return bmp, img, nil
+			}
+		}
+		failure = err
 	}
-	return decodeArt(b, want)
+	return nil, nil, failure
 }
 
-// decodeArt decodes a cover twice: as a bitmap, which keeps the data to
-// decode its pixels again after it drops them, and as an image.
-// decodeArt decodes a cover, shrunk to want pixels across if larger: its
-// pixels take a quarter of the 640 the CDN serves for 400 a card shows.
+// artPixels rounds physical-size requests into cache-friendly tiers. Small
+// rendered art only gets a small texture; large and zoomed art can exceed
+// the standard 640-pixel rendition, within a bounded decoded size.
+func artPixels(dp, scale float32) int {
+	want := int(math.Ceil(float64(dp * max(1.35, scale))))
+	for _, tier := range [...]int{48, 64, 96, 128, 192, 256, 320, 400, 480, 600, 640, 800, 1024, 1400, 1800, 2304} {
+		if want <= tier {
+			return tier
+		}
+	}
+	return 2304
+}
+
+// decodeArt decodes the available pixels without ever enlarging them.
+// Compressed data lets the bitmap drop and later recover its GPU pixels.
 func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 	b = stillCover(b)
 	img, _, err := image.Decode(bytes.NewReader(b))
@@ -152,10 +188,13 @@ func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 		return nil, nil, err
 	}
 	if small := downscale(img, want); small != nil {
-		// Kept as a JPEG of its own, which the bitmap decodes again
-		// after dropping its pixels.
 		var buf bytes.Buffer
-		if jpeg.Encode(&buf, small, &jpeg.Options{Quality: 92}) == nil {
+		if small.Opaque() {
+			err = jpeg.Encode(&buf, small, &jpeg.Options{Quality: 96})
+		} else {
+			err = png.Encode(&buf, small)
+		}
+		if err == nil {
 			img, b = small, buf.Bytes()
 		}
 	}
@@ -163,22 +202,18 @@ func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 	return bmp, img, err
 }
 
-// downscale returns img scaled to want pixels along its longer side, or nil
-// if it is no larger, or has transparency, which a JPEG would lose.
+// downscale returns img scaled to want pixels along its longer side, or
+// nil if it is already small enough.
 func downscale(img image.Image, want int) *image.RGBA {
 	r := img.Bounds()
 	long := max(r.Dx(), r.Dy())
 	if want <= 0 || long <= want {
 		return nil
 	}
-	if o, ok := img.(interface{ Opaque() bool }); !ok || !o.Opaque() {
-		return nil
-	}
 	out := image.NewRGBA(image.Rect(0, 0, max(1, r.Dx()*want/long), max(1, r.Dy()*want/long)))
 	draw.CatmullRom.Scale(out, out.Bounds(), img, r, draw.Src, nil)
 	return out
 }
-
 func fetchImage(url string) (image.Image, error) {
 	b, err := spotify.Fetch(url)
 	if err != nil {

@@ -186,3 +186,13 @@ func (r *Router) rtContext() *context {
 	}
 	return &r.rt.c
 }
+
+// PixelScale returns the physical pixels per content DIP for this frame,
+// including the device scale and any content zoom.
+func (c *Context) PixelScale() float32 {
+	if b := c.build(); b != nil {
+		_, _, scale := b.rt.size()
+		return scale
+	}
+	return 1
+}

@@ -138,14 +138,25 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 // coverFill fills its parent with a cover, its corners rounded by radius.
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
-func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
-	bmp := bitmap(a.art.get(spotify.Sized(url, px), false))
+func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) *artwork {
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
+	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
+		px = artPixels(max(size.W, size.H), c.PixelScale())
+	} else if url != "" {
+		// The first frame supplies layout bounds; defer the fetch so the
+		// provisional card size does not start a second image request.
+		box.Background(a.pal.hover)
+		c.AnimationFrame()
+		return nil
+	}
+	art := a.art.getCover(url, px, false)
+	bmp := bitmap(art)
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(a.pal.hover)
 	}
 	box.Children(func() { artImage(c, bmp, radius, in) })
+	return art
 }
 
 // listArt fills its parent with pl's cover, the liked songs' drawn as
@@ -242,9 +253,18 @@ func (a *app) playlistPage(c *ui.Context) {
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.listArt(c, pl, 600, 14)
-		})
+		if pl.Liked() || pl.Cover() == "" || a.art == nil {
+			ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+				a.listArt(c, pl, 600, 14)
+			})
+		} else {
+			cover := ui.ButtonBase(c.Key("preview-cover")).Size(212, 212).Radius(14).
+				Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
+			cover.Children(func() { a.listArt(c, pl, 600, 14) })
+			if cover.Clicked() {
+				a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
+			}
+		}
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			kind, countKey := l10n.T("Playlist"), "songCount"
 			switch {
@@ -927,7 +947,11 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			})
 		})
 		if row.Clicked() && a.pick(row.ClickModifiers(), key, keys) && tr.Playable() {
-			a.playFrom(a.routeItem(), shown(), i)
+			if a.route.page == pageArtist {
+				a.playFrom(a.routeItem(), tracks, at)
+			} else {
+				a.playFrom(a.routeItem(), shown(), i)
+			}
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }

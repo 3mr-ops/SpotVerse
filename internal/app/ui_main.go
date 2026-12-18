@@ -73,12 +73,16 @@ func (a *app) view(c *ui.Context) {
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
-		glassOn := a.settings.GlassIntensity > 0
+		if a.coverPreview.open {
+			page.Blur(5 * a.coverPreview.transition(c.Now(), c.Preferences().ReduceMotion))
+		}
+		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
+		glassOn := glassStrength > 0
 		if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
-				{Color: p.sidebar.Mix(p.accent, 0.30), At: 0},
+				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
 				{Color: p.bg, At: 0.55},
-				{Color: p.bg.Mix(p.accent, 0.20), At: 1},
+				{Color: p.bg.Mix(p.accent, 0.20*glassStrength), At: 1},
 			}})
 		}
 		page.Children(func() {
@@ -139,6 +143,7 @@ func (a *app) view(c *ui.Context) {
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
+		a.coverPreviewLayer(c)
 	})
 	if a.toast != "" {
 		c.Toast(a.toast)

@@ -54,15 +54,20 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	win              *mygo.Window
-	notch            *notch
-	desk             *desk      // the desktop lyrics, where they can be had
-	tray             *mygo.Tray // the icon in the notification area, where there is one
-	art              *artCache
-	pl               *player.Player
-	pal              palette
-	settingsSection  settingsSection
-	settingsTabMoved bool
+	coverPreview         listCoverPreview
+	win                  *mygo.Window
+	notch                *notch
+	desk                 *desk      // the desktop lyrics, where they can be had
+	tray                 *mygo.Tray // the icon in the notification area, where there is one
+	art                  *artCache
+	pl                   *player.Player
+	pal                  palette
+	settingsSection      settingsSection
+	settingsGroup        string
+	settingsColorOpen    bool
+	settingsPreview      string
+	settingsPreviewUntil time.Time
+	settingsTabMoved     bool
 
 	route   route
 	history []route
@@ -126,10 +131,13 @@ type app struct {
 	loadingPl map[string]bool
 	plErr     map[string]string
 
-	artists    map[string]*spotify.ArtistPage
-	loadingAr  map[string]bool
-	arErr      map[string]string
-	loadingRel map[string]bool // an artist's releases of a kind, all asked for
+	artists               map[string]*spotify.ArtistPage
+	loadingAr             map[string]bool
+	arErr                 map[string]string
+	loadingRel            map[string]bool // an artist's releases of a kind, all asked for
+	discographyArtist     string
+	artistPopularExpanded bool
+	discographyFilter     spotify.ReleaseKind
 
 	tracks    map[string]*spotify.TrackPage
 	loadingTr map[string]bool
@@ -228,6 +236,7 @@ type app struct {
 	taskbarRefresh        bool
 	taskbarPausedAt       time.Time
 	taskbarTab            int
+	taskbarSettingsGroup  string
 	sidebarViewport       float32
 	sidebarWidthRendered  float32
 	sidebarWidthFrom      float32

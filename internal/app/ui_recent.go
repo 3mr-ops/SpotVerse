@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -91,53 +92,91 @@ func (a *app) notePlayed() {
 	a.keepPlayed("played.json", a.played)
 }
 
-// queued is what the queue was played from, until a song of it plays:
-// the queue's first song and its length tell it again.
+// queued is the collection requested from Spotify Connect, pending an
+// observed matching playback context. Track IDs alone are never evidence.
 type queued struct {
-	from  spotify.HomeItem
-	first string
-	n     int
+	from spotify.HomeItem
 }
 
-// playFrom plays tracks from start, as from, a list, an artist or a
-// podcast: once a song of them plays, from goes first among what was
-// played lately, which Spotify hears nothing of.
+func collectionURI(uri string) string {
+	switch {
+	case uri == spotify.LikedURI, strings.HasPrefix(uri, "spotify:playlist:"), strings.HasPrefix(uri, "spotify:album:"):
+		return uri
+	}
+	return ""
+}
+
+// observedCollectionURI takes explicit metadata from the active Connect
+// queue, which can be sliced at the current song or shuffled. Titles,
+// first-song matches, and the track's album are not collection context.
+func (a *app) observedCollectionURI() string {
+	state := a.connect
+	if state == nil || state.lost || a.pl.Current() == nil {
+		return ""
+	}
+	if state.ref != nil && !a.pl.IsRemote() {
+		if uri := collectionURI(state.machine.Attributes.ContextURI); uri != "" {
+			return uri
+		}
+	}
+	state.mu.RLock()
+	contextURI, trackURI, device := state.cluster.Player.ContextURI, state.cluster.Player.Track.URI, state.cluster.Active
+	state.mu.RUnlock()
+	if device == "" || trackURI != a.pl.Current().URI() {
+		return ""
+	}
+	return collectionURI(contextURI)
+}
+
+// activeCollectionURI is the actual collection origin, not whichever
+// other collection happens to contain the playing track.
+func (a *app) activeCollectionURI() string {
+	if a.isRemote() || (a.connect != nil && a.connect.ref != nil && !a.connect.lost) {
+		return a.observedCollectionURI()
+	}
+	return a.playingFrom
+}
+
+// playFrom plays tracks as a collection and retains the exact source
+// across both local playback and commands routed through Connect.
 func (a *app) playFrom(from spotify.HomeItem, tracks []spotify.Track, start int) {
-	if !a.playQueue(tracks, start) {
+	if len(tracks) == 0 || !a.canPlay() {
 		return
 	}
-	a.queuedFrom = nil
-	if from.ID() != "" && len(tracks) > 0 {
-		if from.List != nil {
-			// Its songs are the queue's, not to keep twice.
-			pl := *from.List
-			pl.Tracks, pl.Preview = nil, nil
-			from.List = &pl
-		}
-		a.queuedFrom = &queued{from, tracks[0].ID, len(tracks)}
-		// Local playback has accepted the source as soon as the queue is
-		// installed. Home should show it even while audio is buffering.
-		if !a.isRemote() {
-			a.notePlayedFrom()
-		}
+	a.playingFrom, a.queuedFrom = "", nil
+	id := from.ID()
+	local := a.pl.PlayQueueInContext(tracks, start, collectionURI(id))
+	if id == "" {
+		return
+	}
+	if from.List != nil {
+		pl := *from.List
+		pl.Tracks, pl.Preview = nil, nil
+		from.List = &pl
+	}
+	if local {
+		a.rememberCollection(from)
+	} else if collectionURI(id) != "" {
+		a.queuedFrom = &queued{from: from}
+		a.notePlayedFrom()
+	}
+	if a.win != nil {
+		a.win.Invalidate()
 	}
 }
 
-// notePlayedFrom puts what the queue playing was played from first among
-// those: once, and only if the queue is still that one.
 func (a *app) notePlayedFrom() {
-	q := a.queuedFrom
-	if q == nil {
-		return
+	if q := a.queuedFrom; q != nil && a.observedCollectionURI() == q.from.ID() {
+		a.queuedFrom = nil
+		a.rememberCollection(q.from)
 	}
-	a.queuedFrom = nil
-	if queue := a.pl.Queue(); len(queue) != q.n || queue[0].ID != q.first {
-		return
-	}
-	id := q.from.ID()
+}
+
+func (a *app) rememberCollection(from spotify.HomeItem) {
+	id := from.ID()
 	a.playingFrom = id
 	rest := slices.DeleteFunc(slices.Clone(a.playedFrom), func(it spotify.HomeItem) bool { return it.ID() == id })
-	a.playedFrom = append([]spotify.HomeItem{q.from}, rest[:min(len(rest), maxPlayedFrom-1)]...)
+	a.playedFrom = append([]spotify.HomeItem{from}, rest[:min(len(rest), maxPlayedFrom-1)]...)
 	a.keepPlayed("played-from.json", a.playedFrom)
 }
 

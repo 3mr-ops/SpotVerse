@@ -1039,7 +1039,7 @@ func connectPlayBody(request player.QueueRequest) map[string]any {
 	for _, track := range request.Tracks {
 		tracks = append(tracks, map[string]string{"uri": track.URI()})
 	}
-	return map[string]any{"context": map[string]any{"uri": "", "url": "", "metadata": map[string]any{}, "pages": []any{map[string]any{"tracks": tracks}}}, "play_origin": map[string]any{}, "options": map[string]any{"license": "on-demand", "skip_to": map[string]any{"track_index": request.Start}}}
+	return map[string]any{"context": map[string]any{"uri": request.ContextURI, "url": "", "metadata": map[string]any{}, "pages": []any{map[string]any{"tracks": tracks}}}, "play_origin": map[string]any{}, "options": map[string]any{"license": "on-demand", "skip_to": map[string]any{"track_index": request.Start}}}
 }
 
 func isPlayableClusterDevice(id, clientID string, dev spotify.ConnectDevice) bool {

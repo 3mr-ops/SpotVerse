@@ -365,10 +365,9 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 		ui.Box(c).Size(height, height).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
 			tint = a.itemArt(c, it, 120, 6)
 		})
-		a.shortcutTitle(c, name, height, tint, hovered)
-		if a.playingFrom != "" && a.playingFrom == it.ID() && a.pl.Current() != nil && a.pl.Playing() {
-			a.shortcutPlayingBars(c)
-		} else if hovered {
+		playing := a.homeCollectionPlaying(it)
+		a.shortcutTitle(c, name, height, tint, hovered, playing)
+		if !playing && hovered {
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
 		}
 	})
@@ -393,25 +392,27 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 	return tint, hovered
 }
 
-func (a *app) shortcutPlayingBars(c *ui.Context) {
+func (a *app) homeCollectionPlaying(it *spotify.HomeItem) bool {
+	return it.List != nil && collectionURI(it.ID()) != "" && a.pl.Current() != nil && a.pl.Playing() && a.activeCollectionURI() == it.ID()
+}
+
+func (a *app) homePlayingBars(c *ui.Context) {
 	color := a.pal.accent
 	reducedMotion := c.Preferences().ReduceMotion
-	ui.Box(c.Key("playing-shortcut")).Size(32, 32).Shrink(0).Center().Label(l10n.T("Now Playing")).Children(func() {
-		ui.Box(c).Size(17, 15).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c.Key("home-playing")).Size(17, 15).Shrink(0).Label(l10n.T("Now Playing")).PassThrough().
+		Draw(func(p *ui.Painter, r ui.Rect) {
 			var phase float64
 			if !reducedMotion {
 				phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
-				p.AnimationFrameRate(30)
+				p.AnimationFrameRate(24)
 			}
 			for i := range 4 {
 				h := float32(8 + 4*math.Sin(phase+float64(i)*1.6))
-				p.Fill(ui.Rect{X: r.X + float32(i)*4.5, Y: r.Y + r.H - h, W: 2.5, H: h}, color, 1)
+				p.Fill(ui.Rect{X: r.X + float32(i)*4.5, Y: r.Y + r.H - h - 1, W: 2.5, H: h}, color, 1)
 			}
 		})
-	})
 }
-
-func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered bool) {
+func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered, playing bool) {
 	title, flag := shortcutFlag(name)
 	p := a.pal
 	tint = cmp.Or(tint, p.accent)
@@ -439,6 +440,9 @@ func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.
 			if flagImage := bitmap(a.art.get(url, false)); flagImage != nil {
 				ui.Image(c, flagImage).Size(size*1.25, size*0.82).Fit(ui.Contain).Radius(2).Shrink(0)
 			}
+		}
+		if playing {
+			a.homePlayingBars(c)
 		}
 	})
 }
@@ -618,7 +622,7 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 			a.itemArt(c, it, 400, radius)
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Absolute().Bottom(8).Right(8), it, 46, hovered)
 		})
-		ui.Text(c, name).FontSize(14).FontWeight(600).SingleLine()
+		a.homeCardTitle(c, it, name)
 		if note := a.itemNote(it, c.Now()); note != "" {
 			ui.Text(c, note).FontSize(13).TextColor(p.muted).MaxLines(2).LineHeight(1.35)
 		}
@@ -626,6 +630,15 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	if card.Clicked() {
 		a.openItem(it)
 	}
+}
+
+func (a *app) homeCardTitle(c *ui.Context, it *spotify.HomeItem, name string) {
+	ui.Row(c.Key("home-card-title")).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, name).FontSize(14).FontWeight(600).SingleLine().MinWidth(0).Shrink(1)
+		if a.homeCollectionPlaying(it) {
+			a.homePlayingBars(c)
+		}
+	})
 }
 
 // itemArt fills its parent with the cover of it, and returns the cover's
@@ -636,8 +649,7 @@ func (a *app) itemArt(c *ui.Context, it *spotify.HomeItem, px int, radius float3
 		return ui.Hex("#5038a0")
 	}
 	url := itemCover(it)
-	a.coverFill(c, url, px, radius)
-	if art := a.art.get(spotify.Sized(url, px), false); art != nil && !art.failed {
+	if art := a.coverFill(c, url, px, radius); art != nil && !art.failed {
 		return art.tint
 	}
 	return ui.Color{}

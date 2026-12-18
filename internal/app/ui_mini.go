@@ -22,7 +22,7 @@ const (
 
 func (a *app) liquidGlass(tint ui.Color) glass.Glass {
 	strength := float32(min(1, max(0, a.settings.GlassIntensity)))
-	return glass.Glass{Style: glass.Clear, Clarity: 1 - 0.85*strength, Tint: tint.Alpha(0.04 + 0.08*strength)}
+	return (glass.Glass{Style: glass.Clear, Clarity: 1 - 0.85*strength, Tint: tint.Alpha((0.04 + 0.08*strength) * strength)}).WithStrength(strength)
 }
 
 func (a *app) glassHighlight(el ui.Element, fill ui.Color) {
@@ -30,7 +30,7 @@ func (a *app) glassHighlight(el ui.Element, fill ui.Color) {
 		el.Background(fill)
 		return
 	}
-	el.Material(glass.Glass{Tint: fill})
+	el.Material((glass.Glass{Tint: fill}).WithStrength(float32(a.settings.GlassIntensity)))
 }
 
 func (a *app) syncMiniPlayer() {

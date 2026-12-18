@@ -8,9 +8,13 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"vinyl/internal/spotify"
 )
 
 // An animated WebP cover, as some playlists have, shows its first frame,
@@ -33,7 +37,7 @@ func TestAnimatedWebPCover(t *testing.T) {
 }
 
 // A cover larger than the size asked for is shrunk to it, keeping its
-// shape, and so is the bitmap; one with transparency stays as it is.
+// shape and preserving transparency, without ever inventing extra pixels.
 func TestCoverShrunkToSizeAsked(t *testing.T) {
 	encode := func(img image.Image, enc func(io.Writer, image.Image) error) []byte {
 		var buf bytes.Buffer
@@ -58,12 +62,16 @@ func TestCoverShrunkToSizeAsked(t *testing.T) {
 		t.Errorf("enlarged to %d, want it left at 640", w)
 	}
 	clear := image.NewNRGBA(image.Rect(0, 0, 640, 640))
-	bmp, _, err = decodeArt(encode(clear, png.Encode), 400)
+	clear.SetNRGBA(1, 1, color.NRGBA{255, 0, 0, 255})
+	bmp, img, err = decodeArt(encode(clear, png.Encode), 400)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := bmp.Size(); w != 640 {
-		t.Errorf("transparent cover shrunk to %d", w)
+	if w, _ := bmp.Size(); w != 400 {
+		t.Errorf("transparent cover size %d, want 400", w)
+	}
+	if _, _, _, a := img.At(200, 200).RGBA(); a != 0 {
+		t.Fatal("cover transparency lost")
 	}
 }
 
@@ -84,5 +92,57 @@ func TestArtCacheDropsUnusedCovers(t *testing.T) {
 	}
 	if _, ok := c.art["shown"]; !ok {
 		t.Error("dropped a cover asked for every minute")
+	}
+}
+
+// A missing or undecodable master still shows the standard art.
+func TestArtworkFallsBackFromOriginal(t *testing.T) {
+	const prefix = "https://i.scdn.co/image/ab67616d0000"
+	const id = "4cacd8997b3641fca4bbff99"
+	source := prefix + "b273" + id
+	var got []string
+	var standard bytes.Buffer
+	photo := image.NewRGBA(image.Rect(0, 0, 640, 640))
+	draw.Draw(photo, photo.Bounds(), image.NewUniform(color.RGBA{20, 40, 60, 255}), image.Point{}, draw.Src)
+	if err := jpeg.Encode(&standard, photo, nil); err != nil {
+		t.Fatal(err)
+	}
+	oldClient := spotify.Client
+	spotify.Client = &http.Client{Transport: artRoundTrip(func(r *http.Request) (*http.Response, error) {
+		got = append(got, r.URL.String())
+		body := standard.Bytes()
+		if strings.Contains(r.URL.Path, "000082c1") {
+			body = []byte("not an image")
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(body))}, nil
+	})}
+	defer func() { spotify.Client = oldClient }()
+	bmp, _, err := loadArt(t.TempDir(), spotify.Sized(source, 1400), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := bmp.Size(); w != 640 || h != 640 {
+		t.Fatalf("fallback bitmap %dx%d, want unchanged 640x640", w, h)
+	}
+	if len(got) != 2 || got[0] != prefix+"82c1"+id || got[1] != source {
+		t.Fatalf("unexpected cover requests: %v", got)
+	}
+}
+
+type artRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f artRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Small images remain small even on a dense screen, while a large HiDPI
+// cover asks for a real CDN source above the standard 640 pixels.
+func TestArtPixelsTracksPhysicalDisplay(t *testing.T) {
+	if got := artPixels(32, 2); got != 64 {
+		t.Fatalf("HiDPI thumbnail requested %d pixels", got)
+	}
+	if got := artPixels(440, 2); got != 1024 {
+		t.Fatalf("HiDPI album requested %d pixels", got)
+	}
+	if got := artPixels(1300, 4); got != 2304 {
+		t.Fatalf("texture bound requested %d pixels", got)
 	}
 }

@@ -4,6 +4,8 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -18,6 +20,8 @@ import (
 var (
 	taskbarUser32      = windows.NewLazySystemDLL("user32.dll")
 	taskbarForeground  = taskbarUser32.NewProc("GetForegroundWindow")
+	taskbarShellWindow = taskbarUser32.NewProc("GetShellWindow")
+	taskbarClassName   = taskbarUser32.NewProc("GetClassNameW")
 	taskbarMonitor     = taskbarUser32.NewProc("MonitorFromWindow")
 	taskbarMonitorInfo = taskbarUser32.NewProc("GetMonitorInfoW")
 	taskbarFrameBounds = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
@@ -26,10 +30,9 @@ var (
 	findTaskbarChild   = taskbarUser32.NewProc("FindWindowExW")
 	taskbarGetRect     = taskbarUser32.NewProc("GetWindowRect")
 	taskbarDPI         = taskbarUser32.NewProc("GetDpiForWindow")
-	taskbarGetParent   = taskbarUser32.NewProc("GetParent")
-	taskbarSetParent   = taskbarUser32.NewProc("SetParent")
+	taskbarGetWindow   = taskbarUser32.NewProc("GetWindow")
+	taskbarWindowPID   = taskbarUser32.NewProc("GetWindowThreadProcessId")
 	taskbarGetStyle    = taskbarUser32.NewProc("GetWindowLongW")
-	taskbarSetStyle    = taskbarUser32.NewProc("SetWindowLongW")
 	taskbarSetPos      = taskbarUser32.NewProc("SetWindowPos")
 	taskbarShow        = taskbarUser32.NewProc("ShowWindow")
 	taskbarIsWindow    = taskbarUser32.NewProc("IsWindow")
@@ -48,8 +51,26 @@ func taskbarBounds(hwnd uintptr) (taskbarRect, bool) {
 	return r, ok != 0
 }
 
+func isTaskbarShellWindow(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return true
+	}
+	shell, _, _ := taskbarShellWindow.Call()
+	if hwnd == shell {
+		return true
+	}
+	var class [64]uint16
+	if n, _, _ := taskbarClassName.Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class))); n != 0 {
+		switch windows.UTF16ToString(class[:]) {
+		case "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "#32768", "DV2ControlHost", "MultitaskingViewFrame":
+			return true
+		}
+	}
+	return false
+}
+
 func taskbarFullscreen(hwnd, bar uintptr, tolerance int32) bool {
-	if hwnd == 0 || hwnd == bar {
+	if hwnd == bar || isTaskbarShellWindow(hwnd) {
 		return false
 	}
 	monitor, _, _ := taskbarMonitor.Call(bar, 2)
@@ -65,17 +86,180 @@ func taskbarFullscreen(hwnd, bar uintptr, tolerance int32) bool {
 	if ok, _, _ := taskbarMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
 		return false
 	}
-	bounds, ok := taskbarBounds(hwnd)
-	if !ok {
+	bounds, ok := taskbarForegroundBounds(hwnd)
+	return ok && coversMonitor(bounds, info.screen, tolerance) && !taskbarShellFlyoutProcess(hwnd)
+}
+
+// Start, Search and other Explorer flyouts can have a monitor-sized host
+// even when their visible content doesn't cover the monitor. They should
+// participate in normal stacking, not trigger the fullscreen hide setting.
+func taskbarShellFlyoutProcess(hwnd uintptr) bool {
+	var pid uint32
+	taskbarWindowPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if pid == 0 {
 		return false
 	}
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(process)
+	var path [1024]uint16
+	size := uint32(len(path))
+	if windows.QueryFullProcessImageName(process, 0, &path[0], &size) != nil {
+		return false
+	}
+	return isTaskbarShellFlyoutImage(filepath.Base(windows.UTF16ToString(path[:size])))
+}
+
+func isTaskbarShellFlyoutImage(name string) bool {
+	switch strings.ToLower(name) {
+	case "explorer.exe", "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe",
+		"shellexperiencehost.exe", "shellhost.exe", "textinputhost.exe", "widgets.exe":
+		return true
+	}
+	return false
+}
+
+const (
+	taskbarGWPrevious   = 3
+	taskbarExStyle      = ^uintptr(19) // GWL_EXSTYLE (-20)
+	taskbarTopmostStyle = 0x00000008
+	taskbarNoSize       = 0x0001
+	taskbarNoMove       = 0x0002
+	taskbarNoZOrder     = 0x0004
+	taskbarNoActivate   = 0x0010
+	taskbarShowWindow   = 0x0040
+	taskbarNoOwnerOrder = 0x0200
+)
+
+func taskbarIsTopmost(hwnd uintptr) bool {
+	style, _, _ := taskbarGetStyle.Call(hwnd, taskbarExStyle)
+	return style&taskbarTopmostStyle != 0
+}
+
+// Non-drawing shell helpers are unreliable insertion anchors. Start can
+// insert a cloaked 1x1 Explorer helper directly above the visible taskbar.
+func taskbarAnchorDraws(hwnd uintptr) bool {
+	visible, _, _ := taskbarIsVisible.Call(hwnd)
+	if visible == 0 {
+		return false
+	}
+	var cloak uint32
+	if taskbarFrameBounds.Find() == nil {
+		if hr, _, _ := taskbarFrameBounds.Call(hwnd, 14, uintptr(unsafe.Pointer(&cloak)), unsafe.Sizeof(cloak)); hr == 0 && cloak != 0 {
+			return false
+		}
+	}
+	r, ok := taskbarBounds(hwnd)
+	return ok && r.left < r.right && r.top < r.bottom
+}
+
+func taskbarPreviousDrawable(hwnd, bar uintptr, topmost bool) uintptr {
+	for current, i := bar, 0; i < 128; i++ {
+		current, _, _ = taskbarGetWindow.Call(current, taskbarGWPrevious)
+		if current == 0 || taskbarIsTopmost(current) != topmost {
+			return 0
+		}
+		if current == hwnd || taskbarAnchorDraws(current) {
+			return current
+		}
+	}
+	return 0
+}
+
+func taskbarAboveBar(hwnd, bar uintptr) bool {
+	for current, i := bar, 0; i < 128; i++ {
+		current, _, _ = taskbarGetWindow.Call(current, taskbarGWPrevious)
+		if current == 0 {
+			return false
+		}
+		if current == hwnd {
+			return true
+		}
+	}
+	return false
+}
+
+// Only use top-of-band recovery if there is no real covering window above
+// the taskbar. Opening Start should not promote the widget over a flyout
+// which actually covers some of the player's screen rectangle.
+func taskbarCoveredInBand(hwnd, bar uintptr, topmost bool, area taskbarRect) bool {
+	for current, i := bar, 0; i < 128; i++ {
+		current, _, _ = taskbarGetWindow.Call(current, taskbarGWPrevious)
+		if current == 0 || taskbarIsTopmost(current) != topmost {
+			return false
+		}
+		if current == hwnd || !taskbarAnchorDraws(current) {
+			continue
+		}
+		if bounds, ok := taskbarForegroundBounds(current); ok && taskbarRectsOverlap(bounds, area) {
+			return true
+		}
+	}
+	return true // stay conservative for an unusually deep window stack
+}
+
+// Place the player above the selected taskbar in the same band, below
+// real covering windows. Report an actual reorder so the compositor is
+// asked to paint after it comes back without waiting for a click.
+func taskbarPlaceWindow(hwnd, bar uintptr, x, y, width, height int32, flags uintptr) bool {
+	flags |= taskbarNoActivate | taskbarNoOwnerOrder
+	barTopmost := taskbarIsTopmost(bar)
+	previous := taskbarPreviousDrawable(hwnd, bar, barTopmost)
+	if previous == hwnd && taskbarIsTopmost(hwnd) == barTopmost {
+		if flags&taskbarShowWindow == 0 && flags&(taskbarNoMove|taskbarNoSize) == taskbarNoMove|taskbarNoSize {
+			return false
+		}
+		taskbarSetPos.Call(hwnd, 0, uintptr(x), uintptr(y), uintptr(width), uintptr(height), flags|taskbarNoZOrder)
+		return false
+	}
+	top := uintptr(0)
+	if barTopmost {
+		top = ^uintptr(0)
+	} // HWND_TOPMOST; otherwise HWND_TOP in the existing band
+	if taskbarIsTopmost(hwnd) != barTopmost {
+		band := ^uintptr(1) // HWND_NOTOPMOST
+		if barTopmost {
+			band = top
+		}
+		taskbarSetPos.Call(hwnd, band, 0, 0, 0, 0, taskbarNoMove|taskbarNoSize|taskbarNoActivate|taskbarNoOwnerOrder)
+		previous = taskbarPreviousDrawable(hwnd, bar, barTopmost)
+	}
+	switch previous {
+	case hwnd:
+		flags |= taskbarNoZOrder
+	case 0:
+		previous = top
+	}
+	if ok, _, _ := taskbarSetPos.Call(hwnd, previous, uintptr(x), uintptr(y), uintptr(width), uintptr(height), flags); ok != 0 && taskbarAboveBar(hwnd, bar) {
+		return true
+	}
+
+	// Explorer can insert a cross-band shell surface between our query
+	// and SetWindowPos. Verify the actual order, not the API return only.
+	area := taskbarRect{x, y, x + width, y + height}
+	if flags&(taskbarNoMove|taskbarNoSize) != 0 {
+		area, _ = taskbarBounds(hwnd)
+	}
+	if !taskbarCoveredInBand(hwnd, bar, barTopmost, area) {
+		ok, _, _ := taskbarSetPos.Call(hwnd, top, uintptr(x), uintptr(y), uintptr(width), uintptr(height), flags&^taskbarNoZOrder)
+		return ok != 0 && taskbarAboveBar(hwnd, bar)
+	}
+	return false
+}
+func taskbarForegroundBounds(hwnd uintptr) (taskbarRect, bool) {
 	var frame taskbarRect
 	if taskbarFrameBounds.Find() == nil {
 		if hr, _, _ := taskbarFrameBounds.Call(hwnd, 9, uintptr(unsafe.Pointer(&frame)), unsafe.Sizeof(frame)); hr == 0 {
-			bounds = frame
+			return frame, frame.left < frame.right && frame.top < frame.bottom
 		}
 	}
-	return coversMonitor(bounds, info.screen, tolerance)
+	return taskbarBounds(hwnd)
+}
+
+func taskbarRectsOverlap(a, b taskbarRect) bool {
+	return max(a.left, b.left) < min(a.right, b.right) && max(a.top, b.top) < min(a.bottom, b.bottom)
 }
 
 func coversMonitor(window, screen taskbarRect, tolerance int32) bool {
@@ -112,7 +296,7 @@ func (a *app) syncTaskbarWidget() {
 		return
 	}
 	a.taskbarRefresh = true
-	time.AfterFunc(500*time.Millisecond, func() {
+	time.AfterFunc(100*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
 			a.taskbarRefresh = false
 			a.syncTaskbarWidget()
@@ -134,9 +318,82 @@ func (s settings) taskbarHiddenForPlayback(hasTrack bool, pausedAt, now time.Tim
 		now.Sub(pausedAt) >= time.Duration(s.TaskbarPauseMinutes)*time.Minute
 }
 
-func (a *app) placeTaskbarWidget() {
+type taskbarDisplay struct {
+	id  string
+	bar uintptr
+}
+
+func taskbarDisplayID(bar uintptr) string {
+	monitor, _, _ := taskbarMonitor.Call(bar, 2)
+	if monitor == 0 {
+		return ""
+	}
+	var info struct {
+		size         uint32
+		screen, work taskbarRect
+		flags        uint32
+		device       [32]uint16
+	}
+	info.size = uint32(unsafe.Sizeof(info))
+	if ok, _, _ := taskbarMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(info.device[:])
+}
+
+func secondaryTaskbarDisplays() []taskbarDisplay {
+	class := windows.StringToUTF16Ptr("Shell_SecondaryTrayWnd")
+	var result []taskbarDisplay
+	for previous := uintptr(0); ; {
+		bar, _, _ := findTaskbarChild.Call(0, previous, uintptr(unsafe.Pointer(class)), 0)
+		if bar == 0 {
+			break
+		}
+		if id := taskbarDisplayID(bar); id != "" {
+			result = append(result, taskbarDisplay{id: id, bar: bar})
+		}
+		previous = bar
+	}
+	return result
+}
+
+func taskbarHandleForDisplay(want string) uintptr {
+	if want != "" {
+		for _, display := range secondaryTaskbarDisplays() {
+			if display.id == want {
+				return display.bar
+			}
+		}
+	}
 	class := windows.StringToUTF16Ptr("Shell_TrayWnd")
 	bar, _, _ := findTaskbarWindow.Call(uintptr(unsafe.Pointer(class)), 0)
+	return bar
+}
+
+func taskbarRightEdge(bar uintptr, bounds taskbarRect, fallbackInset int32) int32 {
+	width := bounds.right - bounds.left
+	end := width
+	found := false
+	// Secondary taskbars may expose the clock directly, with no notification
+	// container. Use visible shell controls before assuming a fixed inset.
+	for _, name := range []string{"TrayNotifyWnd", "ClockButton", "TrayClockWClass", "TrayShowDesktopButtonWClass", "WirelessBatteryWidget"} {
+		class := windows.StringToUTF16Ptr(name)
+		child, _, _ := findTaskbarChild.Call(bar, 0, uintptr(unsafe.Pointer(class)), 0)
+		shown, _, _ := taskbarIsVisible.Call(child)
+		r, ok := taskbarBounds(child)
+		if shown != 0 && ok && r.left >= bounds.left+width/2 && r.left < bounds.right && taskbarRectsOverlap(r, bounds) {
+			end = min(end, r.left-bounds.left)
+			found = true
+		}
+	}
+	if !found {
+		return max(0, width-fallbackInset)
+	}
+	return end
+}
+
+func (a *app) placeTaskbarWidget() {
+	bar := taskbarHandleForDisplay(a.settings.TaskbarDisplay)
 	bounds, ok := taskbarBounds(bar)
 	if !ok {
 		return
@@ -153,12 +410,7 @@ func (a *app) placeTaskbarWidget() {
 		a.hideTaskbarWidget()
 		return
 	}
-	availableEnd := barWidth - px(180)
-	trayClass := windows.StringToUTF16Ptr("TrayNotifyWnd")
-	tray, _, _ := findTaskbarChild.Call(bar, 0, uintptr(unsafe.Pointer(trayClass)), 0)
-	if r, found := taskbarBounds(tray); found && r.left > bounds.left && r.left < bounds.right {
-		availableEnd = r.left - bounds.left
-	}
+	availableEnd := taskbarRightEdge(bar, bounds, px(180))
 	// Reserve the central section for Windows' pinned apps, and leave room
 	// for the Start area and the notification tray at the outside edges.
 	// Give right-side placement a longer travel range and let 100% sit
@@ -178,6 +430,10 @@ func (a *app) placeTaskbarWidget() {
 		a.hideTaskbarWidget()
 		return
 	}
+	left := bounds.left + taskbarWidgetLeft(start, end, width, a.settings.TaskbarPosition)
+	// Center beneath the visible upper edge of the taskbar.
+	top := bounds.top + (barHeight-height+px(5)+1)/2
+	// Normal windows never hide the taskbar player merely by intersecting the taskbar.
 	if a.taskbarWidget != nil {
 		if alive, _, _ := taskbarIsWindow.Call(a.taskbarWidget.NativeHandle()); alive == 0 {
 			a.taskbarWidget = nil
@@ -209,23 +465,19 @@ func (a *app) placeTaskbarWidget() {
 		})
 	}
 	hwnd := a.taskbarWidget.NativeHandle()
-	left := bounds.left + taskbarWidgetLeft(start, end, width, a.settings.TaskbarPosition)
-	// The shell bounds include the upper edge of the taskbar. Center against
-	// the visible band beneath that edge and round the offset toward the foot.
-	upperEdge := px(5)
-	top := bounds.top + (barHeight-height+upperEdge+1)/2
+
 	visible, _, _ := taskbarIsVisible.Call(hwnd)
 	corner := uintptr(min(height, int32(taskbarRadius(a.settings.TaskbarRadius)*2*float32(dpi)/96+0.5)))
 	if r, ok := taskbarBounds(hwnd); ok && visible != 0 &&
 		r.left == left && r.top == top && r.right-r.left == width && r.bottom-r.top == height && a.taskbarRegionRadius == corner {
-		// Explorer can raise its taskbar over the widget without moving it.
-		// Restore stacking without resizing the transparent surface.
-		taskbarSetPos.Call(hwnd, ^uintptr(0), 0, 0, 0, 0, 0x0010|0x0001|0x0002)
+		if taskbarPlaceWindow(hwnd, bar, 0, 0, 0, 0, taskbarNoMove|taskbarNoSize) {
+			a.taskbarWidget.Invalidate()
+		}
 		return
 	}
 	// Use a single screen-space placement for every theme. Show without
 	// activation in the same call so a second show cannot move the popup.
-	taskbarSetPos.Call(hwnd, ^uintptr(0), uintptr(left), uintptr(top), uintptr(width), uintptr(height), 0x0010|0x0040)
+	taskbarPlaceWindow(hwnd, bar, left, top, width, height, taskbarShowWindow)
 	// Clip any native fringe to the same rounded bounds as the content.
 	if region, _, _ := taskbarRoundRect.Call(0, 0, uintptr(width), uintptr(height), corner, corner); region != 0 {
 		if ok, _, _ := taskbarSetRegion.Call(hwnd, region, 1); ok == 0 {

@@ -135,15 +135,6 @@ var librarySortOptions = []struct{ key, title string }{
 func (a *app) sidebarLibraryControls(c *ui.Context) {
 	p := a.pal
 	ui.Row(c.Key("library-actions")).Gap(6).AlignItems(ui.Center).PaddingX(4).Margin(10, 0, 2, 0).Children(func() {
-		label := l10n.T("Search your library")
-		search := toggleIconButton(c.Key("library-search"), iconSearch, 15, p.muted, label, a.librarySearchOpen)
-		if search.Clicked() {
-			a.librarySearchOpen = !a.librarySearchOpen
-			if !a.librarySearchOpen {
-				a.libraryFilter = ""
-			}
-		}
-		ui.Box(c).Grow(1)
 		sortTitle := librarySortOptions[0].title
 		for _, option := range librarySortOptions {
 			if a.settings.SidebarLibrarySort == option.key {
@@ -168,9 +159,19 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 		if button.Clicked() {
 			a.libraryMenuOpen = !a.libraryMenuOpen
 		}
+		ui.Box(c).Grow(1)
+		label := l10n.T("Search your library")
+		search := toggleIconButton(c.Key("library-search"), iconSearch, 15, p.muted, label, a.librarySearchOpen)
+		if search.Clicked() {
+			a.librarySearchOpen = !a.librarySearchOpen
+			if !a.librarySearchOpen {
+				a.libraryFilter = ""
+			}
+		}
+
 		ui.PopoverBase(c.Key("library-options"), button, &a.libraryMenuOpen, func(panel ui.Element) {
 			colors := popoverColors(p.dark)
-			panel.AttachTo(button, ui.AnchorBottomEnd, ui.AnchorTopEnd).Width(218).Margin(6, 0, 0, 0).Padding(8).Gap(4).
+			panel.AttachTo(button, ui.AnchorBottomStart, ui.AnchorTopStart).Width(218).Margin(6, 0, 0, 0).Padding(8).Gap(4).
 				Radius(14).Background(colors.fill).Border(0.5, colors.edge).Transition(popoverTransition)
 			a.glassHighlight(panel, colors.fill.Alpha(0.82))
 			ui.Text(c, l10n.T("Sort by")).FontSize(11).FontWeight(600).TextColor(p.muted).Padding(5, 8)

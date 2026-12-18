@@ -187,8 +187,7 @@ func (p *Playlist) DisplayNote() string {
 
 // Sized asks the image CDN for a picture at least n pixels across, where
 // it serves more than one size, and says after "#", which no request
-// sends, the n the picture is to be shrunk to: Spotify's sizes jump from
-// 300 to 640 pixels.
+// sends, the maximum size for the decoded texture.
 func Sized(pic string, n int) string {
 	if pic == "" {
 		return ""
@@ -196,6 +195,47 @@ func Sized(pic string, n int) string {
 	return cdnSized(pic, n) + "#" + strconv.Itoa(n)
 }
 
+// OriginalCover asks for Spotify's real original when available, while
+// independently bounding the physical size of the decoded texture.
+func OriginalCover(pic string, pixels int) string {
+	if _, ok := albumCoverCode(pic); ok {
+		return cdnSized(pic, max(pixels, 641)) + "#" + strconv.Itoa(pixels)
+	}
+	return Sized(pic, pixels)
+}
+
+// CoverSources returns candidates for a Sized cover. A Spotify album
+// master may be unavailable even though its regular rendition is served.
+// Fallbacks never change the art ID or leave Spotify's own source hosts.
+func CoverSources(sized, supplied string) []string {
+	pic, _, _ := strings.Cut(sized, "#")
+	supplied, _, _ = strings.Cut(supplied, "#")
+	if pic == "" {
+		return nil
+	}
+	list := []string{pic}
+	if _, ok := albumCoverCode(pic); ok {
+		regular := cdnSized(pic, 640)
+		if regular != pic {
+			list = append(list, regular)
+		}
+	}
+	if supplied != "" && supplied != pic && (len(list) == 1 || supplied != list[1]) {
+		list = append(list, supplied)
+	}
+	return list
+}
+
+func albumCoverCode(pic string) (int, bool) {
+	const prefix = "https://"
+	host, path, ok := strings.Cut(strings.TrimPrefix(pic, prefix), "/")
+	if !ok || !strings.HasPrefix(pic, prefix) ||
+		(host != "i.scdn.co" && !strings.HasSuffix(host, ".spotifycdn.com")) ||
+		!strings.HasPrefix(path, "image/ab67616d0000") || len(path) < len("image/ab67616d")+32 {
+		return 0, false
+	}
+	return len(prefix) + len(host) + len("/image/ab67616d"), true
+}
 func cdnSized(pic string, n int) string {
 	if rest, ok := strings.CutPrefix(pic, "https://mosaic.scdn.co/640/"); ok {
 		size := "640"
@@ -218,16 +258,17 @@ func cdnSized(pic string, n int) string {
 		}
 		return pic[:i+9] + code + pic[i+17:]
 	}
-	if i := strings.Index(pic, "/ab67616d"); i >= 0 && len(pic) >= i+17 {
-		// Album art: its size is coded in the ID.
+	if i, ok := albumCoverCode(pic); ok {
 		code := "0000b273"
 		switch {
+		case n > 640:
+			code = "000082c1"
 		case n <= 64:
 			code = "00004851"
 		case n <= 300:
 			code = "00001e02"
 		}
-		return pic[:i+9] + code + pic[i+17:]
+		return pic[:i] + code + pic[i+8:]
 	}
 	return pic
 }

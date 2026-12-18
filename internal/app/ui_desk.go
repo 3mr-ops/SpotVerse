@@ -24,6 +24,11 @@ type desk struct {
 	a   *app
 	win *mygo.Window
 
+	preview             bool // explicitly shown for editing while paused
+	dragGuide           deskGuide
+	topDock, nativeMove bool
+	options             bool // show quick settings in the overlay toolbar
+
 	shown   bool   // the window shows, or would were there one, as in tests
 	hover   bool   // the pointer is over the window
 	passing bool   // clicks pass through to what is under it
@@ -33,7 +38,7 @@ type desk struct {
 }
 
 const (
-	deskW, deskH = 860, 156
+	deskW, deskH = 860, 332
 	// The controls along the top, and the key that unlocks, in the middle.
 	deskTop, deskTool = 8, 32
 )
@@ -61,7 +66,18 @@ func newDesk(a *app) *desk {
 		Height:   deskH,
 		Content:  ui.View(d.view),
 	})
+	bounds := d.win.Bounds()
+	if sized := deskReadableBounds(bounds, mygo.Screen.DisplayMatching(bounds).WorkArea); sized != bounds {
+		d.win.SetBounds(sized)
+	}
 	undecorate(d.win.NativeHandle())
+	installDeskDragSnap(d)
+	d.syncTopDock()
+	d.win.OnMove(func() {
+		if !d.nativeMove {
+			d.syncTopDock()
+		}
+	})
 	// Escape and the like close a panel: this one hides with its setting.
 	d.win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
@@ -72,22 +88,85 @@ func newDesk(a *app) *desk {
 	return d
 }
 
+// Saved window bounds from older versions may still have the short overlay
+// height. Preserve its center as we expand, without moving onto another screen.
+func deskReadableBounds(bounds, work mygo.Rectangle) mygo.Rectangle {
+	height := deskH
+	if work.Height > 0 {
+		height = min(height, work.Height)
+	}
+	if bounds.Height == height {
+		return bounds
+	}
+	bounds.Y += (bounds.Height - height) / 2
+	bounds.Height = height
+	if work.Height > 0 {
+		bounds.Y = max(work.Y, min(work.Y+work.Height-height, bounds.Y))
+	}
+	return bounds
+}
+
+// The toolbar floats at the foot of the overlay. Keep the pointer hit box
+// for the locked state exactly in step with the visible unlock button.
+func deskToolbarY(height float32) float32 {
+	return max(0, height-deskTop-deskTool)
+}
+
+func (d *desk) syncTopDock() {
+	if d.win == nil {
+		return
+	}
+	bounds := d.win.Bounds()
+	work := mygo.Screen.DisplayMatching(bounds).WorkArea
+	if work.Height <= 0 {
+		return
+	}
+	d.setTopDock(deskNearTop(int32(bounds.Y-work.Y), 96, d.topDock))
+}
+
+func (d *desk) setTopDock(top bool) {
+	if d.topDock == top {
+		return
+	}
+	d.topDock = top
+	if d.win != nil {
+		d.win.Invalidate()
+	}
+}
+
 // setDesk shows the desktop lyrics or hides them, the next launch too.
 func (a *app) setDesk(on bool) {
 	a.settings.DeskLyrics = on
+	if d := a.desk; d != nil {
+		d.preview = on && !a.pl.Playing()
+		if d.preview && !a.settings.DeskLocked {
+			d.options = true
+		}
+		if !on {
+			d.options = false
+		}
+	}
 	a.settings.save()
 	a.syncDesk()
+}
+
+// The toggle recovers an enabled overlay that was automatically hidden.
+func (a *app) toggleDesk() {
+	a.setDesk(!a.deskShown())
 }
 
 // deskShown says the desk lyrics show: on, and, hiding them when paused,
 // playing.
 func (a *app) deskShown() bool {
-	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.pl.Playing())
+	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.pl.Playing() || (a.desk != nil && a.desk.preview))
 }
 
 // syncDesk shows or hides the desk window as deskShown asks.
 func (a *app) syncDesk() {
 	if a.desk != nil {
+		if a.pl.Playing() {
+			a.desk.preview = false
+		}
 		a.desk.setEnabled(a.deskShown())
 	}
 }
@@ -114,12 +193,17 @@ func (d *desk) setEnabled(on bool) {
 	}
 	d.shown = on
 	d.hover = false
+	if !on {
+		d.dragGuide = 0
+	}
 	if on {
+		d.syncTopDock()
 		d.win.ShowInactive()
 		d.watch(true)
 		d.poll()
 		return
 	}
+	d.options = false
 	d.win.Hide()
 	d.watch(false)
 }
@@ -152,7 +236,7 @@ func (d *desk) poll() {
 		d.win.Invalidate()
 	}
 	const half = (deskTool + 16) / 2 // the key's button and a little more
-	onKey := inside && abs32(x-float32(b.Width)/2) <= half && abs32(y-deskTop-deskTool/2) <= half
+	onKey := inside && abs32(x-float32(b.Width)/2) <= half && abs32(y-deskToolbarY(float32(b.Height))-deskTool/2) <= half
 	if pass := d.a.settings.DeskLocked && !onKey; pass != d.passing {
 		d.passing = pass
 		d.win.SetIgnoreMouseEvents(pass)
@@ -189,7 +273,7 @@ func (d *desk) view(c *ui.Context) {
 	locked := a.settings.DeskLocked
 	quick := ui.Animation{Duration: 180 * time.Millisecond}
 	stage := ui.Box(c).Fill()
-	pane := stage.AnimateTo("pane", b2f(d.hover && !locked), quick)
+	pane := stage.AnimateTo("pane", b2f((d.hover || d.options) && !locked), quick)
 	key := stage.AnimateTo("key", b2f(d.hover && locked), quick)
 	if !locked {
 		stage.DragWindow()
@@ -199,9 +283,34 @@ func (d *desk) view(c *ui.Context) {
 			ui.Box(c.Key("pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(18).
 				Background(panel.Alpha(0.55 * pane)).PassThrough()
 		}
-		ui.Row(c.Key("tools")).Absolute().Top(deskTop).Left(0).Right(0).Height(deskTool).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(func() {
+		if d.dragGuide != 0 {
+			w, h := c.Size()
+			mark := a.pal.accent.Mix(white, .25).Alpha(.75)
+			if d.dragGuide&deskGuideX != 0 {
+				ui.Box(c.Key("desk-guide-x")).Absolute().Top(0).Bottom(0).Left(w/2 - 0.5).Width(1).Background(mark).PassThrough()
+			}
+			if d.dragGuide&deskGuideLeft != 0 {
+				ui.Box(c.Key("desk-guide-left")).Absolute().Top(0).Bottom(0).Left(1).Width(1).Background(mark).PassThrough()
+			}
+			if d.dragGuide&deskGuideRight != 0 {
+				ui.Box(c.Key("desk-guide-right")).Absolute().Top(0).Bottom(0).Right(1).Width(1).Background(mark).PassThrough()
+			}
+			if d.dragGuide&deskGuideTop != 0 {
+				ui.Box(c.Key("desk-guide-top")).Absolute().Left(0).Right(0).Top(1).Height(1).Background(mark).PassThrough()
+			}
+			if d.dragGuide&deskGuideY != 0 {
+				ui.Box(c.Key("desk-guide-y")).Absolute().Left(0).Right(0).Top(h/2 - 0.5).Height(1).Background(mark).PassThrough()
+			}
+		}
+		d.lyrics(c)
+		_, h := c.Size()
+		ui.Row(c.Key("tools")).Absolute().Top(deskToolbarY(h)).Left(0).Right(0).Height(deskTool).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(func() {
 			if pane > 0.01 {
-				d.tools(c, pane)
+				if d.options && !locked {
+					d.optionsBar(c, pane)
+				} else {
+					d.tools(c, pane)
+				}
 			}
 			if key > 0.01 && pane <= 0.01 {
 				// On a dark disc, to be found on a light desktop too. The
@@ -211,7 +320,7 @@ func (d *desk) view(c *ui.Context) {
 				}
 			}
 		})
-		d.lyrics(c)
+
 	})
 	a.syncWindows()
 }
@@ -238,6 +347,9 @@ func (d *desk) tools(c *ui.Context, shown float32) {
 			a.settings.DeskTrackTitle = !a.settings.DeskTrackTitle
 			a.settings.save()
 			a.redraw()
+		}
+		if iconButton(c.Key("desk-options"), iconSettings, 16, white, l10n.T("Desktop lyrics settings")).Clicked() {
+			d.options = true
 		}
 		if iconButton(c.Key("lock"), iconUnlock, 16, white, l10n.T("Lock desktop lyrics")).Clicked() {
 			a.setDeskLocked(true)
@@ -292,22 +404,35 @@ func (d *desk) lyrics(c *ui.Context) {
 		main, under = deskTitle(tr.Name), tr.ArtistNames()
 	}
 	fade.n = len(main.words)
+	fade.primary, fade.joined = main.words, lyricDirection(main.text) == ui.RightToLeft
 	rows := layout(lines, cur, main, under)
-	w, _ := c.Size()
+	w, h := c.Size()
+	showTitle := tr != nil && cur >= 0 && a.settings.DeskTrackTitle
+	title := ""
+	if showTitle {
+		title = tr.Name + " · " + tr.ArtistNames()
+	}
+	const top, bottom, gap = 14, 23, 5
 	scale := a.settings.deskScale()
+	deskPaintSizes(c, rows, title, scale, w-64, h-top-bottom, gap)
 
-	col := ui.Column(c.Key("lyrics")).Absolute().Top(deskTop + deskTool).Left(32).Right(32).Bottom(12).Center().Gap(6)
+	col := ui.Column(c.Key("lyrics")).Absolute().Top(top).Left(32).Right(32).Bottom(bottom).AlignItems(ui.Center).Gap(gap)
+	if d.topDock {
+		col.Justify(ui.Start)
+	} else {
+		col.Justify(ui.Center)
+	}
 	lit := col.AnimateTo("lit", 1-0.45*b2f(resting), ui.Animation{Duration: 300 * time.Millisecond})
 	col.Opacity(lit).PassThrough().Children(func() {
-		if tr != nil && cur >= 0 && a.settings.DeskTrackTitle {
-			deskShadow(ui.Text(c, tr.Name+" · "+tr.ArtistNames()).FontSize(15 * scale).FontWeight(650).
+		if showTitle {
+			deskShadow(ui.Text(c, title).FontSize(15 * scale).FontWeight(650).
 				TextColor(white.Alpha(0.82)).SingleLine().MaxWidth(w - 64))
 		}
 		for r, row := range rows {
 			// As wide as the window, the words going stay where they were,
 			// the line coming over them where its row puts it.
 			ui.Row(c.Key(r)).FillWidth().Justify(row.justify).PassThrough().Children(func() {
-				d.row(c, row, fade, style.motion, row.size*scale, w-64)
+				d.row(c, row, fade, style.motion, w-64)
 			})
 		}
 	})
@@ -316,30 +441,138 @@ func (d *desk) lyrics(c *ui.Context) {
 	}
 }
 
-// row shows a row of the lyrics at size, or smaller to fit in width: a
-// line's words, each its own text coming and going as motion has it, the
-// text under a line, or with neither, the room a line takes, which keeps
-// the other row where it is.
-func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion, size, width float32) {
-	switch {
-	case row.words != nil:
-		size = fitFont(c, row.text, size, 800, width)
-		// The space after a word, which its text alone loses at its end.
-		aa, _ := c.MeasureText(0, ui.Span{Text: "aa", Size: size, Weight: 800})
-		asa, _ := c.MeasureText(0, ui.Span{Text: "a a", Size: size, Weight: 800})
-		for i, wd := range row.words {
-			e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, i}), wd.Text).FontSize(size).FontWeight(800).TextColor(row.color(i)).SingleLine().PassThrough())
-			if strings.HasSuffix(wd.Text, " ") {
-				e.Margin(0, asa-aa, 0, 0)
+const deskWrapGap = 2
+
+// Wrap at the selected point size first. Only truly oversized primary text
+// is fitted to the available height; the metadata and secondary keep their size.
+func deskPaintSizes(c *ui.Context, rows []deskRow, title string, desired, width, budget, gap float32) {
+	var fixed float32
+	count := len(rows)
+	if title != "" {
+		_, fixed = c.MeasureText(0, ui.Span{Text: title, Size: 15 * desired, Weight: 650})
+		count++
+	}
+	for i := range rows {
+		row := &rows[i]
+		row.size *= desired
+		if row.words == nil && row.text != "" {
+			_, h := c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			// Very long translated lines get a second readable line.
+			_, one := c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			if h > one*2.1 {
+				for range 6 {
+					if h <= one*2.1 {
+						break
+					}
+					row.size *= .9
+					_, h = c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+					_, one = c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+				}
 			}
-			motion.style(fade, e, i, wd.End)
+			fixed += h + 2
 		}
-	case row.text != "":
-		size = fitFont(c, row.text, size, 600, width)
-		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).FontSize(size).FontWeight(600).TextColor(white.Alpha(0.78)).SingleLine().PassThrough())
+	}
+	available := max(1, budget-fixed-gap*float32(max(0, count-1)))
+	for attempt := 0; attempt < 12; attempt++ {
+		var height float32
+		for i := range rows {
+			row := &rows[i]
+			if row.words == nil && row.text != "" {
+				continue
+			}
+			h := deskPrimaryLayout(c, row, width)
+			height += h
+		}
+		if height <= available || attempt == 11 {
+			break
+		}
+		for i := range rows {
+			if rows[i].words != nil || rows[i].text == "" {
+				rows[i].size *= .9
+			}
+		}
+	}
+}
+
+func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
+	row.breaks = row.breaks[:0]
+	row.joined = lyricDirection(row.text) == ui.RightToLeft
+	aa, _ := c.MeasureText(0, ui.Span{Text: "aa", Size: row.size, Weight: 800})
+	asa, _ := c.MeasureText(0, ui.Span{Text: "a a", Size: row.size, Weight: 800})
+	row.space = max(0, asa-aa)
+	var total, lineWidth, lineHeight float32
+	if !row.joined && len(row.words) > 0 {
+		for i, word := range row.words {
+			text := strings.TrimRight(word.Text, " ")
+			w, h := c.MeasureText(0, ui.Span{Text: text, Size: row.size, Weight: 800})
+			if w > width-4 {
+				// One unspaced token (e.g. CJK) can wrap as a shaped paragraph.
+				row.joined = true
+				break
+			}
+			advance := w + row.space*float32(len(word.Text)-len(text)) + 0.55
+			if i > 0 && lineWidth+advance > width-4 {
+				row.breaks = append(row.breaks, i)
+				total += lineHeight + deskWrapGap + 2
+				lineWidth, lineHeight = 0, 0
+			}
+			lineWidth += advance
+			lineHeight = max(lineHeight, h)
+		}
+		if !row.joined {
+			row.breaks = append(row.breaks, len(row.words))
+			return total + lineHeight + 2
+		}
+	}
+	text := row.text
+	if text == "" {
+		text = "M"
+	}
+	_, h := c.MeasureText(width, ui.Span{Text: text, Size: row.size, Weight: 800})
+	return h + 2
+}
+
+// Animate original word indices across wrapped visual rows. Bidi (or one
+// unbroken token) stays a single shaped paragraph, including word colors.
+func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion, width float32) {
+	switch {
+	case row.joined && row.words != nil:
+		e := deskShadow(ui.RichText(c.Key(deskBit{row.line, row.text, -2})).Direction(lyricDirection(row.text)).
+			Width(width).TextAlign(row.justify).FontSize(row.size).FontWeight(800).PassThrough())
+		e.Children(func() {
+			for i, word := range row.words {
+				ui.Text(c.Key(i), word.Text).TextColor(row.color(i))
+			}
+		})
 		motion.style(fade, e, fade.n/2, 0)
+	case row.words != nil:
+		ui.Column(c).FillWidth().Gap(deskWrapGap).PassThrough().Children(func() {
+			lo := 0
+			for r, hi := range row.breaks {
+				ui.Row(c.Key(r)).FillWidth().Direction(ui.LeftToRight).Justify(row.justify).Gap(0).PassThrough().Children(func() {
+					for i := lo; i < hi; i++ {
+						wd := row.words[i]
+						word := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, i}), wd.Text).FontSize(row.size).FontWeight(800).
+							TextColor(row.color(i)).SingleLine().Shrink(0).Ellipsis("\u200B").PassThrough())
+						if trailing := len(wd.Text) - len(strings.TrimRight(wd.Text, " ")); trailing > 0 {
+							word.Margin(0, row.space*float32(trailing), 0, 0)
+						}
+						motion.style(fade, word, i, wd.End)
+					}
+				})
+				lo = hi
+			}
+		})
+	case row.text != "":
+		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).Direction(lyricDirection(row.text)).
+			Width(width).TextAlign(ui.Center).FontSize(row.size).FontWeight(600).TextColor(white.Alpha(.78)).PassThrough())
+		if motion.under != nil {
+			motion.under(fade, e)
+		} else {
+			motion.style(fade, e, fade.n/2, 0)
+		}
 	default:
-		_, h := c.MeasureText(0, ui.Span{Text: "M", Size: size, Weight: 800})
+		_, h := c.MeasureText(0, ui.Span{Text: "M", Size: row.size, Weight: 800})
 		ui.Box(c).Height(h)
 	}
 }
@@ -360,7 +593,7 @@ type deskStyle struct {
 // taking turns, the line sung in one and the next waiting in the other,
 // as desktop lyrics have long done, nothing moving but the colors.
 var deskStyles = []deskStyle{
-	{"", "Dissolve", "Words rise in one by one and drift away once sung", deskStacked, deskMotion{deskFade.style, deskFade.frames}, true},
+	{"", "Dissolve", "Words rise in one by one and drift away once sung", deskStacked, deskMotion{style: deskFade.style, frames: deskFade.frames, under: deskFade.styleUnder}, true},
 	{"fade", "Fade", "Each line fades in and out in place, without moving", deskStacked, deskCrossfade, true},
 	{"alternate", "Two lines", "Two lines take turns: one is sung while the other shows the next", deskAlternating, deskCrossfade, false},
 }
@@ -380,6 +613,7 @@ func (s settings) deskStyle() deskStyle {
 // asks for the frames that takes.
 type deskMotion struct {
 	style  func(f deskFade, e ui.Element, i int, sung time.Duration)
+	under  func(f deskFade, e ui.Element)
 	frames func(f deskFade, c *ui.Context)
 }
 
@@ -408,6 +642,9 @@ type deskRow struct {
 	color   func(int) ui.Color // the i-th word's
 	size    float32
 	justify ui.Align
+	breaks  []int
+	space   float32
+	joined  bool
 }
 
 // deskTitle is a row of a name, in white, as the lyrics show between songs.
@@ -478,6 +715,8 @@ type deskFade struct {
 	pos, at, change time.Duration
 	enters          bool
 	n               int
+	primary         []lyrics.Word
+	joined          bool
 }
 
 // The words come in one after another over at most deskInSpan, each over
@@ -507,13 +746,17 @@ func (f deskFade) word(i int, sung time.Duration) (in, out float32) {
 	return in, out
 }
 
+func (f deskFade) easedWord(i int, sung time.Duration) (in, out float32) {
+	in, out = f.word(i, sung)
+	return deskIn(in), deskOut(out)
+}
+
 // style sets the i-th word, e, sung by sung, where it is in coming and
 // going: up into focus out of a blur, and up and apart into one, as smoke.
 // What is left of it as the line changes goes with its Exit.
 func (f deskFade) style(e ui.Element, i int, sung time.Duration) {
 	spread := (float32(i)+0.5)/float32(max(f.n, 1)) - 0.5 // -0.5 at the left, 0.5 at the right
-	in, out := f.word(i, sung)
-	in, out = deskIn(in), deskOut(out)
+	in, out := f.easedWord(i, sung)
 	if in < 1 || out > 0 {
 		s := 0.9 + 0.1*in + 0.14*out
 		e.Opacity(in*(1-out)).Blur(12*(1-in)+14*out).Translate(spread*30*out, 18*(1-in)-22*out).Scale(s, s)
@@ -753,11 +996,110 @@ func deskShadow(e ui.Element) ui.Element {
 	return e.TextShadow(0, 1, 3, black.Alpha(0.85))
 }
 
-// fitFont returns size, or smaller, down to two thirds of it, for text
-// of weight to fit in width on one line.
-func fitFont(c *ui.Context, text string, size float32, weight int, width float32) float32 {
-	if tw, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight}); tw > width {
-		return max(size*2/3, size*width/tw)
+// optionsBar keeps common Desktop Lyrics controls in its own toolbar.
+func (d *desk) optionsBar(c *ui.Context, shown float32) {
+	a, s := d.a, &d.a.settings
+	changed := func() { s.save(); a.syncDesk(); a.redraw() }
+	ui.Row(c).Direction(ui.LeftToRight).Gap(8).AlignItems(ui.Center).Opacity(shown).Children(func() {
+		if iconButton(c.Key("desk-options-back"), iconSettings, 16, white, l10n.T("Close desktop lyrics settings")).Clicked() {
+			d.options = false
+		}
+		pause := toggleIconButton(c.Key("overlay-desk-hide-paused"), iconPause, 16, white, l10n.T("Hide when paused"), s.DeskHidePaused).
+			Tooltip(l10n.T("Hide when paused"))
+		if pause.Clicked() {
+			s.DeskHidePaused = !s.DeskHidePaused
+			changed()
+		}
+		option := func(key, label, value string, enabled bool, tint ui.Color, menu func(*ui.Menu)) {
+			b := ui.ButtonBase(c.Key(key)).MinHeight(26).PaddingX(9).Radius(7).Gap(4).AlignItems(ui.Center).
+				Background(white.Alpha(0.10)).Label(label).Disabled(!enabled)
+			b.Children(func() {
+				ui.Text(c, label+":").FontSize(11).TextColor(white.Alpha(0.72))
+				if tint.A > 0 {
+					ui.Box(c).Size(13, 13).Radius(6.5).Background(tint).Border(1, white.Alpha(.48)).Shrink(0)
+				}
+				ui.Text(c, value).FontSize(12).FontWeight(650).TextColor(white)
+			})
+			if enabled {
+				b.Menu(menu)
+			}
+		}
+		style := s.deskStyle()
+		option("overlay-desk-style", l10n.T("Style"), l10n.T(style.label), true, ui.Transparent, func(m *ui.Menu) {
+			for _, k := range deskStyles {
+				if m.Item(l10n.T(k.label)).Radio(style.id == k.id).Chosen() {
+					s.DeskStyle = k.id
+					changed()
+				}
+			}
+		})
+		colors := make([]string, len(deskColors)+1)
+		colors[0] = l10n.T("Follow the cover")
+		chosen := 0
+		for i, k := range deskColors {
+			colors[i+1] = l10n.T(k.label)
+			if k.id == s.DeskColor {
+				chosen = i + 1
+			}
+		}
+		option("overlay-desk-color", l10n.T("Highlight color"), colors[chosen], true, d.tint(), func(m *ui.Menu) {
+			if m.Item(colors[0]).Radio(chosen == 0).Chosen() {
+				s.DeskColor = ""
+				changed()
+			}
+			for i, k := range deskColors {
+				if m.Item(colors[i+1]).Radio(chosen == i+1).Chosen() {
+					s.DeskColor = k.id
+					changed()
+				}
+			}
+		})
+		under := max(0, slices.Index(deskUnders, s.DeskUnder))
+		names := []string{l10n.T("Translation"), l10n.T("Next line"), l10n.T("None")}
+		value := names[under]
+		if !style.under {
+			value = l10n.T("Next line")
+		}
+		option("overlay-desk-under", l10n.T("Second line"), value, style.under, ui.Transparent, func(m *ui.Menu) {
+			for i, name := range names {
+				if m.Item(name).Radio(under == i).Chosen() {
+					s.DeskUnder = deskUnders[i]
+					changed()
+				}
+			}
+		})
+	})
+}
+
+// underPose uses the actual primary pose. A bidi primary uses the same
+// shaped line timing; a word-by-word primary is averaged so the complete
+// translation starts and finishes with the first and last moving words.
+func (f deskFade) underPose() (opacity, y, blur float32) {
+	var in, out float32
+	if f.joined || len(f.primary) == 0 {
+		in, out = f.easedWord(f.n/2, 0)
+		opacity = in * (1 - out)
+	} else {
+		for i, word := range f.primary {
+			wi, wo := f.easedWord(i, word.End)
+			in += wi
+			out += wo
+			opacity += wi * (1 - wo)
+		}
+		n := float32(len(f.primary))
+		in, out, opacity = in/n, out/n, opacity/n
 	}
-	return size
+	return opacity, 8*(1-in) - 7*out, 7*(1-in) + 6*out
+}
+func (f deskFade) styleUnder(e ui.Element) {
+	opacity, y, blur := f.underPose()
+	e.Opacity(opacity).Translate(0, y).Blur(blur)
+	var enter *ui.Motion
+	if !f.enters {
+		enter = &ui.Motion{}
+	}
+	e.Transition(ui.ElementTransition{
+		Position: true, Duration: 450 * time.Millisecond, Ease: deskOut,
+		Enter: enter, Exit: &ui.Motion{Y: -7, Blur: 6}, ExitDuration: 450 * time.Millisecond,
+	})
 }

@@ -76,6 +76,7 @@ type settings struct {
 	MiniTaskbar           bool            `json:"miniTaskbar,omitempty"`
 	TaskbarSide           string          `json:"taskbarSide,omitempty"`
 	TaskbarPosition       float64         `json:"taskbarPosition"`
+	TaskbarDisplay        string          `json:"taskbarDisplay,omitempty"`
 	TaskbarWidth          float64         `json:"taskbarWidth,omitempty"`
 	TaskbarRadius         *float64        `json:"taskbarRadius,omitempty"`
 	TaskbarPauseMinutes   int             `json:"taskbarPauseMinutes,omitempty"`
@@ -107,7 +108,7 @@ type settings struct {
 	HighQuality bool `json:"highQuality"`
 	// EQ turns the equalizer on; EQGains is the gain of each of its six
 	// bands, in dB.
-	EQ      bool       `json:"eq,omitempty"`
+	EQ      bool       `json:"eq"`
 	EQGains [6]float64 `json:"eqGains,omitempty"`
 	// Crossfade is how many seconds a song overlaps the next, 0 for none.
 	Crossfade float64 `json:"crossfade,omitempty"`
@@ -148,7 +149,8 @@ type settings struct {
 	Proxy string `json:"proxy,omitempty"`
 	// Hotkeys are the global shortcuts the listener set, accelerators by
 	// what they do (hotkeyActions).
-	Hotkeys map[string]string `json:"hotkeys,omitempty"`
+	Hotkeys                  map[string]string `json:"hotkeys,omitempty"`
+	GlobalSingleKeyShortcuts bool              `json:"globalSingleKeyShortcuts,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
@@ -159,7 +161,7 @@ func (s settings) lyricsOptions() player.LyricsOptions {
 
 func defaultSettings() settings {
 	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
-		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45}
+		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true}
 }
 
 func settingsPath() (string, error) {

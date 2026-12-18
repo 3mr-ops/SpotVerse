@@ -129,9 +129,10 @@ type Player struct {
 	cooling bool
 	cools   int
 
-	lyrics       []lyrics.Line
-	lyricsLoaded bool
-	lyricsGen    int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
+	lyrics            []lyrics.Line
+	lyricsLoaded      bool
+	lyricsTranslating bool
+	lyricsGen         int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
 	// lyricsTW is whether the lyrics were last fetched to be written in
 	// Traditional Chinese: ReloadLyrics fetches again only when that changes.
 	lyricsTW      bool
@@ -575,15 +576,22 @@ func (p *Player) skip(at, skipped int) {
 
 // PlayQueue replaces the queue with tracks and plays the one at start.
 func (p *Player) PlayQueue(tracks []spotify.Track, start int) {
+	p.PlayQueueInContext(tracks, start, "")
+}
+
+// PlayQueueInContext carries a real collection URI into Spotify Connect.
+// Return true only if this player installed the queue synchronously.
+func (p *Player) PlayQueueInContext(tracks []spotify.Track, start int, contextURI string) bool {
 	if len(tracks) == 0 {
-		return
+		return false
 	}
 	start = min(max(start, 0), len(tracks)-1)
 	p.endRadio()
-	if p.control("play", QueueRequest{tracks, start}) {
-		return
+	if p.control("play", QueueRequest{Tracks: tracks, Start: start, ContextURI: contextURI}) {
+		return false
 	}
 	p.playQueue(tracks, start)
+	return true
 }
 
 // playQueue makes tracks the queue here and plays the one at start.
@@ -611,7 +619,7 @@ func (p *Player) PlayRadio(name string, tracks []spotify.Track, feed func(got fu
 	}
 	shuffle := p.shuffle
 	p.shuffle = false
-	if !p.control("play", QueueRequest{tracks, 0}) {
+	if !p.control("play", QueueRequest{Tracks: tracks}) {
 		p.endRadio()
 		p.playQueue(tracks, 0)
 	}
@@ -991,6 +999,20 @@ func (p *Player) Volume() float64 { return p.volume }
 // Lyrics returns the current track's lyrics, and whether they have loaded.
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
 
+func (p *Player) HasLyricsTranslation() bool {
+	return slices.ContainsFunc(p.lyrics, func(l lyrics.Line) bool { return strings.TrimSpace(l.Translation) != "" })
+}
+
+func (p *Player) LyricsTranslationStatus() string {
+	if p.track == nil || p.track.Episode || !p.lyricsOptions.machineTranslation() || !p.lyricsLoaded || len(p.lyrics) == 0 || p.HasLyricsTranslation() {
+		return ""
+	}
+	if p.lyricsTranslating {
+		return "Translating lyrics."
+	}
+	return "No translation returned for this song."
+}
+
 // PlayOrder returns the queue's indices in play order, and where the
 // current track is among them, -1 for none.
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
@@ -1047,7 +1069,7 @@ func (p *Player) PrevTrack() {
 
 // Jump plays the queue's track i.
 func (p *Player) Jump(i int) {
-	if i >= 0 && i < len(p.queue) && (p.control("jump", i) || p.control("play", QueueRequest{p.queue, i})) {
+	if i >= 0 && i < len(p.queue) && (p.control("jump", i) || p.control("play", QueueRequest{Tracks: p.queue, Start: i})) {
 		return
 	}
 	for k, v := range p.order {
@@ -1718,6 +1740,7 @@ func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track)
 }
 
 func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
+	p.lyricsTranslating = false
 	for _, entry := range p.lyricsCache {
 		if entry.id == t.ID {
 			p.lyrics, p.lyricsLoaded = entry.lines, true
@@ -1732,6 +1755,7 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 			p.post(func() {
 				if gen == p.gen && lgen == p.lyricsGen {
 					p.lyrics, p.lyricsLoaded = original, true
+					p.lyricsTranslating = len(original) > 0
 				}
 			})
 			if len(original) == 0 {
@@ -1741,7 +1765,7 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 			options.TranslateLines(translated)
 			p.post(func() {
 				if gen == p.gen && lgen == p.lyricsGen {
-					p.lyrics = translated
+					p.lyrics, p.lyricsTranslating = translated, false
 					if slices.ContainsFunc(translated, func(l lyrics.Line) bool { return l.Translation != "" }) {
 						p.rememberLyrics(t.ID, translated)
 					}
