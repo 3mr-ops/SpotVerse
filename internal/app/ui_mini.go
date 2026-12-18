@@ -413,34 +413,36 @@ func (a *app) taskbarWidgetButton(c *ui.Context) {
 	}
 }
 
+func (s settings) taskbarPositionValue() float64 {
+	if s.TaskbarFullPosition != nil {
+		return *s.TaskbarFullPosition
+	}
+	return s.TaskbarPosition
+}
+
 func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 	s := &a.settings
-	left, right := l10n.T("Left side"), l10n.T("Right side")
-	side := right
-	if s.TaskbarSide == "left" {
-		side = left
-	}
-	if ui.Select(c.Key("taskbar-side"), &side, []string{left, right}).
-		Label(l10n.T("Taskbar position")).FillWidth().Changed() {
-		s.TaskbarSide = "right"
-		s.TaskbarPosition = 100
-		if side == left {
-			s.TaskbarSide = "left"
-			s.TaskbarPosition = 0
-		}
-		a.changed()
-	}
+	position := s.taskbarPositionValue()
 	for _, control := range []struct {
-		label            string
-		value            *float64
-		minimum, maximum float64
-	}{{"Taskbar position", &s.TaskbarPosition, 0, 100}, {"Taskbar player width", &s.TaskbarWidth, 220, 480}} {
+		label                  string
+		value                  *float64
+		minimum, maximum, step float64
+	}{
+		{"Taskbar position", &position, 0, 100, 0},
+		{"Taskbar player width", &s.TaskbarWidth, 220, 480, 1},
+	} {
 		label := l10n.T(control.label)
 		ui.Row(c.Key(control.label)).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(pal.muted)
 			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Children(func() {
-				if ui.Slider(c, control.value, control.minimum, control.maximum).
-					Step(1).Grow(1).MinWidth(0).Label(label).Changed() {
+				slider := ui.Slider(c, control.value, control.minimum, control.maximum).Grow(1).MinWidth(0).Label(label)
+				if control.step > 0 {
+					slider.Step(control.step)
+				}
+				if slider.Changed() {
+					if control.value == &position {
+						s.TaskbarFullPosition = &position
+					}
 					a.changed()
 				}
 			})

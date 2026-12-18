@@ -392,6 +392,34 @@ func taskbarRightEdge(bar uintptr, bounds taskbarRect, fallbackInset int32) int3
 	return end
 }
 
+// Keep the former asymmetric layout only for importing existing presets.
+func legacyTaskbarRange(bar uintptr, bounds taskbarRect, dpi int32, side string) (int32, int32) {
+	px := func(dp int32) int32 { return dp * dpi / 96 }
+	barWidth := bounds.right - bounds.left
+	end := taskbarRightEdge(bar, bounds, px(180))
+	start := barWidth * 11 / 20
+	if side == "left" {
+		start, end = px(8), min(barWidth*3/8, end-px(14))
+		class := windows.StringToUTF16Ptr("Start")
+		button, _, _ := findTaskbarChild.Call(bar, 0, uintptr(unsafe.Pointer(class)), 0)
+		if r, found := taskbarBounds(button); found && r.left-bounds.left < px(80) {
+			start = max(start, r.right-bounds.left+px(6))
+		}
+	}
+	return start, end
+}
+
+func taskbarMigratePosition(legacyStart, legacyEnd, width, barWidth int32, position float64) float64 {
+	available := barWidth - width
+	if available <= 0 {
+		return 0
+	}
+	if legacyEnd <= legacyStart {
+		return min(100, max(0, position))
+	}
+	oldLeft := taskbarWidgetLeft(legacyStart, legacyEnd, min(width, legacyEnd-legacyStart), position)
+	return 100 * float64(min(available, max(0, oldLeft))) / float64(available)
+}
 func (a *app) placeTaskbarWidget() {
 	bar := taskbarHandleForDisplay(a.settings.TaskbarDisplay)
 	bounds, ok := taskbarBounds(bar)
@@ -410,27 +438,22 @@ func (a *app) placeTaskbarWidget() {
 		a.hideTaskbarWidget()
 		return
 	}
-	availableEnd := taskbarRightEdge(bar, bounds, px(180))
-	// Reserve the central section for Windows' pinned apps, and leave room
-	// for the Start area and the notification tray at the outside edges.
-	// Give right-side placement a longer travel range and let 100% sit
-	// immediately beside the notification area.
-	start, end := barWidth*11/20, availableEnd
-	if a.settings.TaskbarSide == "left" {
-		start, end = px(8), min(barWidth*3/8, availableEnd-px(14))
-		startClass := windows.StringToUTF16Ptr("Start")
-		startButton, _, _ := findTaskbarChild.Call(bar, 0, uintptr(unsafe.Pointer(startClass)), 0)
-		if r, found := taskbarBounds(startButton); found && r.left-bounds.left < px(80) {
-			start = max(start, r.right-bounds.left+px(6))
-		}
-	}
-	width := min(px(int32(taskbarPreferredWidth(a.settings.TaskbarWidth))), end-start)
+	width := min(px(int32(taskbarPreferredWidth(a.settings.TaskbarWidth))), barWidth)
 	height := min(px(46), barHeight-px(2))
 	if width < px(164) || height < px(23) || barWidth <= barHeight {
 		a.hideTaskbarWidget()
 		return
 	}
-	left := bounds.left + taskbarWidgetLeft(start, end, width, a.settings.TaskbarPosition)
+	position := a.settings.taskbarPositionValue()
+	if a.settings.TaskbarFullPosition == nil {
+		// The old fraction was relative to one narrow side. Migrate once
+		// in the selected taskbar's pixel space, preserving the old slot.
+		start, end := legacyTaskbarRange(bar, bounds, int32(dpi), a.settings.TaskbarSide)
+		position = taskbarMigratePosition(start, end, width, barWidth, position)
+		a.settings.TaskbarFullPosition = &position
+		a.settings.save()
+	}
+	left := taskbarWidgetLeft(bounds.left, bounds.right, width, position)
 	// Center beneath the visible upper edge of the taskbar.
 	top := bounds.top + (barHeight-height+px(5)+1)/2
 	// Normal windows never hide the taskbar player merely by intersecting the taskbar.
@@ -647,7 +670,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		}
 		grip := ui.Box(c.Key("taskbar-resize")).Absolute().Top(4).Bottom(4).Width(6).
 			Cursor(ui.CursorResizeEW).Label(l10n.T("Taskbar player width"))
-		onLeft := a.settings.TaskbarPosition >= 50
+		onLeft := a.settings.taskbarPositionValue() >= 50
 		if onLeft {
 			grip.Left(0)
 		} else {

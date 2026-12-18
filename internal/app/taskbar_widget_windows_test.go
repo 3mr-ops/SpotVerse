@@ -230,3 +230,73 @@ func TestTaskbarCoveringWindowOverlap(t *testing.T) {
 		}
 	}
 }
+
+// The slider reaches both physical monitor edges and the middle, even
+// on a secondary monitor whose signed coordinate origin is negative.
+func TestTaskbarWidgetFullRangeUsesOnlyWidth(t *testing.T) {
+	for _, test := range []struct {
+		left, right, width int32
+		percent            float64
+		want               int32
+	}{
+		{0, 1920, 398, 0, 0},
+		{0, 1920, 398, 50, 761},
+		{0, 1920, 398, 100, 1522},
+		{-1920, 0, 398, 0, -1920},
+		{-1920, 0, 398, 50, -1159},
+		{-1920, 0, 398, 100, -398},
+	} {
+		if got := taskbarWidgetLeft(test.left, test.right, test.width, test.percent); got != test.want {
+			t.Errorf("physical placement %v at %.2f = %d, want %d", test, test.percent, got, test.want)
+		}
+	}
+}
+
+// Import old relative positions without moving the widget's screen X.
+func TestTaskbarWidgetFullRangePreservesOldSlot(t *testing.T) {
+	for _, test := range []struct {
+		start, end, width, barWidth int32
+		old                         float64
+		wantX                       int32
+	}{
+		{8, 720, 398, 1920, 0, 8},
+		{8, 720, 398, 1920, 50, 165},
+		{1056, 1477, 398, 1920, 100, 1079},
+		{8, 540, 440, 1440, 100, 100},
+	} {
+		p := taskbarMigratePosition(test.start, test.end, test.width, test.barWidth, test.old)
+		if got := taskbarWidgetLeft(0, test.barWidth, test.width, p); got != test.wantX {
+			t.Fatalf("migrated percentage %.3f preserves x=%d, want %d", p, got, test.wantX)
+		}
+	}
+}
+
+// The user-facing slider uses physical left/right even in a mirrored
+// locale, writes the new setting only, and reaches the real endpoints.
+func TestTaskbarFullWidthSettingsSlider(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings.TaskbarSide = "left"
+	a.settings.TaskbarPosition = 15
+	view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 600, 150)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	acc, ok := view.AccessByRole(ui.RoleSlider, "Taskbar position")
+	if !ok {
+		t.Fatal("missing full taskbar slider")
+	}
+	r := acc.Bounds
+	view.ClickAt(r.X+r.W-2, r.Y+r.H/2)
+	view.Frame()
+	if p := a.settings.TaskbarFullPosition; p == nil || *p != 100 {
+		t.Fatalf("physical right ended at full position %v (actual %.3f)", p, a.settings.taskbarPositionValue())
+	}
+	view.ClickAt(r.X+2, r.Y+r.H/2)
+	view.Frame()
+	if p := a.settings.TaskbarFullPosition; p == nil || *p != 0 || a.settings.TaskbarPosition != 15 || a.settings.TaskbarSide != "left" {
+		t.Fatalf("physical left did not preserve legacy data: %v, actual %.3f, legacy %.2f/%s", p, a.settings.taskbarPositionValue(), a.settings.TaskbarPosition, a.settings.TaskbarSide)
+	}
+	if view.HasText("Left side") || view.HasText("Right side") {
+		t.Fatal("obsolete half-taskbar selector remains")
+	}
+}

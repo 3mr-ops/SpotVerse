@@ -76,6 +76,7 @@ type settings struct {
 	MiniTaskbar           bool            `json:"miniTaskbar,omitempty"`
 	TaskbarSide           string          `json:"taskbarSide,omitempty"`
 	TaskbarPosition       float64         `json:"taskbarPosition"`
+	TaskbarFullPosition   *float64        `json:"taskbarFullPosition,omitempty"`
 	TaskbarDisplay        string          `json:"taskbarDisplay,omitempty"`
 	TaskbarWidth          float64         `json:"taskbarWidth,omitempty"`
 	TaskbarRadius         *float64        `json:"taskbarRadius,omitempty"`
