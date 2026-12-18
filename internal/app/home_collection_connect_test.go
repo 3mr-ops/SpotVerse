@@ -104,3 +104,41 @@ func TestHomePlaybackContextSentWithoutReplacingQueue(t *testing.T) {
 		t.Fatalf("real context or requested queue missing: %#v", p)
 	}
 }
+
+// On wide title rows, the equalizer belongs at the mirrored far edge,
+// not next to short text. Leave room inside the card for its halo.
+func TestHomePlayingMarkerPinsToTrailingEdge(t *testing.T) {
+	testLanguage(t, "en")
+	for _, rtl := range []bool{false, true} {
+		for _, shortcut := range []bool{false, true} {
+			a := newTestApp()
+			a.pal.accent = ui.Hex("#29e18b")
+			collection := &spotify.Playlist{ID: "spotify:playlist:active", Name: "Mix", Tracks: []spotify.Track{{ID: "track", Name: "Song"}}}
+			item := spotify.HomeItem{List: collection}
+			a.playFrom(item, collection.Tracks, 0)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(240).Children(func() {
+					if shortcut {
+						a.shortcutTile(c.Key("tile"), &item, 56)
+					} else {
+						a.homeCardTitle(c, &item, collection.Name)
+					}
+				})
+			}, 240, 75)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			title, titleOK := tt.Find("Mix")
+			marker, markerOK := tt.Find("Now Playing")
+			edge, gap := 240-marker.X-marker.W, marker.X-title.X-title.W
+			if rtl {
+				edge, gap = marker.X, title.X-marker.X-marker.W
+			}
+			// The shortcut marker is inset by its 10-DIP tile padding. Its accessible title labels the whole button, so only the shelf exposes a standalone text rectangle.
+			if !titleOK || !markerOK || edge < 0 || edge > 11 || (!shortcut && gap < 50) {
+				t.Fatalf("RTL=%v shortcut=%v title=%+v marker=%+v edge=%.1f gap=%.1f", rtl, shortcut, title, marker, edge, gap)
+			}
+		}
+	}
+}

@@ -398,17 +398,24 @@ func (a *app) homeCollectionPlaying(it *spotify.HomeItem) bool {
 
 func (a *app) homePlayingBars(c *ui.Context) {
 	color := a.pal.accent
-	reducedMotion := c.Preferences().ReduceMotion
-	ui.Box(c.Key("home-playing")).Size(17, 15).Shrink(0).Label(l10n.T("Now Playing")).PassThrough().
+	preferences := c.Preferences()
+	ui.Box(c.Key("home-playing")).Size(27, 21).Shrink(0).Label(l10n.T("Now Playing")).PassThrough().
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			var phase float64
-			if !reducedMotion {
+			if !preferences.ReduceMotion {
 				phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
 				p.AnimationFrameRate(24)
 			}
+			x, baseline := r.X+(r.W-16)/2, r.Y+(r.H+12)/2
 			for i := range 4 {
 				h := float32(8 + 4*math.Sin(phase+float64(i)*1.6))
-				p.Fill(ui.Rect{X: r.X + float32(i)*4.5, Y: r.Y + r.H - h - 1, W: 2.5, H: h}, color, 1)
+				bar := ui.Rect{X: x + float32(i)*4.5, Y: baseline - h, W: 2.5, H: h}
+				// Paint two small translucent halos, not a blurred layer on the card.
+				if !preferences.HighContrast {
+					p.Fill(ui.Rect{X: bar.X - 2.4, Y: bar.Y - 2.4, W: bar.W + 4.8, H: bar.H + 4.8}, color.Alpha(.075), 3)
+					p.Fill(ui.Rect{X: bar.X - 1.2, Y: bar.Y - 1.2, W: bar.W + 2.4, H: bar.H + 2.4}, color.Alpha(.14), 2)
+				}
+				p.Fill(bar, color, 1)
 			}
 		})
 }
@@ -442,6 +449,7 @@ func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.
 			}
 		}
 		if playing {
+			ui.Box(c).Grow(1).MinWidth(0)
 			a.homePlayingBars(c)
 		}
 	})
@@ -633,9 +641,10 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 }
 
 func (a *app) homeCardTitle(c *ui.Context, it *spotify.HomeItem, name string) {
-	ui.Row(c.Key("home-card-title")).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("home-card-title")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, name).FontSize(14).FontWeight(600).SingleLine().MinWidth(0).Shrink(1)
 		if a.homeCollectionPlaying(it) {
+			ui.Box(c).Grow(1).MinWidth(0)
 			a.homePlayingBars(c)
 		}
 	})
