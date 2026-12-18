@@ -94,6 +94,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	}
 	layer.AnimatePose(pose, npSpring)
 	if !open && settled || a.pl.Current() == nil {
+		a.releaseNowPlayingOriginal()
 		// Closed: nothing to paint or click.
 		layer.Invisible()
 		a.queueAt = -1
@@ -116,12 +117,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	coverSize := max(48, min(w*0.36, 440, h-404))
-	if a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" {
-		side, _, gap := artworkWashLayout(w)
-		coverSize = side + gap
-	}
-	art := a.art.getCover(tr.Album.PicURL, max(600, artPixels(coverSize, c.PixelScale())), true)
+	art := a.nowPlayingCover(tr.Album.PicURL)
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art

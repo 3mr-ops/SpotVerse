@@ -23,12 +23,13 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp      *ui.Bitmap
-	backdrop *ui.Bitmap
-	tint     ui.Color      // the cover's most vivid color
-	pal      *coverPalette // its colors, for the backdrop
-	failed   bool
-	used     time.Time // when it was last asked for
+	bmp            *ui.Bitmap
+	backdrop       *ui.Bitmap
+	tint           ui.Color      // the cover's most vivid color
+	pal            *coverPalette // its colors, for the backdrop
+	failed         bool
+	highResolution bool
+	used           time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and
@@ -36,13 +37,14 @@ type artwork struct {
 // data, which takes a fraction of the pixels. Its methods run on the main
 // thread; post runs a function there.
 type artCache struct {
-	art   map[string]*artwork
-	busy  map[string]bool
-	sem   chan struct{}
-	post  func(func())
-	now   func() time.Time
-	swept time.Time
-	dir   string // where the covers fetched are kept on disk, "" to keep none
+	art      map[string]*artwork
+	busy     map[string]bool
+	sem      chan struct{}
+	post     func(func())
+	now      func() time.Time
+	original activeOriginalArt
+	swept    time.Time
+	dir      string // where the covers fetched are kept on disk, "" to keep none
 }
 
 // artKeep is how long a cover not asked for stays: the pages scrolled
@@ -71,7 +73,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	return c.getWithSource(url, backdrop, "")
 }
 
-// Normal surfaces request a bounded CDN rendition. Only the opened cover viewer asks for the master.
+// Normal surfaces request a bounded CDN rendition. Original art has separate screen-specific paths.
 func (c *artCache) getCover(source string, pixels int, backdrop bool) *artwork {
 	return c.getWithSource(regularCoverRequest(source, pixels), backdrop, source)
 }

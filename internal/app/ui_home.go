@@ -72,7 +72,10 @@ func (a *app) homeShelfTitle(c *ui.Context, title string) {
 }
 
 func (a *app) homePage(c *ui.Context) {
-	if len(a.homeSections) == 0 && !a.homeLoading {
+	// Local/saved shortcuts do not depend on Spotify's Home feed. Keep
+	// them usable when the shelves are loading, unavailable or empty.
+	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
+	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -84,7 +87,19 @@ func (a *app) homePage(c *ui.Context) {
 		defer a.endMark(c)
 		a.homeChips(c)
 		if len(a.homeSections) == 0 {
-			a.homeSkeleton(c, a.pageShimmer(c))
+			if hasShortcuts {
+				a.shortcutGrid(c)
+				a.homeRecentTracks(c)
+			}
+			if a.homeLoading {
+				if hasShortcuts || a.settings.HideHomeShortcuts {
+					a.shelvesSkeleton(c, a.pageShimmer(c), 2)
+				} else {
+					a.homeSkeleton(c, a.pageShimmer(c))
+				}
+			} else {
+				a.centered(c, a.homeErr, a.loadHome)
+			}
 			return
 		}
 		sections := a.withPlayedFrom(a.homeSections)
@@ -152,8 +167,8 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 						a.cover(c, tr.Album.PicURL, 80, 30, 4)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, tr.Name).FontSize(13).SingleLine()
-						ui.Text(c, tr.ArtistNames()).FontSize(11).TextColor(p.muted).SingleLine()
+						metadataText(c, tr.Name).FontSize(13).SingleLine()
+						metadataText(c, tr.ArtistNames()).FontSize(11).TextColor(p.muted).SingleLine()
 					})
 				})
 				if song.Clicked() && tr.Playable() {

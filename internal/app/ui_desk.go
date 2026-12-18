@@ -169,6 +169,7 @@ func (a *app) syncDesk() {
 		}
 		a.desk.setEnabled(a.deskShown())
 	}
+	a.syncTranslationDemand()
 }
 
 // setDeskLocked locks the desktop lyrics, letting clicks through, or

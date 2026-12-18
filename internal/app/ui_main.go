@@ -168,6 +168,7 @@ func (a *app) view(c *ui.Context) {
 		c.AnimationFrame()
 	}
 	a.syncWindows()
+	a.syncTranslationDemand()
 }
 
 func (a *app) shortcuts(c *ui.Context) {
@@ -727,7 +728,7 @@ func (a *app) loadHome() {
 func (a *app) loadPlaylist(id string, thenPlay bool) {
 	if pl := a.playlists[id]; pl != nil {
 		if thenPlay {
-			a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
+			a.playCollection(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
 		}
 		return
 	}
@@ -751,6 +752,11 @@ func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPl
 		return
 	}
 	a.playlists[id] = pl
+	// The playlist may have been looked up for an active Connect context.
+	// An unrelated result or an old context must not replace its shortcut.
+	if a.pl.Playing() && a.pl.Ready() && a.observedCollectionURI() == id {
+		a.notePlayedFrom()
+	}
 	if id == spotify.LikedURI && a.profile != nil {
 		// The liked songs as they are now: hearts went by the ones at sign
 		// in, empty for songs liked elsewhere since, and for all if that
@@ -762,7 +768,7 @@ func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPl
 		a.likedFrom(ids, asked)
 	}
 	if thenPlay {
-		a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
+		a.playCollection(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
 	}
 }
 

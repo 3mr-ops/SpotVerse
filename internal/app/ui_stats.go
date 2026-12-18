@@ -2,50 +2,147 @@ package app
 
 import (
 	"fmt"
-	"log"
-	"strconv"
-	"time"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
+	"log"
+	"strconv"
+	"strings"
+	"time"
 	"vinyl/internal/l10n"
+	"vinyl/internal/spotify"
 )
 
-// loadStats adds up the plays kept, for each span the stats page shows.
+const (
+	statsWeek = iota
+	statsMonth
+	statsYear
+	statsCustom
+	statsAll
+)
+
+type statsDateRange struct{ from, until time.Time }
+
+func (r statsDateRange) contains(at time.Time) bool {
+	return !at.IsZero() && (r.from.IsZero() || !at.Before(r.from)) && (r.until.IsZero() || at.Before(r.until))
+}
+
+func statsMidnight(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+}
+
+func statsPeriod(period int, anchor, start, end time.Time) (statsDateRange, bool) {
+	day := statsMidnight(anchor)
+	switch period {
+	case statsWeek:
+		first := day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+		return statsDateRange{first, first.AddDate(0, 0, 7)}, true
+	case statsMonth:
+		first := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, day.Location())
+		return statsDateRange{first, first.AddDate(0, 1, 0)}, true
+	case statsYear:
+		first := time.Date(day.Year(), 1, 1, 0, 0, 0, 0, day.Location())
+		return statsDateRange{first, first.AddDate(1, 0, 0)}, true
+	case statsCustom:
+		if start.IsZero() || end.IsZero() || statsMidnight(end).Before(statsMidnight(start)) {
+			return statsDateRange{}, false
+		}
+		return statsDateRange{statsMidnight(start), statsMidnight(end).AddDate(0, 0, 1)}, true
+	default:
+		return statsDateRange{}, true
+	}
+}
+
+type listeningStatsView struct {
+	trackingStartPending           bool
+	period, sort, tab              int
+	anchor, customStart, customEnd time.Time
+	history                        *listeningHistory
+	readGeneration                 uint64
+	failed                         bool
+	cache                          struct {
+		history     *listeningHistory
+		dates       statsDateRange
+		recent      bool
+		ranked      stats
+		albumTotal  int
+		albums      []albumStatsRow
+		firstAlbum  time.Time
+		songHeard   map[string]time.Duration
+		artistHeard map[string]time.Duration
+	}
+}
+
+func (v *listeningStatsView) calculate(r statsDateRange) {
+	recent := v.sort == 1
+	if v.cache.history == v.history && v.cache.dates == r && v.cache.recent == recent {
+		return
+	}
+	v.cache.history, v.cache.dates, v.cache.recent = v.history, r, recent
+	v.cache.songHeard = map[string]time.Duration{}
+	v.cache.artistHeard = map[string]time.Duration{}
+	var plays []playNote
+	var albums []albumListenNote
+	v.cache.firstAlbum = time.Time{}
+	if v.history != nil {
+		for _, n := range v.history.plays {
+			if r.contains(n.At) {
+				plays = append(plays, n)
+				v.cache.songHeard[n.Track.ID] += n.Heard
+				seen := map[string]bool{}
+				for _, artist := range n.Track.Artists {
+					if artist.ID == "" {
+						continue
+					}
+					id := artistURI(artist.ID)
+					if !seen[id] {
+						v.cache.artistHeard[id] += n.Heard
+						seen[id] = true
+					}
+				}
+			}
+		}
+		albums = v.history.albums
+		for _, n := range albums {
+			if v.cache.firstAlbum.IsZero() || n.At.Before(v.cache.firstAlbum) {
+				v.cache.firstAlbum = n.At
+			}
+		}
+	}
+	v.cache.ranked = tallyBy(plays, time.Time{}, recent)
+	v.cache.albumTotal, v.cache.albums = rankAlbumSessions(albums, r, recent)
+}
+
 func (a *app) loadStats() {
+	v := &a.statsView
+	v.readGeneration++
+	generation := v.readGeneration
 	path := a.playsFile
+	v.failed = false
 	if path == "" {
-		a.statsOf = make([]stats, len(statsSpans))
+		v.history = &listeningHistory{}
 		return
 	}
 	go func() {
-		plays, err := readPlays(path)
-		if err != nil {
-			log.Printf("plays: %v", err)
-		}
-		now := time.Now()
-		of := make([]stats, len(statsSpans))
-		recent := make([]stats, len(statsSpans))
-		for i, span := range statsSpans {
-			since := time.Time{}
-			if span > 0 {
-				since = now.Add(-span)
+		h, err := readListeningHistory(path)
+		a.post(func() {
+			if v.readGeneration != generation {
+				return
 			}
-			of[i] = tally(plays, since)
-			recent[i] = tallyBy(plays, since, true)
-		}
-		a.post(func() { a.statsOf, a.statsRecent = of, recent })
+			if err != nil {
+				log.Printf("plays: %v", err)
+				v.failed = true
+				return
+			}
+			v.history = &h
+		})
 	}()
 }
 
-// forgetPlays clears the stats kept, from the settings, once the listener
-// says so: there is no getting them back.
+// This explicit settings action retains its confirmation; the redesigned
+// stats page itself only reads existing history and appends future sessions.
 func (a *app) forgetPlays() {
 	path := a.playsFile
 	go func() {
-		// Message blocks until the listener answers, waiting on the main
-		// thread.
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent: a.win, Type: mygo.MessageWarning, Message: l10n.T("Clear listening stats?"),
 			Detail:  l10n.T("Every play noted on this computer will be deleted. This cannot be undone."),
@@ -56,15 +153,422 @@ func (a *app) forgetPlays() {
 		}
 		err = clearPlays(path)
 		a.post(func() {
-			a.statsOf, a.statsRecent = nil, nil
 			if err != nil {
 				log.Printf("plays: %v", err)
 				a.toast = l10n.T("Could not clear them. Please try again later.")
 				return
 			}
+			a.statsView.readGeneration++
+			a.statsView.history = &listeningHistory{}
+			a.statsView.failed = false
+			a.resetAlbumTracking()
+			a.ensureAlbumTrackingStart()
 			a.toast = l10n.T("Listening stats cleared")
 		})
 	}()
+}
+
+func statsLabel(key string) string {
+	if l10n.Language() == l10n.LangAR {
+		switch key {
+		case "Date range":
+			return "الفترة"
+		case "Rank":
+			return "الترتيب"
+		case "Name":
+			return "الاسم"
+		case "Sort by":
+			return "الفرز حسب"
+		case "Week":
+			return "أسبوع"
+		case "Month":
+			return "شهر"
+		case "Year":
+			return "سنة"
+		case "Custom":
+			return "مخصص"
+		case "All time":
+			return "كل الوقت"
+		case "Start date":
+			return "تاريخ البداية"
+		case "End date":
+			return "تاريخ النهاية"
+		case "Previous period":
+			return "الفترة السابقة"
+		case "Next period":
+			return "الفترة التالية"
+		case "Time listened":
+			return "مدة الاستماع"
+		case "Track plays":
+			return "مرات تشغيل الأغاني"
+		case "Album sessions":
+			return "جلسات استماع الألبومات"
+		case "Songs":
+			return "الأغاني"
+		case "Artists":
+			return "الفنانون"
+		case "Albums":
+			return "الألبومات"
+		case "Ranked listening activity on this device":
+			return "إحصاءات الاستماع على هذا الجهاز"
+		case "Choose an end date on or after the start date.":
+			return "اختر تاريخ نهاية يوافق تاريخ البداية أو يأتي بعده."
+		case "No listening activity in this date range.":
+			return "لا يوجد نشاط استماع في هذه الفترة."
+		case "No album sessions recorded in this date range.":
+			return "لم تُسجّل جلسات استماع للألبومات في هذه الفترة."
+		case "An album session counts once after 30 seconds actually listened in album playback on this device. Playlist listens and previous song history do not count.":
+			return "تُحسب جلسة الألبوم مرة واحدة بعد ٣٠ ثانية من الاستماع الفعلي من الألبوم على هذا الجهاز. لا يُحسب تشغيل قوائم التشغيل أو سجل الأغاني السابق."
+		case "Album tracking began: %s":
+			return "بدأ تتبع الألبومات في: %s"
+		case "First recorded album session: %s":
+			return "أول جلسة استماع مسجّلة لألبوم: %s"
+		}
+	}
+	return l10n.T(key)
+}
+
+func statsDateCaption(r statsDateRange) string {
+	if r.from.IsZero() || r.until.IsZero() {
+		return statsLabel("All time")
+	}
+	last := r.until.AddDate(0, 0, -1)
+	if r.from.Equal(last) {
+		return shortDate(last, true)
+	}
+	return shortDate(r.from, r.from.Year() != last.Year()) + " – " + shortDate(last, true)
+}
+
+func statsOptionSelect(c *ui.Context, selected *int, label string, width float32, choices []string) bool {
+	picked := choices[*selected]
+	if !ui.Select(c, &picked, choices).Label(label).MinWidth(width).Width(width).Changed() {
+		return false
+	}
+	for i, choice := range choices {
+		if choice == picked && i != *selected {
+			*selected = i
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) statsPeriodStrip(c *ui.Context, v *listeningStatsView, now time.Time, compact bool) {
+	p := a.pal
+	periods := []string{statsLabel("Week"), statsLabel("Month"), statsLabel("Year"), statsLabel("Custom"), statsLabel("All time")}
+	ui.Row(c.Key("stats-date-controls")).Wrap().FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).
+		Gap(8).Padding(7, 9).Margin(0, 0, 9, 0).Radius(10).
+		Background(p.text.Alpha(.035)).Border(1, p.hairline).Children(func() {
+		var changed bool
+		if compact {
+			changed = statsOptionSelect(c.Key("stats-period"), &v.period, statsLabel("Date range"), 104, periods)
+		} else {
+			changed = segmented(c.Key("stats-period"), &v.period, periods...)
+		}
+		if changed {
+			v.anchor = now
+		}
+		if v.period == statsCustom {
+			ui.Row(c.Key("custom-date-fields")).Wrap().Gap(8).Children(func() {
+				for i, f := range []struct {
+					name string
+					date *time.Time
+				}{{"Start date", &v.customStart}, {"End date", &v.customEnd}} {
+					ui.Column(c.Key(i)).Gap(2).Children(func() {
+						ui.Text(c, statsLabel(f.name)).FontSize(11).TextColor(p.text.Mix(p.muted, .4))
+						ui.DateInput(c.Key("date"), f.date).Label(statsLabel(f.name)).Width(148)
+					})
+				}
+			})
+		} else if v.period != statsAll {
+			active, _ := statsPeriod(v.period, v.anchor, time.Time{}, time.Time{})
+			current, _ := statsPeriod(v.period, now, time.Time{}, time.Time{})
+			ui.Row(c.Key("calendar-navigation")).AlignItems(ui.Center).Gap(4).Children(func() {
+				back, next := iconBack, iconForward
+				if c.Direction() == ui.RightToLeft {
+					back, next = next, back
+				}
+				if iconButton(c.Key("previous-period"), back, 15, p.text, statsLabel("Previous period")).Size(27, 27).Clicked() {
+					v.anchor = active.from.AddDate(0, 0, -1)
+				}
+				ui.Text(c, statsDateCaption(active)).FontSize(13).FontWeight(650).TextColor(p.text)
+				if iconButton(c.Key("next-period"), next, 15, p.text, statsLabel("Next period")).Size(27, 27).Disabled(!active.from.Before(current.from)).Clicked() {
+					v.anchor = active.until
+				}
+			})
+		}
+	})
+}
+
+func (a *app) statsPage(c *ui.Context) {
+	p := a.pal
+	v := &a.statsView
+	now := c.Now().In(time.Local)
+	w, _ := c.Size()
+	compact := w-a.sidebarSize()-2*pagePad < 650
+	top, bottom := a.insets(c)
+	ui.Scroll(c.Key("listening-stats-dashboard")).TrackScroll(&a.pageScroll).Grow(1).
+		Padding(top+pageGap, pagePad, bottom+36, pagePad).ScrollbarInsets(top, 0, bottom, 0).
+		Children(func() {
+			a.startMark(c)
+			defer a.endMark(c)
+			ui.Column(c.Key("stats-heading")).Gap(3).Margin(0, 0, 12, 0).Children(func() {
+				ui.Text(c, l10n.T("Listening stats")).FontSize(26).FontWeight(770).LetterSpacing(-.4).TextColor(p.text)
+				ui.Text(c, statsLabel("Ranked listening activity on this device")).FontSize(12).TextColor(p.text.Mix(p.muted, .58))
+			})
+			if v.anchor.IsZero() {
+				v.anchor = now
+			}
+			if v.customStart.IsZero() {
+				v.customStart = statsMidnight(now).AddDate(0, 0, -6)
+				v.customEnd = statsMidnight(now)
+			}
+			a.statsPeriodStrip(c, v, now, compact)
+			dates, valid := statsPeriod(v.period, v.anchor, v.customStart, v.customEnd)
+			if !valid {
+				ui.Text(c, statsLabel("Choose an end date on or after the start date.")).Padding(8, 3).TextColor(p.text)
+				return
+			}
+			if v.failed {
+				ui.Text(c, l10n.T("Could not load. Please try again later.")).Padding(8, 3).TextColor(p.text)
+				if ui.Button(c, l10n.T("Retry")).Clicked() {
+					a.loadStats()
+				}
+				if v.history == nil {
+					return
+				}
+			}
+			if v.history == nil {
+				ui.Text(c, l10n.T("Loading.")).Padding(8, 3).TextColor(p.muted)
+				return
+			}
+			v.calculate(dates)
+			s := v.cache.ranked
+			ui.Grid(c.Key("stats-summary")).Columns(3).Gap(4).FillWidth().Padding(8, 9).Margin(0, 0, 11, 0).
+				Radius(10).Background(p.text.Alpha(.045)).Border(1, p.hairline).Children(func() {
+				for i, k := range [][2]string{{statsSummaryTime(s.heard, compact), statsLabel("Time listened")}, {strconv.Itoa(s.plays), statsLabel("Track plays")}, {strconv.Itoa(v.cache.albumTotal), statsLabel("Album sessions")}} {
+					ui.Column(c.Key(i)).MinWidth(0).Padding(3, 7).Gap(2).Children(func() {
+						value := metadataText(c, k[0]).FontSize(19).FontWeight(720).FontFeatures("tnum").TextColor(p.accent.Mix(p.text, .28))
+						if i == 0 && compact {
+							value.Tooltip(statsListened(s.heard))
+						}
+						ui.Text(c, k[1]).FontSize(11).TextColor(p.text.Mix(p.muted, .42))
+					})
+				}
+			})
+			ui.Column(c.Key("stats-leaderboard")).FillWidth().Radius(10).
+				Background(p.text.Alpha(.023)).Border(1, p.hairline).Children(func() {
+				ui.Row(c.Key("leaderboard-tools")).AlignItems(ui.Center).Justify(ui.SpaceBetween).
+					Wrap().Gap(6).Padding(8, 9).Children(func() {
+					segmented(c.Key("stats-category"), &v.tab, statsLabel("Songs"), statsLabel("Artists"), statsLabel("Albums"))
+					sort := []string{l10n.T("Most played"), l10n.T("Most recent")}
+					if compact {
+						statsOptionSelect(c.Key("stats-sort"), &v.sort, statsLabel("Sort by"), 130, sort)
+					} else {
+						segmented(c.Key("stats-sort"), &v.sort, sort...)
+					}
+				})
+				v.calculate(dates)
+				a.statsRankings(c, v)
+			})
+			if v.tab == 2 {
+				a.statsAlbumFootnote(c, v)
+			}
+		})
+}
+
+func (a *app) statsAlbumFootnote(c *ui.Context, v *listeningStatsView) {
+	p := a.pal
+	ui.Column(c.Key("album-session-footnote")).Gap(4).Padding(9, 3).Children(func() {
+		ui.Text(c, statsLabel("An album session counts once after 30 seconds actually listened in album playback on this device. Playlist listens and previous song history do not count.")).FontSize(12).TextColor(p.text.Mix(p.muted, .6)).LineHeight(1.38)
+		if v.history != nil && !v.history.albumTrackingStart.IsZero() {
+			ui.Text(c, fmt.Sprintf(statsLabel("Album tracking began: %s"), shortDate(v.history.albumTrackingStart.In(time.Local), true))).FontSize(11).TextColor(p.muted)
+		} else if !v.cache.firstAlbum.IsZero() {
+			ui.Text(c, fmt.Sprintf(statsLabel("First recorded album session: %s"), shortDate(v.cache.firstAlbum.In(time.Local), true))).FontSize(11).TextColor(p.muted)
+		}
+	})
+}
+
+type statsRankItem struct {
+	id, title, subtitle, art string
+	count                    int
+	heard                    time.Duration
+	kind                     int
+	open                     func()
+}
+
+func statsRankCount(n, kind int) string {
+	if l10n.Language() == l10n.LangAR {
+		if kind == 2 {
+			return fmt.Sprintf("%d جلسة", n)
+		}
+		return fmt.Sprintf("%d تشغيل", n)
+	}
+	if kind == 2 {
+		if n == 1 {
+			return l10n.T("1 session")
+		}
+		return fmt.Sprintf(l10n.T("%d sessions"), n)
+	}
+	if n == 1 {
+		return l10n.T("1 play")
+	}
+	return fmt.Sprintf(l10n.T("%d plays"), n)
+}
+
+func (a *app) statsArtistCover(ar spotify.ArtistCard) string {
+	if ar.Avatar != "" {
+		return ar.Avatar
+	}
+	if pg := a.artists[ar.ID]; pg != nil && pg.Avatar != "" {
+		return pg.Avatar
+	}
+	for _, list := range [][]spotify.ArtistCard{a.followed, a.recentArtists, a.found} {
+		for _, known := range list {
+			if artistURI(known.ID) == ar.ID && known.Avatar != "" {
+				return known.Avatar
+			}
+		}
+	}
+	for _, s := range a.homeSections {
+		for _, it := range s.Items {
+			if it.Artist != nil && artistURI(it.Artist.ID) == ar.ID && it.Artist.Avatar != "" {
+				return it.Artist.Avatar
+			}
+		}
+	}
+	return ""
+}
+
+func (a *app) statsRankings(c *ui.Context, v *listeningStatsView) {
+	p := a.pal
+	s := v.cache.ranked
+	var items []statsRankItem
+	switch v.tab {
+	case 2:
+		for _, r := range v.cache.albums {
+			creator := r.list.Creator.Nickname
+			if creator == "" {
+				for _, ar := range r.list.Artists {
+					if ar.Name != "" {
+						creator = ar.Name
+						break
+					}
+				}
+			}
+			items = append(items, statsRankItem{id: r.list.ID, title: r.list.Name, subtitle: creator, art: r.list.Cover(), count: r.sessions, kind: 2,
+				open: func() { a.goTo(route{page: pagePlaylist, playlist: r.list.ID}) }})
+		}
+	case 1:
+		for _, ar := range s.artists {
+			items = append(items, statsRankItem{id: ar.ID, title: ar.Name, art: a.statsArtistCover(ar), count: s.artistPlays[ar.ID], heard: v.cache.artistHeard[ar.ID], kind: 1,
+				open: func() { a.openArtist(ar.ID) }})
+		}
+	default:
+		for i, tr := range s.songs {
+			items = append(items, statsRankItem{id: tr.ID, title: tr.Name, subtitle: tr.ArtistNamesOf(), art: tr.Album.PicURL, count: s.songPlays[tr.ID], heard: v.cache.songHeard[tr.ID],
+				open: func() {
+					if tr.Playable() {
+						a.playQueue(s.songs, i)
+					}
+				}})
+		}
+	}
+	ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+	if len(items) == 0 {
+		label := "No listening activity in this date range."
+		if v.tab == 2 {
+			label = "No album sessions recorded in this date range."
+		}
+		ui.Text(c, statsLabel(label)).FontSize(14).TextColor(p.text).Padding(15, 13)
+		return
+	}
+	w, _ := c.Size()
+	available := w - a.sidebarSize() - 2*pagePad - 16
+	columns := min(7, max(1, int((available+12)/153)))
+	ui.Grid(c.Key("stats-rank-grid")).Columns(columns).Gap(8).FillWidth().Padding(8).Children(func() {
+		for i, it := range items {
+			a.statsRankCard(c.Key(it.id), it, i+1)
+		}
+	})
+}
+
+func (a *app) statsRankCard(c *ui.Context, it statsRankItem, rank int) {
+	p := a.pal
+	card := ui.ButtonBase(c).Label(it.title).Column().MinWidth(0).Padding(7).Gap(6).Radius(8).
+		AlignItems(ui.Stretch).Justify(ui.Start)
+	bg := p.text.Alpha(.024)
+	if card.Hovered() || card.Focused() {
+		bg = p.text.Alpha(.075)
+	}
+	card.Background(bg)
+	card.Children(func() {
+		radius := float32(7)
+		icon := iconNote
+		switch it.kind {
+		case 1:
+			radius, icon = 999, iconUser
+		case 2:
+			icon = iconDiscMode
+		}
+		ui.Box(c).AspectRatio(1).Radius(radius).Background(p.text.Alpha(.06)).Center().Children(func() {
+			if it.art != "" {
+				a.coverFill(c, it.art, 320, radius)
+			} else {
+				// Old local stats do not invent artwork that Spotify never supplied.
+				ui.Icon(c, icon).Size(32, 32).TextColor(p.text.Alpha(.43))
+			}
+			badge := ui.Box(c).Absolute().Top(6).Height(20).PaddingX(6).Radius(6).
+				Background(ui.RGBA(0, 0, 0, .68)).Center().PassThrough()
+			if c.Direction() == ui.RightToLeft {
+				badge.Right(6)
+			} else {
+				badge.Left(6)
+			}
+			badge.Children(func() { ui.Text(c, fmt.Sprintf("#%d", rank)).FontSize(11).FontWeight(700).TextColor(white) })
+		})
+		ui.Column(c).MinWidth(0).Gap(2).Children(func() {
+			title := strings.TrimSpace(it.title)
+			if title != "" {
+				metadataText(c, title).MaxLines(2).FontSize(13.5).FontWeight(670).TextColor(p.text).LineHeight(1.15)
+			}
+			if it.subtitle != "" {
+				metadataText(c, it.subtitle).SingleLine().MinWidth(0).FontSize(11).TextColor(p.text.Mix(p.muted, .6))
+			}
+		})
+		ui.Column(c.Key("metrics")).MinWidth(0).Gap(1).Children(func() {
+			metadataText(c.Key("count"), statsRankCount(it.count, it.kind)).
+				FontSize(15).FontWeight(730).TextColor(p.text).MaxLines(1)
+			if it.heard > 0 && it.kind != 2 {
+				metadataText(c.Key("duration"), statsListened(it.heard)).
+					FontSize(14).FontWeight(670).TextColor(p.text.Mix(p.muted, .18)).MaxLines(1)
+			}
+		})
+	})
+	if card.Clicked() && it.open != nil {
+		it.open()
+	}
+}
+func statsSummaryTime(d time.Duration, compact bool) string {
+	if !compact {
+		return statsListened(d)
+	}
+	n := max(0, int(d.Seconds()))
+	if n >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", n/3600, n/60%60, n%60)
+	}
+	return fmt.Sprintf("%d:%02d", n/60, n%60)
+}
+
+func statsListened(d time.Duration) string {
+	seconds := int(d.Seconds()) % 60
+	if d < time.Minute {
+		return fmt.Sprintf(l10n.T("%d s"), seconds)
+	}
+	if seconds == 0 {
+		return listened(d)
+	}
+	return listened(d) + " " + fmt.Sprintf(l10n.T("%d s"), seconds)
 }
 
 // listened says how long, as hours and minutes.
@@ -74,77 +578,4 @@ func listened(d time.Duration) string {
 		return fmt.Sprintf(l10n.T("%d min"), m)
 	}
 	return fmt.Sprintf(l10n.T("%d hr %d min"), h, m)
-}
-
-// statsPage shows what was played most here, over the last four weeks, six
-// months or all time: how long, the artists, the albums, and the songs,
-// which play from there as any list does.
-func (a *app) statsPage(c *ui.Context) {
-	p := a.pal
-	var s stats
-	items := a.statsOf
-	if a.statsSort == 1 && a.statsRecent != nil {
-		items = a.statsRecent
-	}
-	if a.statsSpan < len(items) {
-		s = items[a.statsSpan]
-	}
-	artistsLabel, albumsLabel, songsLabel := l10n.T("Top artists"), l10n.T("Top albums"), l10n.T("Top songs")
-	if a.statsSort == 1 {
-		artistsLabel, albumsLabel, songsLabel = l10n.T("Recent artists"), l10n.T("Recent albums"), l10n.T("Recent songs")
-	}
-	header := func(c *ui.Context) {
-		a.heading(c, l10n.T("Listening stats"), fmt.Sprintf(l10n.T("In %s"), appName))
-		ui.Column(c).PaddingX(12).Margin(0, 0, 8, 0).Children(func() {
-			ui.Row(c).Wrap().Gap(10).Children(func() {
-				segmented(c.Key("span"), &a.statsSpan, l10n.T("Last 4 weeks"), l10n.T("Last 6 months"), l10n.T("All"))
-				segmented(c.Key("stats-sort"), &a.statsSort, l10n.T("Most played"), l10n.T("Most recent"))
-			})
-			if s.plays == 0 {
-				return
-			}
-			ui.Row(c).Gap(48).Margin(24, 0, 0, 0).Children(func() {
-				for _, it := range [][2]string{{listened(s.heard), l10n.T("Time listened")}, {strconv.Itoa(s.plays), l10n.T("Plays")}} {
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, it[0]).FontSize(26).FontWeight(700).FontFeatures("tnum").LetterSpacing(-0.4)
-						ui.Text(c, it[1]).FontSize(12.5).TextColor(p.muted)
-					})
-				}
-			})
-			if len(s.artists) > 0 {
-				a.section(c, artistsLabel)
-				ui.Grid(c).Columns(a.columns(c, 200)).GapX(20).GapY(6).Children(func() {
-					for i, ar := range s.artists {
-						ui.Row(c.Key(ar.ID)).Gap(12).AlignItems(ui.Center).Height(32).Children(func() {
-							ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint).Width(20)
-							if link(c.Key("name"), ar.Name, 14, p.text, p.accent).Clicked() {
-								a.openArtist(ar.ID)
-							}
-						})
-					}
-				})
-			}
-			if len(s.albums) > 0 {
-				a.section(c, albumsLabel)
-				cols := a.columns(c, 150)
-				ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
-					for i := range s.albums[:min(len(s.albums), cols)] {
-						a.playlistCard(c.Key(s.albums[i].ID), &s.albums[i])
-					}
-				})
-			}
-			a.section(c, songsLabel)
-		})
-	}
-	if s.plays == 0 {
-		top, bottom := a.insets(c)
-		ui.Column(c).Grow(1).Padding(top+pageGap, pagePad, bottom, pagePad).Children(func() {
-			header(c)
-			if a.statsOf != nil {
-				a.centered(c, fmt.Sprintf(l10n.T("From this version on, every song you listen to in %s for 30 seconds or more is noted on this computer; earlier listening was not kept. After a few days, your top songs, artists and albums will appear here"), appName), nil)
-			}
-		})
-		return
-	}
-	a.trackRows(c, s.songs, true, header, nil, nil)
 }

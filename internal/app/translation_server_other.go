@@ -2,6 +2,11 @@
 
 package app
 
-import "io/fs"
+import (
+	"context"
+	"io/fs"
+)
 
-func (a *app) startBundledTranslation(assets fs.FS) func() { return func() {} }
+const bundledTranslationSupported = false
+
+func runBundledTranslation(context.Context, fs.FS, func(string, bool)) {}

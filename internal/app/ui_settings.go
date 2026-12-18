@@ -579,6 +579,11 @@ func (a *app) settingsPage(c *ui.Context) {
 					if ui.Switch(c.Key("stats-recording"), &enabled).Label(label).Changed() {
 						s.DisableStats = !enabled
 						a.hear = hearing{}
+						a.resetAlbumTracking()
+						if enabled {
+							a.ensureAlbumTrackingStart()
+							a.heardNow()
+						}
 						a.changed()
 					}
 				})

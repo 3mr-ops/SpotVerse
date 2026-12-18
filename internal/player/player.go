@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -135,9 +136,14 @@ type Player struct {
 	lyricsGen         int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
 	// lyricsTW is whether the lyrics were last fetched to be written in
 	// Traditional Chinese: ReloadLyrics fetches again only when that changes.
-	lyricsTW      bool
-	lyricsOptions LyricsOptions
-	lyricsCache   []struct {
+	lyricsTW                bool
+	lyricsDemandManaged     bool
+	lyricsDemand            bool
+	bundledLyricsReady      bool
+	lyricsTranslationTried  bool
+	lyricsTranslationCancel context.CancelFunc
+	lyricsOptions           LyricsOptions
+	lyricsCache             []struct {
 		id    string
 		lines []lyrics.Line
 	}
@@ -1740,7 +1746,7 @@ func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track)
 }
 
 func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
-	p.lyricsTranslating = false
+	p.cancelLyricsTranslation()
 	for _, entry := range p.lyricsCache {
 		if entry.id == t.ID {
 			p.lyrics, p.lyricsLoaded = entry.lines, true
@@ -1755,20 +1761,7 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 			p.post(func() {
 				if gen == p.gen && lgen == p.lyricsGen {
 					p.lyrics, p.lyricsLoaded = original, true
-					p.lyricsTranslating = len(original) > 0
-				}
-			})
-			if len(original) == 0 {
-				return
-			}
-			translated := slices.Clone(original)
-			options.TranslateLines(translated)
-			p.post(func() {
-				if gen == p.gen && lgen == p.lyricsGen {
-					p.lyrics, p.lyricsTranslating = translated, false
-					if slices.ContainsFunc(translated, func(l lyrics.Line) bool { return l.Translation != "" }) {
-						p.rememberLyrics(t.ID, translated)
-					}
+					p.translateCurrentLyrics()
 				}
 			})
 			return
@@ -1787,6 +1780,60 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 	}()
 }
 
+// SetLyricsTranslationDemand applies only to machine translation, not
+// original lyric lookup. Hiding every lyric surface cancels the HTTP
+// request while retaining original and previously translated lines.
+func (p *Player) SetLyricsTranslationDemand(wanted, bundledReady bool) {
+	if p.lyricsDemandManaged && p.lyricsDemand == wanted && p.bundledLyricsReady == bundledReady {
+		return
+	}
+	p.lyricsDemandManaged, p.lyricsDemand, p.bundledLyricsReady = true, wanted, bundledReady
+	if !wanted || (p.usesBundledTranslation() && !bundledReady) {
+		p.cancelLyricsTranslation()
+		return
+	}
+	p.translateCurrentLyrics()
+}
+
+func (p *Player) usesBundledTranslation() bool {
+	return strings.TrimRight(strings.TrimSpace(p.lyricsOptions.Endpoint), "/") == BundledTranslationURL
+}
+
+func (p *Player) cancelLyricsTranslation() {
+	if cancel := p.lyricsTranslationCancel; cancel != nil {
+		cancel()
+		p.lyricsTranslationCancel = nil
+	}
+	p.lyricsTranslating, p.lyricsTranslationTried = false, false
+}
+
+func (p *Player) translateCurrentLyrics() {
+	if p.lyricsDemandManaged && (!p.lyricsDemand || p.usesBundledTranslation() && !p.bundledLyricsReady) {
+		return
+	}
+	if p.track == nil || p.track.Episode || !p.lyricsOptions.machineTranslation() || !p.lyricsLoaded ||
+		len(p.lyrics) == 0 || p.HasLyricsTranslation() || p.lyricsTranslationTried {
+		return
+	}
+	gen, lgen, id := p.gen, p.lyricsGen, p.track.ID
+	options, translated := p.lyricsOptions, slices.Clone(p.lyrics)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.lyricsTranslating, p.lyricsTranslationTried, p.lyricsTranslationCancel = true, true, cancel
+	go func() {
+		options.translateLinesContext(ctx, translated)
+		p.post(func() {
+			if ctx.Err() != nil || gen != p.gen || lgen != p.lyricsGen {
+				return
+			}
+			cancel()
+			p.lyricsTranslationCancel = nil
+			p.lyrics, p.lyricsTranslating = translated, false
+			if p.HasLyricsTranslation() {
+				p.rememberLyrics(id, translated)
+			}
+		})
+	}()
+}
 func (p *Player) rememberLyrics(id string, lines []lyrics.Line) {
 	if len(p.lyricsCache) >= 12 {
 		p.lyricsCache = slices.Delete(p.lyricsCache, 0, 1)
@@ -1813,8 +1860,12 @@ func (p *Player) SetLyricsOptions(options LyricsOptions) {
 
 // BundledTranslationReady retries lyrics cached while the local server was starting.
 func (p *Player) BundledTranslationReady() {
-	if strings.TrimRight(p.lyricsOptions.Endpoint, "/") == BundledTranslationURL {
-		p.refreshLyrics()
+	if p.usesBundledTranslation() {
+		if p.lyricsDemandManaged {
+			p.SetLyricsTranslationDemand(p.lyricsDemand, true)
+		} else {
+			p.refreshLyrics()
+		}
 	}
 }
 
@@ -1831,6 +1882,7 @@ func (p *Player) ReloadLyrics() {
 }
 
 func (p *Player) refreshLyrics() {
+	p.cancelLyricsTranslation()
 	p.lyricsGen++
 	p.lyricsCache = nil
 	p.ahead.id, p.ahead.lines = "", nil

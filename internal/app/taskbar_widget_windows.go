@@ -593,9 +593,9 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 						})
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(0).Justify(ui.Center).Children(func() {
-					ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(13).FontWeight(650).TextColor(foreground).SingleLine()
+					metadataText(c, title).FontSize(13).FontWeight(650).TextColor(foreground).SingleLine()
 					if mode != "minimal" && artist != "" && height >= 32 {
-						ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(10.5).TextColor(muted).SingleLine()
+						metadataText(c, artist).FontSize(10.5).TextColor(muted).SingleLine()
 					}
 				})
 			})

@@ -125,9 +125,13 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 			a.listArt(c, pl, 400, 10)
 			a.coverPlayButton(c, pl.ID, hovered)
 		})
-		ui.Text(c, pl.DisplayName()).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
+		text := ui.Text
+		if strings.HasPrefix(pl.ID, "spotify:album:") {
+			text = metadataText
+		}
+		text(c, pl.DisplayName()).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
 		if note := cmp.Or(pl.DisplayNote(), pl.Creator.Nickname); note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
+			text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
 		}
 	})
 	if card.Clicked() {
@@ -274,7 +278,11 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 				kind, countKey = l10n.T("Podcasts"), "episodeCount"
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, pl.DisplayName()).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			text := ui.Text
+			if kind == l10n.T("Album") {
+				text = metadataText
+			}
+			text(c, pl.DisplayName()).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				if len(pl.Artists) > 0 {
 					a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
@@ -322,7 +330,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 						list = tracksAt(pl.Tracks, orig)
 					}
 					if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
-						a.playFrom(spotify.HomeItem{List: pl}, list, a.playStart(list))
+						a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
 					}
 					a.shuffleSwitch(c)
 					if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {

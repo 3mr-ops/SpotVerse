@@ -2,41 +2,68 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/egoist/mygo"
+	"golang.org/x/sys/windows"
 
 	"vinyl/internal/player"
 )
 
-func (a *app) startBundledTranslation(assets fs.FS) func() {
+const bundledTranslationSupported = true
+
+func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string, bool)) {
 	exe, err := os.Executable()
 	if err != nil {
-		return func() {}
+		status("Offline translation could not start.", false)
+		return
 	}
 	data, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
-		return func() {}
+		status("Offline translation could not start.", false)
+		return
+	}
+	name := windows.StringToUTF16Ptr("Local\\SpotVerse-Bundled-Translation-" + player.BundledTranslationPort)
+	lock, err := windows.CreateMutex(nil, false, name)
+	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		if lock != 0 {
+			windows.CloseHandle(lock)
+		}
+		status("Offline translation is already starting in another SpotVerse instance.", false)
+		return
+	}
+	if err != nil {
+		status("Offline translation could not start.", false)
+		return
+	}
+	defer windows.CloseHandle(lock)
+	portInUse := func() bool {
+		dialer := net.Dialer{Timeout: 180 * time.Millisecond}
+		conn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:"+player.BundledTranslationPort)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	}
+	if portInUse() {
+		status("Offline translation port is already in use. No new worker was started.", false)
+		return
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	dir := translationRuntime(exe, data)
-	if dir == "" {
-		a.translationSetup = "Setting up offline lyrics translation…"
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	go a.runTranslation(ctx, assets, data, dir)
-	return cancel
-}
-
-func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string) {
 	if err := os.MkdirAll(data, 0700); err != nil {
 		log.Printf("translation profile: %v", err)
 		return
@@ -47,19 +74,8 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 		return
 	}
 	defer output.Close()
-	status := func(message string, ready bool) {
-		mygo.RunOnMain(func() {
-			if ctx.Err() != nil {
-				return
-			}
-			a.translationSetup = message
-			if ready && a.pl != nil {
-				a.pl.BundledTranslationReady()
-			}
-			a.redraw()
-		})
-	}
 	if dir == "" {
+		status("Setting up offline lyrics translation.", false)
 		for attempt := 0; attempt < 3; attempt++ {
 			dir, err = installTranslation(ctx, assets, output)
 			if err == nil {
@@ -81,17 +97,25 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 			}
 		}
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(dir, "python", "python.exe"), "-u", filepath.Join(dir, "serve.py"), player.BundledTranslationPort, data)
-	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
-	cmd.Stdout, cmd.Stderr = output, output
-	if err := cmd.Start(); err != nil {
-		log.Printf("translation server: %v", err)
-		status("Offline translation could not start. Details are in translation.log.", false)
+	if ctx.Err() != nil {
 		return
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	if portInUse() {
+		status("Offline translation port is already in use. No new worker was started.", false)
+		return
+	}
+	status("Starting offline lyrics translation.", false)
+	cmd := exec.Command(filepath.Join(dir, "python", "python.exe"), "-u", filepath.Join(dir, "serve.py"), player.BundledTranslationPort, data)
+	cmd.Dir = dir
+	cmd.Stdout, cmd.Stderr = output, output
+	done, err := startTranslationJob(ctx, cmd)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("translation server: %v", err)
+			status("Offline translation could not start. Details are in translation.log.", false)
+		}
+		return
+	}
 	client := &http.Client{Timeout: time.Second}
 	tick := time.NewTicker(400 * time.Millisecond)
 	defer tick.Stop()
@@ -128,6 +152,9 @@ func (a *app) runTranslation(ctx context.Context, assets fs.FS, data, dir string
 }
 
 func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (string, error) {
+	if assets == nil {
+		return "", fmt.Errorf("offline translation assets are unavailable")
+	}
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {
 		return "", fmt.Errorf("LOCALAPPDATA is unavailable")
@@ -148,24 +175,19 @@ func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (str
 			return "", err
 		}
 	}
+	defer os.RemoveAll(stage)
 	powershell := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-spotverse-translation.ps1"), "-InstallDirectory", dir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	cmd := exec.Command(powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-spotverse-translation.ps1"), "-InstallDirectory", dir)
 	cmd.Stdout, cmd.Stderr = output, output
-	if err := cmd.Start(); err != nil {
-		_ = os.RemoveAll(stage)
+	done, err := startTranslationJob(ctx, cmd)
+	if err != nil {
 		return "", err
 	}
-	done := make(chan error, 1)
-	go func() { err := cmd.Wait(); _ = os.RemoveAll(stage); done <- err }()
-	select {
-	case err := <-done:
-		return dir, err
-	case <-ctx.Done():
-		return "", ctx.Err()
+	if err := <-done; err != nil {
+		return "", err
 	}
+	return dir, nil
 }
-
 func translationRuntime(exe, profile string) string {
 	candidates := []string{filepath.Join(filepath.Dir(exe), "LibreTranslate")}
 	if saved, err := os.ReadFile(filepath.Join(profile, "translation-runtime.txt")); err == nil {

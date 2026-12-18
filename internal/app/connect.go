@@ -56,6 +56,9 @@ type connectState struct {
 	// play on (upnext): the state that comes back seeks to where it was
 	// then, which it has played on from meanwhile.
 	handoff string
+	// localCollection is explicit context from a current self-cluster
+	// snapshot, not the last remote player that happened to play the song.
+	localCollection string
 	// options are shuffle and repeat as Spotify last said; shuffle and
 	// repeat what the listener set since, which it may not say yet.
 	options spotify.ConnectOptions
@@ -480,7 +483,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			state.mu.Unlock()
 			return
 		}
-		oldActive := state.cluster.Active
+		oldActive, oldTimestamp := state.cluster.Active, state.cluster.Timestamp
 		state.cluster = cluster
 		state.mu.Unlock()
 		if cluster.Active != "" && cluster.Active != oldActive {
@@ -498,6 +501,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			a.connectOptions(options)
 		}
 		if cluster.Active != "" && cluster.Active != state.client.ID {
+			state.localCollection = ""
 			if oldActive == state.client.ID || oldActive == "" {
 				a.localVolume = a.volume
 			}
@@ -533,7 +537,16 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 				a.restoreLocalVolume()
 			}
 			if cluster.Active == state.client.ID && state.ref != nil {
+				if cur := a.pl.Current(); cur != nil && cur.URI() == cluster.Player.Track.URI &&
+					(cluster.Timestamp == 0 || cluster.Timestamp > oldTimestamp) {
+					state.localCollection = collectionURI(cluster.Player.ContextURI)
+				}
 				a.connectQueue(state.ref.Index)
+				if cluster.Player.Playing && !cluster.Player.Paused {
+					a.notePlayedFrom()
+				}
+			} else {
+				state.localCollection = ""
 			}
 		}
 	case "report":
@@ -598,6 +611,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 				}
 			}
 			state.machine = command.Machine
+			state.localCollection = ""
 			a.applyConnect(command.Ref, command.Seek)
 		case "set_volume":
 			if command.Volume != nil && !a.isRemote() && time.Since(state.volLocal) > 2*time.Second {
@@ -646,6 +660,12 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	a.connectOptions(state.machine.Attributes.Options)
 	a.pl.ApplyConnect(track, position, ref.Paused)
 	a.connectQueue(ref.Index)
+	// A newly acknowledged collection can start with the song already
+	// playing. Player.ApplyConnect then reuses that audio without emitting
+	// Changed, so reconcile collection history even without a track change.
+	if !ref.Paused {
+		a.notePlayedFrom()
+	}
 	state.applying = false
 	if wasRemote {
 		a.restoreLocalVolume()

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -95,7 +96,9 @@ func (a *app) notePlayed() {
 // queued is the collection requested from Spotify Connect, pending an
 // observed matching playback context. Track IDs alone are never evidence.
 type queued struct {
-	from spotify.HomeItem
+	from            spotify.HomeItem
+	freshAlbum      bool
+	previousMachine string
 }
 
 func collectionURI(uri string) string {
@@ -118,6 +121,7 @@ func (a *app) observedCollectionURI() string {
 		if uri := collectionURI(state.machine.Attributes.ContextURI); uri != "" {
 			return uri
 		}
+		return state.localCollection
 	}
 	state.mu.RLock()
 	contextURI, trackURI, device := state.cluster.Player.ContextURI, state.cluster.Player.Track.URI, state.cluster.Active
@@ -140,13 +144,119 @@ func (a *app) activeCollectionURI() string {
 // playFrom plays tracks as a collection and retains the exact source
 // across both local playback and commands routed through Connect.
 func (a *app) playFrom(from spotify.HomeItem, tracks []spotify.Track, start int) {
+	a.playCollectionFrom(from, tracks, start, false)
+}
+
+func (a *app) playCollection(from spotify.HomeItem, tracks []spotify.Track, start int) {
+	a.playCollectionFrom(from, tracks, start, true)
+}
+
+func (a *app) playCollectionFrom(from spotify.HomeItem, tracks []spotify.Track, start int, explicitStart bool) {
 	if len(tracks) == 0 || !a.canPlay() {
 		return
 	}
 	a.playingFrom, a.queuedFrom = "", nil
 	id := from.ID()
+	freshAlbum := explicitStart && collectionsAlbum(id)
+	machineID := ""
+	if a.connect != nil {
+		machineID = a.connect.machine.ID
+	}
+	a.albumContextUpdating = true
 	local := a.pl.PlayQueueInContext(tracks, start, collectionURI(id))
+	a.albumContextUpdating = false
+	if local && freshAlbum {
+		a.endAlbumListen(false)
+	}
 	if id == "" {
+		return
+	}
+	if local {
+		a.rememberCollection(from)
+	} else if collectionURI(id) != "" {
+		a.queuedFrom = &queued{from: from, freshAlbum: freshAlbum, previousMachine: machineID}
+		a.notePlayedFrom()
+	}
+	a.heardAlbumNow(time.Now(), a.pl.Playing() && a.pl.Ready() && !a.isRemote())
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
+func (a *app) notePlayedFrom() {
+	if !a.pl.Playing() || !a.pl.Ready() {
+		return
+	}
+	if !a.pl.IsRemote() && (a.connect == nil || a.connect.ref == nil || a.connect.lost) {
+		return
+	}
+	id := a.observedCollectionURI()
+	if q := a.queuedFrom; q != nil && id == q.from.ID() {
+		if q.freshAlbum && q.previousMachine != "" && a.connect != nil && a.connect.machine.ID == q.previousMachine {
+			return
+		}
+		a.queuedFrom = nil
+		if q.freshAlbum {
+			a.endAlbumListen(false)
+		}
+		a.rememberCollection(q.from)
+		return
+	}
+	if strings.HasPrefix(id, "spotify:playlist:") || id == spotify.LikedURI {
+		a.noteObservedPlaylist(id)
+	}
+}
+
+// Connect's current playlist may have started on another device or before
+// SpotVerse opened. Resolve the playlist by its explicit context URI, never
+// by matching tracks, even if a different playlist was just requested.
+func (a *app) noteObservedPlaylist(id string) {
+	if len(a.playedFrom) > 0 && a.playedFrom[0].ID() == id {
+		return
+	}
+	if pl := a.playlists[id]; pl != nil && pl.ID == id {
+		a.addPlayedFrom(spotify.HomeItem{List: pl})
+		return
+	}
+	for _, items := range [][]spotify.HomeItem{a.playedFrom, a.homeShortcuts} {
+		for _, it := range items {
+			if it.List != nil && it.ID() == id {
+				a.addPlayedFrom(it)
+				return
+			}
+		}
+	}
+	for _, lists := range [][]spotify.Playlist{a.mine, a.saved, a.recentLists} {
+		for i := range lists {
+			if lists[i].ID == id {
+				a.addPlayedFrom(spotify.HomeItem{List: &lists[i]})
+				return
+			}
+		}
+	}
+	for _, section := range a.homeSections {
+		for _, item := range section.Items {
+			if item.List != nil && item.ID() == id {
+				a.addPlayedFrom(item)
+				return
+			}
+		}
+	}
+	// The catalog fetch is deduplicated by loadPlaylist. Don't retry a
+	// failed lookup on every playback update. Opening the page can retry.
+	if a.win != nil && a.plErr[id] == "" {
+		a.loadPlaylist(id, false)
+	}
+}
+
+func (a *app) rememberCollection(from spotify.HomeItem) {
+	a.playingFrom = from.ID()
+	a.addPlayedFrom(from)
+}
+
+func (a *app) addPlayedFrom(from spotify.HomeItem) {
+	id := from.ID()
+	if len(a.playedFrom) > 0 && a.playedFrom[0].ID() == id {
 		return
 	}
 	if from.List != nil {
@@ -154,27 +264,6 @@ func (a *app) playFrom(from spotify.HomeItem, tracks []spotify.Track, start int)
 		pl.Tracks, pl.Preview = nil, nil
 		from.List = &pl
 	}
-	if local {
-		a.rememberCollection(from)
-	} else if collectionURI(id) != "" {
-		a.queuedFrom = &queued{from: from}
-		a.notePlayedFrom()
-	}
-	if a.win != nil {
-		a.win.Invalidate()
-	}
-}
-
-func (a *app) notePlayedFrom() {
-	if q := a.queuedFrom; q != nil && a.observedCollectionURI() == q.from.ID() {
-		a.queuedFrom = nil
-		a.rememberCollection(q.from)
-	}
-}
-
-func (a *app) rememberCollection(from spotify.HomeItem) {
-	id := from.ID()
-	a.playingFrom = id
 	rest := slices.DeleteFunc(slices.Clone(a.playedFrom), func(it spotify.HomeItem) bool { return it.ID() == id })
 	a.playedFrom = append([]spotify.HomeItem{from}, rest[:min(len(rest), maxPlayedFrom-1)]...)
 	a.keepPlayed("played-from.json", a.playedFrom)

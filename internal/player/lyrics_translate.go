@@ -2,6 +2,7 @@ package player
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -22,6 +23,13 @@ const BundledTranslationURL = "http://127.0.0.1:" + BundledTranslationPort
 
 // TranslateLines adds translated text to a track's lyrics without altering timing.
 func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
+	o.translateLinesContext(context.Background(), lines)
+}
+
+func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics.Line) {
+	if ctx.Err() != nil {
+		return
+	}
 	fixed := make([]bool, len(lines))
 	if o.Language == "ar" {
 		for i := range lines {
@@ -99,9 +107,16 @@ func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
 		// when the server loads two models for a translation through English.
 		client = bundledTranslationClient
 	}
-	resp, err := client.Post(endpoint.String(), "application/json", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
 	if err != nil {
-		log.Printf("lyrics: translation request failed")
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("lyrics: translation request failed")
+		}
 		return
 	}
 	defer resp.Body.Close()

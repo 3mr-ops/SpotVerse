@@ -3,10 +3,14 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
@@ -298,5 +302,59 @@ func TestTaskbarFullWidthSettingsSlider(t *testing.T) {
 	}
 	if view.HasText("Left side") || view.HasText("Right side") {
 		t.Fatal("obsolete half-taskbar selector remains")
+	}
+}
+
+// The exact-center shortcut saves 50% on the selected monitor and does not
+// affect the continuous slider's ability to leave that point afterward.
+func TestTaskbarCenterPositionSavesExactMidpoint(t *testing.T) {
+	testLanguage(t, "en")
+	for _, rtl := range []bool{false, true} {
+		a := newTestApp()
+		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+		a.settings.TaskbarDisplay = "secondary-monitor"
+		pos := 17.3
+		a.settings.TaskbarFullPosition = &pos
+		view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 600, 150)
+		if rtl {
+			view.SetDirection(ui.RightToLeft)
+		}
+		view.Frame()
+		click(t, view, "Center taskbar player")
+		if a.settings.taskbarPositionValue() != 50 || a.settings.TaskbarDisplay != "secondary-monitor" {
+			t.Fatalf("RTL=%t centered %.9f on %q", rtl, a.settings.taskbarPositionValue(), a.settings.TaskbarDisplay)
+		}
+		raw, err := os.ReadFile(a.settings.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var persisted settings
+		if err := json.Unmarshal(raw, &persisted); err != nil || persisted.taskbarPositionValue() != 50 || persisted.TaskbarDisplay != "secondary-monitor" {
+			t.Fatalf("incorrect midpoint persistence: err %v, position %.9f, monitor %q", err, persisted.taskbarPositionValue(), persisted.TaskbarDisplay)
+		}
+		slider, ok := view.AccessByRole(ui.RoleSlider, "Taskbar position")
+		if !ok {
+			t.Fatal("center action removed the taskbar slider")
+		}
+		r := slider.Bounds
+		view.ClickAt(r.X+r.W*.52, r.Y+r.H/2)
+		view.Frame()
+		if got := a.settings.taskbarPositionValue(); got <= 50 || got >= 55 {
+			t.Fatalf("RTL=%t slider snapped or could not leave center: %.9f", rtl, got)
+		}
+	}
+}
+
+func TestArabicTaskbarCenterUsesLocalizedControl(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.TaskbarDisplay = "secondary-monitor"
+	view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 560, 140)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	click(t, view, l10n.T("Center taskbar player"))
+	if a.settings.taskbarPositionValue() != 50 || a.settings.TaskbarDisplay != "secondary-monitor" {
+		t.Fatal("Arabic Center did not use the exact midpoint of the selected display")
 	}
 }

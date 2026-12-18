@@ -207,7 +207,7 @@ func noteLines(md string, max int) []string {
 }
 
 // appVersion is the user-facing release label.
-func appVersion() string { return "1.0 Official" }
+func appVersion() string { return "1.1 Official" }
 
 // aboutRows are the settings' 关于: the version, and updating. row is the
 // settings' row: a label, what it says below it, and its control.

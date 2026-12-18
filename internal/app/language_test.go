@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
 	"vinyl/internal/spotify"
 )
@@ -344,6 +346,25 @@ func TestReadsTraditional(t *testing.T) {
 	} {
 		if got := readsTraditional(strings.Fields(langs)); got != want {
 			t.Errorf("readsTraditional(%s) = %v, want %v", langs, got, want)
+		}
+	}
+}
+
+func TestArabicNewControlLabels(t *testing.T) {
+	testLanguage(t, "ar")
+	for _, label := range []string{
+		"Center taskbar player", "Center", "Highlight color", "Save image as.",
+		"Zoom in", "Zoom out", "Translating lyrics.",
+		"Offline translation could not start.",
+		"Offline translation is already starting in another SpotVerse instance.",
+		"Offline translation port is already in use. No new worker was started.",
+		"Offline translation setup could not finish. Details are in translation.log.",
+		"Offline translation could not start. Details are in translation.log.",
+		"Retrying offline lyrics setup.",
+	} {
+		got := l10n.T(label)
+		if got == label || !strings.ContainsFunc(got, func(r rune) bool { return unicode.Is(unicode.Arabic, r) }) {
+			t.Errorf("%q fell back to %q", label, got)
 		}
 	}
 }

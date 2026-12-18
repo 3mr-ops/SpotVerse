@@ -272,27 +272,28 @@ type app struct {
 	lyricsToast    string    // how far the lyrics over a video were moved, to show
 	undo           undoToast // a toast with an Undo button, to show
 
-	hear        hearing // the song playing, and how long it was heard, for the stats
-	playsFile   string  // plays.jsonl, where the stats are kept; "" to keep none
-	statsSpan   int     // the span the stats page shows, of statsSpans
-	statsSort   int
-	statsRecent []stats
-	statsOf     []stats // the stats of each span, nil till added up
+	hear                 hearing // the song playing, and how long it was heard, for the stats
+	playsFile            string  // plays.jsonl, where the stats are kept; "" to keep none
+	statsView            listeningStatsView
+	albumHeard           albumHearing
+	albumListenTimer     *time.Timer
+	albumContextUpdating bool
 
-	settings           settings
-	proxyText          string // the proxy as typed in the settings, till it is set
-	lyricsEndpointText string
-	translationSetup   string
-	proxyErr           string          // why what was typed cannot be set
-	proxyTyping        bool            // the proxy's field had the focus last frame
-	recording          string          // the action whose global shortcut the settings wait for
-	recFocused         bool            // and its button has had the focus since
-	eqDrag             eqDrag          // the band of the equalizer's curve being dragged
-	listen             listening       // the song recognition page's recording and what it found
-	hotkeyErr          map[string]bool // the actions whose shortcut the system would not take
-	cacheUsed          int64           // the bytes the cache of tracks takes, -1 until measured
-	cacheDirErr        string          // why the folder chosen for it was not taken
-	upd                updates         // a newer version, looked for and installed
+	settings             settings
+	proxyText            string // the proxy as typed in the settings, till it is set
+	lyricsEndpointText   string
+	translationLifecycle *bundledTranslationLifecycle
+	translationSetup     string
+	proxyErr             string          // why what was typed cannot be set
+	proxyTyping          bool            // the proxy's field had the focus last frame
+	recording            string          // the action whose global shortcut the settings wait for
+	recFocused           bool            // and its button has had the focus since
+	eqDrag               eqDrag          // the band of the equalizer's curve being dragged
+	listen               listening       // the song recognition page's recording and what it found
+	hotkeyErr            map[string]bool // the actions whose shortcut the system would not take
+	cacheUsed            int64           // the bytes the cache of tracks takes, -1 until measured
+	cacheDirErr          string          // why the folder chosen for it was not taken
+	upd                  updates         // a newer version, looked for and installed
 
 	restored     bool   // playback picked up where it was left
 	accountGen   int    // signed in or out how many times: a sign-in asked before is no one's
@@ -333,6 +334,7 @@ func (a *app) post(fn func()) {
 }
 
 func (a *app) redraw() {
+	a.syncTranslationDemand()
 	if a.win != nil {
 		a.win.Invalidate()
 		a.syncDockMenu()
@@ -448,7 +450,7 @@ func Run(translationAssets fs.FS) error {
 	defer a.syncSpectrum(false)
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
 	mygo.App.SetName("Vinyl Lyrics")
-	mygo.App.SetVersion("1.0.0")
+	mygo.App.SetVersion("1.1.0")
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {
@@ -461,8 +463,8 @@ func Run(translationAssets fs.FS) error {
 		spotify.ClientTokenFile = filepath.Join(dir, "client-token")
 	}
 	log.Printf("start, pid %d", os.Getpid())
-	stopTranslation := a.startBundledTranslation(translationAssets)
-	defer stopTranslation()
+	a.translationLifecycle = &bundledTranslationLifecycle{assets: translationAssets}
+	defer a.stopTranslation()
 	// MyGo's updater asks GitHub with http.DefaultClient: through the
 	// proxy the requests to Spotify go through.
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -497,6 +499,7 @@ func Run(translationAssets fs.FS) error {
 		}
 		player.SimplifyLyrics = !readsTraditional(mygo.App.PreferredLanguages())
 		a.pl = player.New(a.post)
+		a.pl.SetLyricsTranslationDemand(false, false)
 		a.pl.SetLyricsOptions(a.settings.lyricsOptions())
 		a.pl.Leads = a.mvLead
 		a.pl.Cache = newPartCache(a.settings.CacheMB, a.settings.CacheDir)
@@ -538,6 +541,9 @@ func Run(translationAssets fs.FS) error {
 			BackgroundColor:      "light-dark(#ffffff, #141416)",
 			Content:              ui.View(a.view),
 		})
+		a.watchLyricsWindow(a.win)
+		a.win.OnHide(a.releaseNowPlayingOriginal)
+		a.win.OnMinimize(a.releaseNowPlayingOriginal)
 		// Fullscreen is an explicit action for the current session.
 		if a.win.IsFullScreen() {
 			a.win.SetFullScreen(false)
@@ -566,6 +572,7 @@ func Run(translationAssets fs.FS) error {
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && shotHook == nil {
 			a.homeFile = filepath.Join(dir, "home.json")
 			a.playsFile = filepath.Join(dir, "plays.jsonl")
+			a.ensureAlbumTrackingStart()
 			a.restoreHome()
 			a.redraw()
 		}
@@ -614,6 +621,7 @@ func Run(translationAssets fs.FS) error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.stopTranslation()
 		a.closeSignin()
 		a.stopConnect()
 		if a.mineTimer != nil {
@@ -622,6 +630,7 @@ func Run(translationAssets fs.FS) error {
 		a.syncVolumeBeforeQuit()
 		a.settings.save()
 		a.saveSession()
+		a.finishAlbumListen()
 		// The song playing counts as far as it was heard.
 		if n, ok := a.hear.hear(time.Now(), nil, false); ok && a.playsFile != "" {
 			if err := writePlay(a.playsFile, n); err != nil {

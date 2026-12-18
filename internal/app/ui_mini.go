@@ -37,6 +37,7 @@ func (a *app) syncMiniPlayer() {
 	if a.win == nil || a.quitting {
 		return
 	}
+	defer a.syncTranslationDemand()
 	s := a.settings
 	if !s.MiniVisible {
 		if a.mini != nil {
@@ -68,6 +69,7 @@ func (a *app) syncMiniPlayer() {
 			Content: ui.View(a.miniView),
 		})
 		a.mini = w
+		a.watchLyricsWindow(w)
 		off := mygo.Screen.OnDisplaysChanged(a.dockMini)
 		w.OnClosed(func() {
 			off()
@@ -190,10 +192,10 @@ func (a *app) miniView(c *ui.Context) {
 					if tr != nil {
 						title = tr.Name
 					}
-					ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(15).FontWeight(700).SingleLine()
+					metadataText(c, title).FontSize(15).FontWeight(700).SingleLine()
 					if tr != nil {
 						artist := tr.ArtistNames()
-						ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(12).TextColor(pal.muted).SingleLine()
+						metadataText(c, artist).FontSize(12).TextColor(pal.muted).SingleLine()
 					}
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Gap(5).AlignItems(ui.Center).Children(func() {
@@ -434,7 +436,7 @@ func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 		label := l10n.T(control.label)
 		ui.Row(c.Key(control.label)).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(pal.muted)
-			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Children(func() {
+			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				slider := ui.Slider(c, control.value, control.minimum, control.maximum).Grow(1).MinWidth(0).Label(label)
 				if control.step > 0 {
 					slider.Step(control.step)
@@ -444,6 +446,15 @@ func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 						s.TaskbarFullPosition = &position
 					}
 					a.changed()
+				}
+				if control.value == &position {
+					center := l10n.T("Center taskbar player")
+					if ui.Button(c.Key("center-position"), l10n.T("Center")).Label(center).Tooltip(center).
+						Shrink(0).MinHeight(26).FontSize(11).AccessSelected(position == 50).Clicked() {
+						position = 50
+						s.TaskbarFullPosition = &position
+						a.changed()
+					}
 				}
 			})
 		})
