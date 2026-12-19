@@ -4,8 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/egoist/mygo/audio"
-
+	"time"
 	"vinyl/internal/spotify"
 )
 
@@ -19,11 +18,7 @@ func TestThumbBarPlaysAndPauses(t *testing.T) {
 		}
 	}
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "宝船", Duration: 200000}})
-	out := audio.NewPlayer(&silence{})
-	out.SetVolume(0)
-	out.Play()
-	a.pl.Attach(out)
-	defer out.Close()
+	a.pl.AttachFixtureOutput(thumbTestOutput{})
 
 	// Attached, the song plays.
 	toggle := a.thumbButtons()[1]
@@ -48,3 +43,16 @@ func TestThumbBarPlaysAndPauses(t *testing.T) {
 		t.Error("a dark taskbar doesn't get the white glyphs")
 	}
 }
+
+// thumbTestOutput keeps this control test independent of the platform mixer.
+type thumbTestOutput struct{}
+
+func (thumbTestOutput) Play()                   {}
+func (thumbTestOutput) Pause()                  {}
+func (thumbTestOutput) Playing() bool           { return true }
+func (thumbTestOutput) Seek(time.Duration)      {}
+func (thumbTestOutput) Position() time.Duration { return 0 }
+func (thumbTestOutput) Duration() time.Duration { return 200 * time.Second }
+func (thumbTestOutput) OnEnd(func()) func()     { return func() {} }
+func (thumbTestOutput) SetVolume(float64)       {}
+func (thumbTestOutput) Close()                  {}
