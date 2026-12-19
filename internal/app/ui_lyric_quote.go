@@ -66,7 +66,7 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 			Background(p.bg).Border(1, p.hairline).Label(l10n.T("Lyric Quote Studio"))
 		ui.Row(c.Key("head")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, l10n.T("Lyric Quote Studio")).Grow(1).MinWidth(0).FontSize(20).FontWeight(750)
-			if motionButton(c.Key("close"), l10n.T("Close")).AutoFocus().Clicked() {
+			if motionButton(c.Key("close"), l10n.T("Close quote studio")).AutoFocus().Clicked() {
 				s.open = false
 			}
 		})
@@ -74,7 +74,25 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 			return
 		}
 
-		ui.Scroll(c.Key("body")).Shrink(1).MinHeight(0).Padding(3, 5).Gap(10).Children(func() {
+		var cover *ui.Bitmap
+		var albumTint ui.Color
+		if art := a.lyricQuoteCachedCover(tr.Album.PicURL); art != nil {
+			cover, albumTint = art.bmp, art.tint
+		}
+		dir := c.Direction()
+		var card lyricQuoteCard
+		ui.Scroll(c.Key("body")).Shrink(1).MinHeight(0).Padding(3, 5).Gap(15).Children(func() {
+			ui.Row(c.Key("track-credit")).FillWidth().AlignItems(ui.Center).Gap(13).
+				Background(p.sidebar).Border(1, p.hairline).Radius(12).Padding(9, 12).Children(func() {
+				quoteArtwork(c.Key("album-art"), cover, 58, 6, p.sidebar.Mix(p.accent, .14), p.accent)
+				ui.Column(c.Key("track-info")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c.Key("title"), tr.Name).FillWidth().Direction(lyricDirection(tr.Name)).
+						TextAlign(quoteTextAlign(tr.Name, ui.Start, dir)).FontSize(19).FontWeight(750).TextColor(p.text)
+					artist := tr.ArtistNames()
+					ui.Text(c.Key("artist"), artist).FillWidth().Direction(lyricDirection(artist)).
+						TextAlign(quoteTextAlign(artist, ui.Start, dir)).FontSize(13).TextColor(p.muted)
+				})
+			})
 			var layout ui.Element
 			if width < 670 {
 				layout = ui.Column(c.Key("layout")).FillWidth().Gap(10)
@@ -143,6 +161,7 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 							s.style, s.dirty = i, true
 						}
 					}
+					s.chooseTypography(c.Key("typography"), p)
 					square, story := l10n.T("Square"), l10n.T("Story")
 					format := square
 					if s.story {
@@ -152,11 +171,10 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 						s.story, s.dirty = format == story, true
 					}
 				})
-				albumTint := a.lyricQuoteAlbumTint(tr.Album.PicURL)
-				card := lyricQuoteCard{
-					title: tr.Name, artist: tr.ArtistNames(), style: s.style,
+				card = lyricQuoteCard{
+					title: tr.Name, artist: tr.ArtistNames(), style: s.style, cover: cover,
 					palette: s.palette, typeface: s.typeface, alignment: s.alignment,
-					mark: s.watermarkMode == quoteWatermarkBrand, story: s.story, rtl: c.Direction() == ui.RightToLeft,
+					mark: s.watermarkMode == quoteWatermarkBrand, story: s.story, rtl: dir == ui.RightToLeft,
 				}
 				if s.palette == quoteAlbumPalette {
 					card.albumTint = albumTint
@@ -167,14 +185,14 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 				for _, i := range s.selected {
 					card.lines = append(card.lines, lines[i].Text)
 				}
-				specChanged := card.title != s.previewTitle || card.artist != s.previewArtist || card.rtl != s.previewRTL || card.albumTint != s.previewTint
+				specChanged := card.title != s.previewTitle || card.artist != s.previewArtist || card.rtl != s.previewRTL ||
+					card.albumTint != s.previewTint || card.cover != s.previewCover
 				if s.dirty || specChanged {
 					s.preview = nil
 					s.previewTitle, s.previewArtist, s.previewRTL, s.previewTint = card.title, card.artist, card.rtl, card.albumTint
-					if len(card.lines) > 0 {
-						if img, err := card.render(1); err == nil {
-							s.preview = ui.NewBitmap(img)
-						}
+					s.previewCover = card.cover
+					if img, err := card.renderFrame(1, true); err == nil {
+						s.preview = ui.NewBitmap(img)
 					}
 					s.dirty = false
 				}
@@ -182,38 +200,40 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 				if width < 670 {
 					right.FillWidth()
 				} else {
-					right.Width(310).Shrink(0)
+					right.Width(317).Shrink(0)
 				}
 				right.Children(func() {
 					if s.preview != nil {
-						frame := min(260, width-64)
+						frame := max(1, min(292, width-64))
 						if s.story {
-							frame = min(frame, 196)
+							frame = min(frame, 234)
 						}
 						ui.Image(c.Key("preview"), s.preview).Size(frame, frame*float32(card.height())/quoteWidth).
 							Fit(ui.Contain).Radius(4).Label(l10n.T("Quote preview"))
-					} else if len(card.lines) == 0 {
-						ui.Text(c, l10n.T("Pick lines to preview a quote card.")).FontSize(13).TextColor(p.muted).Padding(12)
+
 					} else if strings.TrimSpace(card.title) == "" || strings.TrimSpace(card.artist) == "" {
 						ui.Text(c, l10n.T("Track and artist credits are required.")).FontSize(13).TextColor(p.muted).Padding(12)
 					} else {
 						ui.Text(c, l10n.T("This text does not fit. Try a shorter excerpt or Story format.")).FontSize(13).TextColor(p.muted).Padding(12)
 					}
-					ui.Row(c.Key("export")).FillWidth().Wrap().Gap(5).Justify(ui.Center).Children(func() {
-						disabled := s.preview == nil || a.quoteExporting
-						if motionButton(c.Key("copy"), l10n.T("Copy quote image")).Disabled(disabled).Clicked() {
-							a.exportLyricQuote(card, false)
-						}
-						if motionPrimaryButton(c.Key("save"), l10n.T("Save quote PNG")).Disabled(disabled).Clicked() {
-							a.exportLyricQuote(card, true)
-						}
-					})
+					if len(card.lines) == 0 && s.preview != nil {
+						ui.Text(c, l10n.T("Pick lines to preview a quote card.")).FontSize(12).TextColor(p.muted)
+					}
 					s.customization(c.Key("customization"), p, albumTint)
 					if s.dirty {
 						c.AnimationFrame()
 					}
 				})
 			})
+		})
+		ui.Row(c.Key("export")).FillWidth().Wrap().Gap(6).Justify(ui.End).Children(func() {
+			disabled := len(card.lines) == 0 || s.preview == nil || s.dirty || a.quoteExporting
+			if motionButton(c.Key("copy"), l10n.T("Copy quote image")).Disabled(disabled).Clicked() {
+				a.exportLyricQuote(card, false)
+			}
+			if motionPrimaryButton(c.Key("save"), l10n.T("Save quote PNG")).Disabled(disabled).Clicked() {
+				a.exportLyricQuote(card, true)
+			}
 		})
 	})
 }

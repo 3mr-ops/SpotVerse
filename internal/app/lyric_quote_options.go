@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/font/gofont/gomonobold"
 
 	"vinyl/internal/l10n"
 )
@@ -34,7 +35,16 @@ var lyricQuotePalettes = []lyricQuotePalette{
 
 var quoteAlbumPalette = len(lyricQuotePalettes)
 
-var lyricQuoteFonts = []string{"Style type", "Clean sans", "Editorial serif", "Bold sans"}
+const quoteMono = "SpotVerse Quote Mono, " + quoteFont
+
+var lyricQuoteFonts = []string{"Editorial", "Liner notes"}
+
+func init() {
+	// This open font is already shipped by our x/image dependency; no OS
+	// font or web download determines how an exported card looks.
+	_ = ui.RegisterFont(gomonobold.TTF, "SpotVerse Quote Mono")
+}
+
 var lyricQuoteAlignments = []string{"Style alignment", "Leading edge", "Centered", "Trailing edge"}
 
 func paletteForQuoteAlbum(tint ui.Color) lyricQuotePalette {
@@ -60,13 +70,10 @@ func (card lyricQuoteCard) resolvedStyle() lyricQuoteStyle {
 	if p.bg.A != 0 {
 		style.bg, style.ink, style.credit, style.accent = p.bg, p.ink, p.credit, p.accent
 	}
-	switch card.typeface {
-	case 1:
-		style.font, style.weight = quoteFont, 650
-	case 2:
-		style.font, style.weight = "Georgia, Times New Roman, "+quoteFont, 700
-	case 3:
-		style.font, style.weight = quoteFont, 850
+	if card.typeface == 1 {
+		// In mixed Arabic excerpts the Latin uses the printed monospace
+		// face; Arabic uses the matching strong, shaped Plex weight.
+		style.font, style.weight = quoteMono, 700
 	}
 	switch card.alignment {
 	case 1:
@@ -94,21 +101,57 @@ func validQuoteWatermark(text string) bool {
 		})
 }
 
-func (a *app) lyricQuoteAlbumTint(pic string) ui.Color {
+func (a *app) lyricQuoteCachedCover(pic string) *artwork {
 	if a.art == nil || pic == "" {
-		return ui.Color{}
+		return nil
 	}
-	if a.art.original.source == pic {
-		if cover := a.art.original.cover; cover != nil && !cover.failed && cover.tint.A != 0 {
-			return cover.tint
+	valid := func(art *artwork) bool { return art != nil && !art.failed && art.bmp != nil }
+	if original := a.art.original; original.source == pic && valid(original.cover) {
+		return original.cover
+	}
+	for _, size := range [...]int{640, 320, 240, 120, 48} {
+		key := regularCoverRequest(pic, size)
+		for _, suffix := range [...]string{"#backdrop", ""} {
+			if art := a.art.art[key+suffix]; valid(art) {
+				return art
+			}
 		}
 	}
-	if cover := a.art.art[regularCoverRequest(pic, 640)+"#backdrop"]; cover != nil && !cover.failed {
-		return cover.tint
-	}
-	return ui.Color{}
+	return nil
 }
 
+func (s *lyricQuoteState) chooseTypography(c *ui.Context, p palette) {
+	ui.Text(c.Key("label"), l10n.T("Quote typography")).FontSize(12).TextColor(p.muted)
+	ui.Row(c.Key("options")).FillWidth().Wrap().Gap(5).Children(func() {
+		for i, name := range lyricQuoteFonts {
+			label := l10n.T(name)
+			btn := ui.ButtonBase(c.Key(i)).Role(ui.RoleRadio).Label(label).Checked(s.typeface == i).
+				MinHeight(34).Padding(6, 9).Gap(6).AlignItems(ui.Center).Radius(7).FocusRing(true).
+				Background(p.sidebar).Border(1, p.hairline)
+			if s.typeface == i {
+				btn.Background(p.accent.Alpha(.16).Over(p.bg)).Border(1, p.accent)
+			} else if btn.Hovered() {
+				btn.Background(p.hover.Over(p.sidebar))
+			}
+			btn.Children(func() {
+				font, weight := quoteFont, 480
+				if i == 1 {
+					font, weight = quoteMono, 700
+				}
+				sample := "Aa"
+				if c.Direction() == ui.RightToLeft {
+					sample = "أب"
+				}
+				ui.Text(c.Key("sample"), sample).Direction(lyricDirection(sample)).
+					Font(quoteFontFor(sample, font)).FontSize(17).FontWeight(weight).TextColor(p.accent)
+				ui.Text(c.Key("name"), label).FontSize(12).TextColor(p.text)
+			})
+			if btn.Clicked() {
+				s.typeface, s.dirty = i, true
+			}
+		}
+	})
+}
 func quoteSelect(c *ui.Context, label string, current *int, raw []string) bool {
 	names := make([]string, len(raw))
 	for i, name := range raw {
@@ -146,9 +189,6 @@ func (s *lyricQuoteState) customization(c *ui.Context, p palette, tint ui.Color)
 		s.dirty = true
 	}
 	if quoteSelect(c.Key("alignment"), "Quote alignment", &s.alignment, lyricQuoteAlignments) {
-		s.dirty = true
-	}
-	if quoteSelect(c.Key("type"), "Quote typography", &s.typeface, lyricQuoteFonts) {
 		s.dirty = true
 	}
 

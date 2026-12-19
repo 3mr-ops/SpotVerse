@@ -2,8 +2,12 @@ package app
 
 import (
 	"bytes"
+	"image"
+	"image/color"
 	"image/png"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -55,7 +59,7 @@ func TestLyricQuoteNativePNG(t *testing.T) {
 			scaleFrame.Frame()
 			saveTestFrame(t, scaleFrame, "lyric-quote-"+strings.ReplaceAll(strings.ToLower(style.name), " ", "-")+".png")
 			prev := float32(0)
-			for _, label := range append(slices.Clone(card.lines), card.title, card.artist) {
+			for _, label := range append([]string{card.title, card.artist}, card.lines...) {
 				r, ok := scaleFrame.Find(label)
 				if !ok || r.W <= 0 || r.H <= 0 || r.Y < prev || r.Y+r.H > float32(card.height()-24) {
 					t.Fatalf("text is missing, clipped or out of order: %q %+v", label, r)
@@ -128,8 +132,11 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 				v.SetDirection(ui.RightToLeft)
 			}
 			click(t, v, l10n.T("Lyric Quote Studio"))
-			if !a.lyricQuote.open || a.lyricQuote.preview != nil {
+			if !a.lyricQuote.open || a.lyricQuote.preview == nil || len(a.lyricQuote.selected) > 0 {
 				t.Fatal("opening the editor selected text or exported")
+			}
+			if !v.HasText(a.pl.Current().Name) || !v.HasText(a.pl.Current().ArtistNames()) || !v.HasText(l10n.T("Album cover")) {
+				t.Fatal("track identity and loaded artwork must show before a lyric is selected")
 			}
 			if option, ok := v.AccessByRole(ui.RoleButton, l10n.T("Save quote PNG")); !ok || !option.Disabled {
 				t.Fatalf("save should start disabled, got %+v", option)
@@ -138,6 +145,7 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 			if a.lyricQuote.preview == nil || !v.HasText(l10n.T("Quote preview")) {
 				t.Fatal("choosing a line did not render an image preview")
 			}
+			saveTestFrame(t, v, "quote-editor-"+lang+".png")
 			if option, ok := v.AccessByRole(ui.RoleButton, l10n.T("Copy quote image")); !ok || option.Disabled {
 				t.Fatal("copy image not available for a valid local quote")
 			}
@@ -154,8 +162,8 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 			}
 			pick("Quote palette", "Petrol & Ice")
 			pick("Quote alignment", "Centered")
-			pick("Quote typography", "Editorial serif")
-			if a.lyricQuote.palette != 2 || a.lyricQuote.alignment != 2 || a.lyricQuote.typeface != 2 {
+			click(t, v, l10n.T("Liner notes"))
+			if a.lyricQuote.palette != 2 || a.lyricQuote.alignment != 2 || a.lyricQuote.typeface != 1 {
 				t.Fatalf("the visual choices were not independent: %+v", a.lyricQuote)
 			}
 			click(t, v, l10n.T("Custom text"))
@@ -210,13 +218,13 @@ func TestLyricQuotePaletteAndCredit(t *testing.T) {
 		}
 	}
 	a := portraitTestApp(false)
-	if a.lyricQuoteAlbumTint(a.pl.Current().Album.PicURL).A == 0 || a.lyricQuoteAlbumTint("other-cover").A != 0 || len(a.art.busy) != 0 {
+	if current := a.lyricQuoteCachedCover(a.pl.Current().Album.PicURL); current == nil || current.tint.A == 0 || a.lyricQuoteCachedCover("other-cover") != nil || len(a.art.busy) != 0 {
 		t.Fatal("album palette used unrelated art or requested more artwork")
 	}
 
 	card := lyricQuoteCard{lines: []string{"مَساءٌ مِن وَرَقٍ · Side B", "We keep the lamps lit"},
 		title: "بين نافذتين · Between Two Windows", artist: "ليلى · The Lantern Ensemble",
-		style: 2, palette: 4, alignment: 2, typeface: 2, rtl: true, watermark: "حَافِلَةُ اللَّيْلِ"}
+		style: 2, palette: 4, alignment: 2, typeface: 1, rtl: true, watermark: "حَافِلَةُ اللَّيْلِ"}
 	tt := ui.NewTester(func(c *ui.Context) { drawLyricQuote(c, card) }, quoteWidth, card.height())
 	tt.Frame()
 	saveTestFrame(t, tt, "lyric-quote-custom-rtl.png")
@@ -236,5 +244,166 @@ func TestLyricQuotePaletteAndCredit(t *testing.T) {
 	card.artist = ""
 	if _, err := card.render(1); err != errQuoteMissingCredit {
 		t.Fatal("custom watermark must never substitute for the artist credit")
+	}
+}
+
+func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
+	art := image.NewRGBA(image.Rect(0, 0, 650, 400))
+	// Contrasting edge bands survive an uncropped, aspect-preserving render.
+	for y := 0; y < 400; y++ {
+		for x := 0; x < 650; x++ {
+			col := color.RGBA{R: 12, G: 167, B: 108, A: 255}
+			if x < 150 {
+				col = color.RGBA{R: 41, G: 66, B: 222, A: 255}
+			} else if x >= 500 {
+				col = color.RGBA{R: 230, G: 56, B: 58, A: 255}
+			}
+			art.SetRGBA(x, y, col)
+		}
+	}
+	cache := ui.NewBitmap(art)
+	detached := snapshotQuoteCover(cache)
+	if w, h := detached.Size(); w != 432 || h != 265 || detached == cache {
+		t.Fatalf("export did not privately snapshot only the pixels it could use: %dx%d", w, h)
+	}
+	for _, lang := range []string{"en", "ar"} {
+		for _, ratio := range []string{"square", "story"} {
+			t.Run(lang+"/"+ratio, func(t *testing.T) {
+				testLanguage(t, lang)
+				card := lyricQuoteCard{cover: detached, rtl: lang == "ar", story: ratio == "story", mark: true,
+					title:  "By the Last Window (After the Last Train Leaves, Expanded Session)",
+					artist: "The Lantern Ensemble & Nocturne Orchestra",
+					lines: []string{"Keep the lantern close by the window", "The room remembers every color",
+						"Where we stop to answer the silence", "The station lights still find their way"}, style: 1}
+				if card.rtl {
+					card.title = "حين تنام المدينة عند النافذة الأخيرة بعد رحيل القطار • Side B"
+					card.artist = "فرقة الفوانيس وأوركسترا المدينة القديمة"
+					card.lines[0] = "أَتْرُكُ ضَوْءَ الْمَصْبَاحِ قُرْبَ النَّافِذَةِ"
+				}
+				var last []byte
+				for mode := range lyricQuoteFonts {
+					card.typeface = mode
+					reader := ui.NewTester(func(c *ui.Context) {
+						if !drawLyricQuote(c, card) {
+							t.Fatalf("metadata or valid excerpt was rejected (mode %d)", mode)
+						}
+					}, quoteWidth, card.height())
+					reader.Frame()
+					got, err := lyricQuotePNG(card)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if bytes.Equal(got, last) {
+						t.Fatal("typography choices exported identical pixels")
+					}
+					last = got
+					im, err := png.Decode(bytes.NewReader(got))
+					if err != nil || im.Bounds() != image.Rect(0, 0, 1080, card.height()*3) {
+						t.Fatalf("invalid %s PNG: %v", ratio, err)
+					}
+					if dir := os.Getenv("NM_FRAMES"); dir != "" {
+						if err := os.WriteFile(filepath.Join(dir, "quote-art-"+lang+"-"+ratio+"-"+[]string{"editorial", "liner"}[mode]+".png"), got, 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					title, ok := reader.Find(card.title)
+					line, lineOK := reader.Find(card.lines[0])
+					artist, artOK := reader.Find(card.artist)
+					cover, coverOK := reader.Find(l10n.T("Album cover"))
+					inside := func(r ui.Rect) bool {
+						return r.W > 0 && r.H > 0 && r.X >= 23 && r.X+r.W <= quoteWidth-23 && r.Y >= 23 && r.Y+r.H < float32(card.height())
+					}
+					if !ok || !artOK || !coverOK || !lineOK || !inside(title) || !inside(artist) || !inside(cover) ||
+						title.Y+title.H > artist.Y+.5 || artist.Y+artist.H > line.Y || cover.Y+cover.H > line.Y ||
+						(card.story && cover.Y+cover.H > title.Y) || (!card.story && (card.rtl != (cover.X > title.X))) {
+						t.Fatalf("lost, misordered or clipped art/credit: title=%+v artist=%+v cover=%+v line=%+v", title, artist, cover, line)
+					}
+					at := func(frac float32) color.RGBA {
+						r, g, b, a := im.At(int(3*(cover.X+cover.W*frac)), int(3*(cover.Y+cover.H*.5))).RGBA()
+						return color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: uint8(a >> 8)}
+					}
+					if l, m, r := at(.1), at(.5), at(.9); l.B < 200 || m.G < 145 || r.R < 200 {
+						t.Fatalf("cover missing or cropped in PNG: left=%v center=%v right=%v", l, m, r)
+					}
+					for _, bounds := range []ui.Rect{title, artist, line} {
+						pixels := 0
+						for y := int(bounds.Y * 3); y < int((bounds.Y+bounds.H)*3); y++ {
+							for x := int(bounds.X * 3); x < int((bounds.X+bounds.W)*3); x++ {
+								r, g, b, _ := im.At(x, y).RGBA()
+								if r > 165*257 && g > 165*257 && b > 165*257 {
+									pixels++
+								}
+							}
+						}
+						if pixels < 180 {
+							t.Fatalf("text bounds have no legible glyphs in the exported image: %+v (%d pixels)", bounds, pixels)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestLyricQuoteCacheNeverRequestsArtwork(t *testing.T) {
+	a := portraitTestApp(false)
+	pic := a.pl.Current().Album.PicURL
+	want := a.art.original.cover
+	tmb := regularCoverRequest(pic, 240)
+	a.art.art[tmb] = want
+	a.art.original.cover = nil
+	if got := a.lyricQuoteCachedCover(pic); got != want {
+		t.Fatal("a cached smaller cover was not used")
+	}
+	delete(a.art.art, tmb)
+	delete(a.art.art, regularCoverRequest(pic, 640)+"#backdrop")
+	if a.lyricQuoteCachedCover(pic) != nil || a.lyricQuoteCachedCover("different-source") != nil || len(a.art.busy) != 0 {
+		t.Fatal("quote studio fetched a cover or borrowed unrelated art")
+	}
+	card := lyricQuoteCard{title: "Test title", artist: "Test artist", lines: []string{"Test excerpt"}}
+	one, err := lyricQuotePNG(card)
+	two, secondErr := lyricQuotePNG(card)
+	if err != nil || secondErr != nil || !bytes.Equal(one, two) {
+		t.Fatal("missing cover must produce a stable placeholder PNG")
+	}
+}
+
+func TestLyricQuoteCompactEditor(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := portraitTestApp(lang == "ar")
+			a.npPane = paneLyrics
+			a.pl.Current().Artists = []spotify.Artist{{Name: "The Lantern Ensemble"}}
+			a.pl.SetLyrics([]lyrics.Line{{Text: "Test compact verse"}, {Text: "Another line"}, {Text: "Final line"}})
+			view := ui.NewTesterWith(func(c *ui.Context) {
+				a.pal = paletteFor(c.Theme())
+				ui.Row(c).Children(func() { a.lyricQuoteButton(c) })
+				a.lyricQuoteStudio(c)
+			}, 475, 660, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			click(t, view, l10n.T("Lyric Quote Studio"))
+			title, found := view.Find(a.pl.Current().Name)
+			art, coverFound := view.Find(l10n.T("Album cover"))
+			save, saveFound := view.Find(l10n.T("Save quote PNG"))
+			if !found || !coverFound || !saveFound || art.Y < 0 || title.Y < 0 || art.X < 0 ||
+				art.X+art.W > 475 || title.X+title.W > 475 || save.Y+save.H > 660 {
+				t.Fatalf("compact editor clipped track identity or Save: title=%+v art=%+v save=%+v", title, art, save)
+			}
+			if lang == "ar" && art.X < title.X || lang == "en" && art.X > title.X {
+				t.Fatal("track identity did not mirror the artwork placement")
+			}
+			click(t, view, "Test compact verse")
+			click(t, view, l10n.T("Liner notes"))
+			if a.lyricQuote.typeface != 1 || a.lyricQuote.preview == nil {
+				t.Fatal("visible typography controls did not update the image")
+			}
+			if option, ok := view.AccessByRole(ui.RoleButton, l10n.T("Save quote PNG")); !ok || option.Disabled {
+				t.Fatal("sticky Save not exposed for a usable compact card")
+			}
+			saveTestFrame(t, view, "quote-editor-compact-"+lang+".png")
+		})
 	}
 }
