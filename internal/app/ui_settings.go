@@ -463,13 +463,46 @@ func (a *app) settingsPage(c *ui.Context) {
 				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Standard colors. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
 					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
-				selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage,
-					[]string{"off", "ar", "en", "fr", "es", "de", "it", "ja"},
-					[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
+				if s.usesM2M() {
+					codes, labels := m2mLanguageOptions("off", l10n.T("Off [2]"))
+					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage, codes, labels)
+					codes, labels = m2mLanguageOptions("", l10n.T("Automatic"))
+					selectOption("m2m-source", l10n.T("Lyrics source language"), "", &s.LyricsSourceLanguage, codes, labels)
+				} else {
+					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage,
+						[]string{"off", "ar", "en", "fr", "es", "de", "it", "ja"},
+						[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
+				}
+				if tr := a.translationLifecycle; bundledTranslationSupported && tr != nil {
+					label := l10n.T("M2M100 offline translation")
+					if s.m2mInstalled {
+						row(label, l10n.T("CPU only. No account needed."), func() {
+							on := s.usesM2M()
+							if ui.Switch(c.Key("m2m-use"), &on).Label(label).Changed() {
+								if on {
+									s.LyricsEngine = "m2m"
+								} else {
+									s.LyricsEngine = "argos"
+								}
+								apply()
+							}
+						})
+					} else {
+						hint := l10n.T("Download once, then translate offline. About 535 MB.")
+						if tr.installNote != "" {
+							hint = l10n.T(tr.installNote)
+						}
+						row(label, hint, func() {
+							if motionButton(c.Key("m2m-install"), l10n.T("Download M2M100")).Disabled(tr.installing).Clicked() {
+								a.installM2M()
+							}
+						})
+					}
+				}
 				if a.translationSetup != "" && a.translationEnabled() {
 					ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(settingsSecondary).Margin(6, 16)
 				}
-				if s.LyricsLanguage != "" && s.LyricsLanguage != "off" {
+				if !s.usesM2M() && s.LyricsLanguage != "" && s.LyricsLanguage != "off" {
 					label := l10n.T("Translation server")
 					row(label, l10n.T("Lyrics are sent to this LibreTranslate server. Press Enter to save."), func() {
 						if ui.TextInput(c.Key("lyrics-server"), &a.lyricsEndpointText).Label(label).Width(220).Submitted() {

@@ -14,12 +14,14 @@ import (
 // data directory.
 type settings struct {
 	// Language is empty to follow the system, or zh-Hans / zh-Hant / en / it / ja.
-	Language       string `json:"language"`
-	LyricsProvider string `json:"lyricsProvider,omitempty"`
-	LyricsLanguage string `json:"lyricsLanguage,omitempty"`
-	LyricsEndpoint string `json:"lyricsEndpoint,omitempty"`
-	LyricsTheme    string `json:"lyricsTheme,omitempty"`
-	LyricsStyle    string `json:"lyricsStyle,omitempty"`
+	Language             string `json:"language"`
+	LyricsProvider       string `json:"lyricsProvider,omitempty"`
+	LyricsLanguage       string `json:"lyricsLanguage,omitempty"`
+	LyricsEndpoint       string `json:"lyricsEndpoint,omitempty"`
+	LyricsEngine         string `json:"lyricsEngine,omitempty"`
+	LyricsSourceLanguage string `json:"lyricsSourceLanguage,omitempty"`
+	LyricsTheme          string `json:"lyricsTheme,omitempty"`
+	LyricsStyle          string `json:"lyricsStyle,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
@@ -153,11 +155,16 @@ type settings struct {
 	Hotkeys                  map[string]string `json:"hotkeys,omitempty"`
 	GlobalSingleKeyShortcuts bool              `json:"globalSingleKeyShortcuts,omitempty"`
 
-	path string // where they were loaded from, and are saved to
+	path         string // where they were loaded from, and are saved to
+	m2mInstalled bool   // checked at startup or after explicit setup
 }
 
 func (s settings) lyricsOptions() player.LyricsOptions {
-	return player.LyricsOptions{Provider: s.LyricsProvider, Language: s.LyricsLanguage, Endpoint: s.LyricsEndpoint}
+	o := player.LyricsOptions{Provider: s.LyricsProvider, Language: s.LyricsLanguage, Endpoint: s.LyricsEndpoint}
+	if s.usesM2M() {
+		o.Endpoint, o.SourceLanguage = player.M2MTranslationURL, s.LyricsSourceLanguage
+	}
+	return o
 }
 
 func defaultSettings() settings {
@@ -176,6 +183,7 @@ func settingsPath() (string, error) {
 // loadSettings reads the settings, or returns the defaults.
 func loadSettings() settings {
 	s := defaultSettings()
+	s.m2mInstalled = m2mReady()
 	if path, err := settingsPath(); err == nil {
 		if b, err := os.ReadFile(path); err == nil {
 			json.Unmarshal(b, &s)
@@ -185,7 +193,7 @@ func loadSettings() settings {
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"
 	}
-	if s.LyricsLanguage == "zh" {
+	if s.LyricsLanguage == "zh" && !s.usesM2M() {
 		s.LyricsLanguage = "ar"
 	}
 	if s.CoverStyle == "sleeve" {

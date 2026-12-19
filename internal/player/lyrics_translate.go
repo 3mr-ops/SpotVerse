@@ -20,6 +20,10 @@ var bundledTranslationClient = &http.Client{Timeout: 45 * time.Second}
 
 const BundledTranslationPort = "17866"
 const BundledTranslationURL = "http://127.0.0.1:" + BundledTranslationPort
+const M2MTranslationPort = "17867"
+const M2MTranslationURL = "http://127.0.0.1:" + M2MTranslationPort
+
+var m2mTranslationClient = &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{Proxy: nil}}
 
 // TranslateLines adds translated text to a track's lyrics without altering timing.
 func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
@@ -30,6 +34,7 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 	if ctx.Err() != nil {
 		return
 	}
+	m2m := strings.TrimRight(strings.TrimSpace(o.Endpoint), "/") == M2MTranslationURL
 	fixed := make([]bool, len(lines))
 	if o.Language == "ar" {
 		for i := range lines {
@@ -65,15 +70,15 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 		}
 		bodies[i] = body
 		input := body
-		if o.Language == "ar" {
+		if !m2m && o.Language == "ar" {
 			input = arabicLyricInput(input)
 		}
-		if o.Language == "en" {
+		if !m2m && o.Language == "en" {
 			input = englishLyricInput(input)
 		}
 		// The offline model can drop one of two clauses in a long lyric.
 		// Translate an explicit clause break separately, then rejoin the result.
-		if o.Language == "en" && strings.Contains(input, "؛") {
+		if !m2m && o.Language == "en" && strings.Contains(input, "؛") {
 			for _, part := range strings.Split(input, "؛") {
 				if part = strings.TrimSpace(part); part != "" {
 					text = append(text, part)
@@ -87,13 +92,20 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 	if len(text) == 0 {
 		return
 	}
+	source, key := "auto", os.Getenv("MYSPOTIFY_LIBRETRANSLATE_KEY")
+	if m2m {
+		key = ""
+		if o.SourceLanguage != "" {
+			source = o.SourceLanguage
+		}
+	}
 	body, err := json.Marshal(struct {
 		Text   []string `json:"q"`
 		Source string   `json:"source"`
 		Target string   `json:"target"`
 		Format string   `json:"format"`
 		APIKey string   `json:"api_key,omitempty"`
-	}{text, "auto", o.Language, "text", os.Getenv("MYSPOTIFY_LIBRETRANSLATE_KEY")})
+	}{text, source, o.Language, "text", key})
 	if err != nil {
 		return
 	}
@@ -102,6 +114,9 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 		endpoint.Path += "/translate"
 	}
 	client := translationClient
+	if m2m {
+		client = m2mTranslationClient
+	}
 	if endpoint.Scheme == "http" && endpoint.Host == "127.0.0.1:"+BundledTranslationPort {
 		// A full song can take longer on the first offline request, especially
 		// when the server loads two models for a translation through English.

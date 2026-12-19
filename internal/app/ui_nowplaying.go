@@ -15,7 +15,6 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
-	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -1088,15 +1087,18 @@ func (a *app) lyricsTranslationNotice() string {
 	if a.pl == nil || a.pl.Current() == nil || a.pl.Current().Episode || !a.translationEnabled() || a.pl.HasLyricsTranslation() {
 		return ""
 	}
-	if a.translationSetup != "" && a.settings.LyricsEndpoint == player.BundledTranslationURL {
+	if a.translationSetup != "" && managedTranslationEndpoint(a.settings.lyricsOptions().Endpoint) {
 		return a.translationSetup
 	}
 	return a.pl.LyricsTranslationStatus()
 }
 
 func (a *app) translationEnabled() bool {
+	if a.settings.LyricsLanguage == "zh" {
+		return a.settings.usesM2M()
+	}
 	switch a.settings.LyricsLanguage {
-	case "", "off", "zh":
+	case "", "off":
 		return false
 	default:
 		return true

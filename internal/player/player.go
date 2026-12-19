@@ -1796,7 +1796,8 @@ func (p *Player) SetLyricsTranslationDemand(wanted, bundledReady bool) {
 }
 
 func (p *Player) usesBundledTranslation() bool {
-	return strings.TrimRight(strings.TrimSpace(p.lyricsOptions.Endpoint), "/") == BundledTranslationURL
+	endpoint := strings.TrimRight(strings.TrimSpace(p.lyricsOptions.Endpoint), "/")
+	return endpoint == BundledTranslationURL || endpoint == M2MTranslationURL
 }
 
 func (p *Player) cancelLyricsTranslation() {

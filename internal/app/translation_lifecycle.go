@@ -10,12 +10,19 @@ import (
 	"vinyl/internal/player"
 )
 
-type translationCycle struct{ cancel context.CancelFunc }
+type translationCycle struct {
+	cancel context.CancelFunc
+	m2m    bool
+}
 
 type bundledTranslationLifecycle struct {
 	assets        fs.FS
 	cycle         *translationCycle
 	ready, failed bool
+	installing    bool
+	installCancel context.CancelFunc
+	installNote   string
+	lastM2M       bool
 }
 
 type lyricSurfaceDemand struct{ main, desktop, mini bool }
@@ -48,8 +55,14 @@ func (a *app) syncTranslationDemand() {
 	}
 	track := a.pl.Current()
 	wanted := !a.quitting && surfaces.wantsTranslation(a.translationEnabled(), track != nil && !track.Episode)
-	local := bundledTranslationSupported && strings.TrimRight(strings.TrimSpace(a.settings.LyricsEndpoint), "/") == player.BundledTranslationURL
-	if !wanted || !local {
+	endpoint := strings.TrimRight(strings.TrimSpace(a.settings.lyricsOptions().Endpoint), "/")
+	m2m := endpoint == player.M2MTranslationURL
+	if m2m != tr.lastM2M {
+		tr.failed = false
+		tr.lastM2M = m2m
+	}
+	local := bundledTranslationSupported && managedTranslationEndpoint(endpoint)
+	if !wanted || !local || (tr.cycle != nil && tr.cycle.m2m != m2m) {
 		if tr.cycle != nil {
 			tr.cycle.cancel()
 		}
@@ -58,17 +71,17 @@ func (a *app) syncTranslationDemand() {
 	}
 	a.pl.SetLyricsTranslationDemand(wanted, !local || tr.ready)
 	if wanted && local && tr.cycle == nil && !tr.failed {
-		a.beginBundledTranslation(tr)
+		a.beginBundledTranslation(tr, m2m)
 	}
 }
 
-func (a *app) beginBundledTranslation(tr *bundledTranslationLifecycle) {
+func (a *app) beginBundledTranslation(tr *bundledTranslationLifecycle, m2m bool) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cycle := &translationCycle{cancel: cancel}
+	cycle := &translationCycle{cancel: cancel, m2m: m2m}
 	tr.cycle = cycle
 	a.translationSetup = "Starting offline lyrics translation."
 	go func() {
-		runBundledTranslation(ctx, tr.assets, func(message string, ready bool) {
+		status := func(message string, ready bool) {
 			mygo.RunOnMain(func() {
 				if a.translationLifecycle != tr || tr.cycle != cycle || ctx.Err() != nil {
 					return
@@ -76,7 +89,12 @@ func (a *app) beginBundledTranslation(tr *bundledTranslationLifecycle) {
 				a.translationSetup, tr.ready = message, ready
 				a.redraw()
 			})
-		})
+		}
+		if m2m {
+			runM2MTranslation(ctx, status)
+		} else {
+			runBundledTranslation(ctx, tr.assets, status)
+		}
 		mygo.RunOnMain(func() {
 			if a.translationLifecycle != tr || tr.cycle != cycle {
 				return
@@ -92,8 +110,13 @@ func (a *app) beginBundledTranslation(tr *bundledTranslationLifecycle) {
 }
 
 func (a *app) stopTranslation() {
-	if tr := a.translationLifecycle; tr != nil && tr.cycle != nil {
-		tr.cycle.cancel()
+	if tr := a.translationLifecycle; tr != nil {
+		if tr.cycle != nil {
+			tr.cycle.cancel()
+		}
+		if tr.installCancel != nil {
+			tr.installCancel()
+		}
 	}
 	a.translationLifecycle = nil
 	if a.pl != nil {

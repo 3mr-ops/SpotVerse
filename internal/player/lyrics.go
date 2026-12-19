@@ -19,9 +19,10 @@ func trackLyrics(track spotify.Track) []lyrics.Line {
 
 // LyricsOptions controls provider priority and the translated line.
 type LyricsOptions struct {
-	Provider string
-	Language string
-	Endpoint string
+	Provider       string
+	Language       string
+	Endpoint       string
+	SourceLanguage string
 }
 
 func (o LyricsOptions) lookup(track spotify.Track) []lyrics.Line {
@@ -33,7 +34,7 @@ func (o LyricsOptions) lookup(track spotify.Track) []lyrics.Line {
 }
 
 func (o LyricsOptions) machineTranslation() bool {
-	return o.Language != "" && o.Language != "zh" && o.Language != "off"
+	return o.Language != "" && o.Language != "off" && (o.Language != "zh" || o.Endpoint == M2MTranslationURL)
 }
 
 func (o LyricsOptions) originalLyrics(track spotify.Track) []lyrics.Line {
@@ -77,7 +78,7 @@ func (o LyricsOptions) originalLyrics(track spotify.Track) []lyrics.Line {
 			lines = timed
 		}
 	}
-	if o.Language == "" || o.Language == "zh" {
+	if o.Language == "" || (o.Language == "zh" && !o.machineTranslation()) {
 		lines = localize(track, lines, spotify.NetEaseTranslation)
 	} else {
 		lines = localize(track, lines, nil)
