@@ -121,44 +121,7 @@ func (a *app) visualizerSelector(c *ui.Context) {
 	if button.Clicked() {
 		a.visualizerOpen = !a.visualizerOpen
 	}
-	pop := popoverColors(true)
-	ui.PopoverBase(c.Key("visualizer-options"), button, &a.visualizerOpen, func(panel ui.Element) {
-		panel.AttachTo(button, ui.AnchorBottom, ui.AnchorTop).Width(215).Padding(8).Gap(4).
-			Radius(16).Background(pop.fill).Border(0.5, pop.edge).
-			Shadow(0, 10, 26, -6, ui.RGBA(0, 0, 0, 0.45)).Transition(popoverTransition)
-		for i, label := range options {
-			selected := mode == modes[i]
-			row := ui.ButtonBase(c.Key(modes[i])).FillWidth().Height(35).PaddingX(10).Gap(8).AlignItems(ui.Center).Radius(8).Label(label)
-			fill := ui.Transparent
-			switch {
-			case selected:
-				fill = white.Alpha(0.16)
-			case row.Hovered():
-				fill = white.Alpha(0.08)
-			}
-			row.Background(row.AnimateColor("fill", fill, ui.Snappy))
-			row.Children(func() {
-				ui.Icon(c, icons[i]).Size(15, 15).TextColor(white.Alpha(0.76)).Shrink(0)
-				ui.Text(c, label).Grow(1).MinWidth(0).TextAlign(ui.Center).FontSize(12).FontWeight(600).TextColor(white).SingleLine()
-				ui.Box(c).Size(15, 15).Shrink(0).Center().Children(func() {
-					if selected {
-						ui.Icon(c, iconCheck).Size(12, 12).TextColor(white)
-					}
-				})
-			})
-			if row.Clicked() {
-				a.settings.LyricsVisualizer = modes[i]
-				if modes[i] == artworkGlowMode {
-					a.npPane = paneLyrics
-					a.settings.LyricsStage = false
-					a.lyricsFull = false
-					a.verticalPlayer.pending = true
-				}
-				a.visualizerOpen = false
-				a.changed()
-			}
-		}
-	})
+	a.visualizerGallery(c, button, mode, modes, options, icons)
 }
 
 var iconSpectrum = strokeIcon(`<path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/>`)

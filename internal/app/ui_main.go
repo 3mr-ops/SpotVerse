@@ -57,7 +57,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	root := ui.Box(c).Fill()
 	a.localHotkeys(c, root)
-	if a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
+	if !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
