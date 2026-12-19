@@ -314,10 +314,6 @@ func (a *app) statsPage(c *ui.Context) {
 		Children(func() {
 			a.startMark(c)
 			defer a.endMark(c)
-			ui.Column(c.Key("stats-heading")).Gap(3).Margin(0, 0, 12, 0).Children(func() {
-				ui.Text(c, l10n.T("Listening stats")).FontSize(26).FontWeight(770).LetterSpacing(-.4).TextColor(p.text)
-				ui.Text(c, statsLabel("Ranked listening activity on this device")).FontSize(12).TextColor(p.text.Mix(p.muted, .58))
-			})
 			if v.anchor.IsZero() {
 				v.anchor = now
 			}
@@ -325,6 +321,25 @@ func (a *app) statsPage(c *ui.Context) {
 				v.customStart = statsMidnight(now).AddDate(0, 0, -6)
 				v.customEnd = statsMidnight(now)
 			}
+			ui.Row(c.Key("stats-heading")).FillWidth().Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).
+				Gap(8).Margin(0, 0, 12, 0).Children(func() {
+				ui.Column(c.Key("title")).Gap(3).Children(func() {
+					ui.Text(c, l10n.T("Listening stats")).FontSize(26).FontWeight(770).LetterSpacing(-.4).TextColor(p.text)
+					ui.Text(c, statsLabel("Ranked listening activity on this device")).FontSize(12).TextColor(p.text.Mix(p.muted, .58))
+				})
+				dates, valid := statsPeriod(v.period, v.anchor, v.customStart, v.customEnd)
+				if valid && !v.failed && v.history != nil {
+					label := l10n.T("Copy summary")
+					if motionButton(c.Key("copy-stats-summary"), label).Label(label).Clicked() {
+						v.calculate(dates)
+						if err := copyText(statsPlainSummary(dates, v.cache.ranked, v.cache.albumTotal)); err != nil {
+							a.toast = l10n.T("Could not copy summary")
+						} else {
+							a.toast = l10n.T("Summary copied")
+						}
+					}
+				}
+			})
 			a.statsPeriodStrip(c, v, now, compact)
 			dates, valid := statsPeriod(v.period, v.anchor, v.customStart, v.customEnd)
 			if !valid {
@@ -379,6 +394,17 @@ func (a *app) statsPage(c *ui.Context) {
 		})
 }
 
+func statsPlainSummary(dates statsDateRange, s stats, albumTotal int) string {
+	// Only explicitly selected dates and totals are exported. No identifiers,
+	// history entries, artwork, service links or ranking rows enter the clipboard.
+	return strings.Join([]string{
+		l10n.T("Listening stats"),
+		statsLabel("Date range") + ": " + statsDateCaption(dates),
+		statsLabel("Time listened") + ": " + statsListened(s.heard),
+		statsLabel("Track plays") + ": " + strconv.Itoa(s.plays),
+		statsLabel("Album sessions") + ": " + strconv.Itoa(albumTotal),
+	}, "\n")
+}
 func (a *app) statsAlbumFootnote(c *ui.Context, v *listeningStatsView) {
 	p := a.pal
 	ui.Column(c.Key("album-session-footnote")).Gap(4).Padding(9, 3).Children(func() {

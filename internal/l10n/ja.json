@@ -1,4 +1,7 @@
 {
+  "Copy summary": "概要をコピー",
+  "Summary copied": "概要をコピーしました",
+  "Could not copy summary": "概要をコピーできませんでした",
   "Quick actions": "クイック操作",
   "Find an action": "操作を検索",
   "No matching actions": "一致する操作はありません",
