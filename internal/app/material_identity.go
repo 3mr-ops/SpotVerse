@@ -12,7 +12,7 @@ type surfaceIdentity struct {
 	raised, selected, onSelected, variant, outline, nowPlaying                        ui.Color
 	controlRadius, panelRadius, navRadius, cardRadius, chipRadius, artRadius, spacing float32
 	enter                                                                             ui.Animation
-	editorial                                                                         bool
+	editorial, poster                                                                 bool
 }
 
 var materialEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, 0, 1)}
@@ -38,7 +38,13 @@ var paperIdentity = surfaceIdentity{
 
 func (p palette) identityHeading(c *ui.Context, text ui.Element, size float32, weight int) ui.Element {
 	text.FontSize(size).FontWeight(weight)
-	if p.identity == nil || !p.identity.editorial {
+	if p.identity == nil {
+		return text
+	}
+	if p.identity.poster {
+		return text.FontSize(size + 2).FontWeight(800).LetterSpacing(0)
+	}
+	if !p.identity.editorial {
 		return text
 	}
 	text.FontSize(size + 2).LetterSpacing(0)
@@ -47,4 +53,10 @@ func (p palette) identityHeading(c *ui.Context, text ui.Element, size float32, w
 		text.Font("Georgia, Times New Roman, " + appFont())
 	}
 	return text
+}
+
+var signalIdentity = surfaceIdentity{
+	raised: ui.Hex("#312240"), selected: ui.Hex("#F8D271"), onSelected: ui.Hex("#251832"), variant: ui.Hex("#DBCCEA"), outline: ui.Hex("#675779"), nowPlaying: ui.Hex("#26172D"),
+	controlRadius: 7, panelRadius: 14, navRadius: 5, cardRadius: 15, chipRadius: 3, artRadius: 9, spacing: 4, poster: true,
+	enter: ui.Animation{Duration: 155 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
 }

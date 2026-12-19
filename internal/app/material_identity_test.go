@@ -16,6 +16,7 @@ func TestPersonalizedIdentityAcrossViews(t *testing.T) {
 		{"midnight", "en"},
 		{"studio-paper", "en"},
 		{"studio-paper", "ar"},
+		{"signal", "ar"},
 	} {
 		t.Run(tc.theme+"_"+tc.locale, func(t *testing.T) {
 			old := i18n.Locale()

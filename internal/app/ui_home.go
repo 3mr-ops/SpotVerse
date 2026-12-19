@@ -54,7 +54,7 @@ func LayerEffect(pos vec2) vec4 {
 `)
 
 func (a *app) homeShelfTitle(c *ui.Context, title string) {
-	if a.pal.identity != nil && a.pal.identity.editorial {
+	if a.pal.identity != nil && (a.pal.identity.editorial || a.pal.identity.poster) {
 		a.pal.identityHeading(c, ui.Text(c, title), 22, 700).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		return
 	}
