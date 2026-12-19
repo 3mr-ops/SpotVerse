@@ -54,6 +54,8 @@ func statsPeriod(period int, anchor, start, end time.Time) (statsDateRange, bool
 }
 
 type listeningStatsView struct {
+	capsuleOpen                    bool
+	capsule                        capsuleCache
 	trackingStartPending           bool
 	period, sort, tab              int
 	anchor, customStart, customEnd time.Time
@@ -314,6 +316,10 @@ func (a *app) statsPage(c *ui.Context) {
 		Children(func() {
 			a.startMark(c)
 			defer a.endMark(c)
+			if v.capsuleOpen && !v.failed && v.history != nil {
+				a.listeningCapsule(c.Key("time-capsule"), v, now, compact)
+				return
+			}
 			if v.anchor.IsZero() {
 				v.anchor = now
 			}
@@ -327,6 +333,12 @@ func (a *app) statsPage(c *ui.Context) {
 					ui.Text(c, l10n.T("Listening stats")).FontSize(26).FontWeight(770).LetterSpacing(-.4).TextColor(p.text)
 					ui.Text(c, statsLabel("Ranked listening activity on this device")).FontSize(12).TextColor(p.text.Mix(p.muted, .58))
 				})
+				if !v.failed && v.history != nil {
+					if motionButton(c.Key("open-time-capsule"), l10n.T("Listening Time Capsule")).Clicked() {
+						v.capsuleOpen = true
+						a.redraw()
+					}
+				}
 				dates, valid := statsPeriod(v.period, v.anchor, v.customStart, v.customEnd)
 				if valid && !v.failed && v.history != nil {
 					label := l10n.T("Copy summary")

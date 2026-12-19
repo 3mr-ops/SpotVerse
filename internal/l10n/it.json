@@ -760,5 +760,13 @@
   "Record room": "Sala dei dischi",
   "In the sleeve": "In copertina",
   "Open release": "Apri pubblicazione",
-  "Open playlist": "Apri playlist"
+  "Open playlist": "Apri playlist",
+  "Listening Time Capsule": "Capsula d'ascolto",
+  "Back to listening stats": "Torna alle statistiche di ascolto",
+  "Last full week": "Ultima settimana intera",
+  "Week before": "Settimana precedente",
+  "Back in rotation": "Di nuovo in ascolto",
+  "Played again after a week without a recorded play.": "Riascoltato dopo una settimana senza riproduzioni registrate.",
+  "No plays recorded in these two weeks.": "Nessuna riproduzione registrata in queste due settimane.",
+  "Compare two full weeks of listening on this device.": "Confronta due settimane intere di ascolto su questo dispositivo."
 }

@@ -593,5 +593,13 @@
   "Record room": "غرفة الأسطوانات",
   "In the sleeve": "على الغلاف",
   "Open release": "فتح الإصدار",
-  "Open playlist": "فتح قائمة التشغيل"
+  "Open playlist": "فتح قائمة التشغيل",
+  "Listening Time Capsule": "كبسولة الاستماع",
+  "Back to listening stats": "العودة إلى إحصاءات الاستماع",
+  "Last full week": "آخر أسبوع كامل",
+  "Week before": "الأسبوع الذي قبله",
+  "Back in rotation": "عادت إلى التشغيل",
+  "Played again after a week without a recorded play.": "شغّلتها مجددًا بعد أسبوع لم يُسجّل فيه أي تشغيل لها.",
+  "No plays recorded in these two weeks.": "لا يوجد تشغيل مسجّل في هذين الأسبوعين.",
+  "Compare two full weeks of listening on this device.": "قارن أسبوعين كاملين من الاستماع على هذا الجهاز."
 }

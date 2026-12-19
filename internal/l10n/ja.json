@@ -760,5 +760,13 @@
   "Record room": "レコードルーム",
   "In the sleeve": "今日のジャケット",
   "Open release": "リリースを開く",
-  "Open playlist": "プレイリストを開く"
+  "Open playlist": "プレイリストを開く",
+  "Listening Time Capsule": "リスニング・タイムカプセル",
+  "Back to listening stats": "再生統計に戻る",
+  "Last full week": "先週",
+  "Week before": "先々週",
+  "Back in rotation": "久しぶりに再生",
+  "Played again after a week without a recorded play.": "再生記録がない週を挟んで、また再生されました。",
+  "No plays recorded in these two weeks.": "この2週間に再生記録はありません。",
+  "Compare two full weeks of listening on this device.": "この端末で2週間分の再生を比較します。"
 }
