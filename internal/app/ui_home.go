@@ -22,7 +22,7 @@ import (
 
 // homeFacets are the chips over the home page: all of it, its music, its
 // podcasts.
-var homeFacets = []struct{ id, label string }{{"", "All"}, {"music-chip", "Music"}, {"podcasts-chip", "Podcasts"}}
+var homeFacets = []struct{ id, label string }{{"", "All"}, {"music-chip", "Music"}, {"podcasts-chip", "Podcasts"}, {coverWallFacet, "Cover Wall"}}
 
 // What the home page loads, which tests replace.
 var (
@@ -79,7 +79,7 @@ func (a *app) homePage(c *ui.Context) {
 	// Local/saved shortcuts do not depend on Spotify's Home feed. Keep
 	// them usable when the shelves are loading, unavailable or empty.
 	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
-	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts {
+	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && a.homeFacet != coverWallFacet {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -90,6 +90,10 @@ func (a *app) homePage(c *ui.Context) {
 		a.startMark(c)
 		defer a.endMark(c)
 		a.homeChips(c)
+		if a.homeFacet == coverWallFacet {
+			a.coverWall(c)
+			return
+		}
 		if len(a.homeSections) == 0 {
 			if hasShortcuts {
 				a.shortcutGrid(c)
@@ -223,7 +227,7 @@ func (a *app) homeWash(c *ui.Context, page ui.Element, top float32) {
 // chip chosen again goes back to all of it.
 func (a *app) homeChips(c *ui.Context) {
 	p := a.pal
-	ui.Row(c).Gap(8).Margin(0, 0, 22, 0).Children(func() {
+	ui.Row(c).Wrap().Gap(8).Margin(0, 0, 22, 0).Children(func() {
 		for _, f := range homeFacets {
 			on := a.homeFacet == f.id
 			b := ui.ButtonBase(c.Key(f.label)).Height(32).PaddingX(14).Radius(999).Center().FocusRing(false).Label(l10n.T(f.label))
@@ -243,7 +247,11 @@ func (a *app) homeChips(c *ui.Context) {
 					b.Border(1, m.selected)
 				}
 			}
-			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+			if c.Preferences().ReduceMotion {
+				b.Background(bg)
+			} else {
+				b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+			}
 			if p.identity == nil && a.settings.GlassIntensity > 0 {
 				material := a.liquidGlass(bg)
 				if on {
@@ -269,7 +277,7 @@ func (a *app) chooseFacet(id string) {
 	}
 	a.homeFacet = id
 	a.pageScroll = ui.ScrollState{}
-	if id != "" && a.facets[id] == nil {
+	if id != "" && id != coverWallFacet && a.facets[id] == nil {
 		a.loadFacet(id)
 	}
 }

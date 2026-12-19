@@ -576,5 +576,8 @@
   "Could not copy profile link.": "تعذّر نسخ رابط الملف الشخصي.",
   "Profile link copied.": "تم نسخ رابط الملف الشخصي.",
   "Compare themes": "مقارنة السمات",
-  "Hide theme previews": "إخفاء معاينة السمات"
+  "Hide theme previews": "إخفاء معاينة السمات",
+  "Cover Wall": "\u062c\u062f\u0627\u0631 \u0627\u0644\u0623\u063a\u0644\u0641\u0629",
+  "Albums and playlists from Home": "\u0623\u0644\u0628\u0648\u0645\u0627\u062a \u0648\u0642\u0648\u0627\u0626\u0645 \u062a\u0634\u063a\u064a\u0644 \u0645\u0646 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629",
+  "No covers on Home yet": "\u0644\u0627 \u062a\u0648\u062c\u062f \u0623\u063a\u0644\u0641\u0629 \u0641\u064a \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629 \u0628\u0639\u062f"
 }
