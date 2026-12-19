@@ -172,6 +172,13 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			return
 		}
 		a.portraitGlow = portraitGlowCache{}
+		if a.signalNowPlaying(w, h) {
+			a.backdropCache = backdropCache{}
+			a.signalPlayerBackdrop(c)
+			ui.Column(c.Key("signal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
 		switch {
 		case a.npPane != paneLyrics && a.npPane != paneStage:
 			a.backdrop(c, shown, tint)
@@ -293,6 +300,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				a.stage(c, tr, accent)
 				a.stageBar(c, tr, art, tint, accent)
 			})
+			return
+		}
+
+		if a.signalNowPlaying(w, h) {
+			a.signalPlayerContent(c, tr, art, tint, w, h)
 			return
 		}
 
