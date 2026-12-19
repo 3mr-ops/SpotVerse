@@ -44,3 +44,24 @@ func BenchmarkArtworkViewDecode(b *testing.B) {
 		})
 	}
 }
+
+// Sized CDN renditions and original previews need no local resizing.
+// Measure decode + bitmap conversion only, with the same deterministic input.
+func BenchmarkArtworkNativeRendition(b *testing.B) {
+	img := image.NewRGBA(image.Rect(0, 0, 320, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 320; x++ {
+			img.SetRGBA(x, y, color.RGBA{byte(x*3 + y), byte((x ^ y) * 7), byte(y*5 - x), 255})
+		}
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, img, &jpeg.Options{Quality: 90}); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := decodeArt(encoded.Bytes(), 320); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

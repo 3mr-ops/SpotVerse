@@ -579,3 +579,54 @@ func TestReleasePixelsOfAConvertedBitmap(t *testing.T) {
 	}
 	runtime.KeepAlive(src)
 }
+
+// Matches the ordinary independent decode, before and after the renderer
+// drops both the full texture's pixels and its half-size level.
+func TestBitmapFromDecodedRestoresExactPixels(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 31, 17))
+	for y := 0; y < 17; y++ {
+		for x := 0; x < 31; x++ {
+			src.SetNRGBA(x, y, color.NRGBA{byte(8 * x), byte(14 * y), byte(x * y), byte(7*x + y)})
+		}
+	}
+	var alpha bytes.Buffer
+	if err := png.Encode(&alpha, src); err != nil {
+		t.Fatal(err)
+	}
+	cases := [][]byte{alpha.Bytes()}
+	for o := 1; o <= 8; o++ {
+		cases = append(cases, withOrientation(t, src, uint16(o), binary.LittleEndian))
+	}
+	for i, data := range cases {
+		img, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref, err := DecodeBitmap(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bm := BitmapFromDecoded(img, data)
+		if bm.w != ref.w || bm.h != ref.h || !bytes.Equal(bm.img.Pix, ref.img.Pix) {
+			t.Fatalf("case %d: initial bitmap differs in orientation, dimensions, or pixels", i)
+		}
+		wantBase := bytes.Clone(ref.img.Pix)
+		wantLevel := bytes.Clone(ref.smaller(2).Pix)
+		level := bm.smaller(2)
+		if !bytes.Equal(level.Pix, wantLevel) {
+			t.Fatalf("case %d: initial level", i)
+		}
+		bm.ReleasePixels()
+		if bm.img.Pix != nil || level.Pix != nil {
+			t.Fatalf("case %d: CPU pixels were retained", i)
+		}
+		if !bytes.Equal(bm.img.Pixels(), wantBase) || !bytes.Equal(level.Pixels(), wantLevel) {
+			t.Fatalf("case %d: restored pixels differ", i)
+		}
+		bm.img.Uploaded()
+		level.Uploaded()
+		if bm.img.Pix != nil || level.Pix != nil {
+			t.Fatalf("case %d: regenerated pixels not dropped after upload", i)
+		}
+	}
+}

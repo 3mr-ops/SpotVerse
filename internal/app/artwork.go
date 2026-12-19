@@ -203,11 +203,15 @@ func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 			err = png.Encode(&buf, small)
 		}
 		if err == nil {
-			img, b = small, buf.Bytes()
+			// Decode the encoded result: JPEG is lossy, so initial display and
+			// later texture restoration must both use those same quantized pixels.
+			bmp, err := ui.DecodeBitmap(buf.Bytes())
+			return bmp, small, err
 		}
 	}
-	bmp, err := ui.DecodeBitmap(b)
-	return bmp, img, err
+	// The requested rendition already fits, or re-encoding failed. Reuse
+	// the original decode for display as well as color analysis.
+	return ui.BitmapFromDecoded(img, b), img, nil
 }
 
 // downscale returns img scaled to want pixels along its longer side, or

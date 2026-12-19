@@ -130,7 +130,19 @@ func DecodeBitmap(data []byte) (*Bitmap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Bitmap{img: s, w: s.W, h: s.H, remake: func() (*scene.Image, error) { return decodeImage(data) }}, nil
+	return recoverableBitmap(s, data), nil
+}
+
+// BitmapFromDecoded is DecodeBitmap for callers which already decoded data
+// with image.Decode and also need that source image. img must be the unmodified,
+// unrotated decode of data. Do not mutate either after this call. After pixel
+// release, only the compressed bytes are needed to reconstruct the bitmap.
+func BitmapFromDecoded(img image.Image, data []byte) *Bitmap {
+	return recoverableBitmap(uprightBitmapImage(img, data), data)
+}
+
+func recoverableBitmap(s *scene.Image, data []byte) *Bitmap {
+	return &Bitmap{img: s, w: s.W, h: s.H, remake: func() (*scene.Image, error) { return decodeImage(data) }}
 }
 
 // DecodeBitmapScaled decodes as DecodeBitmap, to a bitmap no longer on either
@@ -188,11 +200,15 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	return uprightBitmapImage(img, data), nil
+}
+
+func uprightBitmapImage(img image.Image, data []byte) *scene.Image {
 	s := scene.NewImage(img)
 	if o := exifOrientation(data); o > 1 {
-		s = orient(s, o)
+		return orient(s, o)
 	}
-	return s, nil
+	return s
 }
 
 // Update shows img in place of the bitmap's picture, for one that changes
