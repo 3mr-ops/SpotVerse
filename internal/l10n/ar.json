@@ -574,5 +574,7 @@
   "Find by alias or username": "البحث بالاسم المستعار أو اسم المستخدم",
   "No matching profiles.": "لا توجد ملفات شخصية مطابقة.",
   "Could not copy profile link.": "تعذّر نسخ رابط الملف الشخصي.",
-  "Profile link copied.": "تم نسخ رابط الملف الشخصي."
+  "Profile link copied.": "تم نسخ رابط الملف الشخصي.",
+  "Compare themes": "مقارنة السمات",
+  "Hide theme previews": "إخفاء معاينة السمات"
 }

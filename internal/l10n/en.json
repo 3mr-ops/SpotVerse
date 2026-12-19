@@ -744,5 +744,7 @@
   "Find by alias or username": "Find by alias or username",
   "No matching profiles.": "No matching profiles.",
   "Could not copy profile link.": "Could not copy profile link.",
-  "Profile link copied.": "Profile link copied."
+  "Profile link copied.": "Profile link copied.",
+  "Compare themes": "Compare themes",
+  "Hide theme previews": "Hide theme previews"
 }

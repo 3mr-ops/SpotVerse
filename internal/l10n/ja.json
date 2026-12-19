@@ -741,5 +741,7 @@
   "Find by alias or username": "別名またはユーザー名で検索",
   "No matching profiles.": "該当するプロフィールはありません。",
   "Could not copy profile link.": "プロフィールのリンクをコピーできませんでした。",
-  "Profile link copied.": "プロフィールのリンクをコピーしました。"
+  "Profile link copied.": "プロフィールのリンクをコピーしました。",
+  "Compare themes": "テーマを比較",
+  "Hide theme previews": "テーマのプレビューを非表示"
 }

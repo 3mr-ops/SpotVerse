@@ -741,5 +741,7 @@
   "Find by alias or username": "Cerca per alias o nome utente",
   "No matching profiles.": "Nessun profilo corrispondente.",
   "Could not copy profile link.": "Impossibile copiare il link al profilo.",
-  "Profile link copied.": "Link al profilo copiato."
+  "Profile link copied.": "Link al profilo copiato.",
+  "Compare themes": "Confronta temi",
+  "Hide theme previews": "Nascondi anteprime"
 }

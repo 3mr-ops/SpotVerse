@@ -362,17 +362,29 @@ func (a *app) settingsPage(c *ui.Context) {
 							chosen = name
 						}
 					}
-					if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
-						s.AppTheme = ""
-						for _, theme := range appThemes {
-							if chosen == l10n.T(theme.name) {
-								s.AppTheme = theme.id
-								break
+					ui.Column(c.Key("theme-options")).Gap(4).AlignItems(ui.End).Children(func() {
+						if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
+							s.AppTheme = ""
+							for _, theme := range appThemes {
+								if chosen == l10n.T(theme.name) {
+									s.AppTheme = theme.id
+									break
+								}
 							}
+							a.changed()
 						}
-						a.changed()
-					}
+						previewLabel := l10n.T("Compare themes")
+						if a.settingsThemePreviewOpen {
+							previewLabel = l10n.T("Hide theme previews")
+						}
+						if motionButton(c.Key("compare-themes"), previewLabel).Clicked() {
+							a.settingsThemePreviewOpen = !a.settingsThemePreviewOpen
+						}
+					})
 				})
+				if a.settingsThemePreviewOpen && (query == "" || strings.Contains(strings.ToLower(l10n.T("App theme")), query)) {
+					a.themeComparison(c.Key("theme-comparison"))
+				}
 				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
 					standard, filled := l10n.T("Standard icons"), l10n.T("Rounded symbols")
 					choice := standard
