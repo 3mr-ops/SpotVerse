@@ -12,6 +12,7 @@ type surfaceIdentity struct {
 	raised, selected, onSelected, variant, outline, nowPlaying                        ui.Color
 	controlRadius, panelRadius, navRadius, cardRadius, chipRadius, artRadius, spacing float32
 	enter                                                                             ui.Animation
+	editorial                                                                         bool
 }
 
 var materialEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, 0, 1)}
@@ -27,4 +28,23 @@ var midnightIdentity = surfaceIdentity{
 	raised: ui.Hex("#182031"), selected: ui.Hex("#163B40"), onSelected: ui.Hex("#AAFAE8"), variant: ui.Hex("#C2CCDE"), outline: ui.Hex("#38485E"), nowPlaying: ui.Hex("#0C1726"),
 	controlRadius: 8, panelRadius: 12, navRadius: 9, cardRadius: 10, chipRadius: 7, artRadius: 8, spacing: 4,
 	enter: ui.Animation{Duration: 165 * time.Millisecond, Ease: ui.CubicBezier(.17, .61, .27, 1)},
+}
+
+var paperIdentity = surfaceIdentity{
+	raised: ui.Hex("#F1E7D7"), selected: ui.Hex("#E2CFC0"), onSelected: ui.Hex("#492620"), variant: ui.Hex("#534740"), outline: ui.Hex("#A99B88"), nowPlaying: ui.Hex("#29231D"),
+	controlRadius: 4, panelRadius: 5, navRadius: 3, cardRadius: 5, chipRadius: 4, artRadius: 2, spacing: 4, editorial: true,
+	enter: ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
+}
+
+func (p palette) identityHeading(c *ui.Context, text ui.Element, size float32, weight int) ui.Element {
+	text.FontSize(size).FontWeight(weight)
+	if p.identity == nil || !p.identity.editorial {
+		return text
+	}
+	text.FontSize(size + 2).LetterSpacing(0)
+	// Keep native script fallbacks and shaping. The serif is the Latin display face only.
+	if c.Direction() != ui.RightToLeft {
+		text.Font("Georgia, Times New Roman, " + appFont())
+	}
+	return text
 }

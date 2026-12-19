@@ -38,6 +38,7 @@ type appColorTheme struct {
 }
 
 var appThemes = []appColorTheme{
+	{"studio-paper", "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
 	{"midnight", "Midnight", true, "#080B11", "#101622", "#EDF4FF", "#76E2CC", "#062622"},
 	{"material-light", "Material 3 Light", false, "#F9F9FF", "#EEF0FA", "#191C23", "#405F90", "#FFFFFF"},
 	{"material-dark", "Material 3 Dark", true, "#111318", "#1C2028", "#E2E2E9", "#ABC7FF", "#10305E"},
@@ -74,6 +75,8 @@ func (s *appColorTheme) colors() palette {
 		p.identity = &darkMaterialIdentity
 	case "midnight":
 		p.identity = &midnightIdentity
+	case "studio-paper":
+		p.identity = &paperIdentity
 	}
 	if m := p.identity; m != nil {
 		p.muted, p.hairline = m.variant, m.outline

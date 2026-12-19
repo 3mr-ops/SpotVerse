@@ -30,12 +30,12 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 		if sub != "" {
 			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
 		}
-		ui.Text(c, title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+		a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.6), 30, 700)
 	})
 }
 
 func (a *app) section(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
+	a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.3), 19, 700).Margin(34, 0, 14, 0)
 }
 
 func weekday(t time.Time) string {

@@ -128,8 +128,8 @@ func (a *app) settingsPage(c *ui.Context) {
 			if query == "" {
 				titles := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
 				if int(a.settingsSection) >= 0 && int(a.settingsSection) < len(titles) {
-					ui.Text(c, l10n.T(titles[a.settingsSection])).FontSize(25).FontWeight(750).
-						TextColor(p.text).LetterSpacing(-0.45).Margin(2, 1, 8, 1)
+					p.identityHeading(c, ui.Text(c, l10n.T(titles[a.settingsSection])).TextColor(p.text).LetterSpacing(-0.45), 25, 750).
+						Margin(2, 1, 8, 1)
 				}
 			}
 			matches := 0
