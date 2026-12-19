@@ -105,9 +105,9 @@ func normalizedSpectrum(energy [4]float64, frames, rate int, reference *float64)
 }
 
 func (a *app) visualizerSelector(c *ui.Context) {
-	options := []string{l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum")}
-	modes := []string{"album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars"}
-	icons := []*ui.SVG{iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum}
+	options := []string{l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("Compact Disc"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum"), l10n.T("Vertical Player")}
+	modes := []string{"album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars", artworkGlowMode}
+	icons := []*ui.SVG{iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum, iconSparkleSettings}
 	mode := a.settings.LyricsVisualizer
 	if mode == "" {
 		mode = "album"
@@ -148,6 +148,12 @@ func (a *app) visualizerSelector(c *ui.Context) {
 			})
 			if row.Clicked() {
 				a.settings.LyricsVisualizer = modes[i]
+				if modes[i] == artworkGlowMode {
+					a.npPane = paneLyrics
+					a.settings.LyricsStage = false
+					a.lyricsFull = false
+					a.verticalPlayer.pending = true
+				}
 				a.visualizerOpen = false
 				a.changed()
 			}

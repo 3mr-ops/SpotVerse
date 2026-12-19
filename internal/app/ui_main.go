@@ -67,7 +67,8 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen, npSettled := a.npState(c)
-	a.syncSpectrum(npOpen && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
+	a.syncPortraitMinimum(npOpen)
+	a.syncSpectrum(npOpen && !a.portraitActive(a.sidebarViewport) && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
 		(a.settings.Fog || a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
 			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
 	a.syncFullScreen(npOpen)

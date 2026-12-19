@@ -101,6 +101,8 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		a.queueAt = -1
 		a.mvShown = false
 		a.backdropCache = backdropCache{}
+		a.portraitGlow = portraitGlowCache{}
+		a.portraitCompact, a.portraitShowing = false, false
 		return
 	}
 	if !open {
@@ -155,6 +157,17 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			return
 		}
 		a.mvShown = false
+		portrait := a.portraitActive(w)
+		if a.portraitShowing != portrait {
+			a.portraitShowing = portrait
+			a.lyricAt = -2
+		}
+		if portrait {
+			a.backdropCache = backdropCache{}
+			a.nowPlayingPortrait(c, tr, coverArt, coverTint, w, h)
+			return
+		}
+		a.portraitGlow = portraitGlowCache{}
 		switch {
 		case a.npPane != paneLyrics && a.npPane != paneStage:
 			a.backdrop(c, shown, tint)
@@ -175,7 +188,11 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		}
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
+		body := ui.Column(c.Key("normal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		if !c.Preferences().ReduceMotion {
+			body.Transition(ui.ElementTransition{Duration: 270 * time.Millisecond, Enter: &ui.Motion{Y: 6}})
+		}
+		body.Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
 	})
 }
 
@@ -606,6 +623,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		if wideSize > lyricSize {
 			lyricSize, translationSize = wideSize, wideSize*0.54
 		}
+	}
+	if a.portraitShowing {
+		lyricSize, translationSize, activeAnchor = min(29, max(21, width*.064)), min(16, max(13, width*.035)), .16
 	}
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
