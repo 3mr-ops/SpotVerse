@@ -82,6 +82,7 @@ func (a *app) notePlayed() {
 		return
 	}
 	a.notePlayedFrom()
+	a.confirmHomeResume()
 	// Again if Connect named its artist since.
 	if len(a.played) > 0 && a.played[0].ID == tr.ID && a.played[0].ArtistNames() == tr.ArtistNames() {
 		return
@@ -177,6 +178,7 @@ func (a *app) playCollectionFrom(from spotify.HomeItem, tracks []spotify.Track, 
 		a.queuedFrom = &queued{from: from, freshAlbum: freshAlbum, previousMachine: machineID}
 		a.notePlayedFrom()
 	}
+	a.confirmHomeResume()
 	a.heardAlbumNow(time.Now(), a.pl.Playing() && a.pl.Ready() && !a.isRemote())
 	if a.win != nil {
 		a.win.Invalidate()

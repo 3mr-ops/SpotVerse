@@ -155,6 +155,8 @@ type settings struct {
 	Hotkeys                  map[string]string `json:"hotkeys,omitempty"`
 	GlobalSingleKeyShortcuts bool              `json:"globalSingleKeyShortcuts,omitempty"`
 
+	HomeResume *homeResumeEntry `json:"homeResume,omitempty"`
+
 	path         string // where they were loaded from, and are saved to
 	m2mInstalled bool   // checked at startup or after explicit setup
 }

@@ -285,6 +285,9 @@ func (a *app) gridItems() []spotify.HomeItem {
 			out = append(out, it)
 		}
 	}
+	if item, ok := a.homeResumeItem(); ok {
+		add(item)
+	}
 	for _, played := range [][]spotify.HomeItem{a.playedFrom, a.homeShortcuts} {
 		for _, it := range played {
 			add(it)
@@ -316,9 +319,10 @@ func (a *app) shortcutGrid(c *ui.Context) {
 	var tint ui.Color
 	columns := a.shortcutColumns(c)
 	height := a.homeShortcutHeight()
+	resume, hasResume := a.homeResumeItem()
 	ui.Grid(c).Columns(columns).Gap(8).Children(func() {
 		for i := range items {
-			if t, hovered := a.shortcutTile(c.Key(items[i].ID()), &items[i], height); hovered || i == 0 && tint == (ui.Color{}) {
+			if t, hovered := a.homeShortcutTile(c.Key(items[i].ID()), &items[i], height, hasResume && items[i].ID() == resume.ID()); hovered || i == 0 && tint == (ui.Color{}) {
 				tint = cmp.Or(t, tint)
 			}
 		}
@@ -374,17 +378,33 @@ func (a *app) shortcutColumns(c *ui.Context) int {
 // shortcutTile is a cover and a name, in a row of the grid: it returns the
 // cover's color, once loaded, and whether the pointer is on it.
 func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) (ui.Color, bool) {
+	return a.homeShortcutTile(c, it, height, false)
+}
+
+func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float32, resume bool) (ui.Color, bool) {
 	name := itemName(it)
-	b := ui.ButtonBase(c).Height(height).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(name)
+	playing := a.homeCollectionPlaying(it)
+	jumpBack := resume && !playing
+	label := name
+	if jumpBack {
+		label = l10n.T("Jump back in") + " · " + name
+	}
+	b := ui.ButtonBase(c).Height(height).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
 	hovered := b.Hovered()
 	var tint ui.Color
 	b.Children(func() {
 		ui.Box(c).Size(height, height).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
 			tint = a.itemArt(c, it, 120, 6)
 		})
-		playing := a.homeCollectionPlaying(it)
-		a.shortcutTitle(c, name, height, tint, hovered, playing)
-		if !playing && hovered {
+		if jumpBack {
+			ui.Column(c.Key("resume-label")).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
+				a.shortcutTitleLines(c, name, height, tint, hovered, false, 1)
+				ui.Text(c, l10n.T("Jump back in")).FontSize(11).FontWeight(600).TextColor(a.pal.muted).SingleLine().MinWidth(0)
+			})
+		} else {
+			a.shortcutTitle(c, name, height, tint, hovered, playing)
+		}
+		if !playing && hovered && !jumpBack {
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
 		}
 	})
@@ -437,6 +457,10 @@ func (a *app) homePlayingBars(c *ui.Context) {
 		})
 }
 func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered, playing bool) {
+	a.shortcutTitleLines(c, name, height, tint, hovered, playing, 2)
+}
+
+func (a *app) shortcutTitleLines(c *ui.Context, name string, height float32, tint ui.Color, hovered, playing bool, maxLines int) {
 	title, flag := shortcutFlag(name)
 	p := a.pal
 	tint = cmp.Or(tint, p.accent)
@@ -453,7 +477,7 @@ func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.
 		tintAmount = 0
 	}
 	row.Children(func() {
-		text := ui.Text(c.Key("label"), title).FontSize(size).FontWeight(weight).MaxLines(2).LineHeight(1.18).
+		text := ui.Text(c.Key("label"), title).FontSize(size).FontWeight(weight).MaxLines(maxLines).LineHeight(1.18).
 			TextColor(p.text.Mix(tint, tintAmount)).Direction(lyricDirection(title)).Shrink(1).MinWidth(0)
 		if !c.Preferences().HighContrast {
 			glow := text.AnimateTo("hover-glow", b2f(hovered), ui.Animation{Duration: 150 * time.Millisecond})
