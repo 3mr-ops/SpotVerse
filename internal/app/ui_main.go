@@ -33,7 +33,12 @@ func appFont() string {
 
 func (a *app) view(c *ui.Context) {
 	a.sidebarViewport, _ = c.Size()
-	sidebarAnimating := a.animateSidebar(c)
+	materialShell := a.materialShell()
+	sidebarAnimating := false
+	if !materialShell {
+		a.materialLibraryOpen = false
+		sidebarAnimating = a.animateSidebar(c)
+	}
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	customTheme := selectedAppTheme(a.settings.AppTheme)
@@ -97,24 +102,26 @@ func (a *app) view(c *ui.Context) {
 				// trackList), so it shows again as it was.
 				return
 			}
-			side := ui.Column(c).Width(a.sidebarSize()).Clip()
-			if glassOn && !sidebarAnimating {
-				material := a.liquidGlass(p.sidebar)
-				material.Tint = p.sidebar.Alpha(0.46)
-				side.Material(material)
-			} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
-				side.Background(p.sidebar)
-			}
-			side.Children(func() {
-				content := ui.Column(c.Key(a.settings.SidebarCollapsed)).Grow(1).MinHeight(0)
-				if !c.Preferences().ReduceMotion {
-					content.Transition(ui.ElementTransition{
-						Animation: &ui.Animation{Duration: 120 * time.Millisecond},
-						Enter:     &ui.Motion{Opacity: 0.7},
-					})
+			if !materialShell {
+				side := ui.Column(c).Width(a.sidebarSize()).Clip()
+				if glassOn && !sidebarAnimating {
+					material := a.liquidGlass(p.sidebar)
+					material.Tint = p.sidebar.Alpha(0.46)
+					side.Material(material)
+				} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
+					side.Background(p.sidebar)
 				}
-				content.Children(func() { a.sidebar(c) })
-			})
+				side.Children(func() {
+					content := ui.Column(c.Key(a.settings.SidebarCollapsed)).Grow(1).MinHeight(0)
+					if !c.Preferences().ReduceMotion {
+						content.Transition(ui.ElementTransition{
+							Animation: &ui.Animation{Duration: 120 * time.Millisecond},
+							Enter:     &ui.Motion{Opacity: 0.7},
+						})
+					}
+					content.Children(func() { a.sidebar(c) })
+				})
+			}
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
@@ -144,9 +151,15 @@ func (a *app) view(c *ui.Context) {
 				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
-				a.pageTop(c)
+				if materialShell {
+					a.materialCommandBar(c)
+				} else {
+					a.pageTop(c)
+				}
 				a.playerBar(c)
-				a.sidebarResizer(c)
+				if !materialShell {
+					a.sidebarResizer(c)
+				}
 			})
 		})
 		a.nowPlayingLayer(c, npOpen, npSettled)
@@ -229,7 +242,7 @@ func (a *app) shortcuts(c *ui.Context) {
 func (a *app) focusSearch() {
 	a.nowPlaying = false
 	a.searchFocus = true
-	if a.settings.SidebarCollapsed {
+	if a.settings.SidebarCollapsed && !a.materialShell() {
 		a.settings.SidebarCollapsed = false
 		a.settings.save()
 	}
@@ -247,6 +260,7 @@ func (a *app) filterable(pl *spotify.Playlist) bool {
 // go opens a page, remembering the one before for the back button. The
 // page open already is shown too, from under Now Playing.
 func (a *app) open(r route) {
+	a.materialLibraryOpen = false
 	a.nowPlaying = false
 	if r == a.route {
 		return
@@ -415,25 +429,11 @@ func (a *app) sidebar(c *ui.Context) {
 		}
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
-			a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
-			a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
-			a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
-			a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
-			a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
-			a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
-			if a.searched != "" {
-				a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
-			}
-			if shazam.CanRecord {
-				a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
-			}
+			a.browseDestinations(c)
 			if !a.settings.SidebarCollapsed && (len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0) {
 				a.sidebarLibraryControls(c)
 			}
-			a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
-			a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
-			a.sidebarGroup("artists", func() { a.followedArtists(c) })
+			a.libraryGroups(c)
 		})
 
 		if a.settings.SidebarCollapsed {
@@ -454,6 +454,28 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
+func (a *app) browseDestinations(c *ui.Context) {
+	a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
+	a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
+	a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
+	a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
+	a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
+	a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
+	a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
+	if a.searched != "" {
+		a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
+	}
+	if shazam.CanRecord {
+		a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
+	}
+}
+
+func (a *app) libraryGroups(c *ui.Context) {
+	a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
+	a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
+	a.sidebarGroup("artists", func() { a.followedArtists(c) })
+}
+
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	id := map[pageKind]string{pageDaily: "daily", pageCharts: "charts", pageBrowse: "browse", pageRecent: "recent", pageListen: "song-id"}[r.page]
 	if id != "" && slices.Contains(a.settings.HiddenSidebar, id) {
@@ -465,7 +487,10 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	if p.identity != nil {
 		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
 	}
-	if a.settings.SidebarCollapsed {
+	wide := a.materialShell()
+	if wide {
+		b.Grow(1).MinWidth(0).Height(38).PaddingX(7).Gap(6).Justify(ui.Center)
+	} else if a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center)
 	}
 	if id != "" {
@@ -502,8 +527,11 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 	b.Children(func() {
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
-		if !a.settings.SidebarCollapsed {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
+		if wide || !a.settings.SidebarCollapsed {
+			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
+			if wide {
+				text.FontSize(12).SingleLine().MinWidth(0)
+			}
 		}
 	})
 	if b.Clicked() {
@@ -524,6 +552,9 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
 		top += topEdgePad
+	}
+	if a.materialShell() {
+		top += materialNavigationHeight
 	}
 	return top, playerBarHeight
 }

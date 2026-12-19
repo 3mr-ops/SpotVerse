@@ -78,7 +78,7 @@ func playlistSidebarNote(pl *spotify.Playlist) string {
 
 func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context)) ui.Element {
 	mode := a.libraryView()
-	collapsed := a.settings.SidebarCollapsed
+	collapsed := (a.settings.SidebarCollapsed && !a.materialShell())
 	grid := mode.grid()
 	b := ui.ButtonBase(c.Key(key)).Radius(9).FocusRing(false).Label(name)
 	switch {
@@ -246,7 +246,7 @@ func (a *app) sidebarArtists() []spotify.ArtistCard {
 }
 
 func (a *app) sidebarLibraryFilter() string {
-	if a.settings.SidebarCollapsed {
+	if a.settings.SidebarCollapsed && !a.materialShell() {
 		return ""
 	}
 	return searchText(a.libraryFilter)

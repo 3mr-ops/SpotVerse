@@ -565,7 +565,12 @@ func (a *app) accountRow(c *ui.Context) {
 func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	pop := popoverColors(a.pal.dark)
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
-		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
+		if a.materialShell() {
+			panel.AttachTo(row, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(6, 0, 0, 0)
+		} else {
+			panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0)
+		}
+		panel.Padding(5).Gap(1).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("Account")).TransformOrigin(0.5, 1).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
@@ -696,7 +701,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 		return
 	}
 	p := a.pal
-	if !a.settings.SidebarCollapsed {
+	if !a.settings.SidebarCollapsed || a.materialShell() {
 		ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 4, 6, 10).Children(func() {
 			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
 			if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, l10n.T("New Playlist")).Clicked() {
@@ -704,7 +709,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 			}
 		})
 	}
-	if a.libraryView().grid() && !a.settings.SidebarCollapsed {
+	if a.libraryView().grid() && (!a.settings.SidebarCollapsed || a.materialShell()) {
 		ui.Grid(c.Key(title + "-grid")).Columns(2).Gap(6).Children(func() {
 			for i := range lists {
 				a.myPlaylist(c, &lists[i], mine)
