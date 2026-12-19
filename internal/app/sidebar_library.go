@@ -83,7 +83,7 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	b := ui.ButtonBase(c.Key(key)).Radius(9).FocusRing(false).Label(name)
 	switch {
 	case collapsed:
-		b.Height(34).Center().Tooltip(name)
+		b.Height(34).Center().FocusRing(true).Tooltip(name)
 	case grid:
 		b.Column().Padding(5).Gap(5).AlignItems(ui.Stretch)
 	case mode == libraryText:
@@ -164,6 +164,7 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 		search := toggleIconButton(c.Key("library-search"), iconSearch, 15, p.muted, label, a.librarySearchOpen)
 		if search.Clicked() {
 			a.librarySearchOpen = !a.librarySearchOpen
+			a.librarySearchFocus = a.librarySearchOpen
 			if !a.librarySearchOpen {
 				a.libraryFilter = ""
 			}
@@ -213,8 +214,12 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 	})
 	if a.librarySearchOpen {
 		label := l10n.T("Search your library")
-		ui.SearchField(c.Key("library-filter"), &a.libraryFilter).
-			Label(label).Placeholder(label).AutoFocus().Height(30).Radius(8).Margin(1, 4, 4, 4)
+		field := ui.SearchField(c.Key("library-filter"), &a.libraryFilter).
+			Label(label).Placeholder(label).Height(30).Radius(8).Margin(1, 4, 4, 4).Bind(&a.librarySearchBox)
+		if a.librarySearchFocus {
+			field.Focus()
+			a.librarySearchFocus = false
+		}
 	}
 }
 

@@ -83,13 +83,16 @@ func (a *app) sidebarResizer(c *ui.Context) {
 }
 
 func (a *app) sidebarMenu(m *ui.Menu) {
-	label := l10n.T("Collapse sidebar")
-	if a.settings.SidebarCollapsed {
-		label = l10n.T("Expand sidebar")
-	}
-	if m.Item(label).Icon(menuIcon(iconSidebar)).Chosen() {
-		a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
-		a.changed()
+	// The wide Material app has a library drawer, not a resizable sidebar.
+	if !a.materialShell() {
+		label := l10n.T("Collapse sidebar")
+		if a.settings.SidebarCollapsed {
+			label = l10n.T("Expand sidebar")
+		}
+		if m.Item(label).Icon(menuIcon(iconSidebar)).Chosen() {
+			a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
+			a.changed()
+		}
 	}
 	for _, entry := range []struct{ key, name string }{
 		{"daily", "Daily picks"}, {"charts", "Charts"}, {"browse", "Browse"},

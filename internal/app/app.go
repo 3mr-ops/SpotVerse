@@ -267,24 +267,29 @@ type app struct {
 	sidebarWidthTarget    float32
 	sidebarWidthStart     time.Time
 
-	sidebarSizing     bool
-	libraryMenuOpen   bool
-	librarySearchOpen bool
-	libraryFilter     string
-	libraryAdded      map[string]string
-	shortcutSizing    bool
-	miniQueueList     ui.ListState
-	miniLyricsList    ui.ListState
-	miniLyricsTrack   string
-	miniLyricsAt      int
-	lyricsFull        bool
-	npArt             *artwork   // the cover whose colors Now Playing shows
-	npCoverState      coverState // the cover of Now Playing, as it is tilted and flicked
-	sig               playerSig
-	dockSig           string // what the Dock's menu was last set for
-	thumbSig          string // what the taskbar preview's buttons were last set for
-	thumbDark         bool   // whether the taskbar, and so its previews, is dark
-	quitting          bool
+	sidebarToggleBox     ui.Handle
+	sidebarRailBox       ui.Handle
+	librarySearchBox     ui.Handle
+	sidebarToggleRestore bool
+	librarySearchFocus   bool
+	sidebarSizing        bool
+	libraryMenuOpen      bool
+	librarySearchOpen    bool
+	libraryFilter        string
+	libraryAdded         map[string]string
+	shortcutSizing       bool
+	miniQueueList        ui.ListState
+	miniLyricsList       ui.ListState
+	miniLyricsTrack      string
+	miniLyricsAt         int
+	lyricsFull           bool
+	npArt                *artwork   // the cover whose colors Now Playing shows
+	npCoverState         coverState // the cover of Now Playing, as it is tilted and flicked
+	sig                  playerSig
+	dockSig              string // what the Dock's menu was last set for
+	thumbSig             string // what the taskbar preview's buttons were last set for
+	thumbDark            bool   // whether the taskbar, and so its previews, is dark
+	quitting             bool
 
 	// How the music video shows (mvInCover, mvTheater, mvFullScreen), and
 	// the way it showed before full screen, which leaving it goes back to.

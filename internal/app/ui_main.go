@@ -77,7 +77,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !a.hasLocalHotkey("Space") {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c, materialShell) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -412,6 +412,9 @@ func (a *app) goForward() {
 
 func (a *app) sidebar(c *ui.Context) {
 	p := a.pal
+	// Keep all parts of an animated sidebar in the mode this pass began
+	// with, even when a button changes the setting mid-build.
+	collapsed := a.settings.SidebarCollapsed
 	// Under the window buttons where they sit over the sidebar, as the
 	// traffic lights do; elsewhere, as close to the top as to the sides.
 	const toggleHeight = 32
@@ -422,30 +425,28 @@ func (a *app) sidebar(c *ui.Context) {
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
 	padding := float32(14)
-	if a.settings.SidebarCollapsed {
+	if collapsed {
 		padding = 8
 	}
-	ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu()).Children(func() {
-		toggleLabel := l10n.T("Collapse sidebar")
-		if a.settings.SidebarCollapsed {
-			toggleLabel = l10n.T("Expand sidebar")
-		}
-		align := ui.End
-		if a.settings.SidebarCollapsed {
-			align = ui.Center
-		}
-		toggle := func() {
-			if iconButton(c.Key("toggle-sidebar"), iconSidebar, 17, p.muted, toggleLabel).Size(toggleHeight, toggleHeight).AlignSelf(align).Shrink(0).Clicked() {
-				a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
-				a.changed()
-			}
-		}
+	column := ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
+	if collapsed {
+		column.Bind(&a.sidebarRailBox)
+	}
+	column.Children(func() {
 		// The search field.
-		if a.settings.SidebarCollapsed {
-			toggle()
-			if iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, l10n.T("Search")).AlignSelf(ui.Center).Clicked() {
-				a.settings.SidebarCollapsed = false
-				a.changed()
+		if collapsed {
+			a.sidebarDisclosure(c.Key("toggle-sidebar"))
+			search := l10n.T("Search")
+			if iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, search).AlignSelf(ui.Center).FocusRing(true).Tooltip(search).Clicked() {
+				a.focusSearch()
+			}
+			if a.sidebarHasLibrary() {
+				label := l10n.T("Search your library")
+				if iconButton(c.Key("open-library"), iconQueue, 17, p.muted, label).AlignSelf(ui.Center).FocusRing(true).Tooltip(label).Clicked() {
+					a.settings.SidebarCollapsed = false
+					a.librarySearchOpen, a.librarySearchFocus = true, true
+					a.changed()
+				}
 			}
 		} else {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
@@ -464,19 +465,19 @@ func (a *app) sidebar(c *ui.Context) {
 					a.sidebarSearchInput(c)
 				})
 				a.suggest(c, field, focused)
-				toggle()
+				a.sidebarDisclosure(c.Key("toggle-sidebar"))
 			})
 		}
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
 			a.browseDestinations(c)
-			if !a.settings.SidebarCollapsed && (len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0) {
+			if !collapsed && a.sidebarHasLibrary() {
 				a.sidebarLibraryControls(c)
 			}
 			a.libraryGroups(c)
 		})
 
-		if a.settings.SidebarCollapsed {
+		if collapsed {
 			if iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center).Clicked() {
 				a.openSettings()
 			}
@@ -532,7 +533,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	if wide {
 		b.Grow(1).MinWidth(0).Height(38).PaddingX(7).Gap(6).Justify(ui.Center)
 	} else if a.settings.SidebarCollapsed {
-		b.PaddingX(0).Justify(ui.Center)
+		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
 	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
