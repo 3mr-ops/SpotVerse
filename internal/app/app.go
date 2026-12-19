@@ -208,6 +208,7 @@ type app struct {
 	verticalPlayer  verticalPlayerSize
 	lyricScroll     ui.ScrollState
 	lyricGlide      lyricGlide
+	lyricsFind      lyricsFindState
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows

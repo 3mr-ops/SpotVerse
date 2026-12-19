@@ -53,6 +53,9 @@ func (a *app) view(c *ui.Context) {
 	t.IconPack = a.settings.IconPack
 	c.SetTheme(&t)
 
+	if a.lyricsFind.open && !a.lyricsFindAvailable(c) {
+		a.lyricsFind = lyricsFindState{}
+	}
 	a.shortcuts(c)
 
 	if c.Vibrancy() && customTheme == nil {
@@ -64,7 +67,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.lyricsFind.open && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -217,6 +220,9 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.focusSearch)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
+		if a.showLyricsFind(c) {
+			return
+		}
 		if !a.nowPlaying && a.route.page == pagePlaylist && a.filterable(a.playlists[a.route.playlist]) {
 			a.filterOpen = true
 			a.filterBox.Focus(c)
@@ -225,7 +231,14 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.focusSearch()
 	})
 	if a.nowPlaying {
-		c.OnShortcut(0, ui.KeyEscape, a.npEscape)
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.lyricsFind.open {
+				a.lyricsFind.open = false
+				a.lyricsFind.button.Focus(c)
+				return
+			}
+			a.npEscape()
+		})
 		c.OnShortcut(0, ui.KeyF11, func() {
 			if !a.theater() {
 				a.toggleLyricsFullScreen()

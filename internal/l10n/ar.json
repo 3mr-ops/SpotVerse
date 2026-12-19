@@ -1,6 +1,11 @@
 {
   "Undo last queue move": "تراجع عن آخر نقل في قائمة التشغيل",
   "In your library": "ضمن مكتبتك",
+  "Find in lyrics": "بحث في الكلمات",
+  "Search these lyrics": "ابحث في كلمات الأغنية",
+  "No matching lyrics": "لا توجد كلمات مطابقة",
+  "Previous lyric results": "نتائج الكلمات السابقة",
+  "Next lyric results": "نتائج الكلمات التالية",
   "Listening Console": "لوحة الاستماع",
   "Nothing is playing": "لا يوجد شيء قيد التشغيل",
   "Could not copy link": "تعذّر نسخ الرابط",
