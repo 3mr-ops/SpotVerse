@@ -202,7 +202,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		switch a.settings.LyricsVisualizer {
 		case "", "album", "bars", "artwork-wash":
 			style = ""
-		case "turntable", "spectrum", "cassette", "vinyl", "disc", sleeveMode:
+		case "turntable", "spectrum", "cassette", "vinyl", "disc", sleeveMode, prismMode:
 			style = a.settings.LyricsVisualizer
 		}
 	}
@@ -261,7 +261,9 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 			box.Background(white.Alpha(0.08))
 		}
 		box.Children(func() {
-			if style == sleeveMode {
+			if style == prismMode {
+				nowPlayingPrism(c, art, size, in)
+			} else if style == sleeveMode {
 				nowPlayingSleeve(c, art, size, in, tr.Album.Name)
 			} else {
 				a.styledCover(c, style, bitmap(art), size, in, true)
