@@ -144,7 +144,7 @@ func (a *app) artistGuestTrackRows(c *ui.Context, pg *spotify.ArtistPage) {
 			label = l10n.T("Retry")
 		}
 		ui.Row(c).Justify(ui.Start).Margin(8, 0).Children(func() {
-			if ui.Button(c.Key("load-guest-tracks"), label).Disabled(coolingDown).Clicked() {
+			if motionButton(c.Key("load-guest-tracks"), label).Disabled(coolingDown).Clicked() {
 				pg.GuestTracksNearEnd = true
 				a.loadGuestTracks(pg)
 			}

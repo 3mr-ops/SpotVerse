@@ -329,8 +329,13 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 					if orig != nil {
 						list = tracksAt(pl.Tracks, orig)
 					}
-					if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
-						a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
+					active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
+					if playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent).Clicked() {
+						if active {
+							a.pl.TogglePlay()
+						} else {
+							a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
+						}
 					}
 					a.shuffleSwitch(c)
 					if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
@@ -691,7 +696,7 @@ func (a *app) searchPage(c *ui.Context) {
 					if a.songsOpen {
 						label = l10n.T("Show less")
 					}
-					if ui.Button(c.Key("songs"), label).Clicked() {
+					if motionButton(c.Key("songs"), label).Clicked() {
 						a.songsOpen = !a.songsOpen
 					}
 				}

@@ -8,6 +8,67 @@ import (
 	"vinyl/internal/l10n"
 )
 
+const settingsPreviewSettle = 240 * time.Millisecond
+
+type settingsPreviewMotion struct {
+	started, clickedUntil, settling, resumed time.Time
+	released                                 time.Duration
+	releaseWeight, resumeWeight              float32
+}
+
+type settingsPreviewFrame struct {
+	elapsed time.Duration
+	weight  float32
+	redraw  bool
+}
+
+func (m settingsPreviewMotion) activeWeight(now time.Time) float32 {
+	if m.resumed.IsZero() {
+		return 1
+	}
+	t := coverPreviewEase(float32(now.Sub(m.resumed)) / float32(settingsPreviewSettle))
+	return m.resumeWeight + (1-m.resumeWeight)*t
+}
+
+func (m *settingsPreviewMotion) frame(now time.Time, hover, still bool) settingsPreviewFrame {
+	if still {
+		*m = settingsPreviewMotion{}
+		return settingsPreviewFrame{}
+	}
+	if hover || now.Before(m.clickedUntil) {
+		if m.started.IsZero() {
+			m.started = now
+		} else if !m.settling.IsZero() {
+			// Resume the frozen phase and fade from its current weight on a quick re-entry.
+			progress := coverPreviewEase(float32(now.Sub(m.settling)) / float32(settingsPreviewSettle))
+			m.resumed, m.resumeWeight = now, m.releaseWeight*(1-progress)
+			m.started = now.Add(-m.released)
+		}
+		m.settling = time.Time{}
+		return settingsPreviewFrame{elapsed: now.Sub(m.started), weight: m.activeWeight(now), redraw: true}
+	}
+	if m.started.IsZero() {
+		return settingsPreviewFrame{}
+	}
+	if m.settling.IsZero() {
+		m.settling = now
+		m.released = max(0, now.Sub(m.started))
+		m.releaseWeight = m.activeWeight(now)
+	}
+	progress := coverPreviewEase(float32(now.Sub(m.settling)) / float32(settingsPreviewSettle))
+	if progress >= 1 {
+		*m = settingsPreviewMotion{}
+		return settingsPreviewFrame{}
+	}
+	return settingsPreviewFrame{elapsed: m.released, weight: m.releaseWeight * (1 - progress), redraw: true}
+}
+
+func (f settingsPreviewFrame) sweep() float32 {
+	// Start at the idle sample with zero velocity and reverse gently rather than wrapping.
+	phase := 2 * math.Pi * f.elapsed.Seconds() / 4
+	return float32(0.5-0.5*math.Cos(phase)) * f.weight
+}
+
 // settingsEffectPreview uses the same effects as playback without starting
 // a song. Hover plays the sample; an idle panel costs no animation frames.
 func (a *app) settingsEffectPreview(c *ui.Context, effect string) {
@@ -19,18 +80,17 @@ func (a *app) settingsEffectPreview(c *ui.Context, effect string) {
 	}
 	sample := ui.ButtonBase(c).Label(label).Size(146, 57).Shrink(0).Radius(8).Clip().Background(p.sidebar).
 		Tooltip(l10n.T("Click or hover to preview"))
-	reduced := c.Preferences().ReduceMotion
-	if sample.Clicked() && !reduced {
-		a.settingsPreview, a.settingsPreviewUntil = effect, now.Add(5*time.Second)
+	index := 0
+	if effect == "fog" {
+		index = 1
+	}
+	motion := &a.settingsPreviews[index]
+	still := c.Preferences().ReduceMotion || (effect == "fog" && a.settings.FogSpeed <= 0)
+	if sample.Clicked() && !still {
+		motion.clickedUntil = now.Add(5 * time.Second)
+		a.settingsPreviews[1-index].clickedUntil = time.Time{}
 	}
 	hovered := sample.Hovered()
-	limit := time.Time{}
-	if a.settingsPreview == effect {
-		limit = a.settingsPreviewUntil
-	}
-	animating := func(at time.Time) bool {
-		return !reduced && (hovered || at.Before(limit))
-	}
 	pal := tintPalette(p.accent)
 	pal.c2, pal.c3 = p.accent.Mix(ui.Hex("#B23CB4"), .60), p.accent.Mix(ui.Hex("#558CFC"), .60)
 	if art := a.npArt; art != nil && art.pal != nil {
@@ -38,41 +98,36 @@ func (a *app) settingsEffectPreview(c *ui.Context, effect string) {
 	}
 	switch effect {
 	case "trail":
-		var wisps [smokeWisps]smokeWisp
+		var wisps, restingWisps [smokeWisps]smokeWisp
 		sample.Draw(func(draw *ui.Painter, r ui.Rect) {
-			live := animating(draw.Now())
-			at := .63
-			if live {
-				at = .2 + .75*math.Mod(draw.Now().Sub(now.Truncate(5*time.Second)).Seconds(), 5)/5
-			}
+			f := motion.frame(draw.Now(), hovered, still)
+			at := .63 + .27*f.sweep()
 			line := ui.Rect{X: r.X + 10, Y: r.Y + r.H*.67, W: r.W - 20, H: 4}
 			draw.Fill(line, p.text.Alpha(.28), 2)
 			played := line
-			played.W *= float32(at)
+			played.W *= at
 			draw.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true, From: p.accent.Alpha(.30), To: p.accent}, 2)
 			head, cy := line.X+played.W, line.Y+2
-			t := now
-			if live {
-				t = draw.Now()
+			// Fixed rest phase ensures changing a setting or repainting elsewhere doesn't move the sample.
+			rest := time.Unix(1, 770_000_000)
+			if f.weight < 1 {
+				drawSmoke(draw, &restingWisps, head, cy, rest, .45, p.accent, 1-f.weight)
 			}
-			drawSmoke(draw, &wisps, head, cy, t, .45, p.accent, 1)
+			if f.weight > 0 {
+				drawSmoke(draw, &wisps, head, cy, rest.Add(f.elapsed), .45, p.accent, f.weight)
+			}
 			draw.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, 12, 3, p.accent)
 			draw.Fill(ui.Rect{X: head - 2.5, Y: cy - 2.5, W: 5, H: 5}, white.Mix(p.accent, .15), 2.5)
-			if live {
+			if f.redraw {
 				draw.After(time.Second / 24)
 			}
 		})
 	case "fog":
 		pace := float32(a.settings.FogSpeed)
-
 		sample.Draw(func(draw *ui.Painter, r ui.Rect) {
-			live := pace > 0 && animating(draw.Now())
-			drift := float32(1.7)
-			if live {
-				drift = float32(draw.Now().Sub(now.Truncate(time.Hour)).Seconds()) * pace
-			}
-			drawFogWithRadius(draw, r, pal, drift, .38, false, 8)
-			if live {
+			f := motion.frame(draw.Now(), hovered, still)
+			drawFogWithRadius(draw, r, pal, 1.7+pace*3*f.sweep(), .38, false, 8)
+			if f.redraw {
 				draw.After(time.Second / 24)
 			}
 		})

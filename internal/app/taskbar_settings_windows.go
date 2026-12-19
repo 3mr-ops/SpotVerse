@@ -287,7 +287,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				if s.TaskbarDisplay == id {
 					title += " ✓"
 				}
-				if ui.Button(c.Key("monitor-"+id), title).Clicked() {
+				if motionButton(c.Key("monitor-"+id), title).Clicked() {
 					s.TaskbarDisplay = id
 					a.changed()
 					a.syncTaskbarWidget()

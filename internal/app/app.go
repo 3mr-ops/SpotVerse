@@ -54,20 +54,19 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	coverPreview         listCoverPreview
-	win                  *mygo.Window
-	notch                *notch
-	desk                 *desk      // the desktop lyrics, where they can be had
-	tray                 *mygo.Tray // the icon in the notification area, where there is one
-	art                  *artCache
-	pl                   *player.Player
-	pal                  palette
-	settingsSection      settingsSection
-	settingsGroup        string
-	settingsColorOpen    bool
-	settingsPreview      string
-	settingsPreviewUntil time.Time
-	settingsTabMoved     bool
+	coverPreview      listCoverPreview
+	win               *mygo.Window
+	notch             *notch
+	desk              *desk      // the desktop lyrics, where they can be had
+	tray              *mygo.Tray // the icon in the notification area, where there is one
+	art               *artCache
+	pl                *player.Player
+	pal               palette
+	settingsSection   settingsSection
+	settingsGroup     string
+	settingsColorOpen bool
+	settingsPreviews  [2]settingsPreviewMotion
+	settingsTabMoved  bool
 
 	route   route
 	history []route
@@ -173,6 +172,7 @@ type app struct {
 	searchErr        string
 	searchBox        ui.Handle
 	searchFocus      bool
+	searchHistory    []string
 	searchGeneration uint64
 	suggestions      searchSuggestions
 	streamDetails    map[string]spotify.TrackRowInfo
@@ -450,7 +450,7 @@ func Run(translationAssets fs.FS) error {
 	defer a.syncSpectrum(false)
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
 	mygo.App.SetName("Vinyl Lyrics")
-	mygo.App.SetVersion("1.1.0")
+	mygo.App.SetVersion("1.2.0")
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {
@@ -515,6 +515,7 @@ func Run(translationAssets fs.FS) error {
 		a.serveScripts()
 		a.applyHotkeys()
 		a.played, a.playedFrom = loadPlayed()
+		a.searchHistory = loadSearchHistory()
 		a.volume = a.settings.Volume
 		a.syncLocalVolume(a.volume)
 		a.pl.SetVolume(a.volume)

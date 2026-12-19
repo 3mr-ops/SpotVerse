@@ -236,7 +236,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					row(l10n.T("Not signed in"), l10n.T("Sign in to Spotify to listen. Free accounts can play full songs too. [2]"), func() {
 						// In the main window already, which the login
 						// window opens over.
-						if ui.PrimaryButton(c.Key("login"), l10n.T("Sign in")).Clicked() {
+						if motionPrimaryButton(c.Key("login"), l10n.T("Sign in")).Clicked() {
 							a.openLogin()
 						}
 					})
@@ -244,7 +244,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				if query != "" {
 					row(l10n.T("Sign out"), "", func() {
-						if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+						if motionButton(c.Key("logout"), l10n.T("Sign out")).Clicked() {
 							a.signOut()
 						}
 					})
@@ -257,7 +257,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
 						ui.Text(c, cmp.Or(prof.Email, l10n.T("Signed in to Spotify"))).FontSize(12).TextColor(settingsSecondary)
 					})
-					if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+					if motionButton(c.Key("logout"), l10n.T("Sign out")).Clicked() {
 						a.signOut()
 					}
 				})
@@ -373,7 +373,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						if a.settingsColorOpen {
 							label = l10n.T("Done")
 						}
-						if ui.Button(c.Key("toggle-custom-color"), label).Clicked() {
+						if motionButton(c.Key("toggle-custom-color"), label).Clicked() {
 							a.settingsColorOpen = !a.settingsColorOpen
 						}
 					})
@@ -390,7 +390,7 @@ func (a *app) settingsPage(c *ui.Context) {
 							s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
 							a.changed()
 						}
-						if ui.Button(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
+						if motionButton(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
 							s.CustomThemeColor = ""
 							a.changed()
 						}
@@ -411,7 +411,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 				})
 				row(l10n.T("Restore sidebar items"), "", func() {
-					if ui.Button(c.Key("restore-sidebar"), l10n.T("Restore sidebar items")).Disabled(len(s.HiddenSidebar) == 0).Clicked() {
+					if motionButton(c.Key("restore-sidebar"), l10n.T("Restore sidebar items")).Disabled(len(s.HiddenSidebar) == 0).Clicked() {
 						s.HiddenSidebar = nil
 						a.changed()
 					}
@@ -593,7 +593,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						if a.settingsGroup == "network" {
 							label = l10n.T("Done")
 						}
-						if ui.Button(c.Key("show-network"), label).Label(l10n.T("Network proxy settings")).Clicked() {
+						if motionButton(c.Key("show-network"), label).Label(l10n.T("Network proxy settings")).Clicked() {
 							if a.settingsGroup == "network" {
 								a.settingsGroup = ""
 							} else {
@@ -680,7 +680,7 @@ func (a *app) settingsPage(c *ui.Context) {
 							a.eqGraph(c)
 						}
 						row(l10n.T("Reset"), "", func() {
-							if ui.Button(c.Key("eq-reset"), l10n.T("Reset")).Clicked() {
+							if motionButton(c.Key("eq-reset"), l10n.T("Reset")).Clicked() {
 								s.EQGains = [6]float64{}
 								a.applyEqualizer()
 								a.changed()
@@ -726,21 +726,21 @@ func (a *app) settingsPage(c *ui.Context) {
 				})
 				if cache := a.partCache(); cache != nil {
 					row(l10n.T("Cache location"), cmp.Or(a.cacheDirErr, cache.Dir()), func() {
-						if s.CacheDir != "" && ui.Button(c.Key("cache-dir-default"), l10n.T("Reset to default")).Clicked() {
+						if s.CacheDir != "" && motionButton(c.Key("cache-dir-default"), l10n.T("Reset to default")).Clicked() {
 							a.moveCache("")
 						}
-						if ui.Button(c.Key("cache-dir"), l10n.T("Change…")).Clicked() {
+						if motionButton(c.Key("cache-dir"), l10n.T("Change…")).Clicked() {
 							a.chooseCacheDir()
 						}
 					})
 				}
 				row(l10n.T("Clear cache"), l10n.T("Delete all locally cached songs"), func() {
-					if ui.Button(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
+					if motionButton(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
 						a.clearCache()
 					}
 				})
 				row(l10n.T("Clear listening stats"), l10n.T("Delete the plays noted on this computer and start the stats again"), func() {
-					if ui.Button(c.Key("clear-plays"), l10n.T("Clear")).Clicked() {
+					if motionButton(c.Key("clear-plays"), l10n.T("Clear")).Clicked() {
 						a.forgetPlays()
 					}
 				})
@@ -765,7 +765,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius"} {
 						label := l10n.T(key)
 						row(label, "", func() {
-							if ui.Button(c.Key(key), l10n.T("Open")).Clicked() {
+							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
 								a.settingsQuery = ""
 								a.openTaskbarSettings()
 							}

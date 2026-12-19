@@ -207,7 +207,7 @@ func noteLines(md string, max int) []string {
 }
 
 // appVersion is the user-facing release label.
-func appVersion() string { return "1.1 Official" }
+func appVersion() string { return "1.2 Official" }
 
 // aboutRows are the settings' 关于: the version, and updating. row is the
 // settings' row: a label, what it says below it, and its control.
@@ -227,7 +227,7 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 		})
 	case u.stage == updateAvailable:
 		row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". MySpotify will restart during the update."), func() {
-			if ui.PrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
+			if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
 				a.installUpdate()
 			}
 		})
@@ -244,7 +244,7 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 		})
 	case u.stage == updateReady:
 		row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart MySpotify to use it"), func() {
-			if ui.PrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
+			if motionPrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
 				u.relaunch()
 			}
 		})
@@ -263,7 +263,7 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 			if u.stage == updateChecking {
 				label = l10n.T("Checking…")
 			}
-			if ui.Button(c.Key("check-update"), label).Disabled(u.stage == updateChecking).Clicked() {
+			if motionButton(c.Key("check-update"), label).Disabled(u.stage == updateChecking).Clicked() {
 				a.checkUpdate(true)
 			}
 		})

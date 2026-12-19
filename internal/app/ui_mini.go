@@ -449,7 +449,7 @@ func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 				}
 				if control.value == &position {
 					center := l10n.T("Center taskbar player")
-					if ui.Button(c.Key("center-position"), l10n.T("Center")).Label(center).Tooltip(center).
+					if motionButton(c.Key("center-position"), l10n.T("Center")).Label(center).Tooltip(center).
 						Shrink(0).MinHeight(26).FontSize(11).AccessSelected(position == 50).Clicked() {
 						position = 50
 						s.TaskbarFullPosition = &position

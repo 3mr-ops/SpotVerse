@@ -383,16 +383,7 @@ func (a *app) sidebar(c *ui.Context) {
 				}
 				field.Children(func() {
 					ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
-					in := ui.TextInputBase(c.Key("search"), &a.query).Bind(&a.searchBox).Grow(1).
-						Placeholder(l10n.T("Search songs and artists")).FontSize(13).Label(l10n.T("Search"))
-					if a.searchFocus {
-						in.Focus()
-						a.searchFocus = false
-					}
-					if in.Submitted() && strings.TrimSpace(a.query) != "" {
-						a.suggestions.open = false
-						a.search(strings.TrimSpace(a.query))
-					}
+					a.sidebarSearchInput(c)
 				})
 				a.suggest(c, field, focused)
 				toggle()
@@ -459,6 +450,8 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	bg := ui.Transparent
 	switch {
 	case selected:
+		bg = p.press
+	case b.Pressed():
 		bg = p.press
 	case b.Hovered():
 		bg = p.hover
@@ -638,7 +631,7 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
 		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-		if retry != nil && ui.Button(c, l10n.T("Retry")).Clicked() {
+		if retry != nil && motionButton(c, l10n.T("Retry")).Clicked() {
 			retry()
 		}
 	})
@@ -833,7 +826,9 @@ func (a *app) search(q string) {
 	a.leave()
 	a.route = route{page: pageSearch}
 	a.nowPlaying = false
-	a.runSearch(q)
+	a.searchHistory = rememberSearch(a.searchHistory, q)
+	a.saveSearchHistory()
+	startSidebarSearch(a, q)
 }
 
 // runSearch loads the results of q, wherever the listener is.

@@ -514,7 +514,7 @@ func (a *app) signedOutPage(c *ui.Context) {
 		if pillButton(c.Key("login"), iconUser, l10n.T("Sign in to Spotify"), p.accent, p.onAccent).Clicked() {
 			a.openLogin()
 		}
-		if ui.Button(c, l10n.T("Retry")).Clicked() {
+		if motionButton(c, l10n.T("Retry")).Clicked() {
 			a.loadHome()
 		}
 	})

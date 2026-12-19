@@ -371,18 +371,18 @@ func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 				if wait > 0 {
 					c.After(wait + time.Millisecond)
 				}
-				if ui.Button(c.Key("retry-features"), l10n.T("Retry")).Disabled(wait > 0).Clicked() {
+				if motionButton(c.Key("retry-features"), l10n.T("Retry")).Disabled(wait > 0).Clicked() {
 					a.loadReleases(pg, f.kind)
 				}
 			case len(items) == 0:
 				ui.Text(c, l10n.T("No releases in this category")).TextColor(p.muted).Padding(10, 0)
 			case f.kind == spotify.KindAppearsOn && !pg.AppearsOnLoaded:
-				if ui.Button(c.Key("load-more-appearances"), l10n.T("Load more appearances")).Margin(12, 0, 0, 0).Clicked() {
+				if motionButton(c.Key("load-more-appearances"), l10n.T("Load more appearances")).Margin(12, 0, 0, 0).Clicked() {
 					a.loadReleases(pg, f.kind)
 				}
 			case f.rs != nil && f.rs.Total > len(items):
 				label := l10n.T("Show all ") + plays(float64(f.rs.Total))
-				if ui.Button(c.Key("all-releases"), label).Margin(12, 0, 0, 0).Clicked() {
+				if motionButton(c.Key("all-releases"), label).Margin(12, 0, 0, 0).Clicked() {
 					a.loadReleases(pg, f.kind)
 				}
 			}

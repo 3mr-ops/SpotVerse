@@ -19,7 +19,7 @@ func TestArabicSearchClearsWindowControls(t *testing.T) {
 	view.SetDirection(ui.RightToLeft)
 	view.SetTitleBar(ui.TitleBar{Height: 34, Right: 138})
 	view.Frame()
-	search, ok := view.AccessByRole(ui.RoleTextField, "بحث")
+	search, ok := view.AccessByRole(ui.RoleComboBox, "بحث")
 	if !ok || search.Bounds.Y < 34 {
 		t.Fatalf("Arabic search overlaps the window controls: %+v", search.Bounds)
 	}

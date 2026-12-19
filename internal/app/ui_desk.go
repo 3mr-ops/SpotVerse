@@ -837,7 +837,8 @@ func (d *desk) wordColors(c *ui.Context, l *lyrics.Line, pos time.Duration, play
 	// Words light up smoothly enough at 25 frames a second; sung, they rest.
 	// Shown ahead through a break, they wait for the first.
 	if playing && pos < l.Words[len(l.Words)-1].End {
-		c.After(max(40*time.Millisecond, l.Words[0].Start-pos))
+		until := time.Duration(float64(l.Words[0].Start-pos) / d.a.pl.Rate())
+		c.After(max(40*time.Millisecond, until))
 	}
 	return func(i int) ui.Color {
 		wd := l.Words[i]

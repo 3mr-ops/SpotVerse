@@ -110,7 +110,7 @@ func (a *app) homePage(c *ui.Context) {
 				if err := a.loadErr[key]; err != "" && !a.loading[key] {
 					ui.Column(c).Padding(80, 0).Center().Gap(12).Children(func() {
 						ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-						if ui.Button(c, l10n.T("Retry")).Clicked() {
+						if motionButton(c, l10n.T("Retry")).Clicked() {
 							a.loadFacet(a.homeFacet)
 						}
 					})
@@ -227,6 +227,8 @@ func (a *app) homeChips(c *ui.Context) {
 			switch {
 			case on:
 				bg, fg = p.text, p.bg
+			case b.Pressed():
+				bg = p.text.Alpha(0.20)
 			case b.Hovered():
 				bg = p.text.Alpha(0.13)
 			}
@@ -485,11 +487,33 @@ func shortcutFlag(name string) (title, country string) {
 	return strings.TrimSpace(string(runes[:len(runes)-2])), string([]rune{'a' + a - first, 'a' + b - first})
 }
 
+// homeShelfRange returns the logical, direction-independent window of cards
+// to build. Keep two extra cards on either side for fling and keyboard focus.
+func homeShelfRange(n int, scrollX, viewport, cardWidth float32) (int, int) {
+	if n <= 0 || viewport <= 0 || cardWidth <= 0 {
+		return 0, n
+	}
+	const overscan = 2
+	start := max(0, min(n-1, int(max(0, scrollX)/cardWidth))-overscan)
+	end := min(n, int(math.Ceil(float64((max(0, scrollX)+viewport)/cardWidth)))+overscan)
+	return start, max(start+1, end)
+}
+
+// ScrollState.X measures distance from the start, not physical left.
+// Match the visible chevrons and accessible labels to the layout direction.
+func homeShelfArrowDirections(dir ui.Direction) (back, forward *ui.SVG, backLabel, forwardLabel string) {
+	if dir == ui.RightToLeft {
+		return iconForward, iconBack, ": scroll right", ": scroll left"
+	}
+	return iconBack, iconForward, ": scroll left", ": scroll right"
+}
+
 // shelf shows a section's cards in an independently scrolling row.
 func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 	cols := a.columns(c, homeCardMin)
 	width, _ := c.Size()
-	cardWidth := max(float32(homeCardMin), (width-a.sidebarSize()-2*pagePad+24)/float32(cols))
+	viewport := width - a.sidebarSize() - 2*pagePad + 24
+	cardWidth := max(float32(homeCardMin), viewport/float32(cols))
 	key := a.homeFacet + ":" + sectionKey(s)
 	if a.homeShelves == nil {
 		a.homeShelves = map[string]*ui.ScrollState{}
@@ -509,25 +533,40 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 			a.changed()
 		}
 	}, a.frostedContextMenu()).Children(func() {
-		a.homeShelfTitle(c, l10n.T(s.Title))
-		if len(items) > cols {
-			step := cardWidth * float32(max(1, cols-1))
-			if iconButton(c.Key("left"), iconBack, 16, a.pal.muted, s.Title+l10n.T(": scroll left")).Disabled(state.X <= 0).Clicked() {
-				state.ScrollTo(max(0, state.X-step), 0, ui.Smooth)
-			}
-			if iconButton(c.Key("right"), iconForward, 16, a.pal.muted, s.Title+l10n.T(": scroll right")).Disabled(state.X >= state.MaxX && state.MaxX > 0).Clicked() {
-				state.ScrollTo(min(state.MaxX, state.X+step), 0, ui.Smooth)
-			}
-		}
-		if max(s.Total, len(items)) > cols && link(c.Key("all"), l10n.T("Show all"), 13, a.pal.muted, a.pal.text).Clicked() {
-			a.goTo(route{page: pageSection, section: sectionKey(s)})
+		title := l10n.T(s.Title)
+		a.homeShelfTitle(c, title)
+		if len(items) > cols || max(s.Total, len(items)) > cols {
+			ui.Row(c.Key("shelf-actions")).AlignItems(ui.Center).Gap(10).Shrink(0).Children(func() {
+				if len(items) > cols {
+					back, forward, backLabel, forwardLabel := homeShelfArrowDirections(c.Direction())
+					step := cardWidth * float32(max(1, cols-1))
+					ui.Row(c.Key("shelf-arrows")).AlignItems(ui.Center).Gap(3).Children(func() {
+						if iconButton(c.Key("previous"), back, 16, a.pal.muted, title+l10n.T(backLabel)).Disabled(state.X <= 0).Clicked() {
+							state.ScrollTo(max(0, state.X-step), 0, ui.Smooth)
+						}
+						if iconButton(c.Key("next"), forward, 16, a.pal.muted, title+l10n.T(forwardLabel)).Disabled(state.X >= state.MaxX && state.MaxX > 0).Clicked() {
+							state.ScrollTo(min(state.MaxX, state.X+step), 0, ui.Smooth)
+						}
+					})
+				}
+				if max(s.Total, len(items)) > cols && link(c.Key("all"), l10n.T("Show all"), 13, a.pal.muted, a.pal.text).Clicked() {
+					a.goTo(route{page: pageSection, section: sectionKey(s)})
+				}
+			})
 		}
 	})
 	ui.ScrollHorizontal(c.Key("shelf:"+key)).TrackScroll(state).Height(cardWidth+80).Margin(0, -12, 0, -12).AlignItems(ui.Start).Children(func() {
-		for i := range items {
+		start, end := homeShelfRange(len(items), state.X, viewport, cardWidth)
+		if start > 0 {
+			ui.Box(c.Key("shelf-before")).Width(float32(start) * cardWidth).Height(1).Shrink(0).PassThrough()
+		}
+		for i := start; i < end; i++ {
 			ui.Column(c.Key(items[i].ID())).Width(cardWidth).Shrink(0).Children(func() {
 				a.homeCard(c.Key("card"), &items[i])
 			})
+		}
+		if end < len(items) {
+			ui.Box(c.Key("shelf-after")).Width(float32(len(items)-end) * cardWidth).Height(1).Shrink(0).PassThrough()
 		}
 	})
 }

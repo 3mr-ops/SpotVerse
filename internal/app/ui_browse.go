@@ -176,7 +176,7 @@ func (a *app) categoryPage(c *ui.Context) {
 						if a.shelfOpen[key] {
 							label = l10n.T("Show less")
 						}
-						if ui.Button(c.Key("all"), label).Clicked() {
+						if motionButton(c.Key("all"), label).Clicked() {
 							if a.shelfOpen == nil {
 								a.shelfOpen = map[string]bool{}
 							}

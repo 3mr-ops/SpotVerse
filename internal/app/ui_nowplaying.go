@@ -95,10 +95,12 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer.AnimatePose(pose, npSpring)
 	if !open && settled || a.pl.Current() == nil {
 		a.releaseNowPlayingOriginal()
-		// Closed: nothing to paint or click.
+		// Closed: nothing to paint or click. Only let the backdrop's
+		// canvases go once they are no longer needed for the close transition.
 		layer.Invisible()
 		a.queueAt = -1
 		a.mvShown = false
+		a.backdropCache = backdropCache{}
 		return
 	}
 	if !open {
@@ -558,6 +560,15 @@ func lyricTranslationAlignment(original, translation string) ui.Align {
 	return ui.End
 }
 
+// wordsWait schedules the word fill while it is changing. In a gap before
+// the first word it waits in wall-clock time; after the last word it rests.
+func wordsWait(l *lyrics.Line, pos time.Duration, rate float64) (time.Duration, bool) {
+	if len(l.Words) == 0 || pos >= l.Words[len(l.Words)-1].End {
+		return 0, false
+	}
+	return max(40*time.Millisecond, time.Duration(float64(l.Words[0].Start-pos)/rate)), true
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -729,14 +740,16 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 							})
 							if pl.Playing() {
 								// Refresh the word fill while playback advances.
-								if richSong {
+								if richSong && !c.Preferences().ReduceMotion && pos >= l.Words[0].Start {
+									// Focused lyrics intentionally ease the final
+									// word back down after its fill is complete.
 									last := l.Words[len(l.Words)-1]
 									duration := max(120*time.Millisecond, last.End-last.Start)
 									if pos < last.Start+duration+lyricWordRelease(last, nextLine) {
 										c.After(time.Second / 60)
 									}
-								} else {
-									c.After(40 * time.Millisecond)
+								} else if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
+									c.After(wait)
 								}
 							}
 						} else {

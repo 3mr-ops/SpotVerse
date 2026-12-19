@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,8 +79,8 @@ func (v *listeningStatsView) calculate(r statsDateRange) {
 		return
 	}
 	v.cache.history, v.cache.dates, v.cache.recent = v.history, r, recent
-	v.cache.songHeard = map[string]time.Duration{}
-	v.cache.artistHeard = map[string]time.Duration{}
+	v.cache.songHeard = make(map[string]time.Duration)
+	v.cache.artistHeard = make(map[string]time.Duration)
 	var plays []playNote
 	var albums []albumListenNote
 	v.cache.firstAlbum = time.Time{}
@@ -88,16 +89,17 @@ func (v *listeningStatsView) calculate(r statsDateRange) {
 			if r.contains(n.At) {
 				plays = append(plays, n)
 				v.cache.songHeard[n.Track.ID] += n.Heard
-				seen := map[string]bool{}
-				for _, artist := range n.Track.Artists {
+				for i, artist := range n.Track.Artists {
 					if artist.ID == "" {
 						continue
 					}
 					id := artistURI(artist.ID)
-					if !seen[id] {
-						v.cache.artistHeard[id] += n.Heard
-						seen[id] = true
+					if slices.ContainsFunc(n.Track.Artists[:i], func(prev spotify.Artist) bool {
+						return prev.ID != "" && artistURI(prev.ID) == id
+					}) {
+						continue
 					}
+					v.cache.artistHeard[id] += n.Heard
 				}
 			}
 		}
@@ -331,7 +333,7 @@ func (a *app) statsPage(c *ui.Context) {
 			}
 			if v.failed {
 				ui.Text(c, l10n.T("Could not load. Please try again later.")).Padding(8, 3).TextColor(p.text)
-				if ui.Button(c, l10n.T("Retry")).Clicked() {
+				if motionButton(c, l10n.T("Retry")).Clicked() {
 					a.loadStats()
 				}
 				if v.history == nil {
@@ -390,11 +392,11 @@ func (a *app) statsAlbumFootnote(c *ui.Context, v *listeningStatsView) {
 }
 
 type statsRankItem struct {
-	id, title, subtitle, art string
-	count                    int
-	heard                    time.Duration
-	kind                     int
-	open                     func()
+	id, title, art string
+	heard          time.Duration
+	count          int
+	kind           int
+	open           func()
 }
 
 func statsRankCount(n, kind int) string {
@@ -447,16 +449,7 @@ func (a *app) statsRankings(c *ui.Context, v *listeningStatsView) {
 	switch v.tab {
 	case 2:
 		for _, r := range v.cache.albums {
-			creator := r.list.Creator.Nickname
-			if creator == "" {
-				for _, ar := range r.list.Artists {
-					if ar.Name != "" {
-						creator = ar.Name
-						break
-					}
-				}
-			}
-			items = append(items, statsRankItem{id: r.list.ID, title: r.list.Name, subtitle: creator, art: r.list.Cover(), count: r.sessions, kind: 2,
+			items = append(items, statsRankItem{id: r.list.ID, title: r.list.Name, art: r.list.Cover(), count: r.sessions, kind: 2,
 				open: func() { a.goTo(route{page: pagePlaylist, playlist: r.list.ID}) }})
 		}
 	case 1:
@@ -466,7 +459,7 @@ func (a *app) statsRankings(c *ui.Context, v *listeningStatsView) {
 		}
 	default:
 		for i, tr := range s.songs {
-			items = append(items, statsRankItem{id: tr.ID, title: tr.Name, subtitle: tr.ArtistNamesOf(), art: tr.Album.PicURL, count: s.songPlays[tr.ID], heard: v.cache.songHeard[tr.ID],
+			items = append(items, statsRankItem{id: tr.ID, title: tr.Name, art: tr.Album.PicURL, count: s.songPlays[tr.ID], heard: v.cache.songHeard[tr.ID],
 				open: func() {
 					if tr.Playable() {
 						a.playQueue(s.songs, i)
@@ -487,13 +480,13 @@ func (a *app) statsRankings(c *ui.Context, v *listeningStatsView) {
 	available := w - a.sidebarSize() - 2*pagePad - 16
 	columns := min(7, max(1, int((available+12)/153)))
 	ui.Grid(c.Key("stats-rank-grid")).Columns(columns).Gap(8).FillWidth().Padding(8).Children(func() {
-		for i, it := range items {
-			a.statsRankCard(c.Key(it.id), it, i+1)
+		for _, it := range items {
+			a.statsRankCard(c.Key(it.id), it)
 		}
 	})
 }
 
-func (a *app) statsRankCard(c *ui.Context, it statsRankItem, rank int) {
+func (a *app) statsRankCard(c *ui.Context, it statsRankItem) {
 	p := a.pal
 	card := ui.ButtonBase(c).Label(it.title).Column().MinWidth(0).Padding(7).Gap(6).Radius(8).
 		AlignItems(ui.Stretch).Justify(ui.Start)
@@ -515,40 +508,38 @@ func (a *app) statsRankCard(c *ui.Context, it statsRankItem, rank int) {
 			if it.art != "" {
 				a.coverFill(c, it.art, 320, radius)
 			} else {
-				// Old local stats do not invent artwork that Spotify never supplied.
 				ui.Icon(c, icon).Size(32, 32).TextColor(p.text.Alpha(.43))
 			}
-			badge := ui.Box(c).Absolute().Top(6).Height(20).PaddingX(6).Radius(6).
-				Background(ui.RGBA(0, 0, 0, .68)).Center().PassThrough()
-			if c.Direction() == ui.RightToLeft {
-				badge.Right(6)
-			} else {
-				badge.Left(6)
-			}
-			badge.Children(func() { ui.Text(c, fmt.Sprintf("#%d", rank)).FontSize(11).FontWeight(700).TextColor(white) })
 		})
-		ui.Column(c).MinWidth(0).Gap(2).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(4).Children(func() {
 			title := strings.TrimSpace(it.title)
 			if title != "" {
 				metadataText(c, title).MaxLines(2).FontSize(13.5).FontWeight(670).TextColor(p.text).LineHeight(1.15)
 			}
-			if it.subtitle != "" {
-				metadataText(c, it.subtitle).SingleLine().MinWidth(0).FontSize(11).TextColor(p.text.Mix(p.muted, .6))
-			}
-		})
-		ui.Column(c.Key("metrics")).MinWidth(0).Gap(1).Children(func() {
-			metadataText(c.Key("count"), statsRankCount(it.count, it.kind)).
-				FontSize(15).FontWeight(730).TextColor(p.text).MaxLines(1)
-			if it.heard > 0 && it.kind != 2 {
-				metadataText(c.Key("duration"), statsListened(it.heard)).
-					FontSize(14).FontWeight(670).TextColor(p.text.Mix(p.muted, .18)).MaxLines(1)
-			}
+			metadataText(c.Key("count"), statsRankMeta(it)).SingleLine().
+				FontSize(12).FontWeight(600).TextColor(p.text.Mix(p.muted, .56))
 		})
 	})
 	if card.Clicked() && it.open != nil {
 		it.open()
 	}
 }
+
+func statsRankMeta(it statsRankItem) string {
+	count := statsRankCount(it.count, it.kind)
+	if it.kind == 2 || it.heard <= 0 {
+		// The album journal records sessions, not listened durations.
+		return count
+	}
+	if it.heard < time.Minute {
+		if l10n.Language() == l10n.LangAR {
+			return count + " · أقل من دقيقة"
+		}
+		return count + " · <" + listened(time.Minute)
+	}
+	return count + " · " + listened(it.heard)
+}
+
 func statsSummaryTime(d time.Duration, compact bool) string {
 	if !compact {
 		return statsListened(d)
