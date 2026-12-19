@@ -103,11 +103,16 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 	if c.busy[key] {
 		return nil
 	}
+	// Don't queue offscreen work during rapid scrolling. Each completed
+	// load redraws the app, giving the current viewport the next free slot.
+	select {
+	case c.sem <- struct{}{}:
+	default:
+		return nil
+	}
 	c.busy[key] = true
 	go func() {
-		c.sem <- struct{}{}
 		bmp, img, err := loadArt(c.dir, url, source)
-		<-c.sem
 		var blurred *image.RGBA
 		var pal coverPalette
 		if err == nil {
@@ -117,6 +122,7 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 			}
 		}
 		c.post(func() {
+			<-c.sem
 			delete(c.busy, key)
 			if err != nil {
 				c.art[key] = &artwork{failed: true, used: c.now()}

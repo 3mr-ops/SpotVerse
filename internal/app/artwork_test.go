@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +145,43 @@ func TestArtPixelsTracksPhysicalDisplay(t *testing.T) {
 	}
 	if got := artPixels(1300, 4); got != 2304 {
 		t.Fatalf("texture bound requested %d pixels", got)
+	}
+}
+
+// Rapidly scrolling past hundreds of covers while the workers are occupied
+// must not queue hundreds of stale jobs ahead of the new viewport.
+func TestArtworkCacheSkipsOffscreenBacklog(t *testing.T) {
+	posted := make(chan func(), 1)
+	c := newArtCache(func(fn func()) { posted <- fn })
+	c.dir = t.TempDir()
+	for range cap(c.sem) {
+		c.sem <- struct{}{}
+	}
+	for i := range 500 {
+		c.get("https://i.scdn.co/image/offscreen"+strconv.Itoa(i), false)
+	}
+	if got := len(c.busy); got != 0 {
+		t.Fatalf("%d stale covers queued while the workers were full", got)
+	}
+
+	// Simulate a worker finishing, then redraw into a different viewport.
+	<-c.sem
+	const visible = "https://i.scdn.co/image/synthetic-visible"
+	fixture, err := os.ReadFile("testdata/animated.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(coverFile(c.dir, visible), fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.get(visible, false)
+	select {
+	case complete := <-posted:
+		complete()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the current viewport did not use the free worker")
+	}
+	if a := c.get(visible, false); a == nil || a.bmp == nil {
+		t.Fatal("the visible cover didn't load")
 	}
 }
