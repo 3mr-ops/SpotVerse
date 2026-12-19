@@ -84,7 +84,7 @@ var
   Detail: String;
 begin
   Result := True;
-  if CurPageID = wpSelectDir then
+  if (CurPageID = wpSelectDir) and (not WizardSilent) then
   begin
     Detail := PreviewFolderError(WizardDirValue);
     if Detail <> '' then
