@@ -10,14 +10,28 @@ $stage=Join-Path $parent ('M2M100.staging-'+[guid]::NewGuid().ToString('N'))
 function Get-VerifiedAsset($url,$name,$hash){
  $p=Join-Path $CacheDirectory $name
  if(Test-Path -LiteralPath $p){if((Get-FileHash -LiteralPath $p).Hash -ieq $hash){return $p}}
- $tmp=Join-Path $CacheDirectory ([guid]::NewGuid().ToString('N')+'.part')
- try{
+ # The exclusive setup lock also protects this stable partial filename.
+ # Keep it on network failure/restart; verify the whole file before use.
+ $tmp=$p+'.part'
+ if((Test-Path -LiteralPath $tmp) -and !(Get-Item -LiteralPath $tmp -Force).PSIsContainer){
+  if((Get-Item -LiteralPath $tmp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Unexpected link for $name"}
+  if($name -eq 'model.bin' -and (Get-Item -LiteralPath $tmp).Length -eq 490667752 -and (Get-FileHash -LiteralPath $tmp).Hash -ieq $hash){
+   Move-Item -LiteralPath $tmp -Destination $p -Force
+   return $p
+  }
+ }
+ & curl.exe -q -fsSL --connect-timeout 25 --retry 2 -C - -o $tmp $url
+ if($LASTEXITCODE -eq 33){
+  # CDN without range support: safely retry this same app-owned file.
   & curl.exe -q -fsSL --connect-timeout 25 --retry 2 -o $tmp $url
-  if($LASTEXITCODE -ne 0){throw "Could not download $name"}
-  if((Get-FileHash -LiteralPath $tmp).Hash -ine $hash){throw "Checksum mismatch for $name"}
-  Move-Item -LiteralPath $tmp -Destination $p -Force
-  return $p
- }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}
+ }
+ if($LASTEXITCODE -ne 0){throw "Could not download $name"}
+ if((Get-FileHash -LiteralPath $tmp).Hash -ine $hash){
+  Remove-Item -LiteralPath $tmp -Force
+  throw "Checksum mismatch for $name"
+ }
+ Move-Item -LiteralPath $tmp -Destination $p -Force
+ return $p
 }
 try{
  if(Test-Path -LiteralPath (Join-Path $InstallDirectory 'ready-v1')){exit 0}
