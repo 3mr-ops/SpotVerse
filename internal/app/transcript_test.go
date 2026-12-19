@@ -121,12 +121,13 @@ func TestLongLyricsRetargetsWhenMeasuredHeightDiffers(t *testing.T) {
 func TestSongLyricsBuildWhole(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
+	a.settings.GlassIntensity = 0
 	a.pl.Cue([]spotify.Track{{ID: "1", Name: "Song", Duration: 400000}})
 	a.pl.SetLyrics(numberedLines(lyricsAll))
 	a.pl.Hold(3*time.Second + 100*time.Millisecond)
 	a.nowPlaying, a.npPane = true, paneLyrics
-	tt := ui.NewTester(a.view, 1200, 800)
-	settle(tt)
+	// Inspect the initial render; the seek tests above cover scroll settling.
+	tt := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}})
 	if _, ok := tt.Find(fmt.Sprintf("line %04d, said as it plays", lyricsAll-1)); !ok {
 		t.Fatal("the last line is not built")
 	}
