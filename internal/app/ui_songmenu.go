@@ -150,7 +150,14 @@ func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32,
 		styleRoundButton(m.Trigger, size, color, l10n.T("More"), m.Open()).FocusRing(false).
 			Children(func() { ui.Icon(c, iconMore).Size(size, size) })
 		m.Popup(func(panel ui.Element) {
-			a.buildSongItems(newGlassMenuBuilder(c, m, tint, panel, false), tr, "")
+			b := newGlassMenuBuilder(c, m, tint, panel, false)
+			if _, ok := a.trackMomentTarget(tr); ok {
+				if b.item(l10n.T("Track Moments"), trackMomentIcon) {
+					a.openTrackMoments(tr)
+				}
+				b.separator()
+			}
+			a.buildSongItems(b, tr, "")
 		})
 	})
 	return wrap

@@ -1171,6 +1171,10 @@ func (p *Player) Seek(t time.Duration) {
 	if p.control("seek", t) {
 		return
 	}
+	p.seekLocal(t, false)
+}
+
+func (p *Player) seekLocal(t time.Duration, honorPause bool) {
 	if p.out == nil {
 		p.pending = t
 		return
@@ -1194,7 +1198,7 @@ func (p *Player) Seek(t time.Duration) {
 			}
 			p.seeking = false
 			out.Seek(t)
-			if p.playing || !p.fade.silent() {
+			if p.playing || !honorPause && !p.fade.silent() {
 				out.Play()
 			}
 			p.sync()

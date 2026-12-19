@@ -63,6 +63,9 @@ func (a *app) view(c *ui.Context) {
 	if a.lyricQuote.open && !a.lyricQuoteCurrent() {
 		a.lyricQuote = lyricQuoteState{}
 	}
+	if a.trackMoments.open && !a.trackMomentsCurrent() {
+		a.trackMoments = trackMomentsState{}
+	}
 	a.shortcuts(c)
 
 	if c.Vibrancy() && customTheme == nil {
@@ -71,10 +74,10 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
-	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open {
+	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.lyricsFind.open && !a.lyricQuote.open && !a.hasLocalHotkey("Space") {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -180,6 +183,7 @@ func (a *app) view(c *ui.Context) {
 		a.quickActionsView(c)
 		a.listeningConsoleView(c)
 		a.lyricQuoteStudio(c)
+		a.trackMomentsView(c)
 	})
 	if a.toast != "" {
 		c.Toast(a.toast)
@@ -208,7 +212,7 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
-	if a.listeningConsole || a.lyricQuote.open {
+	if a.listeningConsole || a.lyricQuote.open || a.trackMoments.open {
 		return
 	}
 	key := accelerator(ui.InputEvent{Mods: quickActionsMods, Key: ui.KeyK})

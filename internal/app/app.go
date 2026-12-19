@@ -214,6 +214,7 @@ type app struct {
 	lyricQuote      lyricQuoteState
 	quoteExporting  bool
 	sleepTimer      sleepTimerState
+	trackMoments    trackMomentsState
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows
