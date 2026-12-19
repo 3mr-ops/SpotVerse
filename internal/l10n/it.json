@@ -1,4 +1,7 @@
 {
+  "Quick actions": "Azioni rapide",
+  "Find an action": "Cerca azioni",
+  "No matching actions": "Nessuna azione corrispondente",
   "%s CPU \u00b7 ~%s MiB RAM": "%s CPU \u00b7 ~%s MiB RAM",
   "Windows test: Fog 50%, Glass 100%": "Test Windows: nebbia 50%, vetro 100%",
   "All effects off": "Tutti spenti",

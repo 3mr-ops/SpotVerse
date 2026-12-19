@@ -56,8 +56,10 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
-	a.localHotkeys(c, root)
-	if !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
+	if !a.quickActions.open {
+		a.localHotkeys(c, root)
+	}
+	if !a.quickActions.open && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -152,6 +154,7 @@ func (a *app) view(c *ui.Context) {
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
 		a.coverPreviewLayer(c)
+		a.quickActionsView(c)
 	})
 	if a.toast != "" {
 		c.Toast(a.toast)
@@ -180,6 +183,15 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
+	key := accelerator(ui.InputEvent{Mods: quickActionsMods, Key: ui.KeyK})
+	if !a.visualizerOpen && a.recording == "" && !a.naming.open && !a.deleting.open && !a.coverPreview.open && !a.creditsOf.open && !a.hasLocalHotkey(key) {
+		c.OnShortcut(quickActionsMods, ui.KeyK, func() {
+			a.quickActions = quickActionsState{open: !a.quickActions.open}
+		})
+	}
+	if a.quickActions.open {
+		return
+	}
 	// The side buttons of a mouse, the keys of keyboards that have them
 	// and swipes between pages, and the keys of Music.
 	c.OnShortcut(0, ui.KeyBack, a.back)

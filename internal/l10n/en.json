@@ -1,4 +1,7 @@
 {
+  "Quick actions": "Quick actions",
+  "Find an action": "Find an action",
+  "No matching actions": "No matching actions",
   "%s CPU \u00b7 ~%s MiB RAM": "%s CPU \u00b7 ~%s MiB RAM",
   "Windows test: Fog 50%, Glass 100%": "Windows test: Fog 50%, Glass 100%",
   "All effects off": "All effects off",

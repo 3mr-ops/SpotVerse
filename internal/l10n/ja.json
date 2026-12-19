@@ -1,4 +1,7 @@
 {
+  "Quick actions": "クイック操作",
+  "Find an action": "操作を検索",
+  "No matching actions": "一致する操作はありません",
   "%s CPU \u00b7 ~%s MiB RAM": "CPU %s\u30fb\u30e1\u30e2\u30ea\u7d04 %s MiB",
   "Windows test: Fog 50%, Glass 100%": "Windows\u6e2c\u5b9a\uff1a\u972750%\u3001\u30ac\u30e9\u30b9100%",
   "All effects off": "\u3059\u3079\u3066\u30aa\u30d5",

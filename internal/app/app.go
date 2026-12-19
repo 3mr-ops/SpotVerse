@@ -172,6 +172,7 @@ type app struct {
 	songsOpen        bool                 // the search lists all its songs, not the first few
 	searching        bool
 	searchErr        string
+	quickActions     quickActionsState
 	searchBox        ui.Handle
 	searchFocus      bool
 	searchHistory    []string
