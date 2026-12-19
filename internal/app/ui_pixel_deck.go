@@ -20,7 +20,7 @@ var etchedInk = ui.Hex("#ffc26b")
 var etchedBed = ui.Hex("#151716")
 
 func (a *app) etchedDeckActive(w, h float32) bool {
-	return a.settings.LyricsVisualizer == etchedDeckMode && w >= 860 && h >= 560 && a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+	return a.lyricsVisualizerMode() == etchedDeckMode && w >= 860 && h >= 560 && a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 
 // The dial runs from lower-left to lower-right via twelve o'clock. It is

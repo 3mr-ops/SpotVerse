@@ -32,6 +32,7 @@ func appFont() string {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.refreshAlbumVisualizer()
 	a.keepSleepTimer()
 	if !a.nowPlaying {
 		a.sleepTimer.popup = false

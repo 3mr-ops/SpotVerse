@@ -220,8 +220,8 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		if a.immersiveArtwork(art) {
 			a.nowPlayingArtworkWash(c, bitmap(art), w)
 		}
-		if a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars" {
-			a.spectrumView(c, accent, a.settings.LyricsVisualizer, true)
+		if a.npPane != paneQueue && a.lyricsVisualizerMode() == "bars" {
+			a.spectrumView(c, accent, a.lyricsVisualizerMode(), true)
 		}
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
@@ -234,7 +234,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 }
 
 func (a *app) immersiveArtwork(art *artwork) bool {
-	return a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" &&
+	return a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" &&
 		bitmap(art) != nil && !(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 
@@ -714,7 +714,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		translationSize = lyricSize * 0.52
 		activeAnchor = 0.37
 	}
-	if a.npPane == paneLyrics && a.settings.LyricsVisualizer != "artwork-wash" && !tr.Episode {
+	if a.npPane == paneLyrics && a.lyricsVisualizerMode() != "artwork-wash" && !tr.Episode {
 		wideSize := min(54, 30+max(0, width-1200)*0.032)
 		if a.lyricsFull || a.win != nil && a.win.IsFullScreen() {
 			wideSize = max(wideSize, 39)

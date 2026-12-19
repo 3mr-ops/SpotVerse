@@ -893,5 +893,12 @@
   "Done adding": "Termina aggiunta",
   "No loaded playlists match.": "Nessuna playlist caricata corrisponde.",
   "Previous page": "Pagina precedente",
-  "Next page": "Pagina successiva"
+  "Next page": "Pagina successiva",
+  "Use for this album": "Usa per questo album",
+  "Use global": "Usa impostazione globale",
+  "Global visualizer": "Visualizzatore globale",
+  "This album": "Questo album",
+  "Album choices unavailable.": "Opzioni album non disponibili.",
+  "Album visualizer limit reached.": "Limite di visualizzatori per album raggiunto.",
+  "Could not save your visualizer.": "Impossibile salvare il visualizzatore."
 }

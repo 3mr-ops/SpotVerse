@@ -19,13 +19,22 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 	const gap float32 = 5
 	rows := (len(modes) + columns - 1) / columns
 	contentHeight := float32(rows)*(rowHeight+gap) - gap
+	scope := a.albumVisualizer.target.uri != "" && a.settings.LyricsVisualizer != artworkGlowMode
 	ui.PopoverBase(c.Key("visualizer-options"), trigger, &a.visualizerOpen, func(panel ui.Element) {
 		panel.AttachTo(trigger, ui.AnchorBottom, ui.AnchorTop).Width(width).Padding(8).Gap(6).
 			Radius(16).Background(pop.fill).Border(0.5, pop.edge).
 			Shadow(0, 10, 26, -6, ui.RGBA(0, 0, 0, 0.45)).Transition(popoverTransition).
 			Role(ui.RolePopup).Label(l10n.T("Visualizer"))
 		ui.Text(c, l10n.T("Visualizer")).FontSize(12).FontWeight(700).TextColor(white.Alpha(.92)).PaddingX(5).AccessHidden(true)
-		ui.Scroll(c.Key("visualizer-gallery-scroll")).FillWidth().Height(min(contentHeight, max(62, height-100))).
+		allow := float32(100)
+		if scope {
+			a.albumVisualizerScope(c)
+			allow += 44
+			if a.albumVisualizer.notice != "" {
+				allow += 20
+			}
+		}
+		ui.Scroll(c.Key("visualizer-gallery-scroll")).FillWidth().Height(min(contentHeight, max(62, height-allow))).
 			Role(ui.RoleListBox).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 			ui.Column(c).FillWidth().Gap(gap).Children(func() {
 				for row := 0; row < rows; row++ {
@@ -40,6 +49,9 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 							selected := current == id
 							tile := ui.ButtonBase(c.Key(id)).Height(rowHeight).Grow(1).Basis(0).MinWidth(0).PaddingX(5).
 								Gap(5).AlignItems(ui.Center).Radius(10).Role(ui.RoleOption).PositionInSet(i+1, len(modes)).Label(label).AccessSelected(selected)
+							if scope && a.albumVisualizer.editing && !albumVisualizerModeAllowed(id) {
+								tile.Disabled(true)
+							}
 							if selected {
 								tile.AutoFocus()
 							}
@@ -59,9 +71,17 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 									}
 								})
 							})
-							if tile.Clicked() {
-								a.chooseVisualizer(id)
-								trigger.Focus(ui.FocusOptions{PreventScroll: true})
+							if a.visualizerOpen && tile.Clicked() {
+								if scope && a.albumVisualizer.editing {
+									if albumVisualizerModeAllowed(id) && a.saveAlbumVisualizer(id) {
+										a.visualizerOpen = false
+										trigger.Focus(ui.FocusOptions{PreventScroll: true})
+										a.redraw()
+									}
+								} else {
+									a.chooseVisualizer(id)
+									trigger.Focus(ui.FocusOptions{PreventScroll: true})
+								}
 							}
 						}
 					})
@@ -73,6 +93,42 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 			trigger.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	})
+}
+
+func (a *app) albumVisualizerScope(c *ui.Context) {
+	s := &a.albumVisualizer
+	if s.path == "" {
+		ui.Text(c, l10n.T("Album choices unavailable.")).FontSize(11).TextColor(white.Alpha(.7)).Padding(3, 5)
+		return
+	}
+	action, context := "Use for this album", "Global visualizer"
+	if s.editing {
+		action, context = "Use global", "This album"
+	}
+	ui.Row(c.Key("visualizer-scope")).AlignItems(ui.Center).Gap(5).Padding(3, 4).
+		Background(white.Alpha(.05)).Radius(7).Children(func() {
+		ui.Text(c, l10n.T(context)).MinWidth(0).Grow(1).MaxLines(2).FontSize(11).TextColor(white.Alpha(.75))
+		b := ui.ButtonBase(c.Key("switch-scope")).Label(l10n.T(action)).Padding(7, 8).Radius(6).Shrink(1).MinWidth(0)
+		shade := float32(.09)
+		if b.Hovered() || b.FocusVisible() {
+			shade = .2
+		}
+		b.Background(white.Alpha(shade)).Children(func() {
+			ui.Text(c, l10n.T(action)).FontSize(11).MaxLines(2).TextColor(white)
+		})
+		if a.visualizerOpen && b.Clicked() {
+			if !s.editing {
+				s.editing = true
+				s.notice = ""
+			} else if s.modes[s.target.uri] == "" || a.saveAlbumVisualizer("") {
+				s.editing = false
+				a.redraw()
+			}
+		}
+	})
+	if s.notice != "" {
+		ui.Text(c, l10n.T(s.notice)).FontSize(11).MaxLines(2).TextColor(ui.Hex("#ffc26b")).Padding(1, 5)
+	}
 }
 
 func (a *app) chooseVisualizer(mode string) {

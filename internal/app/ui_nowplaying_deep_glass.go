@@ -12,7 +12,7 @@ const deepGlassMode = "deep-glass"
 var iconDeepGlassMode = strokeIcon(`<rect x="2.5" y="6" width="17" height="14" rx="3"/><path d="M7 6V5a2 2 0 0 1 2-2h10a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2h-.5M6 9h6"/>`)
 
 func (a *app) deepGlassActive(w, h float32) bool {
-	return a.settings.LyricsVisualizer == deepGlassMode && w >= 865 && h >= 580 &&
+	return a.lyricsVisualizerMode() == deepGlassMode && w >= 865 && h >= 580 &&
 		a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 

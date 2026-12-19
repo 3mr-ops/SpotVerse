@@ -731,5 +731,12 @@
   "Done adding": "تمّت الإضافة",
   "No loaded playlists match.": "ما في قوائم محمّلة بتطابق البحث.",
   "Previous page": "الصفحة السابقة",
-  "Next page": "الصفحة التالية"
+  "Next page": "الصفحة التالية",
+  "Use for this album": "استخدم لهذا الألبوم",
+  "Use global": "استخدم الإعداد العام",
+  "Global visualizer": "الإعداد العام",
+  "This album": "هذا الألبوم",
+  "Album choices unavailable.": "خيارات الألبوم غير متاحة.",
+  "Album visualizer limit reached.": "تم بلوغ الحد الأقصى لإعدادات الألبومات.",
+  "Could not save your visualizer.": "تعذّر حفظ إعداد العرض."
 }

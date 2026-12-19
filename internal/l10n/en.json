@@ -901,5 +901,12 @@
   "Done adding": "Done adding",
   "No loaded playlists match.": "No loaded playlists match.",
   "Previous page": "Previous page",
-  "Next page": "Next page"
+  "Next page": "Next page",
+  "Use for this album": "Use for this album",
+  "Use global": "Use global",
+  "Global visualizer": "Global visualizer",
+  "This album": "This album",
+  "Album choices unavailable.": "Album choices unavailable.",
+  "Album visualizer limit reached.": "Album visualizer limit reached.",
+  "Could not save your visualizer.": "Could not save your visualizer."
 }

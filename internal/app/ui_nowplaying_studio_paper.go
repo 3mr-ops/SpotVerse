@@ -21,7 +21,7 @@ func (a *app) studioPaperPlayerActive(w, h float32) bool {
 		return false
 	}
 	if a.npPane == paneLyrics {
-		switch a.settings.LyricsVisualizer {
+		switch a.lyricsVisualizerMode() {
 		case "artwork-wash", "bars":
 			return false // the explicitly chosen full canvas still wins
 		}

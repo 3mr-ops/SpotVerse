@@ -199,11 +199,11 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	}
 	style := a.settings.CoverStyle
 	if a.npPane == paneLyrics {
-		switch a.settings.LyricsVisualizer {
+		switch mode := a.lyricsVisualizerMode(); mode {
 		case "", "album", "bars", "artwork-wash", deepGlassMode:
 			style = ""
 		case "turntable", "spectrum", "cassette", "vinyl", "disc", sleeveMode, prismMode:
-			style = a.settings.LyricsVisualizer
+			style = mode
 		}
 	}
 	flat := style == ""

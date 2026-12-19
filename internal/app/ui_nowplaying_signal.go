@@ -15,7 +15,7 @@ func (a *app) signalNowPlaying(w, h float32) bool {
 		return false
 	}
 	if a.npPane == paneLyrics {
-		switch a.settings.LyricsVisualizer {
+		switch a.lyricsVisualizerMode() {
 		case "artwork-wash", "bars":
 			// These choices explicitly take over the canvas, like Stage.
 			return false

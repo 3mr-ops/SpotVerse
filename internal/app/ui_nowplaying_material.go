@@ -18,7 +18,7 @@ func (a *app) materialPlayerActive(w, h float32) bool {
 	if a.settings.AppTheme != "material-light" && a.settings.AppTheme != "material-dark" {
 		return false
 	}
-	return a.npPane == paneQueue || a.settings.LyricsVisualizer == "" || a.settings.LyricsVisualizer == "album"
+	return a.npPane == paneQueue || a.lyricsVisualizerMode() == "" || a.lyricsVisualizerMode() == "album"
 }
 
 func (a *app) materialDeckColors(t ui.Color, high bool) tonalDeck {
