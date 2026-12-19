@@ -177,6 +177,13 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.Hex("#0a0c0b")).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, etchedInk, w, h, pointerIn) })
 			return
 		}
+		if a.materialPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("material-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.materialDeckColors(coverTint, c.Preferences().HighContrast).bed).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
 		if a.deepGlassActive(w, h) {
 			a.backdropCache = backdropCache{}
 			deepGlassBackdrop(c, coverArt, coverTint)
@@ -349,6 +356,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 
 		if a.etchedDeckActive(w, h) {
 			a.etchedDeck(c, tr, art, tint, w, h)
+			return
+		}
+		if a.materialPlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.materialPlayer(c, tr, art, tint, w, h-extraHeader)
 			return
 		}
 		if a.deepGlassActive(w, h) {

@@ -34,12 +34,17 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 // streak brightening to the playhead, which glows and trails smoke that
 // rises and fades, thicker as the music is louder.
 func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
+	return a.drawScrubber(c, st, track, fill, height, smoke, false)
+}
+
+// Both treatments use the same keyboard, drag, seek, smoke and idle timing.
+func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave bool) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
 	}
-	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(false).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
+	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(wave).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
 	// The press and its release come to the bar wherever the pointer is,
 	// and go on to the slider, which follows the pointer.
 	s.HandleInput(func(ev ui.InputEvent) bool {
@@ -91,12 +96,18 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
+		if wave {
+			drawMaterialSeek(p, r, frac, track, fill, thick)
+		} else {
+			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
+		}
 		played := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
 		if smoking > 0.01 {
 			// A streak of light, brightest at the head.
-			p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
-				From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
+			if !wave {
+				p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
+					From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
+			}
 			lv, live := pl.Levels()
 			st.level.step(p.Now(), lv, live)
 			bass := st.level.group(0, 6)
@@ -106,7 +117,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
 			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
-		} else {
+		} else if !wave {
 			p.Fill(played, fill, thick/2)
 		}
 		if knob > 0.01 {
