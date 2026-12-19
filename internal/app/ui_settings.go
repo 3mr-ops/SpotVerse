@@ -420,7 +420,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			sectionGroup(settingsAppearance, l10n.T("Glass"), func() {
 				before := matches
-				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background."), func() {
+				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background.")+"\n"+effectGlassMax.text(), func() {
 					ui.Text(c, fmt.Sprintf("%d%%", int(s.GlassIntensity*100+0.5))).FontSize(12).TextColor(settingsSecondary)
 					if ui.Slider(c.Key("glass-strength"), &s.GlassIntensity, 0, 1).Step(0.05).Width(165).Label(l10n.T("Glass intensity")).Changed() {
 						a.changed()
@@ -627,13 +627,13 @@ func (a *app) settingsPage(c *ui.Context) {
 			})
 
 			sectionGroup(settingsAppearance, l10n.T("Experimental"), func() {
-				row(l10n.T("Progress bar trails"), l10n.T("A glowing trail follows the playhead. Click or hover over the sample to see it move."), func() {
+				row(l10n.T("Progress bar trails"), l10n.T("A glowing trail follows the playhead. Click or hover over the sample to see it move.")+"\n"+effectTrail.text(), func() {
 					a.settingsEffectPreview(c.Key("trail-sample"), "trail")
 					if ui.Switch(c.Key("smoke"), &s.Smoke).Label(l10n.T("Progress bar trails")).Changed() {
 						a.changed()
 					}
 				})
-				row(l10n.T("Fog background"), l10n.T("Moving fog fills Now Playing with the cover's colors. Click or hover over the sample to see it move."), func() {
+				row(l10n.T("Fog background"), l10n.T("Moving fog fills Now Playing with the cover's colors. Click or hover over the sample to see it move.")+"\n"+effectFog.text(), func() {
 					a.settingsEffectPreview(c.Key("fog-sample"), "fog")
 					if ui.Switch(c.Key("fog"), &s.Fog).Label(l10n.T("Fog background")).Changed() {
 						a.changed()
@@ -646,6 +646,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 					ui.Text(c, fmt.Sprintf("%d%%", int(s.FogSpeed*100+0.5))).FontSize(12).TextColor(settingsSecondary)
 				})
+				row(l10n.T("Visual effects performance"), effectBenchmarkComparison(), func() {})
 			})
 
 			if eqHere {

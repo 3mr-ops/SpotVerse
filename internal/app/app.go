@@ -450,7 +450,7 @@ func Run(translationAssets fs.FS) error {
 	defer a.syncSpectrum(false)
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
 	mygo.App.SetName("Vinyl Lyrics")
-	mygo.App.SetVersion("1.2.1")
+	mygo.App.SetVersion("1.2.2")
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {

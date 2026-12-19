@@ -420,6 +420,35 @@ func taskbarMigratePosition(legacyStart, legacyEnd, width, barWidth int32, posit
 	oldLeft := taskbarWidgetLeft(legacyStart, legacyEnd, min(width, legacyEnd-legacyStart), position)
 	return 100 * float64(min(available, max(0, oldLeft))) / float64(available)
 }
+
+// A side taskbar reflows the original widget inside the bar. The size
+// and position travel along the long axis.
+func taskbarWidgetFrame(bounds taskbarRect, dpi int32, preferred, position float64) (frame taskbarRect, vertical, ok bool) {
+	if dpi <= 0 {
+		dpi = 96
+	}
+	px := func(dp int32) int32 { return dp * dpi / 96 }
+	bw, bh := bounds.right-bounds.left, bounds.bottom-bounds.top
+	length := px(int32(taskbarPreferredWidth(preferred)))
+	if bh > bw {
+		inset := min(px(12), max(0, bw-px(24)))
+		width, height := min(px(40), bw-inset), min(length, bh)
+		if width < px(23) || height < px(164) {
+			return taskbarRect{}, true, false
+		}
+		x := bounds.left + (bw-width)/2
+		y := taskbarWidgetLeft(bounds.top, bounds.bottom, height, position)
+		return taskbarRect{x, y, x + width, y + height}, true, true
+	}
+	width, height := min(length, bw), min(px(46), bh-px(2))
+	if width < px(164) || height < px(23) || bw <= bh {
+		return taskbarRect{}, false, false
+	}
+	x := taskbarWidgetLeft(bounds.left, bounds.right, width, position)
+	y := bounds.top + (bh-height+px(5)+1)/2
+	return taskbarRect{x, y, x + width, y + height}, false, true
+}
+
 func (a *app) placeTaskbarWidget() {
 	bar := taskbarHandleForDisplay(a.settings.TaskbarDisplay)
 	bounds, ok := taskbarBounds(bar)
@@ -431,45 +460,52 @@ func (a *app) placeTaskbarWidget() {
 		dpi = 96
 	}
 	px := func(dp int32) int32 { return dp * int32(dpi) / 96 }
-	barWidth, barHeight := bounds.right-bounds.left, bounds.bottom-bounds.top
+	barWidth := bounds.right - bounds.left
 	foreground, _, _ := taskbarForeground.Call()
 	if !a.settings.TaskbarShowFullscreen && (a.taskbarWidget == nil || foreground != a.taskbarWidget.NativeHandle()) &&
 		taskbarFullscreen(foreground, bar, px(2)) {
 		a.hideTaskbarWidget()
 		return
 	}
-	width := min(px(int32(taskbarPreferredWidth(a.settings.TaskbarWidth))), barWidth)
-	height := min(px(46), barHeight-px(2))
-	if width < px(164) || height < px(23) || barWidth <= barHeight {
+	position := a.settings.taskbarPositionValue()
+	frame, vertical, ok := taskbarWidgetFrame(bounds, int32(dpi), a.settings.TaskbarWidth, position)
+	if !ok {
 		a.hideTaskbarWidget()
 		return
 	}
-	position := a.settings.taskbarPositionValue()
-	if a.settings.TaskbarFullPosition == nil {
-		// The old fraction was relative to one narrow side. Migrate once
-		// in the selected taskbar's pixel space, preserving the old slot.
+	if !vertical && a.settings.TaskbarFullPosition == nil {
+		// Preserve the old horizontal slot. A side taskbar does not
+		// migrate the old horizontal setting.
 		start, end := legacyTaskbarRange(bar, bounds, int32(dpi), a.settings.TaskbarSide)
-		position = taskbarMigratePosition(start, end, width, barWidth, position)
+		position = taskbarMigratePosition(start, end, frame.right-frame.left, barWidth, position)
 		a.settings.TaskbarFullPosition = &position
 		a.settings.save()
+		frame, _, _ = taskbarWidgetFrame(bounds, int32(dpi), a.settings.TaskbarWidth, position)
 	}
-	left := taskbarWidgetLeft(bounds.left, bounds.right, width, position)
-	// Center beneath the visible upper edge of the taskbar.
-	top := bounds.top + (barHeight-height+px(5)+1)/2
-	// Normal windows never hide the taskbar player merely by intersecting the taskbar.
+	left, top := frame.left, frame.top
+	width, height := frame.right-frame.left, frame.bottom-frame.top
 	if a.taskbarWidget != nil {
-		if alive, _, _ := taskbarIsWindow.Call(a.taskbarWidget.NativeHandle()); alive == 0 {
+		hwnd := a.taskbarWidget.NativeHandle()
+		if alive, _, _ := taskbarIsWindow.Call(hwnd); alive == 0 {
 			a.taskbarWidget = nil
+		} else if old, exists := taskbarBounds(hwnd); exists &&
+			(old.bottom-old.top > old.right-old.left) != vertical {
+			w := a.taskbarWidget
+			a.taskbarWidget = nil
+			w.Close()
 		}
 	}
-	// All themes use the same screen coordinates and compositor surface.
-	alpha := true
 	if a.taskbarWidget == nil {
+		content := ui.View(a.taskbarView)
+		if vertical {
+			content = ui.View(a.sideTaskbarView)
+		}
 		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: appName + " · " + l10n.T("Taskbar player"),
+			Title: appName + " \u00b7 " + l10n.T("Taskbar player"),
 			Width: int(width * 96 / int32(dpi)), Height: int(height * 96 / int32(dpi)),
-			Hidden: true, Frameless: true, DisableShadow: true, Transparent: alpha,
-			SkipTaskbar: true, Content: ui.View(a.taskbarView),
+			Hidden: true, Frameless: true, DisableShadow: true, Transparent: !vertical,
+			DisableResize: vertical, UseContentSize: vertical,
+			SkipTaskbar: true, Content: content,
 		})
 		a.taskbarWidget = w
 		a.taskbarRegionRadius = ^uintptr(0)
@@ -535,6 +571,182 @@ func (a *app) taskbarView(c *ui.Context) {
 	c.Root().Background(ui.Transparent)
 	width, height := c.Size()
 	a.drawTaskbar(c, width, height, false)
+}
+
+// The side widget reflows the existing skin and controls into a column.
+// Its size and position controls follow the long axis of the taskbar.
+func (a *app) sideTaskbarView(c *ui.Context) {
+	c.Root().Background(ui.Transparent)
+	width, height := c.Size()
+	if width < 18 || height < 128 {
+		return
+	}
+	t := a.pl.Current()
+	p := paletteFor(c.Theme())
+	theme, mode := a.settings.TaskbarTheme, a.settings.TaskbarMode
+	style := taskbarWidgetColors(theme, a.settings.TaskbarPalette, a.settings.TaskbarColor, a.trackAccent(t, p.accent))
+	ink, muted := style.ink, style.ink.Alpha(0.68)
+	radius := min(width/2, taskbarRadius(a.settings.TaskbarRadius))
+	button := min(width-8, float32(27), height/6)
+	controlWidth := min(width-6, float32(31))
+	title, artist := l10n.T("Not playing"), ""
+	if t != nil {
+		title, artist = t.Name, t.ArtistNames()
+	}
+	ui.Column(c).Direction(ui.LeftToRight).Absolute().Top(0).Bottom(0).Left(0).Right(0).
+		Padding(7, 3).Gap(6).AlignItems(ui.Center).Radius(radius).Clip().Background(ui.Transparent).
+		Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarSurface(p, r, theme, style, radius) }).
+		Children(func() {
+			if mode == "timeline" {
+				a.sideTaskbarTimeline(c, style, title)
+			} else {
+				info := ui.ButtonBase(c.Key("media")).Column().FillWidth().Grow(1).MinHeight(0).
+					Gap(4).AlignItems(ui.Center).Justify(ui.Center).Radius(7).FocusRing(false).Label(title)
+				if info.Hovered() {
+					info.Material(glass.Glass{Style: glass.Clear, Tint: ink.Alpha(0.10)})
+				}
+				info.Children(func() {
+					if mode != "minimal" && t != nil && a.art != nil {
+						art := a.art.get(spotify.Sized(t.Album.PicURL, 96), false)
+						sz := min(width-8, float32(34))
+						ui.Box(c).Size(sz, sz).Radius(6).Clip().Shrink(0).Background(ink.Alpha(0.12)).
+							Children(func() { artImage(c, bitmap(art), 6, 1) })
+					}
+					metadataText(c, title).FillWidth().FontSize(13).FontWeight(650).TextColor(ink).MaxLines(2)
+					if mode != "minimal" && artist != "" && height >= 220 {
+						metadataText(c, artist).FillWidth().FontSize(10.5).TextColor(muted).SingleLine()
+					}
+				})
+				if info.Clicked() {
+					a.showMain()
+				}
+			}
+			control := func(key string, icon *ui.SVG, size float32, label string) ui.Element {
+				b := iconButton(c.Key(key), icon, size, muted, label).Size(controlWidth, button).Shrink(0)
+				if b.Hovered() {
+					b.Material(glass.Glass{Style: glass.Clear, Tint: ink.Alpha(0.15)})
+				}
+				return b
+			}
+			transport := ui.Column(c.Key("transport")).AlignItems(ui.Center).Shrink(0).Gap(2).Padding(3, 1).Radius(999)
+			if theme != "clear" || transport.Hovered() {
+				transport.Material(glass.Glass{Style: glass.Clear, Tint: ink.Alpha(0.12)})
+			}
+			transport.Children(func() {
+				if control("prev", iconPrev, 11, l10n.T("Previous")).Disabled(t == nil).Clicked() {
+					a.pl.Prev()
+				}
+				play := ui.ButtonBase(c.Key("play")).Size(controlWidth, button).Shrink(0).Radius(999).
+					Center().FocusRing(false).Cursor(ui.CursorPointer).Label(l10n.T("Play/Pause")).Disabled(t == nil)
+				fill := style.button
+				if play.Hovered() {
+					fill = fill.Mix(style.accent, 0.30)
+					play.Material(glass.Glass{Style: glass.Clear, Tint: fill})
+				}
+				play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk).
+					Children(func() { playPause(c, play, a.pl.Playing(), 12) })
+				if play.Clicked() {
+					a.pl.TogglePlay()
+				}
+				if control("next", iconNext, 11, l10n.T("Next")).Disabled(t == nil).Clicked() {
+					a.pl.Next()
+				}
+			})
+			if height >= 310 {
+				hint := fmt.Sprintf("%d%% · %s", int(a.volume*100+0.5), l10n.T("Scroll to change"))
+				volume := ui.ButtonBase(c.Key("volume")).Size(controlWidth, button).Shrink(0).Radius(999).
+					Center().Label(l10n.T("Volume")).Description(hint).TextColor(muted)
+				volume.Children(func() {
+					if volume.Hovered() {
+						ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(10).FontWeight(700).SingleLine()
+					} else {
+						ui.Icon(c, volumeIcon(a.volume)).Size(14, 14)
+					}
+				})
+				volume.HandleInput(a.scrollVolume)
+				if volume.Clicked() {
+					a.openTaskbarSettings()
+				}
+			}
+			if control("settings", iconSettings, 13, l10n.T("Settings")).Clicked() {
+				a.openTaskbarSettings()
+			}
+			grip := ui.Box(c.Key("taskbar-resize")).Absolute().Left(4).Right(4).Height(5).
+				Cursor(ui.CursorResizeNS).Label(l10n.T("Taskbar player width"))
+			onTop := a.settings.taskbarPositionValue() >= 50
+			if onTop {
+				grip.Top(0)
+			} else {
+				grip.Bottom(0)
+			}
+			if grip.Hovered() || a.taskbarSizing {
+				grip.Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y + 2, W: r.W * 0.5, H: 2}, ink.Alpha(0.55), 1)
+				})
+			}
+			if _, dy, dragging := grip.Dragged(); dragging {
+				if onTop {
+					dy = -dy
+				}
+				if !a.taskbarSizing {
+					a.settings.TaskbarWidth = taskbarPreferredWidth(float64(height))
+				}
+				a.settings.TaskbarWidth = taskbarPreferredWidth(a.settings.TaskbarWidth + float64(dy))
+				a.taskbarSizing = true
+			} else if a.taskbarSizing {
+				a.taskbarSizing = false
+				a.changed()
+			}
+		})
+}
+
+func (a *app) sideTaskbarTimeline(c *ui.Context, style taskbarStyle, title string) {
+	dur := a.pl.Duration().Seconds()
+	st := &a.taskbarScrub
+	if !st.active && !st.held {
+		st.v = a.pl.Position().Seconds()
+	}
+	ui.Column(c.Key("timeline")).FillWidth().Grow(1).MinHeight(0).Gap(5).AlignItems(ui.Center).Children(func() {
+		metadataText(c, title).FillWidth().FontSize(11).FontWeight(700).TextColor(style.ink).MaxLines(2)
+		bar := ui.SliderBase(c.Key("taskbar-seek"), &st.v, 0, max(1, dur)).Vertical().FillWidth().
+			Grow(1).MinHeight(0).PaddingY(4).FocusRing(false).Label(l10n.T("Playback position")).
+			Disabled(a.pl.Current() == nil || dur <= 0).Cursor(ui.CursorPointer)
+		bar.HandleInput(func(ev ui.InputEvent) bool {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				st.held = ev.Button == 0
+			case ui.InputPointerUp:
+				st.held = false
+			}
+			return false
+		})
+		switch {
+		case st.held:
+			st.active = true
+		case st.active || bar.Changed():
+			st.active = false
+			if dur > 0 {
+				a.pl.Seek(secs(min(st.v, max(0, dur-1))))
+			}
+		}
+		hot := bar.Hovered() || st.held
+		bar.Draw(func(p *ui.Painter, r ui.Rect) {
+			x, y, h := r.X+r.W/2, r.Y+4, max(0, r.H-8)
+			thick := float32(4)
+			if hot {
+				thick = 6
+			}
+			bottom := y + h
+			head := bottom - h*float32(min(1, max(0, st.v/max(1, dur))))
+			p.Fill(ui.Rect{X: x - thick/2, Y: y, W: thick, H: h}, style.ink.Alpha(0.18), thick/2)
+			p.Fill(ui.Rect{X: x - thick/2, Y: head, W: thick, H: bottom - head}, style.accent, thick/2)
+			if hot {
+				p.Fill(ui.Rect{X: x - 4, Y: head - 4, W: 8, H: 8}, style.ink, 4)
+			}
+		})
+		ui.Text(c, clock(a.pl.Position())).FontSize(9).FontFeatures("tnum").TextColor(style.ink.Alpha(0.76)).SingleLine()
+	})
+	a.tickTimes(c)
 }
 
 func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
