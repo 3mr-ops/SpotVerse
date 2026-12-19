@@ -352,6 +352,8 @@ func (a *app) show(r route) {
 		a.loadPlaylist(r.playlist, false)
 	case pagePlaylistAudit:
 		a.playlistAudit = auditPlaylist(a.playlists[r.playlist])
+	case pagePlaylistFolders:
+		a.loadPlaylistFolders()
 	case pageArtist:
 		a.loadArtist(r.artist)
 	case pageRecent:
@@ -493,6 +495,7 @@ func (a *app) browseDestinations(c *ui.Context) {
 	a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
 	a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
 	a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
+	a.navItem(c, folderIcon, l10n.T("Playlist folders"), route{page: pagePlaylistFolders})
 	if a.searched != "" {
 		a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
 	}
@@ -723,6 +726,8 @@ func (a *app) content(c *ui.Context) {
 		a.statsPage(c)
 	case pageFriends:
 		a.friendsPage(c)
+	case pagePlaylistFolders:
+		a.playlistFoldersPage(c)
 	}
 }
 

@@ -41,6 +41,7 @@ const (
 	pageStats
 	pageFriends
 	pagePlaylistAudit
+	pagePlaylistFolders
 )
 
 type route struct {
@@ -72,6 +73,7 @@ type app struct {
 	settingsTabMoved         bool
 	friends                  friendsPanel
 	playlistAudit            playlistAuditReport
+	folders                  playlistFolderView
 
 	route   route
 	history []route

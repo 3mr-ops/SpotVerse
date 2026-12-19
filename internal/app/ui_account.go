@@ -353,6 +353,9 @@ func (a *app) signedIn(prof *spotify.Profile) {
 	a.mineLoading, a.mineAgain = false, false
 	a.mineChecked = time.Time{}
 	a.profile = prof
+	if !same {
+		a.folders = playlistFolderView{}
+	}
 	if !same && a.pl != nil {
 		a.pl.DiscardQueueMoveUndo()
 	}

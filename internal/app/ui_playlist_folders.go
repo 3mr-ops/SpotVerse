@@ -1,0 +1,461 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"vinyl/internal/l10n"
+	"vinyl/internal/spotify"
+)
+
+var folderIcon = strokeIcon("<path d='M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>")
+
+type playlistFolderView struct {
+	account, path       string
+	store               playlistFolderStore
+	loadFailed, loaded  bool
+	current, pickerPage int
+	name, rename, query string
+	notice              string
+	editing, removing   bool
+	picker              bool
+}
+
+func folderInputDirection(c *ui.Context, text string) ui.Direction {
+	if strings.TrimSpace(text) == "" {
+		return c.Direction()
+	}
+	return lyricDirection(text)
+}
+
+func (a *app) playlistFolderAccount() string {
+	if a.profile == nil || strings.TrimSpace(a.profile.UserID) == "" {
+		return ""
+	}
+	return a.profile.UserID
+}
+
+func (a *app) loadPlaylistFolders() {
+	account := a.playlistFolderAccount()
+	v := &a.folders
+	if v.account != account {
+		*v = playlistFolderView{account: account}
+	}
+	v.loaded, v.loadFailed, v.path = true, false, ""
+	if account == "" {
+		return
+	}
+	path, err := playlistFoldersPath(account)
+	if err == nil {
+		var store playlistFolderStore
+		store, err = readPlaylistFolderStore(path)
+		if err == nil {
+			v.store, v.path = store, path
+			if v.current != 0 && v.store.folder(v.current) == nil {
+				v.current = 0
+			}
+			return
+		}
+	}
+	v.loadFailed = true
+}
+
+func (a *app) changePlaylistFolders(mutate func(*playlistFolderStore) error) bool {
+	v := &a.folders
+	if v.account == "" || v.account != a.playlistFolderAccount() || v.path == "" || v.loadFailed {
+		return false
+	}
+	s, err := changePlaylistFolderStore(v.path, mutate)
+	if err != nil {
+		v.notice = "Could not save your local folders."
+		if err == errFolderFull {
+			v.notice = "Folder limit reached."
+		}
+		a.redraw()
+		return false
+	}
+	v.store, v.notice = s, ""
+	a.redraw()
+	return true
+}
+
+func (a *app) editPlaylistFolder(id int, mutate func(*playlistFolder) error) bool {
+	return a.changePlaylistFolders(func(s *playlistFolderStore) error {
+		f := s.folder(id)
+		if f == nil {
+			return errFolderData
+		}
+		return mutate(f)
+	})
+}
+
+func (a *app) selectPlaylistFolder(id int) {
+	v := &a.folders
+	v.current, v.pickerPage = id, 0
+	v.rename, v.query, v.notice = "", "", ""
+	v.editing, v.removing, v.picker = false, false, false
+	a.pageScroll = ui.ScrollState{}
+	a.redraw()
+}
+
+func (a *app) knownFolderPlaylists() map[string]*spotify.Playlist {
+	known := make(map[string]*spotify.Playlist)
+	add := func(pl *spotify.Playlist) {
+		if pl != nil && validFolderPlaylist(pl.ID) {
+			known[pl.ID] = pl
+		}
+	}
+	for i := range a.mine {
+		add(&a.mine[i])
+	}
+	for i := range a.saved {
+		add(&a.saved[i])
+	}
+	// Prefer the loaded playlist page when it has more usable metadata.
+	for _, pl := range a.playlists {
+		add(pl)
+	}
+	return known
+}
+
+func (a *app) playlistFoldersPage(c *ui.Context) {
+	v, p := &a.folders, a.pal
+	// Normal entry calls load in show(). This guard also protects a stale
+	// page if the account changes before another navigation frame.
+	if !v.loaded || v.account != a.playlistFolderAccount() {
+		a.loadPlaylistFolders()
+	}
+	a.scrollPage(c, "playlist-folders", func() {
+		if v.account == "" {
+			a.heading(c, l10n.T("Playlist folders"), "")
+			ui.Text(c, l10n.T("Sign in to organize playlists on this device.")).TextColor(p.muted).FontSize(14)
+			return
+		}
+		if v.loadFailed {
+			a.heading(c, l10n.T("Playlist folders"), "")
+			ui.Text(c, l10n.T("Local folders could not be opened. Existing data was kept.")).TextColor(p.muted).FontSize(14)
+			if motionButton(c.Key("reload"), l10n.T("Retry")).Clicked() {
+				a.loadPlaylistFolders()
+				a.redraw()
+			}
+			return
+		}
+		if v.current != 0 {
+			if f := v.store.folder(v.current); f != nil {
+				a.playlistFolderDetail(c, *f)
+				return
+			}
+		}
+		a.heading(c, l10n.T("Playlist folders"), "")
+		ui.Text(c, l10n.T("Private to this Spotify account on this device. Spotify playlists are never changed.")).
+			TextColor(p.muted).FontSize(13).Margin(0, 0, 13, 0)
+		ui.Row(c.Key("create-row")).Wrap().AlignItems(ui.Center).FillWidth().Gap(8).Margin(0, 0, 13, 0).Children(func() {
+			label := l10n.T("Folder name")
+			in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(label).Width(230).
+				Direction(folderInputDirection(c, v.name)).MaxLength(folderNameLimit)
+			name := strings.TrimSpace(v.name)
+			btn := motionPrimaryButton(c.Key("create"), l10n.T("Create folder")).Disabled(!validFolderName(name))
+			if (in.Submitted() || btn.Clicked()) && validFolderName(name) &&
+				a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.makeFolder(name) }) {
+				v.name = ""
+			}
+		})
+		a.folderNotice(c)
+		if len(v.store.Folders) == 0 {
+			ui.Text(c, l10n.T("No folders yet.")).TextColor(p.muted).FontSize(13)
+			return
+		}
+		w, _ := c.Size()
+		columns := max(1, min(6, int((w-a.sidebarSize()-2*pagePad)/150)))
+		known := a.knownFolderPlaylists()
+		ui.Grid(c.Key("folder-cards")).FillWidth().Columns(columns).Gap(12).Children(func() {
+			for _, f := range v.store.Folders {
+				a.playlistFolderCard(c.Key(f.ID), f, known)
+			}
+		})
+	})
+}
+
+func (a *app) folderNotice(c *ui.Context) {
+	if a.folders.notice != "" {
+		ui.Text(c.Key("folder-notice"), l10n.T(a.folders.notice)).TextColor(a.pal.text).FontSize(13).Margin(4, 0, 10, 0)
+	}
+}
+func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist) {
+	p := a.pal
+	card := ui.ButtonBase(c).Column().FocusRing(true).Label(f.Name).Radius(12).MinWidth(0).
+		Padding(7).Gap(6).Border(1, p.hairline).Background(p.sidebar)
+	if card.Hovered() {
+		card.Background(p.hover.Over(p.sidebar))
+	}
+	card.Children(func() {
+		ui.Box(c.Key("stack-bed")).FillWidth().Height(114).Center().Radius(8).
+			Background(p.bg.Mix(p.accent, .055)).Children(func() {
+			ui.Box(c.Key("stack")).Size(112, 98).Shrink(0).Children(func() {
+				for i := 2; i >= 0; i-- {
+					x, y := float32(6+i*12), float32(19-i*7)
+					if c.Direction() == ui.RightToLeft {
+						x = 112 - 72 - x
+					}
+					var bitmap *ui.Bitmap
+					if i < len(f.Playlists) {
+						if pl := known[f.Playlists[i].URI]; pl != nil {
+							bitmap = a.cachedFolderCover(pl.CoverURL)
+						}
+					}
+					mat := p.sidebar.Mix(p.accent, .11+float32(i)*.08)
+					a.folderArtTile(c.Key(i), bitmap, mat, p.muted,
+						ui.Box(c.Key(10+i)).Absolute().Top(y).Left(x).Size(72, 72).PassThrough())
+				}
+			})
+		})
+		metadataText(c.Key("name"), f.Name).FontWeight(700).SingleLine().MinWidth(0).Tooltip(f.Name)
+		ui.Text(c.Key("count"), fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).FontSize(11).TextColor(p.muted)
+	})
+	if card.Clicked() {
+		a.selectPlaylistFolder(f.ID)
+	}
+}
+
+func (a *app) cachedFolderCover(url string) *ui.Bitmap {
+	if url == "" || a.art == nil {
+		return nil
+	}
+	for _, size := range [...]int{640, 600, 480, 400, 320, 256, 240, 192, 160, 128, 120, 96, 64, 48} {
+		key := regularCoverRequest(url, size)
+		for _, suffix := range [...]string{"", "#backdrop"} {
+			if b := bitmap(a.art.art[key+suffix]); b != nil {
+				return b
+			}
+		}
+	}
+	return nil
+}
+
+func (a *app) folderArtTile(c *ui.Context, art *ui.Bitmap, matte, ink ui.Color, box ui.Element) {
+	border := a.pal.hairline
+	if c.Preferences().HighContrast {
+		border = ink
+	}
+	box.Radius(8).Clip().Center().Background(matte).Border(1, border).Children(func() {
+		if art != nil {
+			ui.Image(c, art).Fill().Fit(ui.Cover).PassThrough()
+		} else {
+			ui.Icon(c, folderIcon).Size(17, 17).TextColor(ink)
+		}
+	})
+}
+
+func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
+	v, p := &a.folders, a.pal
+	if motionButton(c.Key("back"), l10n.T("Back to folders")).Clicked() {
+		a.selectPlaylistFolder(0)
+		return
+	}
+	metadataText(c.Key("folder-title"), f.Name).FontSize(29).FontWeight(730).Margin(0, 0, 14, 0)
+	a.folderNotice(c)
+	ui.Row(c.Key("folder-actions")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
+		if v.editing {
+			label := l10n.T("Folder name")
+			field := ui.TextInput(c.Key("rename-field"), &v.rename).Label(label).Width(210).
+				Direction(folderInputDirection(c, v.rename)).MaxLength(folderNameLimit).AutoFocus()
+			name := strings.TrimSpace(v.rename)
+			btn := motionPrimaryButton(c.Key("save-rename"), l10n.T("Save")).Disabled(!validFolderName(name))
+			if (field.Submitted() || btn.Clicked()) && validFolderName(name) &&
+				a.editPlaylistFolder(f.ID, func(next *playlistFolder) error { next.Name = name; return nil }) {
+				v.editing = false
+			}
+			if motionButton(c.Key("cancel-rename"), l10n.T("Cancel")).Clicked() {
+				v.editing = false
+			}
+		} else if motionButton(c.Key("rename"), l10n.T("Rename folder")).Clicked() {
+			v.editing, v.removing, v.picker, v.rename = true, false, false, f.Name
+		}
+		if !v.removing && !v.editing && motionButton(c.Key("ask-remove"), l10n.T("Delete local folder")).Clicked() {
+			v.removing, v.picker = true, false
+		}
+		if !v.picker && !v.editing && !v.removing {
+			btn := motionPrimaryButton(c.Key("picker-open"), l10n.T("Add playlists")).Disabled(len(f.Playlists) >= maxFolderPlaylists)
+			if btn.Clicked() {
+				v.picker, v.query, v.pickerPage = true, "", 0
+			}
+		}
+	})
+	if v.removing {
+		ui.Column(c.Key("remove-confirm")).FillWidth().Gap(7).Padding(10).
+			Background(p.sidebar).Border(1, p.hairline).Radius(8).Children(func() {
+			ui.Text(c, l10n.T("Delete only this folder? Your playlists are kept.")).TextColor(p.text)
+			ui.Row(c).Wrap().Gap(8).Children(func() {
+				if motionButton(c.Key("confirm"), l10n.T("Confirm folder deletion")).Clicked() &&
+					a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.deleteFolder(f.ID) }) {
+					a.selectPlaylistFolder(0)
+				}
+				if motionButton(c.Key("cancel"), l10n.T("Cancel")).Clicked() {
+					v.removing = false
+				}
+			})
+		})
+	}
+	known := a.knownFolderPlaylists()
+	if v.picker {
+		a.playlistFolderPicker(c.Key("picker"), f, known)
+	}
+	if len(f.Playlists) == 0 {
+		ui.Text(c.Key("empty"), l10n.T("No playlists in this folder.")).FontSize(13).TextColor(p.muted)
+	}
+	nameFor := func(e folderEntry) string {
+		if pl := known[e.URI]; pl != nil && pl.DisplayName() != "" {
+			return pl.DisplayName()
+		}
+		if e.Name != "" {
+			return e.Name
+		}
+		return l10n.T("Playlist")
+	}
+	memberNames := make(map[string]int, len(f.Playlists))
+	for _, e := range f.Playlists {
+		memberNames[strings.ToLower(nameFor(e))]++
+	}
+	for _, entry := range f.Playlists {
+		name, image := nameFor(entry), (*ui.Bitmap)(nil)
+		if pl := known[entry.URI]; pl != nil {
+			image = a.cachedFolderCover(pl.CoverURL)
+		}
+		ref, label := "", name
+		if memberNames[strings.ToLower(name)] > 1 {
+			ref = strings.TrimPrefix(entry.URI, "spotify:playlist:")
+			label += " · " + ref
+		}
+		ui.Row(c.Key(entry.URI)).FillWidth().Gap(6).AlignItems(ui.Center).Padding(2, 0).Children(func() {
+			btn := ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(9).
+				Padding(5, 6).Radius(8).FocusRing(true).Label(l10n.T("Open playlist") + ": " + label)
+			if btn.Hovered() {
+				btn.Background(p.hover)
+			}
+			btn.Children(func() {
+				a.folderArtTile(c.Key("cover-paint"), image, p.sidebar, p.muted, ui.Box(c.Key("cover")).Size(32, 32).Shrink(0))
+				metadataText(c.Key("playlist"), name).Grow(1).MinWidth(0).SingleLine().Tooltip(name)
+				if ref != "" {
+					ui.Text(c.Key("uri"), ref).Direction(ui.LeftToRight).FontSize(11).TextColor(p.muted).SingleLine()
+				}
+			})
+			if btn.Clicked() {
+				a.open(route{page: pagePlaylist, playlist: entry.URI})
+			}
+			if iconButton(c.Key("remove-entry"), iconTrash, 16, p.muted, l10n.T("Remove from folder")+": "+label).
+				FocusRing(true).Clicked() {
+				a.editPlaylistFolder(f.ID, func(next *playlistFolder) error {
+					idx := slices.IndexFunc(next.Playlists, func(item folderEntry) bool { return item.URI == entry.URI })
+					if idx < 0 {
+						return errFolderData
+					}
+					next.Playlists = slices.Delete(next.Playlists, idx, idx+1)
+					return nil
+				})
+			}
+		})
+	}
+}
+func folderAdds(f playlistFolder, known map[string]*spotify.Playlist, query string) ([]string, map[string]int) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	added := make(map[string]bool, len(f.Playlists))
+	for _, e := range f.Playlists {
+		added[e.URI] = true
+	}
+	names := make(map[string]int, len(known))
+	ids := make([]string, 0, len(known))
+	for id, pl := range known {
+		name := strings.ToLower(pl.DisplayName())
+		names[name]++
+		if !added[id] && (query == "" || strings.Contains(name, query) || strings.Contains(strings.ToLower(id), query)) {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(x, y string) int {
+		if order := strings.Compare(strings.ToLower(known[x].DisplayName()), strings.ToLower(known[y].DisplayName())); order != 0 {
+			return order
+		}
+		return strings.Compare(x, y)
+	})
+	return ids, names
+}
+
+func (a *app) playlistFolderPicker(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist) {
+	v, p := &a.folders, a.pal
+	const pageSize = 8
+	ui.Column(c).FillWidth().Gap(6).Padding(10).Radius(8).Border(1, p.hairline).
+		Background(p.bg.Mix(p.sidebar, .68)).Children(func() {
+		ui.Row(c.Key("tools")).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			label := l10n.T("Find a playlist to add")
+			input := ui.TextInput(c.Key("search"), &v.query).Label(label).Placeholder(label).Grow(1).MinWidth(130).
+				Direction(folderInputDirection(c, v.query)).MaxLength(120).AutoFocus()
+			if input.Changed() {
+				v.pickerPage = 0
+			}
+			if motionButton(c.Key("done"), l10n.T("Done adding")).Clicked() {
+				v.picker = false
+			}
+		})
+		if len(f.Playlists) >= maxFolderPlaylists {
+			ui.Text(c, l10n.T("Folder limit reached.")).TextColor(p.muted).FontSize(13)
+			return
+		}
+		ids, names := folderAdds(f, known, v.query)
+		if len(ids) == 0 {
+			ui.Text(c, l10n.T("No loaded playlists match.")).TextColor(p.muted).FontSize(13)
+			return
+		}
+		pages := (len(ids) + pageSize - 1) / pageSize
+		v.pickerPage = min(max(v.pickerPage, 0), pages-1)
+		begin := v.pickerPage * pageSize
+		for _, uri := range ids[begin:min(len(ids), begin+pageSize)] {
+			pl := known[uri]
+			name := pl.DisplayName()
+			label, ref := name, ""
+			if names[strings.ToLower(name)] > 1 {
+				ref = strings.TrimPrefix(uri, "spotify:playlist:")
+				label = name + " · " + ref
+			}
+			row := ui.ButtonBase(c.Key(uri)).FillWidth().MinHeight(34).Padding(5, 6).Gap(8).
+				AlignItems(ui.Center).FocusRing(true).Radius(6).Label(label)
+			if row.Hovered() {
+				row.Background(p.hover)
+			}
+			row.Children(func() {
+				ui.Icon(c, iconPlus).Size(15, 15).TextColor(p.accent).Shrink(0)
+				metadataText(c.Key("title"), name).Grow(1).MinWidth(0).SingleLine().Tooltip(name)
+				if ref != "" {
+					ui.Text(c.Key("uri"), ref).Direction(ui.LeftToRight).FontSize(11).TextColor(p.muted).SingleLine()
+				}
+			})
+			if row.Clicked() {
+				a.editPlaylistFolder(f.ID, func(next *playlistFolder) error {
+					if len(next.Playlists) >= maxFolderPlaylists {
+						return errFolderFull
+					}
+					if slices.ContainsFunc(next.Playlists, func(entry folderEntry) bool { return entry.URI == uri }) {
+						return errFolderData
+					}
+					next.Playlists = append(next.Playlists, folderEntry{URI: uri, Name: folderEntryName(name)})
+					return nil
+				})
+			}
+		}
+		if pages > 1 {
+			prev, next := navChevrons(c)
+			ui.Row(c.Key("page")).Gap(6).AlignItems(ui.Center).Children(func() {
+				if iconButton(c.Key("prev"), prev, 15, p.muted, l10n.T("Previous page")).Disabled(v.pickerPage == 0).Clicked() {
+					v.pickerPage--
+				}
+				ui.Text(c.Key("count"), fmt.Sprintf("%d / %d", v.pickerPage+1, pages)).
+					Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted)
+				if iconButton(c.Key("next"), next, 15, p.muted, l10n.T("Next page")).Disabled(v.pickerPage == pages-1).Clicked() {
+					v.pickerPage++
+				}
+			})
+		}
+	})
+}
