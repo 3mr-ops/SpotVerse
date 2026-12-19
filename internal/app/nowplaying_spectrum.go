@@ -79,6 +79,13 @@ func (a *app) syncSpectrum(active bool) {
 	}()
 }
 
+// The audio monitor has its own loop. End it as soon as the main window
+// stops showing, even if a minimized window will not paint another frame.
+func (a *app) suspendMainPlaybackVisuals() {
+	a.syncSpectrum(false)
+	a.releaseNowPlayingOriginal()
+}
+
 // Normalize against the recent signal level so playback gain changes do not
 // scale the animation. The envelope retains accents and decays during silence.
 func normalizedSpectrum(energy [4]float64, frames, rate int, reference *float64) [4]float32 {

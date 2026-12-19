@@ -71,7 +71,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	npOpen, npSettled := a.npState(c)
 	a.syncPortraitMinimum(npOpen)
-	a.syncSpectrum(npOpen && !a.portraitActive(a.sidebarViewport) && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
+	a.syncSpectrum(!c.WindowHidden() && npOpen && !a.portraitActive(a.sidebarViewport) && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
 		(a.settings.Fog || a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
 			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
 	a.syncFullScreen(npOpen)

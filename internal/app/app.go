@@ -555,8 +555,8 @@ func Run(translationAssets fs.FS) error {
 			Content:              ui.View(a.view),
 		})
 		a.watchLyricsWindow(a.win)
-		a.win.OnHide(a.releaseNowPlayingOriginal)
-		a.win.OnMinimize(a.releaseNowPlayingOriginal)
+		a.win.OnHide(a.suspendMainPlaybackVisuals)
+		a.win.OnMinimize(a.suspendMainPlaybackVisuals)
 		// Fullscreen is an explicit action for the current session.
 		if a.win.IsFullScreen() {
 			a.win.SetFullScreen(false)
