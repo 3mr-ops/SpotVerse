@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/shazam"
+	"vinyl/internal/spotify"
 )
 
 // Seed an inert meter, not a real audio session, to exercise app demand.
@@ -127,5 +128,79 @@ func TestNowPlayingKeepsAudioWorkerOnlyForVisibleEffects(t *testing.T) {
 				t.Fatal("changing the visual effect interrupted playback")
 			}
 		})
+	}
+}
+
+// Use the real main player layout and an inert monitor. Changing album
+// preferences must change what draws, not merely the picker or capture gate.
+func TestAlbumVisualizerAndSpectrumDemandAgree(t *testing.T) {
+	if !shazam.CanRecord {
+		t.Skip("no spectrum capture on this platform")
+	}
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.LyricsVisualizer = "album"
+	a.settings.LyricsLanguage, a.settings.LyricsTheme = "off", "dark"
+	a.settings.Fog, a.settings.FogSpeed, a.settings.GlassIntensity = true, .45, 0
+	a.nowPlaying, a.npPane = true, paneLyrics
+	a.albumVisualizer = albumVisualizerState{
+		account: a.profile.UserID,
+		modes:   map[string]string{albumFixtureA: "spectrum", albumFixtureB: deepGlassMode},
+	}
+	view := ui.NewTester(a.view, 950, 620)
+	t.Cleanup(func() { a.syncSpectrum(false) })
+	frame := func(label string, wantMode string, wantWorker bool) {
+		t.Helper()
+		a.syncSpectrum(false)
+		meter, ctx := seedSpectrumMeter(a)
+		view.Frame()
+		if got := a.lyricsVisualizerMode(); got != wantMode {
+			t.Fatalf("%s: effective visualizer %q, want %q", label, got, wantMode)
+		}
+		if active := a.spectrum == meter && ctx.Err() == nil; active != wantWorker {
+			t.Fatalf("%s: audio worker active=%v, want %v", label, active, wantWorker)
+		}
+		if !wantWorker && (a.spectrum != nil || ctx.Err() != context.Canceled) {
+			t.Fatalf("%s: metering worker was not canceled", label)
+		}
+	}
+	song := func(id string) {
+		a.pl.Cue([]spotify.Track{{ID: id, Name: id, Duration: 200_000, Album: spotify.Album{ID: id}}})
+		a.pl.SetLyrics(nil)
+	}
+	song(albumFixtureA)
+	frame("A, paused", "spectrum", false)
+	song(albumFixtureB)
+	frame("B, paused", deepGlassMode, false)
+	song(albumFixtureA)
+	if a.pl.Playing() {
+		t.Fatal("changing the album while paused restarted playback")
+	}
+	a.pl.Hold(time.Second)
+	frame("A, playing; live cover spectrum ignores the dark lyric backdrop", "spectrum", true)
+	song(albumFixtureB)
+	frame("B, playing; Deep Glass replaces fog and spectrum", deepGlassMode, false)
+	song(albumFixtureA)
+	frame("back to A without restarting playback", "spectrum", true)
+	view.SetSize(540, 620)
+	frame("automatic portrait takes precedence", "spectrum", false)
+	if !a.portraitShowing {
+		t.Fatal("not in portrait")
+	}
+	view.SetSize(950, 620)
+	a.settings.LyricsVisualizer = artworkGlowMode
+	frame("global Vertical Player takes precedence", artworkGlowMode, false)
+	a.settings.LyricsVisualizer = "album"
+	view.SetWindowHidden(true)
+	frame("hidden window stays idle", "spectrum", false)
+	view.SetWindowHidden(false)
+	song("spotify:album:123456789012345678901C")
+	frame("global fallback on C with dark lyrics", "album", false)
+	a.settings.LyricsTheme = "cover"
+	frame("global fallback on C with visible moving fog", "album", true)
+	a.settings.FogSpeed = 0
+	frame("global fallback on C with frozen fog", "album", false)
+	if !a.pl.Playing() {
+		t.Fatal("changing the visualization interrupted playback")
 	}
 }
