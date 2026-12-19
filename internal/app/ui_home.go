@@ -290,32 +290,44 @@ func (a *app) loadFacet(id string) {
 func (a *app) gridItems() []spotify.HomeItem {
 	var out []spotify.HomeItem
 	seen := map[string]bool{}
-	add := func(it spotify.HomeItem) {
-		if id := it.ID(); len(out) < shortcutsMax && id != "" && !seen[id] {
+	add := func(it spotify.HomeItem) bool {
+		if id := it.ID(); id != "" && !seen[id] {
 			seen[id] = true
+			if out == nil {
+				out = make([]spotify.HomeItem, 0, shortcutsMax)
+			}
 			out = append(out, it)
 		}
+		return len(out) == shortcutsMax
 	}
+	// Once the visible choices are full, don't scan the rest of the
+	// library again on every frame of a Home scroll or animation.
 	if item, ok := a.homeResumeItem(); ok {
 		add(item)
 	}
 	for _, played := range [][]spotify.HomeItem{a.playedFrom, a.homeShortcuts} {
 		for _, it := range played {
-			add(it)
+			if add(it) {
+				return out
+			}
 		}
 	}
 	for _, lists := range [][]spotify.Playlist{a.mine, a.saved} {
 		for i := range lists {
-			add(spotify.HomeItem{List: &lists[i]})
+			if add(spotify.HomeItem{List: &lists[i]}) {
+				return out
+			}
 		}
 	}
 	for i := range a.followed {
-		add(spotify.HomeItem{Artist: &a.followed[i]})
+		if add(spotify.HomeItem{Artist: &a.followed[i]}) {
+			return out
+		}
 	}
 	for _, s := range a.homeSections {
 		for _, it := range s.Items {
-			if it.List != nil {
-				add(it)
+			if it.List != nil && add(it) {
+				return out
 			}
 		}
 	}
