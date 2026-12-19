@@ -296,11 +296,11 @@ func (a *app) show(r route) {
 	switch r.page {
 	case pageSettings:
 		// What opening did while the settings were a window of their own:
-		// the proxy as saved, its error dropped, and the cache's size for
-		// the page to show.
+		// reset the proxy edits; storage is measured only if the cache
+		// controls are actually shown.
 		a.proxyText, a.proxyErr, a.proxyTyping = a.settings.Proxy, "", false
 		a.settingsTabMoved = false
-		a.measureCache()
+		a.cacheViewMeasured = false
 	case pagePlaylist:
 		a.loadPlaylist(r.playlist, false)
 	case pageArtist:

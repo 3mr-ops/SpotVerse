@@ -123,6 +123,17 @@ func (a *app) applyCacheLimit() {
 	}
 }
 
+// requestCacheUsage starts a storage measurement once per visit, and only
+// when the cache controls are built (including a Settings search result).
+func (a *app) requestCacheUsage() {
+	if !a.cacheViewMeasured && a.partCache() != nil {
+		a.cacheViewMeasured = true
+		a.measureCache()
+	}
+}
+
+var getTrackCacheSize = (*player.Cache).Size
+
 // measureCache finds how much the cache takes, on a goroutine, for the
 // settings to show.
 func (a *app) measureCache() {
@@ -130,8 +141,9 @@ func (a *app) measureCache() {
 	if cache == nil {
 		return
 	}
+	size := getTrackCacheSize
 	go func() {
-		n := cache.Size()
+		n := size(cache)
 		a.post(func() { a.cacheUsed = n })
 	}()
 }

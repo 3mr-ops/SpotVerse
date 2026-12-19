@@ -300,6 +300,7 @@ type app struct {
 	listen               listening       // the song recognition page's recording and what it found
 	hotkeyErr            map[string]bool // the actions whose shortcut the system would not take
 	cacheUsed            int64           // the bytes the cache of tracks takes, -1 until measured
+	cacheViewMeasured    bool            // this Settings visit has requested its initial storage measurement
 	cacheDirErr          string          // why the folder chosen for it was not taken
 	upd                  updates         // a newer version, looked for and installed
 

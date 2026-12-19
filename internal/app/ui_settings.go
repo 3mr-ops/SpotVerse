@@ -768,6 +768,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {
 				row(l10n.T("Song cache"), l10n.T("Keep encrypted song segments on this device for faster replay with less data. Online authorization is still required. ")+a.cacheUsage(), func() {
+					a.requestCacheUsage()
 					labels := make([]string, len(cacheLimits))
 					chosen := l10n.T(cacheLimits[2].label)
 					for i, l := range cacheLimits {
@@ -797,6 +798,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					})
 				}
 				row(l10n.T("Clear cache"), l10n.T("Delete all locally cached songs"), func() {
+					a.requestCacheUsage()
 					if motionButton(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
 						a.clearCache()
 					}
