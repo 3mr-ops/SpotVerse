@@ -134,7 +134,7 @@ func (a *app) settingsEffectPreview(c *ui.Context, effect string) {
 		sample.Children(func() {
 			ui.Row(c).Absolute().Left(9).Right(9).Top(10).Bottom(10).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(32, 32).Shrink(0).Radius(5).LinearGradient(ui.LinearGradient{Angle: 145, From: pal.c1, To: pal.c2}).
-					Center().Children(func() { ui.Icon(c, iconPlay).Size(12, 12).TextColor(white) })
+					Center().Children(func() { identityIcon(c, iconPlay).Size(12, 12).TextColor(white) })
 				ui.Column(c).Grow(1).Gap(3).Children(func() {
 					ui.Text(c, l10n.T("Now Playing")).FontSize(10).FontWeight(650).TextColor(white).SingleLine()
 					ui.Box(c).Width(48).Height(2).Radius(1).Background(white.Alpha(.6))

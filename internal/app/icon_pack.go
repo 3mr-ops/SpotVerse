@@ -47,6 +47,8 @@ func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
 	switch pack {
 	case "rounded":
 		symbols = roundedSymbols
+	case "instrument":
+		symbols = instrumentMarks
 	case "studio-line":
 		symbols = studioLineSymbols
 	}

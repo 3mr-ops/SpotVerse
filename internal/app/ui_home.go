@@ -861,7 +861,7 @@ func (a *app) greenPlay(c *ui.Context, b ui.Element, it *spotify.HomeItem, size 
 	}
 	b.Background(fill)
 	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(size*0.38, size*0.38).Margin(0, 0, 0, size*0.04) })
+	b.Children(func() { identityIcon(c, iconPlay).Size(size*0.38, size*0.38).Margin(0, 0, 0, size*0.04) })
 	if b.Clicked() {
 		a.playItem(it)
 	}

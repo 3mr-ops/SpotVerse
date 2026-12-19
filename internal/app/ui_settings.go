@@ -387,17 +387,22 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
 					standard, filled, studio := l10n.T("Standard icons"), l10n.T("Rounded symbols"), l10n.T("Studio Line")
+					instrument := l10n.T("Instrument Panel")
 					choice := standard
 					switch s.IconPack {
 					case "rounded":
 						choice = filled
+					case "instrument":
+						choice = instrument
 					case "studio-line":
 						choice = studio
 					}
-					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio}).Label(l10n.T("Icon pack")).Width(180).Changed() {
+					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument}).Label(l10n.T("Icon pack")).Width(180).Changed() {
 						switch choice {
 						case filled:
 							s.IconPack = "rounded"
+						case instrument:
+							s.IconPack = "instrument"
 						case studio:
 							s.IconPack = "studio-line"
 						default:

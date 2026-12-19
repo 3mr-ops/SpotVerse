@@ -369,7 +369,7 @@ func (a *app) dailyPicks(c *ui.Context, songs []spotify.Track, ours bool) {
 			row.Children(func() {
 				ui.Box(c).Width(18).Center().Children(func() {
 					if current {
-						ui.Icon(c, iconPlay).Size(11, 11).TextColor(white)
+						identityIcon(c, iconPlay).Size(11, 11).TextColor(white)
 					} else {
 						ui.Textf(c, "%02d", i+1).FontSize(12).FontWeight(700).FontFeatures("tnum").TextColor(white.Alpha(0.45))
 					}

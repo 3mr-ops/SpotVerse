@@ -167,7 +167,7 @@ func (a *app) artistGuestTrackCard(c *ui.Context, tr spotify.Track) bool {
 			if card.Hovered() && tr.Playable() {
 				ui.Box(c).Absolute().Bottom(8).Right(8).Size(32, 32).Radius(999).
 					Background(p.accent).Center().PassThrough().Children(func() {
-					ui.Icon(c, iconPlay).Size(15, 15).TextColor(p.onAccent).PassThrough()
+					identityIcon(c, iconPlay).Size(15, 15).TextColor(p.onAccent).PassThrough()
 				})
 			}
 		})

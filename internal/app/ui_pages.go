@@ -199,7 +199,7 @@ func (a *app) coverPlayButton(c *ui.Context, id string, shown bool) {
 		}
 	}
 	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
+	b.Children(func() { identityIcon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
 	if b.Clicked() {
 		a.loadPlaylist(id, true)
 	}
@@ -894,7 +894,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				case playing:
 					a.nowPlayingBars(c)
 				case hovered && tr.Playable():
-					ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+					identityIcon(c, iconPlay).Size(13, 13).TextColor(p.text)
 				default:
 					ui.Textf(c, "%d", at+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 				}
