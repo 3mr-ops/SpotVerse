@@ -4,7 +4,8 @@ param(
  [Parameter(Mandatory)] [string] $Payload,
  [Parameter(Mandatory)] [string] $Output,
  [Parameter(Mandatory)] [string] $Sandbox,
- [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version = '1.2.2'
+ [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version = '1.2.2',
+ [switch] $EnableM2M
 )
 $ErrorActionPreference='Stop'
 $compilerPath=(Resolve-Path -LiteralPath $Compiler).Path
@@ -14,9 +15,10 @@ New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $out=(Resolve-Path -LiteralPath $Output).Path
 $issPath=Join-Path $PSScriptRoot 'SpotVerseSetup.iss'
 $options=@('/Qp',"/DSpotVersion=$Version","/DSpotPayload=$payloadPath","/DSpotOutput=$out")
+if ($EnableM2M) { $options += '/DSpotM2M=1' }
 & $compilerPath @options /DSpotTest=1 $issPath
 if($LASTEXITCODE -ne 0){throw 'Compiling the isolated installer failed.'}
-& (Join-Path $PSScriptRoot 'Test-SpotVerseInstaller.ps1') -Setup (Join-Path $out 'SpotVerse-Installer-Smoke.exe') -Sandbox $Sandbox
+& (Join-Path $PSScriptRoot 'Test-SpotVerseInstaller.ps1') -Setup (Join-Path $out 'SpotVerse-Installer-Smoke.exe') -Sandbox $Sandbox -TestM2M:$EnableM2M
 & $compilerPath @options $issPath
 if($LASTEXITCODE -ne 0){throw 'Compiling the release installer failed.'}
 $releaseFile="SpotVerse-$Version-windows-x64-setup.exe"

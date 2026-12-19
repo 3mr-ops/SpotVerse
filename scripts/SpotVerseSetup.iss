@@ -26,8 +26,9 @@ AppPublisherURL=https://github.com/3mr-ops/SpotVerse
 AppSupportURL=https://github.com/3mr-ops/SpotVerse/issues
 DefaultDirName={localappdata}\Programs\{#SpotName}
 DisableProgramGroupPage=yes
-DisableDirPage=yes
-UsePreviousAppDir=no
+DisableDirPage=no
+UsePreviousAppDir=yes
+UsePreviousTasks=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 UninstallDisplayName={#SpotName}
@@ -52,3 +53,26 @@ Name: "{userprograms}\SpotVerse"; Filename: "{app}\SpotVerse.exe"; WorkingDir: "
 #endif
 
 ; Only setup-owned files are uninstalled. Never remove profile or user files.
+
+#ifdef SpotM2M
+[Tasks]
+Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 500 MB plus runtime)"; Flags: unchecked
+
+[Run]
+Filename: "{app}\SpotVerse.exe"; Parameters: "--install-m2m-translation"; WorkingDir: "{app}"; Tasks: m2m; Flags: nowait skipifsilent
+#endif
+#ifdef SpotTest
+  #ifdef SpotM2M
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+    if WizardIsTaskSelected('m2m') then
+      Log('SpotVerse integration check: model task selected')
+    else
+      Log('SpotVerse integration check: model task not selected');
+  end;
+end;
+  #endif
+#endif

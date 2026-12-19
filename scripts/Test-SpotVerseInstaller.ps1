@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string] $Setup, [Parameter(Mandatory)][string] $Sandbox)
+param([Parameter(Mandatory)][string] $Setup, [Parameter(Mandatory)][string] $Sandbox, [switch] $TestM2M)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Setup).Path
 if ([IO.Path]::GetFileName($exe) -cne 'SpotVerse-Installer-Smoke.exe') { throw 'Use the test-identity installer.' }
@@ -14,7 +14,16 @@ if (Test-Path -LiteralPath $entry) { throw 'A previous installer test is still r
 New-Item -Path $root -ItemType Directory | Out-Null
 Set-Content -LiteralPath $profile -Value 'preserve profile'
 for ($cycle=1; $cycle -le 2; $cycle++) {
- $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$install+'"') -WindowStyle Hidden -Wait -PassThru
+ $log = Join-Path $root "setup-$cycle.log"
+ $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$install+'"'),('/LOG="'+$log+'"'))
+ if ($TestM2M -and $cycle -eq 1) { $arguments += '/TASKS=m2m' }
+ $p = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+ if ($TestM2M -and $p.ExitCode -eq 0) {
+   $lines = [IO.File]::ReadAllText($log)
+   $expect = if ($cycle -eq 1) { 'model task selected' } else { 'model task not selected' }
+   if (!$lines.Contains("SpotVerse integration check: $expect")) { throw "Unexpected model task selection on cycle $cycle" }
+   if ($lines.Contains('--install-m2m-translation')) { throw 'Silent setup launched the interactive model download.' }
+ }
  if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $app)) { throw "Test install failed on cycle $cycle ($($p.ExitCode))." }
  $arp = Get-ItemProperty -LiteralPath $entry
  if ($arp.DisplayName -ne 'SpotVerse Installer Test' -or $arp.InstallLocation.TrimEnd('\') -ne $install) { throw 'Unexpected Installed apps registration.' }
