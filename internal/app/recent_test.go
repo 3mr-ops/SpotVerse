@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/spotify"
@@ -57,10 +56,7 @@ func TestPlayedKeepsTheLatestFirst(t *testing.T) {
 	play := func(id string) {
 		a.pl.Cue([]spotify.Track{{ID: id, UID: "u" + id}})
 		a.notePlayed() // cued, not playing
-		out := audio.NewPlayer(&silence{})
-		out.SetVolume(0)
-		defer out.Close()
-		a.pl.Attach(out)
+		a.pl.AttachFixtureOutput(thumbTestOutput{})
 		a.notePlayed()
 		a.notePlayed() // as the player says something else changed
 	}

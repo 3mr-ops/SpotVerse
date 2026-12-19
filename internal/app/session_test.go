@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/audio"
-
 	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
@@ -24,11 +22,7 @@ func TestSessionRestsWhilePaused(t *testing.T) {
 	a := newTestApp()
 	a.pl.Changed = a.keepSession
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "宝船", Duration: 200000}})
-	out := audio.NewPlayer(&silence{})
-	out.SetVolume(0)
-	out.Play()
-	a.pl.Attach(out)
-	defer out.Close()
+	a.pl.AttachFixtureOutput(thumbTestOutput{})
 
 	a.pl.TogglePlay()
 	a.pl.TogglePlay()

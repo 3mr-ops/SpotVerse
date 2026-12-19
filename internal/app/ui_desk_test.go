@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/lyrics"
@@ -195,13 +194,9 @@ func TestDeskHidePaused(t *testing.T) {
 	sessionPath = func() (string, error) { return filepath.Join(t.TempDir(), "session.json"), nil }
 	a, _, _ := playingApp()
 	a.pl.Changed = a.playbackChanged
-	// With a silent output attached, pausing pauses: without one,
+	// With a mock output attached, pausing pauses: without one,
 	// TogglePlay loads the track instead.
-	out := audio.NewPlayer(&silence{})
-	out.SetVolume(0)
-	out.Play()
-	a.pl.Attach(out)
-	defer out.Close()
+	a.pl.AttachFixtureOutput(thumbTestOutput{})
 	a.settings.DeskLyrics, a.settings.DeskHidePaused = true, true
 	d := &desk{a: a}
 	a.desk = d
