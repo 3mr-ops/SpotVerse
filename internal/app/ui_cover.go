@@ -202,7 +202,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		switch a.settings.LyricsVisualizer {
 		case "", "album", "bars", "artwork-wash":
 			style = ""
-		case "turntable", "spectrum", "cassette", "vinyl", "disc":
+		case "turntable", "spectrum", "cassette", "vinyl", "disc", sleeveMode:
 			style = a.settings.LyricsVisualizer
 		}
 	}
@@ -261,7 +261,11 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 			box.Background(white.Alpha(0.08))
 		}
 		box.Children(func() {
-			a.styledCover(c, style, bitmap(art), size, in, true)
+			if style == sleeveMode {
+				nowPlayingSleeve(c, art, size, in, tr.Album.Name)
+			} else {
+				a.styledCover(c, style, bitmap(art), size, in, true)
+			}
 			if flat && shine > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 					glareShader().Draw(p, r, shader.Options{Radius: 16, Uniforms: map[string]any{
