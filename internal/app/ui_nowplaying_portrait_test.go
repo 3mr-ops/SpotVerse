@@ -80,12 +80,21 @@ func TestArtworkGlowMainWindowResize(t *testing.T) {
 			view.SetSize(350, 720)
 			view.Frame()
 			view.Move(168, 180)
-			for _, label := range []string{l10n.T("Visualizer"), l10n.T("Close Now Playing"), l10n.T("Next"), l10n.T("Previous")} {
+			for _, label := range []string{l10n.T("Visualizer"), l10n.T("Close Now Playing"), l10n.T("Next"), l10n.T("Previous"), l10n.T("Volume")} {
 				box, ok := view.Find(label)
 				if !ok || box.X < 0 || box.X+box.W > 351 || box.Y < 0 || box.Y+box.H > 721 {
 					t.Fatalf("%s escaped narrow bounds: %+v", label, box)
 				}
 			}
+			volume, _ := view.Find(l10n.T("Volume"))
+			view.ClickAt(volume.X+volume.W*.79, volume.Y+volume.H*.5)
+			if a.volume < .71 || a.volume > .86 {
+				t.Fatalf("volume slider did not set playback volume: %v", a.volume)
+			}
+			view.Move(170, 170)
+			view.Frame()
+			view.Advance(time.Second)
+			saveTestFrame(t, view, "vertical-player-controls-"+lang+".png")
 			line := "Somewhere the night meets the blue"
 			if lang == "ar" {
 				line = "\u0647\u0646\u0627 \u064a\u0644\u062a\u0642\u064a \u0627\u0644\u0644\u064a\u0644 \u0628\u0627\u0644\u0623\u0632\u0631\u0642"

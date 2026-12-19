@@ -214,7 +214,7 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 	contrast := prefs.HighContrast
 	side := w
 	hero, lyricTop := artworkGlowGeometry(side, h)
-	inset := min(16, side*.04)
+	controlsInset := min(18, max(12, side*.04))
 	pal := tintPalette(tint)
 	if art != nil && art.pal != nil {
 		pal = *art.pal
@@ -269,16 +269,16 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				Height(lyricTop).DragWindow()
 			over := top.Hovered()
 			top.Children(func() {
-				p := ui.Column(c.Key("portrait-hover-controls")).Absolute().Left(inset).Right(inset).Bottom(6).
-					Padding(8, 8, 1, 8).Gap(1)
+				p := ui.Column(c.Key("portrait-hover-controls")).Absolute().Left(0).Right(0).Bottom(0).
+					Padding(9, controlsInset, 5, controlsInset).Gap(1)
 				if contrast || prefs.ReduceTransparency {
-					p.Radius(14).Background(base)
+					p.Background(base)
 				} else {
 					// Feather the controls into the same tint instead of
 					// laying a dark outlined rectangle on top of the art.
 					p.LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 						{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.64), At: .55},
-						{Color: bed.Alpha(.37), At: 1},
+						{Color: bed.Alpha(.44), At: .82}, {Color: bed.Alpha(0), At: 1},
 					}})
 				}
 				show := over || contrast || p.FocusWithin() || prefs.Pointer == ui.PointerCoarse || a.visualizerOpen || a.npSongMenuOpen
@@ -286,7 +286,7 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 					p.PassThrough()
 				}
 				p.AnimatePose(ui.Pose{Y: portraitVisibilityOffset(show), Fade: portraitVisibilityFade(show)}, portraitMove).
-					Children(func() { a.portraitTransport(c, tr, tint, glow) })
+					Children(func() { a.portraitTransport(c, tr, tint, glow, side) })
 			})
 			a.portraitTitleBar(c, bed, true)
 		})
@@ -335,7 +335,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 	})
 }
 
-func (a *app) portraitTransport(c *ui.Context, tr *spotify.Track, tint, accent ui.Color) {
+func (a *app) portraitTransport(c *ui.Context, tr *spotify.Track, tint, accent ui.Color, width float32) {
 	pl := a.pl
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Shrink(1).Gap(2).Children(func() {
@@ -356,4 +356,7 @@ func (a *app) portraitTransport(c *ui.Context, tr *spotify.Track, tint, accent u
 		ui.Text(c, "-"+clock(max(0, pl.Duration()-pl.Position()))).FontSize(10).FontFeatures("tnum").TextColor(white.Alpha(.63))
 	})
 	a.transport(c, white, white.Alpha(.57), progress, 22)
+	ui.Row(c.Key("vertical-volume-row")).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		a.volumeSlider(c.Key("vertical-volume"), white.Alpha(.79), white.Alpha(.21), min(142, max(84, width*.3)))
+	})
 }
