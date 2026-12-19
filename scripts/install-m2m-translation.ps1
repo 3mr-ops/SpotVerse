@@ -10,14 +10,27 @@ $stage=Join-Path $parent ('M2M100.staging-'+[guid]::NewGuid().ToString('N'))
 function Get-VerifiedAsset($url,$name,$hash){
  $p=Join-Path $CacheDirectory $name
  if(Test-Path -LiteralPath $p){if((Get-FileHash -LiteralPath $p).Hash -ieq $hash){return $p}}
- $tmp=Join-Path $CacheDirectory ([guid]::NewGuid().ToString('N')+'.part')
- try{
-  & curl.exe -q -fsSL --connect-timeout 25 --retry 2 -o $tmp $url
-  if($LASTEXITCODE -ne 0){throw "Could not download $name"}
-  if((Get-FileHash -LiteralPath $tmp).Hash -ine $hash){throw "Checksum mismatch for $name"}
-  Move-Item -LiteralPath $tmp -Destination $p -Force
-  return $p
- }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}
+ # Keep partial assets under this runtime's install lock. Large HTTPS
+ # transfers may be disconnected by the CDN even while data is flowing.
+ $tmp=$p+'.partial'
+ for($i=0;$i -lt 4;$i++){
+  if((Test-Path -LiteralPath $tmp) -and (Get-FileHash -LiteralPath $tmp).Hash -ieq $hash){
+   Move-Item -LiteralPath $tmp -Destination $p -Force
+   return $p
+  }
+  & curl.exe -q -fsSL --connect-timeout 25 --continue-at - -o $tmp $url
+  $exit=$LASTEXITCODE
+  if((Test-Path -LiteralPath $tmp) -and (Get-FileHash -LiteralPath $tmp).Hash -ieq $hash){
+   Move-Item -LiteralPath $tmp -Destination $p -Force
+   return $p
+  }
+  if($exit -eq 0 -or $exit -eq 33 -or $exit -eq 22){
+   if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}
+   if($exit -eq 0){throw "Checksum mismatch for $name"}
+  }
+  Start-Sleep -Seconds ([math]::Min(2*($i+1),6))
+ }
+ throw "Could not download $name. Check the connection and retry."
 }
 try{
  if(Test-Path -LiteralPath (Join-Path $InstallDirectory 'ready-v1')){exit 0}
