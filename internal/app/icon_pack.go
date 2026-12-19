@@ -22,11 +22,40 @@ var roundedSymbols = map[*ui.SVG]*ui.SVG{
 	iconRecent:  fillIcon(`<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Zm1 4.5a1 1 0 0 0-2 0v5.5l4 2.5a1 1 0 0 0 1-1.7l-3-1.9z"/>`),
 }
 
-func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
-	if c.Theme().IconPack == "rounded" {
-		if alternative := roundedSymbols[svg]; alternative != nil {
-			svg = alternative
-		}
+// Studio Line uses compact geometric outlines and tabular accents. The
+// SVGs are parsed once and inherit the control's existing contrast color.
+var studioLineSymbols = map[*ui.SVG]*ui.SVG{
+	iconPlay:      strokeIcon(`<path d="M7 5l12 7-12 7z"/><path d="M4 8v8"/>`),
+	iconPause:     strokeIcon(`<rect x="5.5" y="5" width="4.5" height="14" rx=".7"/><rect x="14" y="5" width="4.5" height="14" rx=".7"/>`),
+	iconNext:      strokeIcon(`<path d="M5 5.5 15 12 5 18.5zM19 5.5v13"/>`),
+	iconPrev:      strokeIcon(`<path d="M19 5.5 9 12l10 6.5zM5 5.5v13"/>`),
+	iconHome:      strokeIcon(`<path d="M4 11 12 4l8 7M6 10v10h12V10m-9 10v-6h6v6"/>`),
+	iconCharts:    strokeIcon(`<path d="M3 20h18M5 17v-4h3v4m3 0V5h3v12m3 0V9h3v8"/>`),
+	iconSearch:    strokeIcon(`<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5.5 5.5M7.5 10h5"/>`),
+	iconSidebar:   strokeIcon(`<rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="M10 5v14m3-10h4m-4 3h4m-4 3h4"/>`),
+	iconBrowse:    strokeIcon(`<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10h16M9.5 10v10m3-6h4m-4 3h4"/>`),
+	iconQueue:     strokeIcon(`<path d="M4 6h16M4 11h10M4 16h7m4-3 5 3.5-5 3.5z"/>`),
+	iconVolume:    strokeIcon(`<path d="M4 9h3l5-4v14l-5-4H4zM16 9l2 3-2 3m3-8 3 5-3 5"/>`),
+	iconVolumeLow: strokeIcon(`<path d="M4 9h3l5-4v14l-5-4H4zM16 9l2 3-2 3"/>`),
+	iconMute:      strokeIcon(`<path d="M4 9h3l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/>`),
+	iconLyrics:    strokeIcon(`<path d="M4 5h16v13H9l-5 3zm4 5h8m-8 4h5"/>`),
+	iconRecent:    strokeIcon(`<path d="M6 7a8 8 0 1 1-2 6M6 3v5H2m10-1v6l4 2"/>`),
+}
+
+func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
+	var symbols map[*ui.SVG]*ui.SVG
+	switch pack {
+	case "rounded":
+		symbols = roundedSymbols
+	case "studio-line":
+		symbols = studioLineSymbols
 	}
-	return ui.Icon(c, svg)
+	if alternative := symbols[svg]; alternative != nil {
+		return alternative
+	}
+	return svg
+}
+
+func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
+	return ui.Icon(c, iconForPack(c.Theme().IconPack, svg))
 }
