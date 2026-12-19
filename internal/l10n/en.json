@@ -716,5 +716,22 @@
   "This theme uses opaque surfaces. Switch to a color theme to use Glass.": "This theme uses opaque surfaces. Switch to a color theme to use Glass.",
   "Studio Paper": "Studio Paper",
   "Signal": "Signal",
-  "Album sleeve": "Album sleeve"
+  "Album sleeve": "Album sleeve",
+  "Friends": "Friends",
+  "Save public Spotify profiles on this device. Open a profile to follow it in Spotify.": "Save public Spotify profiles on this device. Open a profile to follow it in Spotify.",
+  "Spotify profile link": "Spotify profile link",
+  "Alias (optional)": "Alias (optional)",
+  "Save profile": "Save profile",
+  "No saved profiles yet.": "No saved profiles yet.",
+  "Saved profiles": "Saved profiles",
+  "Open in Spotify": "Open in Spotify",
+  "Edit alias": "Edit alias",
+  "Remove profile": "Remove profile",
+  "Profile alias": "Profile alias",
+  "Save alias": "Save alias",
+  "Could not save your profile shortcuts.": "Could not save your profile shortcuts.",
+  "Paste an official Spotify profile link.": "Paste an official Spotify profile link.",
+  "That profile is already saved.": "That profile is already saved.",
+  "Your profile shortcut list is full.": "Your profile shortcut list is full.",
+  "Could not open Spotify.": "Could not open Spotify."
 }

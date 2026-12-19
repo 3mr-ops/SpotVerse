@@ -39,6 +39,7 @@ const (
 	pageSettings
 	pageListen
 	pageStats
+	pageFriends
 )
 
 type route struct {
@@ -67,6 +68,7 @@ type app struct {
 	settingsColorOpen bool
 	settingsPreviews  [2]settingsPreviewMotion
 	settingsTabMoved  bool
+	friends           friendsPanel
 
 	route   route
 	history []route

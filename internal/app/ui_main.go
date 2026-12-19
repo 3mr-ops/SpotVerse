@@ -405,6 +405,7 @@ func (a *app) sidebar(c *ui.Context) {
 			a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
 			a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
 			a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
+			a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
 			if a.searched != "" {
 				a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
 			}
@@ -640,6 +641,8 @@ func (a *app) content(c *ui.Context) {
 		a.listenPage(c)
 	case pageStats:
 		a.statsPage(c)
+	case pageFriends:
+		a.friendsPage(c)
 	}
 }
 

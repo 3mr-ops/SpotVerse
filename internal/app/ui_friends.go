@@ -1,0 +1,209 @@
+package app
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"vinyl/internal/l10n"
+)
+
+const maxFriendShortcuts = 128
+
+type friendShortcut struct {
+	ID    string `json:"id"`
+	Alias string `json:"alias,omitempty"`
+}
+
+type friendsPanel struct {
+	link, alias, editID, editAlias string
+	notice                         string
+}
+
+var openFriendExternal = mygo.Shell.OpenExternal
+
+// Accept only official profile links, and discard share tokens and query strings.
+func friendProfileID(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) == 0 || len(raw) > 1024 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || !strings.EqualFold(u.Host, "open.spotify.com") || u.User != nil || u.Opaque != "" {
+		return ""
+	}
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), "/"), "/")
+	if len(parts) == 3 && strings.HasPrefix(parts[0], "intl-") {
+		tag := strings.TrimPrefix(parts[0], "intl-")
+		if len(tag) < 2 || len(tag) > 12 || strings.ContainsFunc(tag, func(r rune) bool { return r != '-' && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') }) {
+			return ""
+		}
+		parts = parts[1:]
+	}
+	if len(parts) != 2 || parts[0] != "user" || !validFriendID(parts[1]) {
+		return ""
+	}
+	return parts[1]
+}
+
+func validFriendID(id string) bool {
+	return id != "" && id != "." && id != ".." && len(id) <= 128 && utf8.ValidString(id) && !strings.ContainsFunc(id, func(r rune) bool {
+		return r != '.' && r != '_' && r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+func normalizedFriendAlias(raw string) string {
+	r := []rune(strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			return -1
+		}
+		return r
+	}, raw)), " "))
+	return string(r[:min(len(r), 64)])
+}
+
+func (a *app) applyFriends(next []friendShortcut) bool {
+	s := a.settings
+	s.Friends = next
+	if s.save() != nil {
+		a.friends.notice = "Could not save your profile shortcuts."
+		a.redraw()
+		return false
+	}
+	a.settings.Friends = next
+	a.friends.notice = ""
+	a.redraw()
+	return true
+}
+func (a *app) addFriend() {
+	f := &a.friends
+	id := friendProfileID(f.link)
+	if id == "" {
+		f.notice = "Paste an official Spotify profile link."
+		a.redraw()
+		return
+	}
+	for _, existing := range a.settings.Friends {
+		if id == existing.ID {
+			f.notice = "That profile is already saved."
+			a.redraw()
+			return
+		}
+	}
+	if len(a.settings.Friends) >= maxFriendShortcuts {
+		f.notice = "Your profile shortcut list is full."
+		a.redraw()
+		return
+	}
+	next := append(slices.Clone(a.settings.Friends), friendShortcut{ID: id, Alias: normalizedFriendAlias(f.alias)})
+	if a.applyFriends(next) {
+		f.link, f.alias = "", ""
+	}
+}
+
+func (a *app) updateFriend(id, alias string, remove bool) {
+	next := slices.Clone(a.settings.Friends)
+	idx := slices.IndexFunc(next, func(f friendShortcut) bool { return f.ID == id })
+	if idx == -1 {
+		return
+	}
+	if remove {
+		next = slices.Delete(next, idx, idx+1)
+	} else {
+		next[idx].Alias = normalizedFriendAlias(alias)
+	}
+	if a.applyFriends(next) {
+		a.friends.editID, a.friends.editAlias = "", ""
+	}
+}
+
+func (a *app) openFriend(id string) {
+	if !validFriendID(id) {
+		return
+	}
+	link := (&url.URL{Scheme: "https", Host: "open.spotify.com", Path: "/user/" + id}).String()
+	if err := openFriendExternal(link); err != nil {
+		a.friends.notice = "Could not open Spotify."
+	} else {
+		a.friends.notice = ""
+	}
+	a.redraw()
+}
+
+func (a *app) friendsPage(c *ui.Context) {
+	p, f := a.pal, &a.friends
+	a.scrollPage(c, "friends", func() {
+		a.heading(c, l10n.T("Friends"), "")
+		ui.Text(c, l10n.T("Save public Spotify profiles on this device. Open a profile to follow it in Spotify.")).TextColor(p.muted).FontSize(14).MaxLines(3).Margin(0, 0, 16, 0)
+		ui.Column(c.Key("friend-add")).FillWidth().MaxWidth(780).Padding(14).Gap(9).Radius(12).Background(p.hover).Border(1, p.hairline).Children(func() {
+			linkLabel := l10n.T("Spotify profile link")
+			link := ui.TextInput(c.Key("friend-link"), &f.link).Direction(ui.LeftToRight).Label(linkLabel).Placeholder("https://open.spotify.com/user/…").FillWidth()
+			ui.Row(c.Key("friend-add-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+				aliasLabel := l10n.T("Alias (optional)")
+				alias := ui.TextInput(c.Key("friend-alias"), &f.alias).Placeholder(aliasLabel).Label(aliasLabel).MinWidth(165).Grow(1)
+				if motionPrimaryButton(c.Key("friend-add-button"), l10n.T("Save profile")).Clicked() || link.Submitted() || alias.Submitted() {
+					a.addFriend()
+				}
+			})
+		})
+		if f.notice != "" {
+			ui.Text(c.Key("friend-notice"), l10n.T(f.notice)).TextColor(p.text).FontSize(13).Margin(10, 0, 0, 0)
+		}
+		if len(a.settings.Friends) == 0 {
+			ui.Text(c, l10n.T("No saved profiles yet.")).TextColor(p.muted).FontSize(13).Margin(18, 0, 0, 0)
+			return
+		}
+		a.section(c, l10n.T("Saved profiles"))
+		for i, saved := range a.settings.Friends {
+			if !validFriendID(saved.ID) {
+				continue
+			}
+			a.friendRow(c.Key(fmt.Sprintf("%d:%s", i, saved.ID)), saved)
+		}
+	})
+}
+
+func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
+	p, f := a.pal, &a.friends
+	id := saved.ID
+	name := normalizedFriendAlias(saved.Alias)
+	if name == "" {
+		name = id
+	}
+	ui.Column(c).FillWidth().MaxWidth(780).Margin(0, 0, 8, 0).Padding(11, 14).Gap(7).Radius(10).Background(p.hover).Border(1, p.hairline).Children(func() {
+		ui.Row(c.Key("profile-actions")).FillWidth().AlignItems(ui.Center).Gap(11).Wrap().Children(func() {
+			ui.Column(c.Key("profile-name")).Grow(1).MinWidth(145).Gap(3).Children(func() {
+				ui.Text(c, name).FontWeight(650).FontSize(14).SingleLine().MinWidth(0)
+				if name != id {
+					ui.Text(c, "@"+id).Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted).SingleLine().MinWidth(0)
+				}
+			})
+			if motionButton(c.Key("friend-open"), l10n.T("Open in Spotify")).Label(l10n.T("Open in Spotify") + ": " + name).Clicked() {
+				a.openFriend(id)
+			}
+			if motionButton(c.Key("friend-edit"), l10n.T("Edit alias")).Label(l10n.T("Edit alias") + ": " + name).Clicked() {
+				f.editID, f.editAlias = id, saved.Alias
+			}
+			if iconButton(c.Key("friend-remove"), iconTrash, 16, p.muted, l10n.T("Remove profile")+": "+name).Clicked() {
+				a.updateFriend(id, "", true)
+			}
+		})
+		if f.editID == id {
+			ui.Row(c.Key("friend-edit-actions")).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+				label := l10n.T("Profile alias")
+				input := ui.TextInput(c.Key("edit-alias"), &f.editAlias).Label(label).Placeholder(label).MinWidth(165).Grow(1)
+				if motionPrimaryButton(c.Key("save-alias"), l10n.T("Save alias")).Clicked() || input.Submitted() {
+					a.updateFriend(id, f.editAlias, false)
+				}
+				if motionButton(c.Key("cancel-alias"), l10n.T("Cancel")).Clicked() {
+					f.editID, f.editAlias = "", ""
+				}
+			})
+		}
+	})
+}

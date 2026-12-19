@@ -713,5 +713,22 @@
   "This theme uses opaque surfaces. Switch to a color theme to use Glass.": "Questo tema usa superfici opache. Scegli un tema di colore per usare Vetro.",
   "Studio Paper": "Carta da studio",
   "Signal": "Segnale",
-  "Album sleeve": "Copertina editoriale"
+  "Album sleeve": "Copertina editoriale",
+  "Friends": "Amici",
+  "Save public Spotify profiles on this device. Open a profile to follow it in Spotify.": "Salva i profili pubblici Spotify su questo dispositivo. Apri un profilo per seguirlo su Spotify.",
+  "Spotify profile link": "Link al profilo Spotify",
+  "Alias (optional)": "Alias (facoltativo)",
+  "Save profile": "Salva profilo",
+  "No saved profiles yet.": "Nessun profilo salvato.",
+  "Saved profiles": "Profili salvati",
+  "Open in Spotify": "Apri in Spotify",
+  "Edit alias": "Modifica alias",
+  "Remove profile": "Rimuovi profilo",
+  "Profile alias": "Alias del profilo",
+  "Save alias": "Salva alias",
+  "Could not save your profile shortcuts.": "Impossibile salvare i collegamenti ai profili.",
+  "Paste an official Spotify profile link.": "Incolla un link ufficiale a un profilo Spotify.",
+  "That profile is already saved.": "Questo profilo \u00e8 gi\u00e0 salvato.",
+  "Your profile shortcut list is full.": "L\u2019elenco dei collegamenti ai profili \u00e8 pieno.",
+  "Could not open Spotify.": "Impossibile aprire Spotify."
 }
