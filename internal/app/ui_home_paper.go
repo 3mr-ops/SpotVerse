@@ -15,7 +15,7 @@ func (a *app) paperHomeActive() bool {
 
 func (a *app) paperHome(c *ui.Context) {
 	p := a.pal
-	width, _ := c.Size()
+	width, height := c.Size()
 	narrow := width-a.sidebarSize()-2*pagePad < 560
 	feature, ok := a.paperFeature()
 	ui.Column(c).FillWidth().Gap(14).Margin(0, 0, 20, 0).Children(func() {
@@ -29,7 +29,7 @@ func (a *app) paperHome(c *ui.Context) {
 		}
 		p.identityHeading(c, ui.Text(c.Key("masthead"), l10n.T("Record room")), titleSize, 750).TextColor(p.text).MaxLines(2)
 		if ok {
-			a.paperSpread(c.Key("feature"), feature, narrow, width-a.sidebarSize()-2*pagePad)
+			a.paperSpread(c.Key("feature"), feature, narrow, width-a.sidebarSize()-2*pagePad, height)
 		}
 	})
 }
@@ -50,12 +50,14 @@ func (a *app) paperFeature() (spotify.HomeItem, bool) {
 	return spotify.HomeItem{}, false
 }
 
-func (a *app) paperSpread(c *ui.Context, it spotify.HomeItem, narrow bool, available float32) {
+func (a *app) paperSpread(c *ui.Context, it spotify.HomeItem, narrow bool, available, viewportHeight float32) {
 	p := a.pal
 	sample := max(100, min(210, available*.27))
 	spread := ui.Row(c).Gap(22).AlignItems(ui.Center)
 	if narrow {
-		sample = max(80, min(152, available*.57))
+		/* A short window also has less room above the player. Keep the
+		primary action in view instead of reserving it for the artwork. */
+		sample = max(80, min(152, available*.57, (viewportHeight-playerBarHeight)*.20))
 		spread = ui.Column(c).Gap(14).AlignItems(ui.Start)
 	}
 	surface := p.sidebar
