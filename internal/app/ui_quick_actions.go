@@ -25,6 +25,7 @@ func (a *app) quickActionMatches(query string) []quickAction {
 		{"Home", func() { a.goTo(route{page: pageHome}) }},
 		{"Search", a.focusSearch},
 		{"Settings", a.openSettings},
+		{"Listening Console", func() { a.listeningConsole = true }},
 	}
 	if a.pl.Current() != nil {
 		actions = append(actions,

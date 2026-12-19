@@ -174,6 +174,7 @@ type app struct {
 	searching        bool
 	searchErr        string
 	quickActions     quickActionsState
+	listeningConsole bool
 	searchBox        ui.Handle
 	searchFocus      bool
 	searchHistory    []string

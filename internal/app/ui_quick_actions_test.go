@@ -20,7 +20,7 @@ func TestQuickActionsKeyboard(t *testing.T) {
 			}
 			v.Key(quickActionsMods, ui.KeyK)
 			v.Frame()
-			if !a.quickActions.open || !v.HasText(l10n.T("Quick actions")) || len(a.quickActionMatches("")) != 3 {
+			if !a.quickActions.open || !v.HasText(l10n.T("Quick actions")) || len(a.quickActionMatches("")) != 4 {
 				t.Fatal("localized command list did not open")
 			}
 			v.Type("xxxx")
