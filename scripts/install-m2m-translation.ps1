@@ -31,7 +31,7 @@ try{
  [IO.Compression.ZipFile]::ExtractToDirectory($p,$py)
  [IO.File]::AppendAllText((Join-Path $py 'python312._pth'),[Environment]::NewLine+'..\packages'+[Environment]::NewLine,[Text.Encoding]::ASCII)
  $wheels=@(
-  @('4a/f4/d23dbfb9c62cb642c114a30f05d753ba61d6ffbfd8a3a4012fe85a073bcb/ctranslate2-4.7.1-cp312-cp312-win_amd64.whl','d0f734dc3757118094663bdaaf713f5090c55c1927fb330a76bb8b84173940e8'),
+  @('db/f8/1aec2aaf0e8a09987085dd2e4a876619fee6026f20ed28a2c2efc6235bec/ctranslate2-4.8.3-cp312-cp312-win_amd64.whl','b5daf0758d522a422c76e53eb02ce9f42465a9aba938a86b27249fb5db2571b9'),
   @('36/fa/8c9210162ca1b88529ab76b41ba02d433fd54fecaf6feb70ef9f124683f1/numpy-2.2.6-cp312-cp312-win_amd64.whl','c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2'),
   @('2d/81/92df5673c067148c2545b1bfe49adfd775bcc3a169a047f5a0e6575ddaca/sentencepiece-0.2.1-cp312-cp312-win_amd64.whl','4cdc7c36234fda305e85c32949c5211faaf8dd886096c7cea289ddc12a2d02de'),
   @('9d/1c/8212ea872d236af0aea37043fb6feeaa9a43449183782b19d342f8ddd343/py3langid-0.3.0-py3-none-any.whl','38f022eec31cf9a2bf6f142acb2a9b350fd7d0d5ae7762b1392c6d3567401fd3'),

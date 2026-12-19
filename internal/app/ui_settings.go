@@ -488,7 +488,7 @@ func (a *app) settingsPage(c *ui.Context) {
 							}
 						})
 					} else {
-						hint := l10n.T("Download once, then translate offline. About 535 MB.")
+						hint := l10n.T("Download once, then translate offline. About 545 MB.")
 						if tr.installNote != "" {
 							hint = l10n.T(tr.installNote)
 						}

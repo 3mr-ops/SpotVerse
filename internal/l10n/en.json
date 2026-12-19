@@ -697,9 +697,9 @@
   "M2M100 offline translation": "M2M100 offline translation",
   "CPU only. No account needed.": "CPU only. No account needed.",
   "Lyrics source language": "Lyrics source language",
-  "Download once, then translate offline. About 535 MB.": "Download once, then translate offline. About 535 MB.",
+  "Download once, then translate offline. About 545 MB.": "Download once, then translate offline. About 545 MB.",
   "Download M2M100": "Download M2M100",
-  "Downloading offline model (about 535 MB).": "Downloading offline model (about 535 MB).",
+  "Downloading offline model (about 545 MB).": "Downloading offline model (about 545 MB).",
   "M2M100 setup could not finish. Details are in m2m-install.log.": "M2M100 setup could not finish. Details are in m2m-install.log.",
   "M2M100 translation could not start.": "M2M100 translation could not start."
 }

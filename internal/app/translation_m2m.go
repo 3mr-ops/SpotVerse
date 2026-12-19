@@ -40,7 +40,7 @@ func (a *app) installM2M() {
 		return
 	}
 	tr.installing = true
-	tr.installNote = "Downloading offline model (about 535 MB)."
+	tr.installNote = "Downloading offline model (about 545 MB)."
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	tr.installCancel = cancel
 	go func() {
