@@ -109,11 +109,14 @@ func (a *app) submitName() {
 		return
 	}
 	d.busy = true
-	add, user := d.add, a.profile.UserID
+	add, user, epoch := d.add, a.profile.UserID, a.libraryEpoch
 	go func() {
 		pl, err := createPlaylist(user, name)
 		a.post(func() {
 			a.naming.busy = false
+			if epoch != a.libraryEpoch {
+				return
+			}
 			if err != nil {
 				a.toast = l10n.T("Could not create the playlist. Please try again later.")
 				return
@@ -124,7 +127,7 @@ func (a *app) submitName() {
 			if len(a.mine) > 0 && a.mine[0].Liked() {
 				at = 1
 			}
-			a.mine = slices.Insert(a.mine, at, *pl)
+			a.setLibraryMine(slices.Insert(a.mine, at, *pl))
 			pl.Tracks = nil
 			a.playlists[pl.ID] = pl
 			a.open(route{page: pagePlaylist, playlist: pl.ID})
@@ -150,8 +153,8 @@ func (a *app) deleteChosen() {
 	if i < 0 || a.mine[i].Liked() || a.profile == nil {
 		return
 	}
-	pl, user := a.mine[i], a.profile.UserID
-	a.mine = slices.Delete(slices.Clone(a.mine), i, i+1)
+	pl, user, epoch := a.mine[i], a.profile.UserID, a.libraryEpoch
+	a.setLibraryMine(slices.Delete(slices.Clone(a.mine), i, i+1))
 	// Leave no way back to its page, and leave it for the page before.
 	gone := func(r route) bool { return r.page == pagePlaylist && r.playlist == id }
 	a.history = slices.DeleteFunc(a.history, gone)
@@ -166,8 +169,11 @@ func (a *app) deleteChosen() {
 	go func() {
 		err := deletePlaylist(user, id)
 		a.post(func() {
+			if epoch != a.libraryEpoch {
+				return
+			}
 			if err != nil {
-				a.mine = slices.Insert(a.mine, min(i, len(a.mine)), pl)
+				a.setLibraryMine(slices.Insert(a.mine, min(i, len(a.mine)), pl))
 				a.toast = l10n.T("Could not delete. Please try again later.")
 				return
 			}

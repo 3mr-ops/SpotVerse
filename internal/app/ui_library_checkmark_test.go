@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -33,9 +34,9 @@ func TestDiscoverCardLibraryCheckmark(t *testing.T) {
 				return node.Bounds
 			}
 			unmarked := read("")
-			a.saved = []spotify.Playlist{{ID: "spotify:album:other", Name: item.Name}}
+			a.setLibrarySaved([]spotify.Playlist{{ID: "spotify:album:other", Name: item.Name}})
 			read("")
-			a.saved = append(a.saved, item)
+			a.setLibrarySaved(append(a.saved, item))
 			if marked := read(l10n.T("In your library")); marked != unmarked {
 				t.Fatal("checkmark moved or resized the card")
 			}
@@ -54,8 +55,8 @@ func TestDiscoverCardLibraryCheckmark(t *testing.T) {
 func TestLibraryCheckmarkOnlyMarksKnownCollections(t *testing.T) {
 	a := newTestApp()
 	a.profile = &spotify.Profile{UserID: "fixture-listener"}
-	a.mine = []spotify.Playlist{{ID: "spotify:playlist:mine"}, {ID: "spotify:album:not-owned-album"}}
-	a.saved = []spotify.Playlist{{ID: "spotify:playlist:kept"}, {ID: "spotify:album:kept"}, {ID: spotify.LikedURI}, {ID: "spotify:track:kept"}, {ID: "spotify:playlist:"}}
+	a.setLibraryMine([]spotify.Playlist{{ID: "spotify:playlist:mine"}, {ID: "spotify:album:not-owned-album"}})
+	a.setLibrarySaved([]spotify.Playlist{{ID: "spotify:playlist:kept"}, {ID: "spotify:album:kept"}, {ID: spotify.LikedURI}, {ID: "spotify:track:kept"}, {ID: "spotify:playlist:"}})
 	for _, uri := range []string{"spotify:playlist:mine", "spotify:playlist:kept", "spotify:album:kept"} {
 		if !a.knownLibraryCollection(uri) {
 			t.Fatal("missing checkmark", uri)
@@ -65,5 +66,63 @@ func TestLibraryCheckmarkOnlyMarksKnownCollections(t *testing.T) {
 		if a.knownLibraryCollection(uri) {
 			t.Fatal("inferred checkmark", uri)
 		}
+	}
+}
+
+func TestLibraryCheckmarkIndexLargeAndMutable(t *testing.T) {
+	a := newTestApp()
+	saved := make([]spotify.Playlist, 16000)
+	for i := range saved {
+		saved[i].ID = "spotify:album:" + strconv.Itoa(i)
+	}
+	a.setLibrarySaved(saved)
+	a.setLibraryMine([]spotify.Playlist{{ID: "spotify:playlist:before"}})
+	if !a.knownLibraryCollection("spotify:album:15999") || len(a.libraryMembership.ids) != 16001 {
+		t.Fatal("large snapshot was not indexed")
+	}
+	if got := testing.AllocsPerRun(100, func() {
+		if !a.knownLibraryCollection("spotify:album:15999") {
+			panic("index lost")
+		}
+	}); got != 0 {
+		t.Fatalf("cached lookups allocated %v times per call", got)
+	}
+	a.setLibrarySaved([]spotify.Playlist{{ID: "spotify:album:before"}})
+	a.setLibrarySaved([]spotify.Playlist{{ID: "spotify:album:after"}})
+	a.setLibraryMine([]spotify.Playlist{{ID: "spotify:playlist:after"}})
+	if a.knownLibraryCollection("spotify:album:before") || a.knownLibraryCollection("spotify:playlist:before") ||
+		!a.knownLibraryCollection("spotify:album:after") || !a.knownLibraryCollection("spotify:playlist:after") {
+		t.Fatal("same-size replacements left stale entries")
+	}
+	a.receiveMine("listener", a.mineGen, &spotify.Library{Saved: []spotify.Playlist{{ID: "spotify:album:refreshed"}}}, nil)
+	if a.knownLibraryCollection("spotify:album:after") || !a.knownLibraryCollection("spotify:album:refreshed") {
+		t.Fatal("refresh did not replace membership")
+	}
+	a.profile = nil
+	a.resetLibraryCollections()
+	if a.libraryMembership.ids != nil || a.knownLibraryCollection("spotify:album:refreshed") {
+		t.Fatal("old index retained on sign-out")
+	}
+	a.profile = &spotify.Profile{UserID: "new-listener"}
+	a.setLibrarySaved([]spotify.Playlist{{ID: "spotify:album:new-listener"}})
+	if a.knownLibraryCollection("spotify:album:refreshed") || !a.knownLibraryCollection("spotify:album:new-listener") {
+		t.Fatal("different account received old membership")
+	}
+}
+
+func BenchmarkLibraryCheckmarkCached(b *testing.B) {
+	a := newTestApp()
+	saved := make([]spotify.Playlist, 16000)
+	for i := range saved {
+		saved[i].ID = "spotify:album:" + strconv.Itoa(i)
+	}
+	a.setLibrarySaved(saved)
+	if !a.knownLibraryCollection("spotify:album:15999") {
+		b.Fatal("missing seed")
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		a.knownLibraryCollection("spotify:album:15999")
 	}
 }

@@ -89,7 +89,9 @@ type app struct {
 	mineTimer    *time.Timer
 
 	profile                             *spotify.Profile
-	mine, saved                         []spotify.Playlist   // the listener's playlists: made, and saved
+	mine, saved                         []spotify.Playlist // replace with setLibraryMine/setLibrarySaved
+	libraryMembership                   libraryMembership
+	libraryEpoch                        uint64
 	followed                            []spotify.ArtistCard // the artists the listener follows
 	next                                *route               // the page to open once the frame is built (goTo)
 	nextSearch                          string               // a search to run once the frame is built, as goTo opens a page

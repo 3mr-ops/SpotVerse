@@ -359,7 +359,8 @@ func (a *app) signedIn(prof *spotify.Profile) {
 	a.liked, a.liking = nil, nil
 	if !same {
 		a.homeShelves = nil
-		a.mine, a.saved, a.followed = nil, nil, nil
+		a.resetLibraryCollections()
+		a.followed = nil
 		a.homeSections, a.homeShortcuts, a.daily = nil, nil, nil
 		a.facets, a.sectionAll = nil, nil
 	}
@@ -374,7 +375,7 @@ func (a *app) signedIn(prof *spotify.Profile) {
 		// player shows someone who has not signed in, so search, the home
 		// page and every page Spotify keeps for everyone stay. What is a
 		// listener's own stays empty.
-		a.mine, a.saved, a.followed, a.liked = nil, nil, nil, nil
+		a.followed, a.liked = nil, nil
 		a.recentLists, a.recentArtists = nil, nil
 		a.keepHome()
 		a.show(a.route)
@@ -666,7 +667,9 @@ func (a *app) receiveMine(uid string, gen int, lib *spotify.Library, err error) 
 		return
 	}
 	if lib != nil {
-		a.mine, a.saved, a.followed, a.libraryAdded = lib.Made, lib.Saved, lib.Artists, lib.AddedAt
+		a.setLibraryMine(lib.Made)
+		a.setLibrarySaved(lib.Saved)
+		a.followed, a.libraryAdded = lib.Artists, lib.AddedAt
 		a.keepHome()
 	}
 }

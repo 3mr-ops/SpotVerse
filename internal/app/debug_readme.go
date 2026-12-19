@@ -91,7 +91,7 @@ func readmeScene(a *app, shot func(string, *mygo.Window), step func(time.Duratio
 		for i := range saved {
 			saved[i].Tracks = nil
 		}
-		a.saved = saved
+		a.setLibrarySaved(saved)
 		if al != nil {
 			for i, t := range al.Tracks {
 				if t.ID == song {
