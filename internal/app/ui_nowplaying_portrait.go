@@ -332,6 +332,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 			}
 			a.visualizerSelector(c)
 			a.lyricQuoteButton(c)
+			a.sleepTimerButton(c)
 		})
 	})
 }

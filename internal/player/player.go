@@ -111,16 +111,17 @@ type Player struct {
 	// media is where the track's audio is, once resolved; video whether
 	// its music video plays rather than its audio, when it has one, and
 	// showsVideo whether out is the video.
-	media      *spotify.Media
-	video      bool
-	showsVideo bool
-	lead       time.Duration // how far the video shown likely runs ahead of the song
-	fade       fader
-	loading    bool
-	playing    bool // what the listener wants: false while paused
-	err        string
-	gen        int // counts loads, to drop the results of stale ones
-	skipped    int // the tracks skipped, as they could not play, before this one
+	media              *spotify.Media
+	video              bool
+	showsVideo         bool
+	lead               time.Duration // how far the video shown likely runs ahead of the song
+	fade               fader
+	loading            bool
+	playing            bool // what the listener wants: false while paused
+	err                string
+	gen                int    // counts loads, to drop the results of stale ones
+	localPlaybackEpoch uint64 // changes for replacement sessions, not automatic track loads
+	skipped            int    // the tracks skipped, as they could not play, before this one
 
 	// Spotify turned the track away for asking too often: it loads again
 	// once the wait is over, if it is to play then.
@@ -339,6 +340,9 @@ func (p *Player) announce(t *spotify.Track, artwork []byte) {
 var nativeNowPlayingVisible = setNativeNowPlayingVisible
 
 func (p *Player) ended() {
+	if !p.playing {
+		return // A queued end event cannot restart paused playback.
+	}
 	if f, ok := p.out.(interface {
 		Fault() (string, int, time.Duration)
 	}); ok {
@@ -597,6 +601,7 @@ func (p *Player) PlayQueueInContext(tracks []spotify.Track, start int, contextUR
 	if len(tracks) == 0 {
 		return false
 	}
+	p.localPlaybackEpoch++
 	start = min(max(start, 0), len(tracks)-1)
 	p.endRadio()
 	if p.control("play", QueueRequest{Tracks: tracks, Start: start, ContextURI: contextURI}) {
@@ -633,6 +638,7 @@ func (p *Player) PlayRadio(name string, tracks []spotify.Track, feed func(got fu
 	if len(tracks) == 0 {
 		return
 	}
+	p.localPlaybackEpoch++
 	shuffle := p.shuffle
 	p.shuffle = false
 	if !p.control("play", QueueRequest{Tracks: tracks}) {
@@ -651,6 +657,7 @@ func (p *Player) RadioFrom(name string, tracks []spotify.Track, feed func(got fu
 	if p.track == nil {
 		return
 	}
+	p.localPlaybackEpoch++
 	queue := []spotify.Track{*p.track}
 	next := newTracks(queue, tracks)
 	queue = append(queue, next...)
@@ -2084,6 +2091,7 @@ func (p *Player) Restore(s Session) {
 		}
 		seen[i] = true
 	}
+	p.localPlaybackEpoch++
 	p.resetQueueSources(0)
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3

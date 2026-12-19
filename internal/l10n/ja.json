@@ -1,4 +1,11 @@
 {
+  "Sleep timer": "スリープタイマー",
+  "Sleep timer paused playback": "スリープタイマーで再生を一時停止しました",
+  "Pauses in": "一時停止まで",
+  "Pause playback on this device after…": "このデバイスでの再生を一時停止するまで…",
+  "Cancel sleep timer": "スリープタイマーを解除",
+  "Start local playback to set a timer.": "このデバイスで再生を開始してタイマーを設定してください。",
+  "sleepMinutes": "{count}分",
   "Style colors": "スタイルの配色",
   "Vanilla & Merlot": "バニラとメルロー",
   "Petrol & Ice": "ペトロールと氷",

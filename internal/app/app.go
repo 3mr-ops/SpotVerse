@@ -213,6 +213,7 @@ type app struct {
 	lyricsFind      lyricsFindState
 	lyricQuote      lyricQuoteState
 	quoteExporting  bool
+	sleepTimer      sleepTimerState
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows
@@ -324,6 +325,7 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	a.keepSleepTimer()
 	a.notePlayed()
 	a.heardNow()
 	// The app may be killed before any timer comes due: the track playing
@@ -646,8 +648,11 @@ func Run(translationAssets fs.FS) error {
 			}
 		})
 	})
+	sleepWakeOff := mygo.Power.OnResume(a.sleepTimerResume)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		sleepWakeOff()
+		a.cancelSleepTimer()
 		a.stopTranslation()
 		a.closeSignin()
 		a.stopConnect()

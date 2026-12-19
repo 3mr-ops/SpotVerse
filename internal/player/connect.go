@@ -98,6 +98,7 @@ func (p *Player) MirrorConnect(track spotify.Track, position time.Duration, play
 	p.DiscardQueueMoveUndo()
 	output, remote := p.out.(*remoteOutput)
 	if !remote || p.track == nil || p.track.URI() != track.URI() {
+		p.localPlaybackEpoch++
 		p.endRadioUnless(track)
 		p.resetQueueSources(0)
 		p.queue = []spotify.Track{track}
@@ -111,7 +112,13 @@ func (p *Player) MirrorConnect(track spotify.Track, position time.Duration, play
 	p.sync()
 }
 
-func (p *Player) StopConnect() { p.DiscardQueueMoveUndo(); p.playing = false; p.stop(); p.sync() }
+func (p *Player) StopConnect() {
+	p.localPlaybackEpoch++
+	p.DiscardQueueMoveUndo()
+	p.playing = false
+	p.stop()
+	p.sync()
+}
 
 func (p *Player) IsRemote() bool { _, ok := p.out.(*remoteOutput); return ok }
 

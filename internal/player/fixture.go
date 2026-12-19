@@ -15,6 +15,7 @@ import (
 
 // Cue makes tracks the queue, in order, with the first current.
 func (p *Player) Cue(tracks []spotify.Track) {
+	p.localPlaybackEpoch++
 	p.resetQueueSources(0)
 	p.queue = tracks
 	p.order = make([]int, len(tracks))

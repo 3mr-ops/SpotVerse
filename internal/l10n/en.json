@@ -1,4 +1,11 @@
 {
+  "Sleep timer": "Sleep timer",
+  "Sleep timer paused playback": "Sleep timer paused playback",
+  "Pauses in": "Pauses in",
+  "Pause playback on this device after…": "Pause playback on this device after…",
+  "Cancel sleep timer": "Cancel sleep timer",
+  "Start local playback to set a timer.": "Start local playback to set a timer.",
+  "sleepMinutes": "{count, plural, one {# min} other {# min}}",
   "Style colors": "Style colors",
   "Vanilla & Merlot": "Vanilla & Merlot",
   "Petrol & Ice": "Petrol & Ice",

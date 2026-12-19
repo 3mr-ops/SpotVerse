@@ -81,6 +81,10 @@ func (a *app) listeningConsoleView(c *ui.Context) {
 					metadataText(c, fmt.Sprintf("%d%%", int(math.Round(100*a.volume)))).MinWidth(44)
 				})
 			}
+			ui.Column(c.Key("sleep-timer")).FillWidth().Gap(5).Padding(10).Radius(10).
+				Background(p.hover.Over(p.bg)).Children(func() {
+				a.sleepTimerOptions(c, p.text, p.muted)
+			})
 			order, at := a.pl.PlayOrder()
 			if upcoming := consoleUpcoming(a.pl.Queue(), order, at); len(upcoming) > 0 {
 				header := l10n.T("Queue")

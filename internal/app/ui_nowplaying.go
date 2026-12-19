@@ -286,6 +286,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				a.paneTabs(c)
 				a.lyricsFindButton(c)
 				a.lyricQuoteButton(c)
+				a.sleepTimerButton(c)
 			})
 			right := max(12, c.TitleBar().Right+8)
 			if c.Direction() == ui.RightToLeft {

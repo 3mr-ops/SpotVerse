@@ -1,4 +1,11 @@
 {
+  "Sleep timer": "Timer di spegnimento",
+  "Sleep timer paused playback": "Il timer ha messo in pausa la riproduzione",
+  "Pauses in": "In pausa tra",
+  "Pause playback on this device after…": "Metti in pausa su questo dispositivo dopo…",
+  "Cancel sleep timer": "Annulla timer",
+  "Start local playback to set a timer.": "Avvia la riproduzione locale per impostare il timer.",
+  "sleepMinutes": "{count, plural, one {# min} other {# min}}",
   "Style colors": "Colori dello stile",
   "Vanilla & Merlot": "Vaniglia e Merlot",
   "Petrol & Ice": "Petrolio e ghiaccio",

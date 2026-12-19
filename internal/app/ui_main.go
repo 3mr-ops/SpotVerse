@@ -32,6 +32,10 @@ func appFont() string {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.keepSleepTimer()
+	if !a.nowPlaying {
+		a.sleepTimer.popup = false
+	}
 	a.sidebarViewport, _ = c.Size()
 	materialShell := a.materialShell()
 	sidebarAnimating := false
@@ -236,6 +240,10 @@ func (a *app) shortcuts(c *ui.Context) {
 	})
 	if a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.sleepTimer.popup {
+				a.sleepTimer.popup = false
+				return
+			}
 			if a.lyricsFind.open {
 				a.lyricsFind.open = false
 				a.lyricsFind.button.Focus(c)

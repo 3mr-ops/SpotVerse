@@ -1,4 +1,11 @@
 {
+  "Sleep timer": "مؤقّت النوم",
+  "Sleep timer paused playback": "أوقف مؤقّت النوم التشغيل مؤقتًا",
+  "Pauses in": "يتوقّف التشغيل خلال",
+  "Pause playback on this device after…": "أوقِف التشغيل مؤقّتًا على هذا الجهاز بعد…",
+  "Cancel sleep timer": "إلغاء مؤقّت النوم",
+  "Start local playback to set a timer.": "ابدأ التشغيل على هذا الجهاز لتضبط المؤقّت.",
+  "sleepMinutes": "{count, plural, one {# د} other {# د}}",
   "Style colors": "ألوان القالب",
   "Vanilla & Merlot": "فانيلا وعنّابي",
   "Petrol & Ice": "أزرق نفطي وجليدي",
