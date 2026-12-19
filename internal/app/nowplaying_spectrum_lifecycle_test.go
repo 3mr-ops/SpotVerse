@@ -83,3 +83,49 @@ func TestMainPlaybackVisualsSuspendWithoutWaitingForFrame(t *testing.T) {
 	// Windows may report both a minimize and a hide for the same action.
 	a.suspendMainPlaybackVisuals()
 }
+
+// Seed the loopback worker to count its lifetime without recording system
+// audio. Fog can be enabled in preferences even when no visible effect reads it.
+func TestNowPlayingKeepsAudioWorkerOnlyForVisibleEffects(t *testing.T) {
+	if !shazam.CanRecord {
+		t.Skip("no spectrum capture on this platform")
+	}
+	cases := []struct {
+		label, theme, backdrop, visualizer string
+		pane                               int
+		speed                              float64
+		wantWorker                         bool
+	}{
+		{label: "dark lyrics hide fog", backdrop: "dark", speed: .45},
+		{label: "dark stage hides fog", backdrop: "dark", pane: paneStage, speed: .45},
+		{label: "frozen fog", visualizer: "album", speed: 0},
+		{label: "Studio Paper replaces fog", theme: "studio-paper", speed: .45},
+		{label: "Signal replaces fog", theme: "signal", speed: .45},
+		{label: "Deep Glass replaces fog", visualizer: deepGlassMode, speed: .45},
+		{label: "moving visible fog", speed: .45, wantWorker: true},
+		{label: "queue with dark lyrics still shows fog", backdrop: "dark", pane: paneQueue, speed: .45, wantWorker: true},
+		{label: "visible spectrum without fog", backdrop: "dark", visualizer: "bars", wantWorker: true},
+		{label: "Signal still shows the mosaic over the cover", theme: "signal", visualizer: "spectrum", wantWorker: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			a, v, _ := playingApp()
+			a.nowPlaying, a.npPane = true, tc.pane
+			a.settings.AppTheme, a.settings.LyricsTheme = tc.theme, tc.backdrop
+			a.settings.LyricsVisualizer, a.settings.GlassIntensity = tc.visualizer, 0
+			a.settings.Fog, a.settings.FogSpeed = true, tc.speed
+			meter, ctx := seedSpectrumMeter(a)
+			t.Cleanup(func() { a.syncSpectrum(false) })
+			v.Frame()
+			if got := a.spectrum == meter && ctx.Err() == nil; got != tc.wantWorker {
+				t.Fatalf("audio worker still running=%v, want %v", got, tc.wantWorker)
+			}
+			if !tc.wantWorker && (a.spectrum != nil || ctx.Err() != context.Canceled) {
+				t.Fatal("the unused worker was not canceled")
+			}
+			if !a.pl.Playing() {
+				t.Fatal("changing the visual effect interrupted playback")
+			}
+		})
+	}
+}

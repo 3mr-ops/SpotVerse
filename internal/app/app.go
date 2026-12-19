@@ -242,6 +242,7 @@ type app struct {
 	miniScrub             scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
 	spectrum              *spectrumMeter
+	spectrumWanted        bool // current main view built an audio-driven effect
 	turntableAccent       ui.Color
 	turntableTintEffect   coverTintEffect
 	cassetteTintEffect    coverTintEffect

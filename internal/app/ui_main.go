@@ -89,9 +89,11 @@ func (a *app) view(c *ui.Context) {
 	}
 	npOpen, npSettled := a.npState(c)
 	a.syncPortraitMinimum(npOpen)
-	a.syncSpectrum(!c.WindowHidden() && npOpen && !a.portraitActive(a.sidebarViewport) && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
-		(a.settings.Fog || a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
-			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
+	if npOpen && !c.WindowHidden() && a.theater() {
+		// Theater skips the portrait view, so clear its width hysteresis.
+		a.portraitCompact = false
+	}
+	a.spectrumWanted = false
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
@@ -185,6 +187,10 @@ func (a *app) view(c *ui.Context) {
 		a.lyricQuoteStudio(c)
 		a.trackMomentsView(c)
 	})
+	// Start capture only when a consumer was built. A saved Fog or Spectrum
+	// setting alone is not enough: a dark pane or another layout can replace it.
+	a.syncSpectrum(a.spectrumWanted && npOpen && !c.WindowHidden() &&
+		a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion)
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""

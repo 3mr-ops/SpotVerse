@@ -134,6 +134,7 @@ func (a *app) visualizerSelector(c *ui.Context) {
 var iconSpectrum = strokeIcon(`<path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/>`)
 
 func (a *app) spectrumView(c *ui.Context, tint ui.Color, mode string, background bool) {
+	a.spectrumWanted = true
 	ui.Box(c.Key("live-spectrum")).Absolute().Top(0).Left(0).Bottom(0).Right(0).PassThrough().
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if a.spectrum == nil || a.spectrum.done.Load() {
