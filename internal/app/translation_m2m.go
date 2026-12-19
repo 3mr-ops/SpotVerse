@@ -31,7 +31,7 @@ func m2mLanguageOptions(headCode, headLabel string) ([]string, []string) {
 }
 
 func (s settings) usesM2M() bool {
-	return bundledTranslationSupported && s.m2mInstalled && s.LyricsEngine != "argos"
+	return bundledTranslationSupported && s.m2mInstalled && s.LyricsEngine == "m2m"
 }
 
 func (a *app) installM2M() {
@@ -56,8 +56,6 @@ func (a *app) installM2M() {
 				tr.installNote = "M2M100 setup could not finish. Details are in m2m-install.log."
 			} else {
 				a.settings.m2mInstalled = true
-				a.settings.LyricsEngine = "m2m"
-				_ = a.settings.save()
 				a.pl.SetLyricsOptions(a.settings.lyricsOptions())
 				tr.installNote = ""
 			}

@@ -502,9 +502,9 @@ func (a *app) settingsPage(c *ui.Context) {
 						[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
 				}
 				if tr := a.translationLifecycle; bundledTranslationSupported && tr != nil {
-					label := l10n.T("M2M100 offline translation")
+					label := l10n.T("Experimental M2M100 translation")
 					if s.m2mInstalled {
-						row(label, l10n.T("CPU only. No account needed."), func() {
+						row(label, l10n.T("CPU only. No account needed. Some dialects may translate poorly."), func() {
 							on := s.usesM2M()
 							if ui.Switch(c.Key("m2m-use"), &on).Label(label).Changed() {
 								if on {

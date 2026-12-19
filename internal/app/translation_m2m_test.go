@@ -18,6 +18,11 @@ func TestM2MOnlySelectsReadyModel(t *testing.T) {
 		t.Fatal(got)
 	}
 	s.m2mInstalled = true
+	s.LyricsEngine = ""
+	if got := s.lyricsOptions(); got.Endpoint != player.BundledTranslationURL {
+		t.Fatal("downloading should not activate M2M")
+	}
+	s.LyricsEngine = "m2m"
 	if got := s.lyricsOptions(); got.Endpoint != player.M2MTranslationURL || got.SourceLanguage != "ja" {
 		t.Fatal(got)
 	}
