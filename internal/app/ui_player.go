@@ -463,7 +463,9 @@ func (a *app) playerBar(c *ui.Context) {
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
-	if a.settings.GlassIntensity > 0 {
+	if m := p.material; m != nil {
+		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+	} else if a.settings.GlassIntensity > 0 {
 		material := a.liquidGlass(p.sidebar)
 		// The glass itself softens the artwork behind these small controls.
 		// Keep the full-width surface free of an opaque contrast layer.
@@ -516,7 +518,7 @@ func (a *app) playerBar(c *ui.Context) {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
+						identityIcon(c, iconNote).Size(18, 18).TextColor(p.faint)
 					})
 					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted)
 				})

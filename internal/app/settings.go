@@ -61,6 +61,7 @@ type settings struct {
 	// Appearance is light, dark, or system to follow the system.
 	Appearance            string          `json:"appearance"`
 	AppTheme              string          `json:"appTheme,omitempty"`
+	IconPack              string          `json:"iconPack,omitempty"`
 	GlassIntensity        float64         `json:"glassIntensity"`
 	FixedAlbumColors      bool            `json:"fixedAlbumColors,omitempty"`
 	SidebarCollapsed      bool            `json:"sidebarCollapsed,omitempty"`

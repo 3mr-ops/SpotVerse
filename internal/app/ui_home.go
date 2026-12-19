@@ -232,8 +232,15 @@ func (a *app) homeChips(c *ui.Context) {
 			case b.Hovered():
 				bg = p.text.Alpha(0.13)
 			}
+			if m := p.material; m != nil {
+				b.Radius(9).FocusRing(true).Border(1, m.outline)
+				if on {
+					bg, fg = m.selected, m.onSelected
+					b.Border(1, m.selected)
+				}
+			}
 			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-			if a.settings.GlassIntensity > 0 {
+			if p.material == nil && a.settings.GlassIntensity > 0 {
 				material := a.liquidGlass(bg)
 				if on {
 					material.Tint = bg.Alpha(0.85)
@@ -389,12 +396,17 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 	if jumpBack {
 		label = l10n.T("Jump back in") + " · " + name
 	}
-	b := ui.ButtonBase(c).Height(height).Radius(6).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
+	p := a.pal
+	radius := float32(6)
+	if p.material != nil {
+		radius = 12
+	}
+	b := ui.ButtonBase(c).Height(height).Radius(radius).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
 	hovered := b.Hovered()
 	var tint ui.Color
 	b.Children(func() {
-		ui.Box(c).Size(height, height).Shrink(0).Radius(6).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
-			tint = a.itemArt(c, it, 120, 6)
+		ui.Box(c).Size(height, height).Shrink(0).Radius(radius).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
+			tint = a.itemArt(c, it, 120, radius)
 		})
 		if jumpBack {
 			ui.Column(c.Key("resume-label")).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
@@ -408,7 +420,6 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Shrink(0), it, 32, true)
 		}
 	})
-	p := a.pal
 	bg := p.text.Alpha(0.06)
 	fill := p.sidebar.Alpha(0.32)
 	if hovered {
@@ -416,8 +427,15 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 		fill = p.press.Alpha(0.48)
 	}
 	anim := ui.Animation{Duration: 180 * time.Millisecond}
+	if m := p.material; m != nil {
+		b.FocusRing(true)
+		bg = m.raised
+		if hovered {
+			bg = m.raised.Mix(p.text, .08)
+		}
+	}
 	b.Background(b.AnimateColor("bg", bg, anim))
-	if a.settings.GlassIntensity > 0 {
+	if p.material == nil && a.settings.GlassIntensity > 0 {
 		if tint != (ui.Color{}) && !c.Preferences().HighContrast {
 			fill = fill.Mix(tint.Alpha(0.61), 0.48)
 		}
@@ -693,14 +711,26 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
 	card := ui.ButtonBase(c).Column().Gap(4).Padding(12).Radius(8).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
+	if p.material != nil {
+		card.Radius(18).Margin(0, 3).FocusRing(true)
+	}
 	hovered := card.Hovered()
 	bg := p.text.Alpha(0)
 	if hovered {
 		bg = p.text.Alpha(0.06)
 	}
+	if m := p.material; m != nil {
+		bg = m.raised
+		if hovered {
+			bg = m.raised.Mix(p.text, .08)
+		}
+	}
 	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
 	card.Children(func() {
 		radius := float32(6)
+		if p.material != nil {
+			radius = 12
+		}
 		if it.Artist != nil {
 			radius = 999
 		}

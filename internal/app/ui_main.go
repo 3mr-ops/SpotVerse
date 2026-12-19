@@ -45,6 +45,7 @@ func (a *app) view(c *ui.Context) {
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
 	t.Font = appFont()
+	t.IconPack = a.settings.IconPack
 	c.SetTheme(&t)
 
 	a.shortcuts(c)
@@ -78,7 +79,7 @@ func (a *app) view(c *ui.Context) {
 			page.Blur(5 * a.coverPreview.transition(c.Now(), c.Preferences().ReduceMotion))
 		}
 		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
-		glassOn := glassStrength > 0
+		glassOn := glassStrength > 0 && p.material == nil
 		if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
 				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
@@ -115,6 +116,9 @@ func (a *app) view(c *ui.Context) {
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
+			if p.material != nil {
+				main.BorderWidth(0, 0, 0, 0).Radius(22).Clip()
+			}
 			if glassOn {
 				// This surface only sits over the static app background. Keep
 				// the refraction on the bars where scrolling content passes beneath.
@@ -126,6 +130,9 @@ func (a *app) view(c *ui.Context) {
 				content := ui.Box(c.Key(a.route)).Fill()
 				if !c.Preferences().ReduceMotion {
 					motion := ui.Animation{Duration: 190 * time.Millisecond}
+					if p.material != nil {
+						motion = p.material.enter
+					}
 					content.Transition(ui.ElementTransition{
 						Animation: &motion,
 						Enter:     &ui.Motion{Y: 7, Opacity: 0.45},
@@ -383,7 +390,7 @@ func (a *app) sidebar(c *ui.Context) {
 					}
 				}
 				field.Children(func() {
-					ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
+					identityIcon(c, iconSearch).Size(14, 14).TextColor(p.muted)
 					a.sidebarSearchInput(c)
 				})
 				a.suggest(c, field, focused)
@@ -438,6 +445,9 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
 	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	if p.material != nil {
+		b.Radius(20).PaddingX(13).FocusRing(true)
+	}
 	if a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center)
 	}
@@ -457,20 +467,26 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	case b.Hovered():
 		bg = p.hover
 	}
+	if p.material != nil && selected {
+		bg = p.material.selected
+	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	if selected && a.settings.GlassIntensity > 0 {
+	if p.material == nil && selected && a.settings.GlassIntensity > 0 {
 		a.glassHighlight(b, p.press.Alpha(0.45))
-	} else if b.Hovered() && a.settings.GlassIntensity > 0 {
+	} else if p.material == nil && b.Hovered() && a.settings.GlassIntensity > 0 {
 		a.glassHighlight(b, p.hover)
 	}
-	color := p.text
+	color, labelInk := p.text, p.text
 	if selected {
 		color = p.accent
+		if p.material != nil {
+			color, labelInk = p.material.onSelected, p.material.onSelected
+		}
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
+		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if !a.settings.SidebarCollapsed {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
 		}
 	})
 	if b.Clicked() {
@@ -554,12 +570,13 @@ func edgeShown(el ui.Element, under bool) float32 {
 // the back button once there is a page to go back to.
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
-	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
-	if a.settings.GlassIntensity > 0 {
+	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
+	if m := a.pal.material; m != nil {
+		edge.Background(m.raised)
+	} else if a.settings.GlassIntensity > 0 {
 		edge.Radius(14).Material(a.liquidGlass(a.pal.sidebar))
 	} else {
-		edge.Opacity(edgeShown(edge, a.underTop))
+		edge.Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg}).Opacity(edgeShown(edge, a.underTop))
 	}
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		backIcon, forwardIcon := navChevrons(c)

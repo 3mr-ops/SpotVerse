@@ -62,6 +62,10 @@ func (a *app) settingsPage(c *ui.Context) {
 	p := a.pal
 	s := &a.settings
 	groupBg := p.text.Alpha(0.065)
+	groupRadius := float32(12)
+	if m := p.material; m != nil {
+		groupBg, groupRadius = m.raised, 22
+	}
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
@@ -82,7 +86,10 @@ func (a *app) settingsPage(c *ui.Context) {
 				bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
 				if a.settingsSection == section {
 					bg, ink, mark = p.press, p.accent, p.accent
-					if a.settings.GlassIntensity > 0 {
+					if p.material != nil {
+						bg, ink, mark = p.material.selected, p.material.onSelected, ui.Transparent
+						b.Radius(20).FocusRing(true)
+					} else if a.settings.GlassIntensity > 0 {
 						mark = ui.Transparent
 						bg = p.press.Alpha(0.35)
 					}
@@ -92,7 +99,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
 				b.Children(func() {
 					ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
-					ui.Icon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
+					identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
 					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
 				})
 				if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
@@ -185,10 +192,10 @@ func (a *app) settingsPage(c *ui.Context) {
 					glyph = iconKeyboardSettings
 				}
 				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
+					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
 					ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
 				})
-				ui.Column(c.Key("settings-rows-"+title)).Radius(12).Background(groupBg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+				ui.Column(c.Key("settings-rows-"+title)).Radius(groupRadius).Background(groupBg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
 			}
 			sectionGroup := func(section settingsSection, title string, rows func()) {
 				if a.settingsSection == section || query != "" {
@@ -222,7 +229,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				ui.Row(c).Padding(11, 14).Gap(12).AlignItems(ui.Center).MinHeight(46).Children(func() {
 					if icon != nil {
-						ui.Icon(c, icon).Size(17, 17).TextColor(p.accent).Shrink(0)
+						identityIcon(c, icon).Size(17, 17).TextColor(p.accent).Shrink(0)
 					}
 					labelBlock()
 					control()
@@ -366,43 +373,60 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
-				customColorLabel := l10n.T("Custom theme color")
-				if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
-					row(customColorLabel, "", func() {
-						label := l10n.T("Edit")
-						if a.settingsColorOpen {
-							label = l10n.T("Done")
+				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
+					standard, filled := l10n.T("Standard icons"), l10n.T("Rounded symbols")
+					choice := standard
+					if s.IconPack == "rounded" {
+						choice = filled
+					}
+					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled}).Label(l10n.T("Icon pack")).Width(180).Changed() {
+						s.IconPack = ""
+						if choice == filled {
+							s.IconPack = "rounded"
 						}
-						if motionButton(c.Key("toggle-custom-color"), label).Clicked() {
-							a.settingsColorOpen = !a.settingsColorOpen
-						}
-					})
-				}
-				if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(customColorLabel), query)) {
-					matches++
-					ui.Column(c.Key("custom-color-row")).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Start).Children(func() {
-						ui.Text(c, customColorLabel).FontSize(13.5).FontWeight(600).TextColor(p.text)
-						color, valid := customThemeColor(s.CustomThemeColor)
-						if !valid {
-							color = p.accent
-						}
-						if ui.ColorPicker(c.Key("custom-color"), &color).Label(customColorLabel).Changed() {
-							s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
-							a.changed()
-						}
-						if motionButton(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
-							s.CustomThemeColor = ""
-							a.changed()
-						}
-					})
-				}
-				row(l10n.T("Cover art colors [2]"), l10n.T("Tint album pages with their cover art. Turn off to keep your theme colors on every album page."), func() {
-					on := !s.FixedAlbumColors
-					if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {
-						s.FixedAlbumColors = !on
 						a.changed()
 					}
 				})
+				if p.material == nil {
+					// Custom tints belong to the color-only themes.
+					customColorLabel := l10n.T("Custom theme color")
+					if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
+						row(customColorLabel, "", func() {
+							label := l10n.T("Edit")
+							if a.settingsColorOpen {
+								label = l10n.T("Done")
+							}
+							if motionButton(c.Key("toggle-custom-color"), label).Clicked() {
+								a.settingsColorOpen = !a.settingsColorOpen
+							}
+						})
+					}
+					if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(customColorLabel), query)) {
+						matches++
+						ui.Column(c.Key("custom-color-row")).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Start).Children(func() {
+							ui.Text(c, customColorLabel).FontSize(13.5).FontWeight(600).TextColor(p.text)
+							color, valid := customThemeColor(s.CustomThemeColor)
+							if !valid {
+								color = p.accent
+							}
+							if ui.ColorPicker(c.Key("custom-color"), &color).Label(customColorLabel).Changed() {
+								s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
+								a.changed()
+							}
+							if motionButton(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
+								s.CustomThemeColor = ""
+								a.changed()
+							}
+						})
+					}
+					row(l10n.T("Cover art colors [2]"), l10n.T("Tint album pages with their cover art. Turn off to keep your theme colors on every album page."), func() {
+						on := !s.FixedAlbumColors
+						if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {
+							s.FixedAlbumColors = !on
+							a.changed()
+						}
+					})
+				}
 				row(l10n.T("Home shortcuts"), "", func() {
 					on := !s.HideHomeShortcuts
 					if ui.Switch(c.Key("home-shortcuts"), &on).Label(l10n.T("Home shortcuts")).Changed() {
@@ -419,6 +443,10 @@ func (a *app) settingsPage(c *ui.Context) {
 			})
 
 			sectionGroup(settingsAppearance, l10n.T("Glass"), func() {
+				if p.material != nil {
+					row(l10n.T("Glass intensity"), l10n.T("Material 3 uses opaque surfaces. Switch themes to use Glass."), func() {})
+					return
+				}
 				before := matches
 				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background.")+"\n"+effectGlassMax.text(), func() {
 					ui.Text(c, fmt.Sprintf("%d%%", int(s.GlassIntensity*100+0.5))).FontSize(12).TextColor(settingsSecondary)
@@ -595,7 +623,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						desc = l10n.T("Already in use. Try another shortcut.")
 					}
 					row(l10n.T(act.label), desc, func() {
-						ui.Icon(c, shortcutIcons[act.id]).Size(14, 14).TextColor(settingsSecondary).Shrink(0)
+						identityIcon(c, shortcutIcons[act.id]).Size(14, 14).TextColor(settingsSecondary).Shrink(0)
 						a.hotkeyButton(c, act.id, l10n.T(act.label))
 					})
 				}

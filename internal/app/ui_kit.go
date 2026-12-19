@@ -25,6 +25,7 @@ type palette struct {
 	accent    ui.Color
 	onAccent  ui.Color
 	cardShade ui.Color
+	material  *materialIdentity
 }
 
 func paletteFor(t *ui.Theme) palette {
@@ -63,7 +64,7 @@ func paletteFor(t *ui.Theme) palette {
 // marks under the pointer and which gives a little as it is pressed.
 func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
 	b := roundButton(c, size, color, label)
-	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
+	b.Children(func() { identityIcon(c, icon).Size(size, size) })
 	return b
 }
 
@@ -76,10 +77,10 @@ func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color,
 	glow := b.AnimateTo("active-icon-glow", target, ui.Snappy)
 	b.Children(func() {
 		if glow > 0.01 {
-			ui.Icon(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
+			identityIcon(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
 				TextColor(color.Alpha(0.75 * glow)).Blur(3).PassThrough()
 		}
-		ui.Icon(c.Key("icon"), icon).Size(size, size)
+		identityIcon(c.Key("icon"), icon).Size(size, size)
 	})
 	return b
 }
@@ -115,7 +116,7 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 				continue
 			}
 			scale := 0.86 + 0.14*glyph.alpha
-			ui.Icon(c.Key(glyph.key), glyph.svg).Absolute().Top(0).Left(0).Size(size, size).
+			identityIcon(c.Key(glyph.key), glyph.svg).Absolute().Top(0).Left(0).Size(size, size).
 				Translate(0, glyph.y).Scale(scale, scale).Opacity(glyph.alpha).PassThrough()
 		}
 	})
@@ -164,7 +165,7 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 	b := pillButtonBase(c, bg, fg)
 	b.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(14, 14)
+			identityIcon(c, icon).Size(14, 14)
 		}
 		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
 	})

@@ -1,0 +1,32 @@
+package app
+
+import "github.com/egoist/mygo/ui"
+
+// These alternate silhouettes are drawn on the same grid as the default icons.
+// One immutable set serves every window; there is no per-frame SVG parsing.
+var roundedSymbols = map[*ui.SVG]*ui.SVG{
+	iconPlay:    fillIcon(`<path d="M7 5c0-1 1-1.6 1.8-1.1l11.5 7.1a1.2 1.2 0 0 1 0 2l-11.5 7.1C8 20.6 7 20 7 19z"/>`),
+	iconPause:   fillIcon(`<rect x="5" y="5" width="5.5" height="14" rx="2.2"/><rect x="13.5" y="5" width="5.5" height="14" rx="2.2"/>`),
+	iconNext:    fillIcon(`<path d="M5 6c0-1 1-1.5 1.8-.9l8.4 6a1.1 1.1 0 0 1 0 1.8l-8.4 6c-.8.6-1.8.1-1.8-.9z"/><rect x="17" y="5" width="3" height="14" rx="1.5"/>`),
+	iconPrev:    fillIcon(`<g transform="translate(24) scale(-1 1)"><path d="M5 6c0-1 1-1.5 1.8-.9l8.4 6a1.1 1.1 0 0 1 0 1.8l-8.4 6c-.8.6-1.8.1-1.8-.9z"/><rect x="17" y="5" width="3" height="14" rx="1.5"/></g>`),
+	iconHome:    fillIcon(`<path d="M10.8 3.8a2 2 0 0 1 2.4 0l6.5 4.8a2 2 0 0 1 .8 1.6V19a2 2 0 0 1-2 2H15v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5.5a2 2 0 0 1-2-2v-8.8a2 2 0 0 1 .8-1.6z"/>`),
+	iconCharts:  fillIcon(`<rect x="3" y="10" width="4" height="11" rx="2"/><rect x="10" y="3" width="4" height="18" rx="2"/><rect x="17" y="7" width="4" height="14" rx="2"/>`),
+	iconSearch:  fillIcon(`<path fill-rule="evenodd" d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.3 4.3a1 1 0 1 1-1.4 1.4l-4.3-4.3A7.5 7.5 0 1 1 10.5 3Zm0 2.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>`),
+	iconSidebar: fillIcon(`<path fill-rule="evenodd" d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 2h10v12H9V6Z"/>`),
+	iconBrowse:  fillIcon(`<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Zm4.8 4.7-6.7 2.9-2.9 6.7 6.7-2.9z"/>`),
+	iconQueue:   fillIcon(`<rect x="3" y="5" width="13" height="2.7" rx="1.3"/><rect x="3" y="10.6" width="11" height="2.7" rx="1.3"/><rect x="3" y="16.3" width="9" height="2.7" rx="1.3"/><path d="M16 8.5c0-.7.8-1 1.3-.6l5.2 4.5a.8.8 0 0 1 0 1.2l-5.2 4.5c-.5.4-1.3.1-1.3-.6z"/>`),
+	iconUser:    fillIcon(`<circle cx="12" cy="8" r="4.25"/><path d="M4.2 19.3c.4-4.1 4.2-6 7.8-6s7.4 1.9 7.8 6c.1 1-.7 1.7-1.7 1.7H6c-1 0-1.8-.7-1.8-1.7z"/>`),
+	iconVolume:  fillIcon(`<path d="M3 9a1 1 0 0 1 1-1h3l4.8-4a1 1 0 0 1 1.7.8v14.4a1 1 0 0 1-1.7.8L7 16H4a1 1 0 0 1-1-1zM16 8a4.5 4.5 0 0 1 0 8V8Zm1.5-3.6a8.6 8.6 0 0 1 0 15.2v-2.3a6.6 6.6 0 0 0 0-10.6z"/>`),
+	iconLyrics:  fillIcon(`<path fill-rule="evenodd" d="M3 4h18a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 3 4Zm2.2 5v2.5h5.3V9zm8.3 0v2.5h5.3V9zm-8.3 4.5V16h13.6v-2.5z"/>`),
+	iconMore:    fillIcon(`<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>`),
+	iconRecent:  fillIcon(`<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Zm1 4.5a1 1 0 0 0-2 0v5.5l4 2.5a1 1 0 0 0 1-1.7l-3-1.9z"/>`),
+}
+
+func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
+	if c.Theme().IconPack == "rounded" {
+		if alternative := roundedSymbols[svg]; alternative != nil {
+			svg = alternative
+		}
+	}
+	return ui.Icon(c, svg)
+}

@@ -702,5 +702,12 @@
   "Download M2M100": "Download M2M100",
   "Downloading offline model (about 545 MB).": "Downloading offline model (about 545 MB).",
   "M2M100 setup could not finish. Details are in m2m-install.log.": "M2M100 setup could not finish. Details are in m2m-install.log.",
-  "M2M100 translation could not start.": "M2M100 translation could not start."
+  "M2M100 translation could not start.": "M2M100 translation could not start.",
+  "Material 3 Light": "Material 3 Light",
+  "Material 3 Dark": "Material 3 Dark",
+  "Icon pack": "Icon pack",
+  "Change the navigation and playback icons independently of the theme.": "Change the navigation and playback icons independently of the theme.",
+  "Standard icons": "Standard icons",
+  "Rounded symbols": "Rounded symbols",
+  "Material 3 uses opaque surfaces. Switch themes to use Glass.": "Material 3 uses opaque surfaces. Switch themes to use Glass."
 }

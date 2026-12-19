@@ -9,6 +9,8 @@ import (
 // LightTheme or DarkTheme and set it with Context.SetTheme.
 type Theme struct {
 	Dark bool
+	// IconPack is an optional application-defined glyph family. The toolkit does not interpret it.
+	IconPack string
 	// DisableAutoDimming keeps disabled elements at full opacity. Applications
 	// opting in must provide their own disabled colors; input, focus and
 	// accessibility still use the element's disabled state.
