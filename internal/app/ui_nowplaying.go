@@ -281,6 +281,25 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			left = max(20, c.TitleBar().Right+8)
 		}
 		backIcon, _ := navChevrons(c)
+		right := max(12, c.TitleBar().Right+8)
+		if c.Direction() == ui.RightToLeft {
+			right = max(12, c.TitleBar().Left+8)
+		}
+		tabWidth := a.npTabWidth(c)
+		wing := (w - (tabWidth*3 + 12)) / 2
+		// Native caption controls are not part of the flex layout. Never
+		// put tools under them, nor let optional tools move the middle tab.
+		tabsBelow := wing < max(left+48, right+48)
+		toolsBelow := tabsBelow || wing < right+52+176
+		tabs := func() {
+			ui.Row(c.Key("tabs")).Gap(6).Children(func() { a.paneTabs(c, tabWidth) })
+		}
+		tools := func() {
+			a.lyricsFindButton(c)
+			a.lyricQuoteButton(c)
+			a.sleepTimerButton(c)
+			a.trackMomentsButton(c)
+		}
 		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
 			back := ui.Row(c.Key("close-reveal")).Absolute().Top(0).Start(left).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(back, pointerIn).Children(func() {
@@ -288,17 +307,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					a.nowPlaying = false
 				}
 			})
-			tabs := ui.Row(c.Key("tabs")).Gap(6)
-			tabs.Children(func() {
-				a.paneTabs(c)
-				a.lyricsFindButton(c)
-				a.lyricQuoteButton(c)
-				a.sleepTimerButton(c)
-				a.trackMomentsButton(c)
-			})
-			right := max(12, c.TitleBar().Right+8)
-			if c.Direction() == ui.RightToLeft {
-				right = max(12, c.TitleBar().Left+8)
+			if !tabsBelow {
+				tabs()
+			}
+			if !toolsBelow {
+				ui.Row(c.Key("np-header-tools")).Absolute().End(right + 46).Top(0).Height(topBar(c)).Gap(4).AlignItems(ui.Center).Children(tools)
 			}
 			full := ui.Row(c.Key("lyrics-fullscreen")).Absolute().Top(0).End(right).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(full, pointerIn || a.lyricsFull || a.win != nil && a.win.IsFullScreen()).Children(func() {
@@ -307,6 +320,12 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				}
 			})
 		})
+		if tabsBelow {
+			ui.Row(c.Key("np-second-tabs")).Height(34).Justify(ui.Center).AlignItems(ui.Center).Children(tabs)
+		}
+		if toolsBelow {
+			ui.Row(c.Key("np-second-tools")).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(tools)
+		}
 		if a.npPane != paneQueue {
 			if status := a.lyricsTranslationNotice(); status != "" {
 				ui.Text(c, l10n.T(status)).FontSize(12).TextColor(white.Alpha(0.82)).
@@ -505,13 +524,18 @@ const (
 	paneStage
 )
 
-func (a *app) paneTabs(c *ui.Context) {
+func (a *app) npTabWidth(c *ui.Context) float32 {
 	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
 	width := float32(0)
 	for _, label := range labels {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 13, Weight: 600})
 		width = max(width, w+28)
 	}
+	return width
+}
+
+func (a *app) paneTabs(c *ui.Context, width float32) {
+	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
 	if a.npPane != paneQueue {
 		ui.Row(c.Key("visualizer-slot")).Absolute().Start(-39).Top(0).Bottom(0).AlignItems(ui.Center).
 			Children(func() { a.visualizerSelector(c) })
