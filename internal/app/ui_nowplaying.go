@@ -172,6 +172,13 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			return
 		}
 		a.portraitGlow = portraitGlowCache{}
+		if a.deepGlassActive(w, h) {
+			a.backdropCache = backdropCache{}
+			deepGlassBackdrop(c, coverArt, coverTint)
+			ui.Column(c.Key("deep-glass-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
+			return
+		}
 		if a.signalNowPlaying(w, h) {
 			a.backdropCache = backdropCache{}
 			a.signalPlayerBackdrop(c)
@@ -303,6 +310,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
+		if a.deepGlassActive(w, h) {
+			a.deepGlassContent(c, tr, art, tint, accent, w, h)
+			return
+		}
 		if a.signalNowPlaying(w, h) {
 			a.signalPlayerContent(c, tr, art, tint, w, h)
 			return
@@ -496,9 +507,16 @@ func (a *app) paneTabs(c *ui.Context) {
 // stageBar is the slim bar along the foot of the stage: what plays, where
 // it is, and the controls.
 func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color) {
+	a.playbackDeck(c, tr, art, tint, accent, false)
+}
+
+func (a *app) playbackDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, deck bool) {
 	pl := a.pl
 	ui.Column(c).FillWidth().Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		progress := a.trackAccent(tr, accent).Mix(white, 0.28)
+		progress := accent.Mix(white, .28)
+		if !deck {
+			progress = a.trackAccent(tr, accent).Mix(white, .28)
+		}
 		ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
 			a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), progress, 14, progress).Grow(1)
 		})
@@ -519,6 +537,9 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 			a.transport(c, white, white.Alpha(0.45), a.pal.accent, 22)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				a.volumeSlider(c.Key("stage-volume"), white.Alpha(0.85), white.Alpha(0.22), 64)
+				if deck && a.connect != nil {
+					a.nowPlayingConnectButton(c, tint)
+				}
 				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).Direction(ui.LeftToRight).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})
