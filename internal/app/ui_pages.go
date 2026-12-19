@@ -110,6 +110,12 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(pl.DisplayName())
+	inLibrary := a.knownLibraryCollection(pl.ID)
+	badgeLabel := ""
+	if inLibrary {
+		badgeLabel = l10n.T("In your library")
+		card.Description(badgeLabel)
+	}
 	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
@@ -124,6 +130,13 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 		art.Children(func() {
 			a.listArt(c, pl, 400, 10)
 			a.coverPlayButton(c, pl.ID, hovered)
+			if inLibrary {
+				ui.Box(c.Key("library-checkmark")).Absolute().Top(8).End(8).Size(24, 24).
+					Radius(12).Center().Background(ui.RGBA(12, 16, 23, 222)).
+					Border(1, ui.RGBA(255, 255, 255, 48)).Tooltip(badgeLabel).Children(func() {
+					ui.Icon(c, iconCheck).Size(15, 15).TextColor(ui.RGB(255, 255, 255))
+				})
+			}
 		})
 		text := ui.Text
 		if strings.HasPrefix(pl.ID, "spotify:album:") {
