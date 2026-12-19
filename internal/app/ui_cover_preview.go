@@ -88,9 +88,8 @@ func (a *app) coverPreviewLayer(c *ui.Context) {
 		if bmp == nil {
 			fallback := a.art.getCover(d.cover, 600, false)
 			bmp = bitmap(fallback)
-			if preview == nil || fallback == nil {
-				c.After(120 * time.Millisecond)
-			}
+			// Cache completions invalidate the window through app.post.
+			// A still loading preview doesn't need its own poll timer.
 		}
 		zoom := func(mult float32) {
 			d.zoom = min(4, max(1, d.zoom*mult))

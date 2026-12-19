@@ -118,7 +118,7 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	pos := pl.SongPosition()
 	cur := lyrics.Index(lines, pos)
 	if pl.Playing() {
-		stageNextFrame(c, lines, cur, pos)
+		stageNextFrame(c, lines, cur, pos, pl.Rate())
 	}
 
 	box.Children(func() {
@@ -157,7 +157,23 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 // changes: at once while a word springs in or its glow changes, a few
 // times a second while words only drift, and else when the next word is
 // due. Most of a song is the slow kind.
-func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration) {
+func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, rate float64) {
+	if c.Preferences().ReduceMotion {
+		// Static lyrics don't need the word, glow or breathing clocks.
+		// Wake only when a new line or a long-break indicator becomes visible.
+		if cur+1 >= len(lines) {
+			return
+		}
+		next := lines[cur+1].At
+		if cur >= 0 && next-lines[cur].End > 4*time.Second {
+			breakAt := lines[cur].End + time.Second + time.Millisecond
+			if pos < breakAt {
+				next = min(next, breakAt)
+			}
+		}
+		c.After(max(time.Millisecond, time.Duration(float64(next-pos)/max(rate, 0.1))))
+		return
+	}
 	if cur < 0 {
 		if len(lines) > 0 {
 			c.After(min(100*time.Millisecond, lines[0].At-pos))
@@ -289,10 +305,16 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 // next line nears.
 func (a *app) interlude(c *ui.Context, pos, from, to time.Duration) {
 	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
-	breath := 1 + 0.12*float32(math.Sin(float64(c.Now().UnixMilli())/420))
+	breath := float32(1)
+	if !c.Preferences().ReduceMotion {
+		breath += 0.12 * float32(math.Sin(float64(c.Now().UnixMilli())/420))
+	}
 	ui.Row(c.Key("interlude")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(18).PassThrough().Children(func() {
 		for i := range 3 {
 			lit := clamp01(progress*3 - float32(i))
+			if c.Preferences().ReduceMotion {
+				lit = 0.5
+			}
 			ui.Box(c.Key(i)).Size(16, 16).Radius(8).Background(white.Alpha(0.2+0.7*lit)).Scale(breath, breath)
 		}
 	})
