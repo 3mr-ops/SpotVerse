@@ -179,6 +179,13 @@ func (a *app) nowPlayingView(c *ui.Context) {
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
 			return
 		}
+		if a.studioPaperPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			studioPaperPlayerBackground(c)
+			ui.Column(c.Key("studio-paper-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
 		if a.signalNowPlaying(w, h) {
 			a.backdropCache = backdropCache{}
 			a.signalPlayerBackdrop(c)
@@ -318,6 +325,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 
 		if a.deepGlassActive(w, h) {
 			a.deepGlassContent(c, tr, art, tint, accent, w, h)
+			return
+		}
+		if a.studioPaperPlayerActive(w, h) {
+			a.studioPaperPlayer(c, tr, art, tint, w, h)
 			return
 		}
 		if a.signalNowPlaying(w, h) {
