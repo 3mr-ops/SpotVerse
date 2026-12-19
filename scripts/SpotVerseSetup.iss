@@ -58,14 +58,13 @@ Name: "{userprograms}\SpotVerse"; Filename: "{app}\SpotVerse.exe"; WorkingDir: "
 [Tasks]
 Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 500 MB plus runtime)"; Flags: unchecked
 
-[Run]
-Filename: "{app}\SpotVerse.exe"; Parameters: "--install-m2m-translation"; WorkingDir: "{app}"; Tasks: m2m; Flags: nowait skipifsilent
-#endif
-#ifdef SpotTest
-  #ifdef SpotM2M
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Started: Boolean;
 begin
+#ifdef SpotTest
   if CurStep = ssInstall then
   begin
     if WizardIsTaskSelected('m2m') then
@@ -73,6 +72,15 @@ begin
     else
       Log('SpotVerse integration check: model task not selected');
   end;
+#endif
+  if (CurStep = ssPostInstall) and (not WizardSilent) and WizardIsTaskSelected('m2m') then
+  begin
+    WizardForm.StatusLabel.Caption := 'Downloading offline translation (about 535 MB)...';
+    WizardForm.StatusLabel.Update;
+    Started := Exec(ExpandConstant('{app}\SpotVerse.exe'), '--install-m2m-translation',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if not Started or (ResultCode <> 0) then
+      MsgBox('SpotVerse is installed. The optional translation download did not finish. You can try again from Settings > Lyrics.', mbInformation, MB_OK);
+  end;
 end;
-  #endif
 #endif
