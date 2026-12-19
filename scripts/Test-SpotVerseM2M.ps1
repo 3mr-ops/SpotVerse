@@ -8,6 +8,9 @@ $stderr=Join-Path $out 'm2m-benchmark.stderr.log'
 $watch=[Diagnostics.Stopwatch]::StartNew()
 $maxWork=0L
 $maxPrivate=0L
+$maxMachineCPU=0.0
+$lastWall=0.0
+$lastCPU=0.0
 $p=Start-Process -FilePath (Join-Path $root 'python\python.exe') -ArgumentList "-B -X utf8 -u `"$(Join-Path $root 'serve.py')`" --benchmark" -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 try{
  while(!$p.HasExited){
@@ -15,6 +18,9 @@ try{
   if(!$p.HasExited){
    $maxWork=[Math]::Max($maxWork,$p.PeakWorkingSet64)
    $maxPrivate=[Math]::Max($maxPrivate,$p.PrivateMemorySize64)
+   $wall=$watch.Elapsed.TotalSeconds
+   $cpu=$p.TotalProcessorTime.TotalSeconds
+   if($wall-$lastWall -gt 0.075){$maxMachineCPU=[Math]::Max($maxMachineCPU,100*($cpu-$lastCPU)/($wall-$lastWall)/[Environment]::ProcessorCount);$lastWall=$wall;$lastCPU=$cpu}
   }
   if($watch.Elapsed.TotalSeconds -gt 180){throw 'Benchmark timed out'}
   Start-Sleep -Milliseconds 100
@@ -32,6 +38,8 @@ try{
   hundredLinesMeanMachineCPUPercent=[math]::Round(100*$result.song_cpu_s/$result.song_wall_s/$result.cpus,2)
   peakWorkingSetMB=[math]::Round($maxWork/1MB,0)
   peakSampledPrivateMB=[math]::Round($maxPrivate/1MB,0)
+  peakSampleMachineCPUPercent=[math]::Round($maxMachineCPU,2)
+  installedMiB=[math]::Round((Get-ChildItem -LiteralPath $root -File -Recurse | Measure-Object Length -Sum).Sum/1MB,0)
   logicalCPUCount=$result.cpus
   configuredInferenceCPUThreads=2
   gpuInference=$false

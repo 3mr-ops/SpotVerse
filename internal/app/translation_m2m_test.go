@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"vinyl/internal/player"
 )
@@ -43,5 +44,24 @@ func TestM2MOffersAllLanguageCodes(t *testing.T) {
 		if !seen[code] {
 			t.Fatalf("missing language %q", code)
 		}
+	}
+}
+
+// Switching engines cancels an already warmed worker rather than reusing it for the other port.
+func TestM2MEngineSwitchReapsPreviousWorker(t *testing.T) {
+	if !bundledTranslationSupported {
+		t.Skip("Windows-only engine")
+	}
+	a, _, _ := playingApp()
+	a.settings.LyricsLanguage = "ar"
+	a.settings.m2mInstalled = true
+	a.settings.LyricsEngine = "m2m"
+	a.desk = &desk{a: a, shown: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.translationLifecycle = &bundledTranslationLifecycle{ready: true, cycle: &translationCycle{cancel: cancel}}
+	a.syncTranslationDemand()
+	if ctx.Err() != context.Canceled || a.translationLifecycle.ready {
+		t.Fatal("the previous translation engine survived the switch")
 	}
 }
