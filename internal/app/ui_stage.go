@@ -125,7 +125,7 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 		ui.Box(c.Key("sung")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Children(func() {
 			// The line before goes as the new one comes.
 			if cur > 0 && !c.Preferences().ReduceMotion {
-				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
+				gone := float32(pos-lines[cur].At) / float32(stageLineFade)
 				if gone < 1 {
 					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
@@ -152,6 +152,8 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 		})
 	})
 }
+
+const stageLineFade = 400 * time.Millisecond
 
 // stageNextFrame asks for the next frame of the stage as soon as it
 // changes: at once while a word springs in or its glow changes, a few
@@ -196,6 +198,11 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 				next = start - pos
 			}
 		}
+	}
+	if !drifting && next < 0 && cur == len(lines)-1 && pos-lines[cur].At >= stageLineFade {
+		// After the final line settles there are no more words or interludes.
+		// Playback, seeking and track changes still wake the view normally.
+		return
 	}
 	wait := 100 * time.Millisecond // the drift, and the breathing of a break
 	if !drifting && next > 0 {
