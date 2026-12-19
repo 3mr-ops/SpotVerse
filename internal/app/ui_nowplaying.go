@@ -1071,7 +1071,14 @@ func (a *app) queuePane(c *ui.Context) {
 	}
 	spotifyQueue := a.spotifyOwnsUpNext()
 	if spotifyQueue {
+		pl.DiscardQueueMoveUndo()
 		drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(0.75))
+	} else if pl.CanUndoQueueMove() {
+		ui.Row(c.Key("queue-undo")).FillWidth().Justify(ui.End).Padding(3, 10).Children(func() {
+			if motionButton(c.Key("undo"), l10n.T("Undo last queue move")).Clicked() && !a.spotifyOwnsUpNext() {
+				pl.UndoQueueMove()
+			}
+		})
 	}
 	a.queueList.Key = func(row int) any { return order[row] }
 	// Dragged, rows of what is to come move; the song playing and those

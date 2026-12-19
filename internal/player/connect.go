@@ -63,6 +63,7 @@ func (p *Player) control(action string, value any) bool {
 }
 
 func (p *Player) ApplyConnect(track spotify.Track, position time.Duration, paused bool) {
+	p.DiscardQueueMoveUndo()
 	control := p.Control
 	p.Control = nil
 	defer func() { p.Control = control }()
@@ -94,6 +95,7 @@ func (p *Player) ApplyConnect(track spotify.Track, position time.Duration, pause
 }
 
 func (p *Player) MirrorConnect(track spotify.Track, position time.Duration, playing bool) {
+	p.DiscardQueueMoveUndo()
 	output, remote := p.out.(*remoteOutput)
 	if !remote || p.track == nil || p.track.URI() != track.URI() {
 		p.endRadioUnless(track)
@@ -109,7 +111,7 @@ func (p *Player) MirrorConnect(track spotify.Track, position time.Duration, play
 	p.sync()
 }
 
-func (p *Player) StopConnect() { p.playing = false; p.stop(); p.sync() }
+func (p *Player) StopConnect() { p.DiscardQueueMoveUndo(); p.playing = false; p.stop(); p.sync() }
 
 func (p *Player) IsRemote() bool { _, ok := p.out.(*remoteOutput); return ok }
 

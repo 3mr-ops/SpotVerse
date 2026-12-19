@@ -29,11 +29,13 @@ func localCollectionQueue(uri string) bool {
 }
 
 func (p *Player) resetQueueSources(collection int) {
+	p.DiscardQueueMoveUndo()
 	p.queueCollectionLen = collection
 	p.queueManual = nil
 }
 
 func (p *Player) markManualQueue(index int) {
+	p.DiscardQueueMoveUndo()
 	if p.queueManual == nil {
 		p.queueManual = make(map[int]bool)
 	}

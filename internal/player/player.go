@@ -76,6 +76,7 @@ type Player struct {
 	ConfirmGapless func(current, next spotify.Track) bool
 
 	queue        []spotify.Track
+	queueUndo    queueMoveUndo
 	order        []int // the queue's indices in play order: shuffled or not
 	at           int   // where in order the current track is, -1 for none
 	shuffle      bool
@@ -402,6 +403,7 @@ func (p *Player) ended() {
 	// here, as with RepeatOne. Loaded anew, it would cost one more of the
 	// licences Spotify gives a device only so many of in a few hours.
 	if at := (p.at + 1) % len(p.order); p.queue[p.order[at]].ID == p.track.ID {
+		p.DiscardQueueMoveUndo()
 		p.at = at
 		p.out.Seek(0)
 		p.out.Play()
@@ -773,7 +775,11 @@ func (p *Player) awaitFeed() {
 
 // appendTracks adds tracks to the end of the queue, but those in it.
 func (p *Player) appendTracks(tracks []spotify.Track) {
-	for _, t := range newTracks(p.queue, tracks) {
+	more := newTracks(p.queue, tracks)
+	if len(more) > 0 {
+		p.DiscardQueueMoveUndo()
+	}
+	for _, t := range more {
 		p.order = append(p.order, len(p.queue))
 		p.queue = append(p.queue, t)
 	}
@@ -885,6 +891,7 @@ func (p *Player) SmartShuffle(tracks []spotify.Track) bool {
 		p.ToggleShuffle()
 	}
 	p.smartShuffle = true
+	p.DiscardQueueMoveUndo()
 	for i, tr := range add {
 		at := min(len(p.order), p.at+(i+1)*4)
 		p.order = slices.Insert(p.order, at, len(p.queue))
@@ -940,6 +947,7 @@ func (p *Player) MoveInQueue(from []int, to int) bool {
 	if order == nil || p.control("reorder", QueueMove{from, to}) {
 		return false
 	}
+	p.rememberQueueMove()
 	p.order = order
 	p.sync()
 	return true
@@ -964,6 +972,7 @@ func (p *Player) ToggleShuffle() {
 	if p.control("shuffle", !p.shuffle) {
 		return
 	}
+	p.DiscardQueueMoveUndo()
 	p.shuffle = !p.shuffle
 	p.smartShuffle = false
 	if len(p.order) == 0 {
@@ -1715,6 +1724,7 @@ func (p *Player) videoFailed(msg string) {
 // not, and loads its cover and lyrics but not its audio, which
 // loadSkipping goes on to load. Its generation and track are returned.
 func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track) {
+	p.DiscardQueueMoveUndo()
 	p.stop()
 	p.idleNative = false
 	p.gen++
