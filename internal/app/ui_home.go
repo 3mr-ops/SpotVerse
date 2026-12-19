@@ -85,7 +85,8 @@ func (a *app) homePage(c *ui.Context) {
 	}
 	top, bottom := a.insets(c)
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
-	if !a.paperHomeActive() {
+	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
+	if !a.paperHomeActive() && !midnight {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -101,8 +102,12 @@ func (a *app) homePage(c *ui.Context) {
 		}
 		if len(a.homeSections) == 0 {
 			if hasShortcuts {
-				a.shortcutGrid(c)
-				a.homeRecentTracks(c)
+				if midnight {
+					a.midnightDesk(c.Key("midnight-desk"))
+				} else {
+					a.shortcutGrid(c)
+					a.homeRecentTracks(c)
+				}
 			}
 			if a.homeLoading {
 				if hasShortcuts || a.settings.HideHomeShortcuts {
@@ -133,9 +138,13 @@ func (a *app) homePage(c *ui.Context) {
 				return
 			}
 		} else if !a.settings.HideHomeShortcuts {
-			a.shortcutGrid(c)
+			if midnight {
+				a.midnightDesk(c.Key("midnight-desk"))
+			} else {
+				a.shortcutGrid(c)
+			}
 		}
-		if (a.homeFacet == "" || a.homeFacet == "music-chip") && !a.settings.HideHomeShortcuts {
+		if (a.homeFacet == "" || a.homeFacet == "music-chip") && !midnight && !a.settings.HideHomeShortcuts {
 			a.homeRecentTracks(c)
 		}
 		for i := range sections {
@@ -148,6 +157,10 @@ func (a *app) homePage(c *ui.Context) {
 }
 
 func (a *app) homeRecentTracks(c *ui.Context) {
+	a.homeRecentTracksIn(c, 0)
+}
+
+func (a *app) homeRecentTracksIn(c *ui.Context, consoleWidth float32) {
 	var tracks []spotify.Track
 	for _, tr := range a.played {
 		if !tr.Episode {
@@ -163,24 +176,43 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 	p := a.pal
 	w, _ := c.Size()
 	albumWidth := max(float32(100), min(float32(180), (w-a.sidebarSize())*0.23))
-	ui.Column(c.Key("home-recent-tracks")).Gap(3).Margin(18, 0, 12, 0).Children(func() {
+	countWidth, countGap := float32(104), float32(22)
+	group := ui.Column(c.Key("home-recent-tracks")).Gap(3)
+	if consoleWidth > 0 {
+		albumWidth = max(80, min(150, consoleWidth*.27))
+		countWidth, countGap = 54, 2
+	} else {
+		group.Margin(18, 0, 12, 0)
+	}
+	group.Children(func() {
 		ui.Text(c, l10n.T("Recently played")+" · "+l10n.T("Songs")).FontSize(19).FontWeight(700).Margin(0, 0, 6, 0)
 		for i := range tracks {
 			tr := &tracks[i]
-			row := ui.Row(c.Key(tr.ID)).Height(43).PaddingX(8).Gap(8).Radius(7).
+			rowHeight, coverSize, titleSize := float32(43), float32(30), float32(13)
+			lead := consoleWidth > 0 && i == 0
+			if lead {
+				rowHeight, coverSize, titleSize = 66, 45, 17
+			}
+			row := ui.Row(c.Key(tr.ID)).Height(rowHeight).PaddingX(8).Gap(8).Radius(7).
 				AlignItems(ui.Center)
+			if lead {
+				row.Background(p.sidebar).Border(1, p.hairline)
+			}
 			if row.Hovered() {
 				a.glassHighlight(row, p.hover)
 			}
 			row.Children(func() {
-				song := ui.ButtonBase(c.Key("song")).Grow(1).MinWidth(0).Gap(8).Height(43).
-					AlignItems(ui.Center).FocusRing(false).Label(tr.Name)
+				song := ui.ButtonBase(c.Key("song")).Grow(1).MinWidth(0).Gap(8).Height(rowHeight).
+					AlignItems(ui.Center).FocusRing(consoleWidth > 0).Label(tr.Name)
 				song.Children(func() {
-					ui.Box(c).Size(30, 30).Shrink(0).Children(func() {
-						a.cover(c, tr.Album.PicURL, 80, 30, 4)
+					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
+						a.cover(c, tr.Album.PicURL, 80, coverSize, 4)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						metadataText(c, tr.Name).FontSize(13).SingleLine()
+						title := metadataText(c, tr.Name).FontSize(titleSize).SingleLine()
+						if lead {
+							title.FontWeight(700)
+						}
 						metadataText(c, tr.ArtistNames()).FontSize(11).TextColor(p.muted).SingleLine()
 					})
 				})
@@ -200,8 +232,8 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 						a.goTo(route{page: pagePlaylist, playlist: album.ID})
 					}
 				})
-				ui.Text(c, count).Width(104).Direction(ui.LeftToRight).TextAlign(ui.End).
-					FontFeatures("tnum").MarginStart(22).FontSize(12).TextColor(p.muted).SingleLine().Shrink(0)
+				ui.Text(c, count).Width(countWidth).Direction(ui.LeftToRight).TextAlign(ui.End).
+					FontFeatures("tnum").MarginStart(countGap).FontSize(12).TextColor(p.muted).SingleLine().Shrink(0)
 			})
 		}
 	})
@@ -348,12 +380,14 @@ func (a *app) gridItems() []spotify.HomeItem {
 }
 
 func (a *app) shortcutGrid(c *ui.Context) {
-	items := a.gridItems()
+	a.shortcutGridItems(c, a.gridItems(), a.shortcutColumns(c))
+}
+
+func (a *app) shortcutGridItems(c *ui.Context, items []spotify.HomeItem, columns int) {
 	if len(items) == 0 {
 		return
 	}
 	var tint ui.Color
-	columns := a.shortcutColumns(c)
 	height := a.homeShortcutHeight()
 	resume, hasResume := a.homeResumeItem()
 	ui.Grid(c).Columns(columns).Gap(8).Children(func() {

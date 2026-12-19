@@ -864,5 +864,7 @@
   "The playlist is no longer loaded.": "The playlist is no longer loaded.",
   "First: %d · Repeat: %d": "First: %d · Repeat: %d",
   "Show more repeats": "Show more repeats",
-  "No identifiable songs loaded.": "No identifiable songs loaded."
+  "No identifiable songs loaded.": "No identifiable songs loaded.",
+  "Listening desk": "Listening desk",
+  "Your shortcuts": "Your shortcuts"
 }

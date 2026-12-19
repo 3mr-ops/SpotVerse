@@ -855,5 +855,7 @@
   "The playlist is no longer loaded.": "プレイリストは読み込まれていません。",
   "First: %d · Repeat: %d": "最初: %d · 重複: %d",
   "Show more repeats": "重複をさらに表示",
-  "No identifiable songs loaded.": "識別できる曲が読み込まれていません。"
+  "No identifiable songs loaded.": "識別できる曲が読み込まれていません。",
+  "Listening desk": "リスニングデスク",
+  "Your shortcuts": "ショートカット"
 }

@@ -694,5 +694,7 @@
   "The playlist is no longer loaded.": "قائمة التشغيل غير محمّلة الآن.",
   "First: %d · Repeat: %d": "الأول: %d · التكرار: %d",
   "Show more repeats": "عرض المزيد من التكرارات",
-  "No identifiable songs loaded.": "لا توجد أغانٍ محمّلة يمكن التعرّف عليها."
+  "No identifiable songs loaded.": "لا توجد أغانٍ محمّلة يمكن التعرّف عليها.",
+  "Listening desk": "مكتب الاستماع",
+  "Your shortcuts": "اختصاراتك"
 }

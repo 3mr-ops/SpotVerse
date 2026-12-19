@@ -856,5 +856,7 @@
   "The playlist is no longer loaded.": "La playlist non è più caricata.",
   "First: %d · Repeat: %d": "Prima: %d · Ripetizione: %d",
   "Show more repeats": "Mostra altri duplicati",
-  "No identifiable songs loaded.": "Nessun brano identificabile caricato."
+  "No identifiable songs loaded.": "Nessun brano identificabile caricato.",
+  "Listening desk": "Scrivania d'ascolto",
+  "Your shortcuts": "Le tue scorciatoie"
 }
