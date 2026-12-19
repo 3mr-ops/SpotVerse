@@ -11,6 +11,10 @@
   #define SpotName "SpotVerse Installer Test"
   #define SpotID "SpotVerse.Installer.Smoke.1"
   #define SpotFile "SpotVerse-Installer-Smoke"
+#elif defined(SpotPreview)
+  #define SpotName "SpotVerse Preview"
+  #define SpotID "SpotVerse.Preview.Overnight"
+  #define SpotFile "SpotVerse-" + SpotVersion + "-windows-x64-preview-setup"
 #else
   #define SpotName "SpotVerse"
   #define SpotID "SpotVerse.3mr-ops"
@@ -56,7 +60,7 @@ Name: "{userprograms}\SpotVerse"; Filename: "{app}\SpotVerse.exe"; WorkingDir: "
 
 #ifdef SpotM2M
 [Tasks]
-Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 500 MB plus runtime)"; Flags: unchecked
+Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 545 MB with runtime)"; Flags: unchecked
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -75,7 +79,7 @@ begin
 #endif
   if (CurStep = ssPostInstall) and (not WizardSilent) and WizardIsTaskSelected('m2m') then
   begin
-    WizardForm.StatusLabel.Caption := 'Downloading offline translation (about 535 MB)...';
+    WizardForm.StatusLabel.Caption := 'Downloading offline translation (about 545 MB)...';
     WizardForm.StatusLabel.Update;
     Started := Exec(ExpandConstant('{app}\SpotVerse.exe'), '--install-m2m-translation',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);

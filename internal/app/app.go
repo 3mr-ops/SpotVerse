@@ -454,7 +454,11 @@ func Run(translationAssets fs.FS) error {
 	defer a.closeCastResources()
 	defer a.syncSpectrum(false)
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
-	mygo.App.SetName("Vinyl Lyrics")
+	if PrivatePreview {
+		mygo.App.SetName("SpotVerse Preview")
+	} else {
+		mygo.App.SetName("Vinyl Lyrics")
+	}
 	mygo.App.SetVersion("1.2.5")
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
@@ -585,6 +589,9 @@ func Run(translationAssets fs.FS) error {
 		a.win.OnFocus(func() { a.refreshMine(time.Now()) })
 		a.scheduleMine()
 		a.upd = myGoUpdates(a.post)
+		if PrivatePreview {
+			a.upd.enabled = false
+		}
 		a.setMenu()
 		mygo.App.OnLocaleChanged(func(string) { a.languageChanged() })
 		a.boot()
