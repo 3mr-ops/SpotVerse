@@ -5,8 +5,17 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"vinyl/internal/l10n"
 )
+
+var themeSketchLabels = []string{
+	"Layout sketches for wide windows",
+	"Top navigation band",
+	"Editorial Home",
+	"Poster and lyrics",
+	"Standard layout",
+}
 
 func TestThemeComparisonDisclosure(t *testing.T) {
 	for _, lang := range []string{"en", "ar"} {
@@ -22,7 +31,7 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 				v.SetDirection(ui.RightToLeft)
 			}
 			v.Frame()
-			if v.HasText(l10n.T("Signal")) {
+			if v.HasText(l10n.T("Signal")) || v.HasText(l10n.T(themeSketchLabels[0])) {
 				t.Fatal("comparison samples were shown before asking")
 			}
 			click(t, v, l10n.T("Compare themes"))
@@ -30,6 +39,11 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			for _, name := range []string{"Material 3 Dark", "Material 3 Light", "Midnight", "Studio Paper", "Signal"} {
 				if !v.HasText(l10n.T(name)) {
 					t.Fatalf("%s sample missing", name)
+				}
+			}
+			for _, label := range themeSketchLabels {
+				if !v.HasText(l10n.T(label)) {
+					t.Fatalf("%s sketch label missing", label)
 				}
 			}
 			if n := framesAt(a, v, 12*time.Second); n > 3 {
@@ -40,6 +54,38 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			if v.HasText(l10n.T("Signal")) || a.settings.AppTheme != "studio-paper" {
 				t.Fatal("compare disclosure changed active theme or failed to hide")
 			}
+		})
+	}
+}
+
+func TestThemeComparisonNarrow(t *testing.T) {
+	for _, tc := range []struct {
+		lang, theme string
+		direction   ui.Direction
+	}{
+		{"en", "signal", ui.LeftToRight},
+		{"ar", "studio-paper", ui.RightToLeft},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			testLanguage(t, tc.lang)
+			a := &app{pal: selectedAppTheme(tc.theme).colors()}
+			v := ui.NewTester(a.themeComparison, 150, 1400)
+			v.SetDirection(tc.direction)
+			v.Frame()
+			for _, theme := range appThemes {
+				if !v.HasText(l10n.T(theme.name)) {
+					t.Fatalf("narrow comparison lost %q", theme.name)
+				}
+			}
+			for _, label := range themeSketchLabels {
+				if tc.lang == "ar" && l10n.T(label) == label {
+					t.Fatalf("missing Arabic translation for %q", label)
+				}
+				if !v.HasText(l10n.T(label)) {
+					t.Fatalf("narrow comparison lost %q", label)
+				}
+			}
+			saveTestFrame(t, v, "theme-comparison-narrow-"+tc.lang+".png")
 		})
 	}
 }

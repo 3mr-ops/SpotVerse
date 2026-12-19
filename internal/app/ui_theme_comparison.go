@@ -2,33 +2,128 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
+
 	"vinyl/internal/l10n"
 )
 
-// Only constructed while requested: small, static color/shape samples, not live page previews.
+type themeSketchKind uint8
+
+const (
+	standardThemeSketch themeSketchKind = iota
+	materialThemeSketch
+	paperThemeSketch
+	signalThemeSketch
+)
+
+func themeSketchFor(id string) (themeSketchKind, string) {
+	switch id {
+	case "material-light", "material-dark":
+		return materialThemeSketch, "Top navigation band"
+	case "studio-paper":
+		return paperThemeSketch, "Editorial Home"
+	case "signal":
+		return signalThemeSketch, "Poster and lyrics"
+	default:
+		return standardThemeSketch, "Standard layout"
+	}
+}
+
+// Only constructed while requested: vector diagrams, not live page previews.
 func (a *app) themeComparison(c *ui.Context) {
-	ui.Row(c).FillWidth().Wrap().Gap(8).Padding(6, 12, 12, 12).Children(func() {
-		for _, t := range appThemes {
-			a.themeSample(c.Key(t.id), t)
-		}
+	ui.Column(c).FillWidth().Gap(6).Padding(6, 12, 12, 12).Children(func() {
+		ui.Text(c.Key("legend"), l10n.T("Layout sketches for wide windows")).TextColor(a.pal.muted).FontSize(11)
+		ui.Row(c.Key("samples")).FillWidth().Wrap().Gap(8).Children(func() {
+			for _, t := range appThemes {
+				a.themeSample(c.Key(t.id), t)
+			}
+		})
 	})
 }
 
 func (a *app) themeSample(c *ui.Context, t appColorTheme) {
+	sketch, label := themeSketchFor(t.id)
 	p := t.colors()
-	radius, chipRadius := float32(9), float32(5)
+	rtl := c.Direction() == ui.RightToLeft
+	ui.Column(c).Basis(128).MinWidth(0).Grow(1).Gap(5).Padding(7).Radius(8).Border(1, a.pal.hairline).Children(func() {
+		ui.Text(c.Key("name"), l10n.T(t.name)).TextColor(a.pal.text).FontSize(11).FontWeight(650).MinWidth(0)
+		ui.Box(c.Key("layout")).FillWidth().Height(62).Draw(func(painter *ui.Painter, r ui.Rect) {
+			drawThemeSketch(painter, r, p, sketch, rtl)
+		})
+		ui.Text(c.Key("kind"), l10n.T(label)).TextColor(a.pal.muted).FontSize(10).MinWidth(0)
+	})
+}
+
+func drawThemeSketch(painter *ui.Painter, bounds ui.Rect, p palette, sketch themeSketchKind, rtl bool) {
+	if bounds.W <= 0 || bounds.H <= 0 {
+		return
+	}
+	cardRadius, chipRadius := float32(9), float32(5)
 	surface := p.sidebar
 	if identity := p.identity; identity != nil {
-		radius, chipRadius = identity.cardRadius, identity.chipRadius
+		cardRadius, chipRadius = identity.cardRadius, identity.chipRadius
 		surface = identity.raised
 	}
-	ui.Column(c).Basis(124).MinWidth(112).Grow(1).Gap(5).Padding(7).Radius(8).Border(1, a.pal.hairline).Children(func() {
-		ui.Text(c, l10n.T(t.name)).TextColor(a.pal.text).FontSize(11).FontWeight(650).SingleLine().MinWidth(0)
-		ui.Row(c.Key("sample")).FillWidth().Height(28).Gap(5).Padding(4).AlignItems(ui.Center).Background(p.bg).Radius(radius).Border(1, p.hairline).Children(func() {
-			ui.Column(c.Key("surface")).Grow(1).FillHeight().Radius(chipRadius).Background(surface).Padding(4).Justify(ui.Center).Children(func() {
-				ui.Column(c.Key("ink")).Width(22).Height(2).Radius(1).Background(p.text)
-			})
-			ui.Column(c.Key("accent")).Width(18).Height(14).Radius(chipRadius).Background(p.accent)
-		})
-	})
+	painter.Fill(bounds, p.hairline.Mix(p.text, .15), cardRadius)
+	inner := ui.Rect{X: bounds.X + 1, Y: bounds.Y + 1, W: max(0, bounds.W-2), H: max(0, bounds.H-2)}
+	painter.Fill(inner, p.bg, max(0, cardRadius-1))
+
+	// A fixed drawing grid makes the diagram scale with any width. Reflect positions, not colors or actual text.
+	block := func(x, y, w, h, radius float32, color ui.Color) {
+		if rtl {
+			x = 120 - x - w
+		}
+		width, height := inner.W*w/120, inner.H*h/60
+		painter.Fill(ui.Rect{
+			X: inner.X + inner.W*x/120, Y: inner.Y + inner.H*y/60,
+			W: width, H: height,
+		}, color, min(radius, width/2, height/2))
+	}
+	mid := surface.Mix(p.text, .17)
+	ink := surface.Mix(p.text, .67)
+	tint := surface.Mix(p.accent, .46)
+	switch sketch {
+	case materialThemeSketch:
+		block(5, 5, 110, 15, cardRadius, surface)
+		block(9, 8, 24, 9, chipRadius, p.accent)
+		block(40, 11, 12, 3, 1, ink)
+		block(58, 11, 15, 3, 1, ink)
+		block(96, 9, 14, 7, chipRadius, mid)
+		block(7, 25, 106, 10, cardRadius, tint)
+		block(7, 39, 50, 15, cardRadius, mid)
+		block(63, 39, 50, 15, cardRadius, surface)
+	case paperThemeSketch:
+		block(7, 7, 40, 36, chipRadius, tint)
+		block(11, 10, 32, 29, chipRadius, p.accent)
+		block(11, 33, 24, 2, 1, p.onAccent)
+		block(54, 10, 19, 2, 1, p.accent)
+		block(54, 17, 52, 5, 1, p.text)
+		block(54, 24, 34, 5, 1, p.text)
+		block(54, 34, 45, 2, 1, ink)
+		block(7, 48, 106, 1, 0, mid)
+		block(7, 51, 31, 5, chipRadius, mid)
+		block(44, 51, 31, 5, chipRadius, mid)
+		block(81, 51, 32, 5, chipRadius, mid)
+	case signalThemeSketch:
+		block(5, 5, 110, 42, cardRadius, surface)
+		block(9, 9, 40, 34, chipRadius, tint)
+		block(13, 12, 32, 28, chipRadius, p.accent)
+		block(18, 30, 21, 3, 1, p.onAccent)
+		block(56, 13, 24, 2, 1, mid)
+		block(56, 20, 52, 5, 2, p.text)
+		block(56, 28, 35, 3, 1, ink)
+		block(56, 35, 42, 3, 1, ink)
+		block(8, 51, 104, 3, 2, mid)
+		block(8, 51, 37, 3, 2, p.accent)
+	default:
+		block(5, 5, 24, 50, chipRadius, surface)
+		block(9, 10, 15, 5, 2, p.accent)
+		block(9, 20, 13, 2, 1, ink)
+		block(9, 27, 11, 2, 1, ink)
+		block(35, 7, 27, 4, 1, p.text)
+		block(35, 15, 78, 13, cardRadius, tint)
+		block(35, 33, 23, 16, chipRadius, mid)
+		block(62, 33, 23, 16, chipRadius, mid)
+		block(89, 33, 24, 16, chipRadius, mid)
+		block(35, 52, 78, 3, 2, surface)
+	}
 }
