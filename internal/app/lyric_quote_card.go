@@ -28,21 +28,26 @@ const (
 const quoteFont = "Inter, IBM Plex Sans Arabic, system-ui"
 
 type lyricQuoteState struct {
-	open, story, mark, limitHit bool
-	first                       *lyrics.Line
-	songID                      string
-	total, page, style          int
-	selected                    []int
-	preview                     *ui.Bitmap
-	previewTitle, previewArtist string
-	previewRTL, dirty           bool
+	open, story, customize, limitHit            bool
+	first                                       *lyrics.Line
+	songID                                      string
+	total, page, style                          int
+	palette, typeface, alignment, watermarkMode int
+	customWatermark                             string
+	selected                                    []int
+	preview                                     *ui.Bitmap
+	previewTitle, previewArtist                 string
+	previewRTL, dirty                           bool
+	previewTint                                 ui.Color
 }
 
 type lyricQuoteCard struct {
-	lines            []string
-	title, artist    string
-	style            int
-	story, mark, rtl bool
+	lines                        []string
+	title, artist, watermark     string
+	palette, typeface, alignment int
+	albumTint                    ui.Color
+	style                        int
+	story, mark, rtl             bool
 }
 
 type lyricQuoteStyle struct {
@@ -60,6 +65,7 @@ var lyricQuoteStyles = []lyricQuoteStyle{
 }
 
 var errQuoteDoesNotFit = errors.New("lyric quote does not fit on the card")
+var errQuoteMissingCredit = errors.New("lyric quote requires the track title and artist")
 
 func quoteEligible(line string) bool {
 	return strings.TrimSpace(line) != "" && !strings.ContainsAny(line, "\r\n") && utf8.ValidString(line) && utf8.RuneCountInString(line) <= quoteRuneLimit
@@ -102,6 +108,12 @@ func (card lyricQuoteCard) height() int {
 // The same native text layout and type fit are used for static preview and export.
 // Per-line direction preserves shaping and the original order of mixed-script excerpts.
 func (card lyricQuoteCard) render(scale float32) (*image.RGBA, error) {
+	if strings.TrimSpace(card.title) == "" || strings.TrimSpace(card.artist) == "" {
+		return nil, errQuoteMissingCredit
+	}
+	if !validQuoteWatermark(card.watermarkText()) {
+		return nil, errQuoteDoesNotFit
+	}
 	if len(card.lines) == 0 || len(card.lines) > quoteLineLimit || card.style < 0 || card.style >= len(lyricQuoteStyles) {
 		return nil, errQuoteDoesNotFit
 	}
@@ -131,7 +143,7 @@ func quoteFontFor(text, font string) string {
 }
 
 func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
-	style := lyricQuoteStyles[card.style]
+	style := card.resolvedStyle()
 	dir := ui.LeftToRight
 	if card.rtl {
 		dir = ui.RightToLeft
@@ -167,9 +179,19 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 	if card.style == 0 {
 		_, headerHeight = measure("“", quoteFont, 28, 800)
 	}
-	if card.mark {
-		_, markHeight := measure("SpotVerse", quoteFont, 11, 650)
-		headerHeight = max(headerHeight, markHeight)
+	watermark := card.watermarkText()
+	watermarkSize := float32(11)
+	if watermark != "" {
+		for ; watermarkSize >= 9; watermarkSize -= .5 {
+			w, h := c.MeasureText(0, ui.Span{Text: watermark, Font: quoteFont, Size: watermarkSize, Weight: 650})
+			if w <= 220 {
+				headerHeight = max(headerHeight, h)
+				break
+			}
+		}
+		if watermarkSize < 9 {
+			return false
+		}
 	}
 	// Count the actual ornament height; a Letterpress quotation mark is
 	// much taller than the other styles' simple marks.
@@ -202,8 +224,9 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 				ui.Box(c).Size(38, 6).Radius(3).Background(style.accent)
 				ui.Box(c).Size(16, 6).Radius(3).Background(style.accent.Alpha(.45))
 			}
-			if card.mark {
-				ui.Text(c.Key("brand"), "SpotVerse").Direction(ui.LeftToRight).Font(quoteFont).FontSize(11).FontWeight(650).TextColor(style.credit)
+			if watermark != "" {
+				ui.Text(c.Key("brand"), watermark).Direction(lyricDirection(watermark)).SingleLine().
+					Font(quoteFont).FontSize(watermarkSize).FontWeight(650).TextColor(style.credit)
 			}
 		})
 		clip := ui.Column(c.Key("excerpt")).FillWidth().Grow(1).MinHeight(0).Gap(lineGap)
@@ -234,10 +257,15 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 			}
 			d := lyricDirection(text)
 			align := ui.Start
-			if style.alignment == ui.Center {
-				align = ui.Center
-			} else if d != dir {
-				align = ui.End
+			if card.alignment > 0 || style.alignment == ui.Center {
+				align = style.alignment
+			}
+			if align != ui.Center && d != dir {
+				if align == ui.Start {
+					align = ui.End
+				} else {
+					align = ui.Start
+				}
 			}
 			ui.Text(c.Key(key), text).Direction(d).TextAlign(align).FillWidth().Font(quoteFont).FontSize(size).FontWeight(weight).TextColor(style.credit)
 		}

@@ -37,7 +37,7 @@ func (a *app) lyricQuoteButton(c *ui.Context) {
 		start = max(0, lyrics.Index(lines, a.pl.SongPosition())) / quotePageSize
 	}
 	a.lyricsFind.open = false
-	a.lyricQuote = lyricQuoteState{open: true, first: &lines[0], songID: tr.ID, total: total, page: start, mark: true, dirty: true}
+	a.lyricQuote = lyricQuoteState{open: true, first: &lines[0], songID: tr.ID, total: total, page: start, dirty: true}
 }
 
 func (a *app) lyricQuoteCurrent() bool {
@@ -151,18 +151,26 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 					if ui.Select(c.Key("format"), &format, []string{square, story}).Label(l10n.T("Image format")).FillWidth().Changed() {
 						s.story, s.dirty = format == story, true
 					}
-					if ui.Checkbox(c.Key("watermark"), &s.mark, l10n.T("Show SpotVerse watermark")).Changed() {
-						s.dirty = true
-					}
 				})
-				card := lyricQuoteCard{title: tr.Name, artist: tr.ArtistNames(), style: s.style, mark: s.mark, story: s.story, rtl: c.Direction() == ui.RightToLeft}
+				albumTint := a.lyricQuoteAlbumTint(tr.Album.PicURL)
+				card := lyricQuoteCard{
+					title: tr.Name, artist: tr.ArtistNames(), style: s.style,
+					palette: s.palette, typeface: s.typeface, alignment: s.alignment,
+					mark: s.watermarkMode == quoteWatermarkBrand, story: s.story, rtl: c.Direction() == ui.RightToLeft,
+				}
+				if s.palette == quoteAlbumPalette {
+					card.albumTint = albumTint
+				}
+				if s.watermarkMode == quoteWatermarkCustom {
+					card.watermark = strings.TrimSpace(s.customWatermark)
+				}
 				for _, i := range s.selected {
 					card.lines = append(card.lines, lines[i].Text)
 				}
-				specChanged := card.title != s.previewTitle || card.artist != s.previewArtist || card.rtl != s.previewRTL
+				specChanged := card.title != s.previewTitle || card.artist != s.previewArtist || card.rtl != s.previewRTL || card.albumTint != s.previewTint
 				if s.dirty || specChanged {
 					s.preview = nil
-					s.previewTitle, s.previewArtist, s.previewRTL = card.title, card.artist, card.rtl
+					s.previewTitle, s.previewArtist, s.previewRTL, s.previewTint = card.title, card.artist, card.rtl, card.albumTint
 					if len(card.lines) > 0 {
 						if img, err := card.render(1); err == nil {
 							s.preview = ui.NewBitmap(img)
@@ -186,6 +194,8 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 							Fit(ui.Contain).Radius(4).Label(l10n.T("Quote preview"))
 					} else if len(card.lines) == 0 {
 						ui.Text(c, l10n.T("Pick lines to preview a quote card.")).FontSize(13).TextColor(p.muted).Padding(12)
+					} else if strings.TrimSpace(card.title) == "" || strings.TrimSpace(card.artist) == "" {
+						ui.Text(c, l10n.T("Track and artist credits are required.")).FontSize(13).TextColor(p.muted).Padding(12)
 					} else {
 						ui.Text(c, l10n.T("This text does not fit. Try a shorter excerpt or Story format.")).FontSize(13).TextColor(p.muted).Padding(12)
 					}
@@ -198,6 +208,10 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 							a.exportLyricQuote(card, true)
 						}
 					})
+					s.customization(c.Key("customization"), p, albumTint)
+					if s.dirty {
+						c.AnimationFrame()
+					}
 				})
 			})
 		})

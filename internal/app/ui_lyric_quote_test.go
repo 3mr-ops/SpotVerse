@@ -12,6 +12,7 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
+	"vinyl/internal/spotify"
 )
 
 func TestLyricQuoteBounds(t *testing.T) {
@@ -112,6 +113,7 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 			testLanguage(t, lang)
 			a := portraitTestApp(lang == "ar")
 			a.npPane = paneLyrics
+			a.pl.Current().Artists = []spotify.Artist{{Name: "The Lantern Ensemble"}}
 			line := "A lamp above the station"
 			if lang == "ar" {
 				line = "مِصْباحٌ وَرَاءَ المَحَطَّةِ"
@@ -121,7 +123,7 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 				a.pal = paletteFor(c.Theme())
 				ui.Row(c).Children(func() { a.lyricQuoteButton(c) })
 				a.lyricQuoteStudio(c)
-			}, 740, 670, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
+			}, 740, 980, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
 			if lang == "ar" {
 				v.SetDirection(ui.RightToLeft)
 			}
@@ -139,11 +141,100 @@ func TestLyricQuoteStudioEntry(t *testing.T) {
 			if option, ok := v.AccessByRole(ui.RoleButton, l10n.T("Copy quote image")); !ok || option.Disabled {
 				t.Fatal("copy image not available for a valid local quote")
 			}
+			click(t, v, l10n.T("Customize card"))
+			pick := func(control, choice string) {
+				t.Helper()
+				click(t, v, l10n.T(control))
+				if err := v.Click(l10n.T(choice)); err != nil {
+					if err := v.ChooseMenuItem(l10n.T(choice)); err != nil {
+						t.Fatalf("%s: %v", choice, err)
+					}
+				}
+				v.Frame()
+			}
+			pick("Quote palette", "Petrol & Ice")
+			pick("Quote alignment", "Centered")
+			pick("Quote typography", "Editorial serif")
+			if a.lyricQuote.palette != 2 || a.lyricQuote.alignment != 2 || a.lyricQuote.typeface != 2 {
+				t.Fatalf("the visual choices were not independent: %+v", a.lyricQuote)
+			}
+			click(t, v, l10n.T("Custom text"))
+			click(t, v, l10n.T("Custom watermark (24 characters)"))
+			watermark := "Night Bus"
+			if lang == "ar" {
+				watermark = "حَافِلَةُ اللَّيْلِ"
+			}
+			v.Type(watermark)
+			v.Frame()
+			if a.lyricQuote.customWatermark != watermark || a.lyricQuote.preview == nil {
+				t.Fatal("custom mark was not entered or preview became invalid")
+			}
+			click(t, v, l10n.T("No watermark"))
+			if a.lyricQuote.watermarkMode != quoteWatermarkOff || a.lyricQuote.preview == nil {
+				t.Fatal("could not disable watermark independently")
+			}
 			a.nowPlaying = false
 			v.Frame()
 			if a.lyricQuote.open || a.lyricQuote.preview != nil {
 				t.Fatal("closing Now Playing retained quote editor or image")
 			}
 		})
+	}
+}
+
+func TestLyricQuotePaletteAndCredit(t *testing.T) {
+	contrast := func(fg, bg ui.Color) float64 {
+		channel := func(c uint8) float64 {
+			x := float64(c) / 255
+			if x <= .04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+.055)/1.055, 2.4)
+		}
+		y := func(c ui.Color) float64 { return .2126*channel(c.R) + .7152*channel(c.G) + .0722*channel(c.B) }
+		lo, hi := y(fg), y(bg)
+		return (max(lo, hi) + .05) / (min(lo, hi) + .05)
+	}
+	for i := 1; i < len(lyricQuotePalettes); i++ {
+		card := lyricQuoteCard{style: 2, palette: i}
+		style := card.resolvedStyle()
+		if style.alignment != ui.End || style.bg != lyricQuotePalettes[i].bg || contrast(style.ink, style.bg) < 7 || contrast(style.credit, style.bg) < 7 {
+			t.Fatalf("palette %s changed layout or lost contrast", lyricQuotePalettes[i].name)
+		}
+	}
+	for _, tint := range []ui.Color{ui.Hex("#FFFFFF"), ui.Hex("#000000"), ui.Hex("#FFFF00"), ui.Hex("#FF001A"), ui.Hex("#00EDFF")} {
+		card := lyricQuoteCard{style: 0, palette: quoteAlbumPalette, albumTint: tint}
+		style := card.resolvedStyle()
+		if contrast(style.ink, style.bg) < 7 || contrast(style.credit, style.bg) < 7 {
+			t.Fatalf("album tint %+v lost contrast", tint)
+		}
+	}
+	a := portraitTestApp(false)
+	if a.lyricQuoteAlbumTint(a.pl.Current().Album.PicURL).A == 0 || a.lyricQuoteAlbumTint("other-cover").A != 0 || len(a.art.busy) != 0 {
+		t.Fatal("album palette used unrelated art or requested more artwork")
+	}
+
+	card := lyricQuoteCard{lines: []string{"مَساءٌ مِن وَرَقٍ · Side B", "We keep the lamps lit"},
+		title: "بين نافذتين · Between Two Windows", artist: "ليلى · The Lantern Ensemble",
+		style: 2, palette: 4, alignment: 2, typeface: 2, rtl: true, watermark: "حَافِلَةُ اللَّيْلِ"}
+	tt := ui.NewTester(func(c *ui.Context) { drawLyricQuote(c, card) }, quoteWidth, card.height())
+	tt.Frame()
+	saveTestFrame(t, tt, "lyric-quote-custom-rtl.png")
+	for _, label := range []string{card.watermark, card.title, card.artist, card.lines[0]} {
+		r, ok := tt.Find(label)
+		if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > quoteWidth || r.Y+r.H > float32(card.height()) {
+			t.Fatalf("custom RTL card lost or clipped %q: %+v", label, r)
+		}
+	}
+	for _, bad := range []string{"a\nb", "evil\u202e", strings.Repeat("س", quoteWatermarkLimit+1)} {
+		broken := card
+		broken.watermark = bad
+		if _, err := broken.render(1); err == nil {
+			t.Fatalf("unbounded or unsafe watermark: %q", bad)
+		}
+	}
+	card.artist = ""
+	if _, err := card.render(1); err != errQuoteMissingCredit {
+		t.Fatal("custom watermark must never substitute for the artist credit")
 	}
 }
