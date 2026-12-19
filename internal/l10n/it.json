@@ -734,5 +734,9 @@
   "That profile is already saved.": "Questo profilo \u00e8 gi\u00e0 salvato.",
   "Your profile shortcut list is full.": "L\u2019elenco dei collegamenti ai profili \u00e8 pieno.",
   "Could not open Spotify.": "Impossibile aprire Spotify.",
-  "Prism": "Prisma"
+  "Prism": "Prisma",
+  "Find by alias or username": "Cerca per alias o nome utente",
+  "No matching profiles.": "Nessun profilo corrispondente.",
+  "Could not copy profile link.": "Impossibile copiare il link al profilo.",
+  "Profile link copied.": "Link al profilo copiato."
 }

@@ -40,14 +40,15 @@ func TestFriendsOfficialProfileLinksOnly(t *testing.T) {
 }
 
 func TestFriendsUIIsLocalInEnglishAndArabic(t *testing.T) {
-	oldOpen := openFriendExternal
-	t.Cleanup(func() { openFriendExternal = oldOpen })
+	oldOpen, oldCopy := openFriendExternal, copyText
+	t.Cleanup(func() { openFriendExternal, copyText = oldOpen, oldCopy })
 	for _, locale := range []string{"en", "ar"} {
 		t.Run(locale, func(t *testing.T) {
 			oldLocale := i18n.Locale()
 			i18n.SetLocaleFunc(func() string { return locale })
 			t.Cleanup(func() { i18n.SetLocaleFunc(func() string { return oldLocale }) })
-			var links []string
+			var links, copied []string
+			copyText = func(link string) error { copied = append(copied, link); return nil }
 			openFriendExternal = func(link string) error { links = append(links, link); return nil }
 			a := newTestApp()
 			a.profile = nil // No Spotify sign-in is needed to store or open a shortcut.
@@ -91,6 +92,26 @@ func TestFriendsUIIsLocalInEnglishAndArabic(t *testing.T) {
 			if len(links) != 1 || links[0] != "https://open.spotify.com/user/sample-local" {
 				t.Fatalf("unexpected links: %v", links)
 			}
+			click(t, v, l10n.T("Copy link")+": "+name)
+			if len(copied) != 1 || copied[0] != links[0] {
+				t.Fatalf("copied links = %v, want the canonical link without share parameters", copied)
+			}
+			a.settings.Friends = append(a.settings.Friends, friendShortcut{ID: "different_user", Alias: "Other"})
+			v.Frame()
+			filter := l10n.T("Find by alias or username")
+			click(t, v, filter)
+			v.Type(name)
+			v.Frame()
+			click(t, v, l10n.T("Copy link")+": "+name)
+			a.friends.query = "@DIFFERENT_USER"
+			v.Frame()
+			click(t, v, l10n.T("Copy link")+": Other")
+			if len(copied) != 3 || copied[2] != "https://open.spotify.com/user/different_user" {
+				t.Fatalf("username filter copied the wrong profile: %v", copied)
+			}
+			a.settings.Friends = a.settings.Friends[:1]
+			a.friends.query = ""
+			v.Frame()
 			click(t, v, l10n.T("Edit alias")+": "+name)
 			a.friends.editAlias = "Changed"
 			v.Frame()
@@ -103,5 +124,14 @@ func TestFriendsUIIsLocalInEnglishAndArabic(t *testing.T) {
 				t.Fatal("remove did not update the local list")
 			}
 		})
+	}
+}
+
+func TestFriendsFilterMatchesAliasAndUsername(t *testing.T) {
+	f := friendShortcut{ID: "spot-test_12", Alias: "\u0635\u062f\u064a\u0642 Example"}
+	for query, want := range map[string]bool{"": true, "  EXAMple  ": true, "@SPOT-test": true, "\u0635\u062f": true, "another": false, "@": false} {
+		if got := matchesFriend(f, query); got != want {
+			t.Errorf("matchesFriend(%q) = %t, want %t", query, got, want)
+		}
 	}
 }

@@ -737,5 +737,9 @@
   "That profile is already saved.": "That profile is already saved.",
   "Your profile shortcut list is full.": "Your profile shortcut list is full.",
   "Could not open Spotify.": "Could not open Spotify.",
-  "Prism": "Prism"
+  "Prism": "Prism",
+  "Find by alias or username": "Find by alias or username",
+  "No matching profiles.": "No matching profiles.",
+  "Could not copy profile link.": "Could not copy profile link.",
+  "Profile link copied.": "Profile link copied."
 }

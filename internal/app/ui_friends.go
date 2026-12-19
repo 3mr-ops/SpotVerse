@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +23,7 @@ type friendShortcut struct {
 type friendsPanel struct {
 	link, alias, editID, editAlias string
 	notice                         string
+	query                          string
 }
 
 var openFriendExternal = mygo.Shell.OpenExternal
@@ -122,17 +122,45 @@ func (a *app) updateFriend(id, alias string, remove bool) {
 	}
 }
 
-func (a *app) openFriend(id string) {
+func friendProfileURL(id string) string {
 	if !validFriendID(id) {
+		return ""
+	}
+	return (&url.URL{Scheme: "https", Host: "open.spotify.com", Path: "/user/" + id}).String()
+}
+
+func (a *app) openFriend(id string) {
+	link := friendProfileURL(id)
+	if link == "" {
 		return
 	}
-	link := (&url.URL{Scheme: "https", Host: "open.spotify.com", Path: "/user/" + id}).String()
 	if err := openFriendExternal(link); err != nil {
 		a.friends.notice = "Could not open Spotify."
 	} else {
 		a.friends.notice = ""
 	}
 	a.redraw()
+}
+
+func (a *app) copyFriend(id string) {
+	link := friendProfileURL(id)
+	if link == "" {
+		return
+	}
+	if err := copyText(link); err != nil {
+		a.friends.notice = "Could not copy profile link."
+	} else {
+		a.friends.notice = "Profile link copied."
+	}
+	a.redraw()
+}
+
+func matchesFriend(saved friendShortcut, query string) bool {
+	query = strings.ToLower(strings.Join(strings.Fields(query), " "))
+	usernameQuery := strings.TrimPrefix(query, "@")
+	return query == "" ||
+		strings.Contains(strings.ToLower(normalizedFriendAlias(saved.Alias)), query) ||
+		(usernameQuery != "" && strings.Contains(strings.ToLower(saved.ID), usernameQuery))
 }
 
 func (a *app) friendsPage(c *ui.Context) {
@@ -159,11 +187,18 @@ func (a *app) friendsPage(c *ui.Context) {
 			return
 		}
 		a.section(c, l10n.T("Saved profiles"))
-		for i, saved := range a.settings.Friends {
-			if !validFriendID(saved.ID) {
+		filter := l10n.T("Find by alias or username")
+		ui.TextInput(c.Key("friend-filter"), &f.query).Label(filter).Placeholder(filter).FillWidth().MaxWidth(780).Margin(0, 0, 8, 0)
+		shown := false
+		for _, saved := range a.settings.Friends {
+			if !validFriendID(saved.ID) || !matchesFriend(saved, f.query) {
 				continue
 			}
-			a.friendRow(c.Key(fmt.Sprintf("%d:%s", i, saved.ID)), saved)
+			shown = true
+			a.friendRow(c.Key(saved.ID), saved)
+		}
+		if !shown {
+			ui.Text(c, l10n.T("No matching profiles.")).TextColor(p.muted).FontSize(13)
 		}
 	})
 }
@@ -185,6 +220,9 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
 			})
 			if motionButton(c.Key("friend-open"), l10n.T("Open in Spotify")).Label(l10n.T("Open in Spotify") + ": " + name).Clicked() {
 				a.openFriend(id)
+			}
+			if iconButton(c.Key("friend-copy"), iconCopy, 16, p.muted, l10n.T("Copy link")+": "+name).Clicked() {
+				a.copyFriend(id)
 			}
 			if motionButton(c.Key("friend-edit"), l10n.T("Edit alias")).Label(l10n.T("Edit alias") + ": " + name).Clicked() {
 				f.editID, f.editAlias = id, saved.Alias
