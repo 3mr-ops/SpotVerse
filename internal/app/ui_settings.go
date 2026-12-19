@@ -63,8 +63,8 @@ func (a *app) settingsPage(c *ui.Context) {
 	s := &a.settings
 	groupBg := p.text.Alpha(0.065)
 	groupRadius := float32(12)
-	if m := p.material; m != nil {
-		groupBg, groupRadius = m.raised, 22
+	if m := p.identity; m != nil {
+		groupBg, groupRadius = m.raised, m.panelRadius
 	}
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
@@ -86,9 +86,9 @@ func (a *app) settingsPage(c *ui.Context) {
 				bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
 				if a.settingsSection == section {
 					bg, ink, mark = p.press, p.accent, p.accent
-					if p.material != nil {
-						bg, ink, mark = p.material.selected, p.material.onSelected, ui.Transparent
-						b.Radius(20).FocusRing(true)
+					if p.identity != nil {
+						bg, ink, mark = p.identity.selected, p.identity.onSelected, ui.Transparent
+						b.Radius(p.identity.navRadius).FocusRing(true)
 					} else if a.settings.GlassIntensity > 0 {
 						mark = ui.Transparent
 						bg = p.press.Alpha(0.35)
@@ -387,7 +387,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
-				if p.material == nil {
+				if p.identity == nil {
 					// Custom tints belong to the color-only themes.
 					customColorLabel := l10n.T("Custom theme color")
 					if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
@@ -443,8 +443,8 @@ func (a *app) settingsPage(c *ui.Context) {
 			})
 
 			sectionGroup(settingsAppearance, l10n.T("Glass"), func() {
-				if p.material != nil {
-					row(l10n.T("Glass intensity"), l10n.T("Material 3 uses opaque surfaces. Switch themes to use Glass."), func() {})
+				if p.identity != nil {
+					row(l10n.T("Glass intensity"), l10n.T("This theme uses opaque surfaces. Switch to a color theme to use Glass."), func() {})
 					return
 				}
 				before := matches

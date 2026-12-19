@@ -166,7 +166,7 @@ func (a *app) trackAccent(tr *spotify.Track, fallback ui.Color) ui.Color {
 
 func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	p := &a.pal
-	if p.material != nil {
+	if p.identity != nil {
 		// Material roles form contrast pairs. Don’t replace one role with an uncontrolled tint.
 		return
 	}

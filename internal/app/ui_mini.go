@@ -26,7 +26,7 @@ func (a *app) liquidGlass(tint ui.Color) glass.Glass {
 }
 
 func (a *app) glassHighlight(el ui.Element, fill ui.Color) {
-	if a.pal.material != nil || a.settings.GlassIntensity <= 0 || fill.A == 0 {
+	if a.pal.identity != nil || a.settings.GlassIntensity <= 0 || fill.A == 0 {
 		el.Background(fill)
 		return
 	}
@@ -141,7 +141,7 @@ func (a *app) miniView(c *ui.Context) {
 		pal = chosen.apply(&theme)
 	}
 	custom, customOK := customThemeColor(a.settings.CustomThemeColor)
-	followCustom := a.settings.MiniTheme == "" && customOK && pal.material == nil
+	followCustom := a.settings.MiniTheme == "" && customOK && pal.identity == nil
 	if followCustom {
 		pal.bg = pal.bg.Mix(custom, 0.22)
 		pal.sidebar = pal.sidebar.Mix(custom, 0.28)
@@ -173,7 +173,7 @@ func (a *app) miniView(c *ui.Context) {
 	}})
 	root.Children(func() {
 		panel := ui.Column(c).Fill().Padding(10, 14).Gap(5)
-		if pal.material == nil && a.settings.GlassIntensity > 0 {
+		if pal.identity == nil && a.settings.GlassIntensity > 0 {
 			material := a.liquidGlass(tint)
 			material.Tint = tint.Mix(base, 0.65).Alpha(0.36)
 			panel.Radius(16).Material(material)

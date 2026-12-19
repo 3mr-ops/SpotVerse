@@ -232,15 +232,15 @@ func (a *app) homeChips(c *ui.Context) {
 			case b.Hovered():
 				bg = p.text.Alpha(0.13)
 			}
-			if m := p.material; m != nil {
-				b.Radius(9).FocusRing(true).Border(1, m.outline)
+			if m := p.identity; m != nil {
+				b.Radius(m.chipRadius).FocusRing(true).Border(1, m.outline)
 				if on {
 					bg, fg = m.selected, m.onSelected
 					b.Border(1, m.selected)
 				}
 			}
 			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-			if p.material == nil && a.settings.GlassIntensity > 0 {
+			if p.identity == nil && a.settings.GlassIntensity > 0 {
 				material := a.liquidGlass(bg)
 				if on {
 					material.Tint = bg.Alpha(0.85)
@@ -398,8 +398,8 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 	}
 	p := a.pal
 	radius := float32(6)
-	if p.material != nil {
-		radius = 12
+	if p.identity != nil {
+		radius = p.identity.artRadius
 	}
 	b := ui.ButtonBase(c).Height(height).Radius(radius).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
 	hovered := b.Hovered()
@@ -427,7 +427,7 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 		fill = p.press.Alpha(0.48)
 	}
 	anim := ui.Animation{Duration: 180 * time.Millisecond}
-	if m := p.material; m != nil {
+	if m := p.identity; m != nil {
 		b.FocusRing(true)
 		bg = m.raised
 		if hovered {
@@ -435,7 +435,7 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 		}
 	}
 	b.Background(b.AnimateColor("bg", bg, anim))
-	if p.material == nil && a.settings.GlassIntensity > 0 {
+	if p.identity == nil && a.settings.GlassIntensity > 0 {
 		if tint != (ui.Color{}) && !c.Preferences().HighContrast {
 			fill = fill.Mix(tint.Alpha(0.61), 0.48)
 		}
@@ -711,15 +711,15 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
 	card := ui.ButtonBase(c).Column().Gap(4).Padding(12).Radius(8).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
-	if p.material != nil {
-		card.Radius(18).Margin(0, 3).FocusRing(true)
+	if p.identity != nil {
+		card.Radius(p.identity.cardRadius).Margin(0, 3).FocusRing(true)
 	}
 	hovered := card.Hovered()
 	bg := p.text.Alpha(0)
 	if hovered {
 		bg = p.text.Alpha(0.06)
 	}
-	if m := p.material; m != nil {
+	if m := p.identity; m != nil {
 		bg = m.raised
 		if hovered {
 			bg = m.raised.Mix(p.text, .08)
@@ -728,8 +728,8 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
 	card.Children(func() {
 		radius := float32(6)
-		if p.material != nil {
-			radius = 12
+		if p.identity != nil {
+			radius = p.identity.artRadius
 		}
 		if it.Artist != nil {
 			radius = 999

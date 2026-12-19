@@ -38,6 +38,7 @@ type appColorTheme struct {
 }
 
 var appThemes = []appColorTheme{
+	{"midnight", "Midnight", true, "#080B11", "#101622", "#EDF4FF", "#76E2CC", "#062622"},
 	{"material-light", "Material 3 Light", false, "#F9F9FF", "#EEF0FA", "#191C23", "#405F90", "#FFFFFF"},
 	{"material-dark", "Material 3 Dark", true, "#111318", "#1C2028", "#E2E2E9", "#ABC7FF", "#10305E"},
 	{"blue-hour", "Blue Hour", true, "#101929", "#17253B", "#EDF4FF", "#91BFFF", "#102242"},
@@ -68,11 +69,13 @@ func (s *appColorTheme) colors() palette {
 	p.hairline, p.hover, p.press = p.text.Alpha(0.11), p.text.Alpha(0.08), p.text.Alpha(0.15)
 	switch s.id {
 	case "material-light":
-		p.material = &lightMaterialIdentity
+		p.identity = &lightMaterialIdentity
 	case "material-dark":
-		p.material = &darkMaterialIdentity
+		p.identity = &darkMaterialIdentity
+	case "midnight":
+		p.identity = &midnightIdentity
 	}
-	if m := p.material; m != nil {
+	if m := p.identity; m != nil {
 		p.muted, p.hairline = m.variant, m.outline
 	}
 	return p
@@ -87,8 +90,8 @@ func (s *appColorTheme) apply(t *ui.Theme) palette {
 	t.AccentHover, t.AccentPressed = p.accent.Mix(p.text, 0.08), p.accent.Mix(p.text, 0.14)
 	t.Focus, t.InactiveAccent, t.Scrollbar = p.accent, p.accent, p.faint
 	t.Inverse, t.InverseText = p.text, p.bg
-	if m := p.material; m != nil {
-		t.Radius, t.Spacing = 16, 5
+	if m := p.identity; m != nil {
+		t.Radius, t.Spacing = m.controlRadius, m.spacing
 		t.Surface = m.raised
 		t.SurfaceHover, t.SurfacePressed = m.raised.Mix(p.text, .08), m.raised.Mix(p.text, .13)
 		t.FocusRingOffset = 2

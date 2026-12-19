@@ -25,7 +25,7 @@ type palette struct {
 	accent    ui.Color
 	onAccent  ui.Color
 	cardShade ui.Color
-	material  *materialIdentity
+	identity  *surfaceIdentity
 }
 
 func paletteFor(t *ui.Theme) palette {

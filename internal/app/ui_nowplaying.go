@@ -140,9 +140,9 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		p := theme.colors()
 		accent = p.accent.Mix(white, 0.35)
 		background = p.sidebar.Mix(ui.Hex("#09090b"), 0.75)
-		if p.material != nil {
+		if p.identity != nil {
 			// The lyrics and contrast surfaces intentionally stay dark over artwork.
-			background = darkMaterialIdentity.raised
+			background = p.identity.nowPlaying
 			accent = p.accent.Mix(white, 0.52)
 		}
 		tint, shown = p.accent.Mix(background, 0.57), nil
@@ -180,7 +180,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		default:
 			a.backdrop(c, shown, tint)
 		}
-		if a.pal.material == nil && a.settings.GlassIntensity > 0 {
+		if a.pal.identity == nil && a.settings.GlassIntensity > 0 {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				PassThrough().Radius(14).Material(a.liquidGlass(tint))
 		}

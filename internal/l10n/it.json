@@ -706,5 +706,6 @@
   "Change the navigation and playback icons independently of the theme.": "Cambia le icone di navigazione e riproduzione indipendentemente dal tema.",
   "Standard icons": "Icone standard",
   "Rounded symbols": "Simboli arrotondati",
-  "Material 3 uses opaque surfaces. Switch themes to use Glass.": "Material 3 utilizza superfici opache. Cambia tema per utilizzare Vetro."
+  "Midnight": "Mezzanotte",
+  "This theme uses opaque surfaces. Switch to a color theme to use Glass.": "Questo tema usa superfici opache. Scegli un tema di colore per usare Vetro."
 }
