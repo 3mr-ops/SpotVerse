@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,9 @@ func TestStudioLineIconPackKeepsControlsStable(t *testing.T) {
 			}
 			var pack string
 			playing := false
+			builds := 0
 			view := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
 				theme := *c.Theme()
 				theme.IconPack = pack
 				c.SetTheme(&theme)
@@ -66,8 +69,17 @@ func TestStudioLineIconPackKeepsControlsStable(t *testing.T) {
 			if _, ok := view.Find(l10n.T("Pause")); !ok {
 				t.Fatal("playback did not show Pause")
 			}
-			if view.FramePending() {
-				t.Fatal("icon pack requests idle redraw")
+			idleBuilds := func(packName string) int {
+				pack = packName
+				view.Move(235, 53) // Away from the pill's shared hover feedback.
+				view.Frame()
+				view.Advance(time.Second) // Let shared button/theme work settle.
+				start := builds
+				view.Advance(3 * time.Second)
+				return builds - start
+			}
+			if standard, studio := idleBuilds(""), idleBuilds("studio-line"); standard != 0 || studio != standard {
+				t.Fatalf("idle view rebuilt frames: standard=%d, Studio Line=%d", standard, studio)
 			}
 		})
 	}
