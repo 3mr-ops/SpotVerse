@@ -282,7 +282,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				}
 			})
 			tabs := ui.Row(c.Key("tabs")).Gap(6)
-			tabs.Children(func() { a.paneTabs(c); a.lyricsFindButton(c) })
+			tabs.Children(func() {
+				a.paneTabs(c)
+				a.lyricsFindButton(c)
+				a.lyricQuoteButton(c)
+			})
 			right := max(12, c.TitleBar().Right+8)
 			if c.Direction() == ui.RightToLeft {
 				right = max(12, c.TitleBar().Left+8)

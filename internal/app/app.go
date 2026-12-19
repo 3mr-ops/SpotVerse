@@ -211,6 +211,8 @@ type app struct {
 	lyricScroll     ui.ScrollState
 	lyricGlide      lyricGlide
 	lyricsFind      lyricsFindState
+	lyricQuote      lyricQuoteState
+	quoteExporting  bool
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows
