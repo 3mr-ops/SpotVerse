@@ -175,7 +175,7 @@ func TestCoverArtBackgroundKeepsFog(t *testing.T) {
 	tint := ui.Hex("#e34c68")
 	palette := tintPalette(tint)
 	cover := &artwork{tint: tint, pal: &palette}
-	a.art.art[spotify.Sized(tr.Album.PicURL, 600)+"#backdrop"] = cover
+	a.art.art[regularCoverRequest(tr.Album.PicURL, 640)+"#backdrop"] = cover
 	a.nowPlaying = true
 	a.settings.AppTheme = "velvet-room"
 	a.settings.Fog = true
