@@ -21,6 +21,12 @@
   #define SpotFile "SpotVerse-" + SpotVersion + "-windows-x64-setup"
 #endif
 
+#ifdef SpotPreview
+  #define SpotExe "SpotVersePreview.exe"
+#else
+  #define SpotExe "SpotVerse.exe"
+#endif
+
 [Setup]
 AppId={#SpotID}
 AppName={#SpotName}
@@ -36,9 +42,9 @@ UsePreviousTasks=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 UninstallDisplayName={#SpotName}
-UninstallDisplayIcon={app}\SpotVerse.exe
+UninstallDisplayIcon={app}\{#SpotExe}
 CloseApplications=yes
-CloseApplicationsFilter=SpotVerse.exe
+CloseApplicationsFilter={#SpotExe}
 RestartApplications=no
 OutputDir={#SpotOutput}
 OutputBaseFilename={#SpotFile}
@@ -47,13 +53,13 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Files]
-Source: "{#SpotPayload}\SpotVerse.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SpotPayload}\SpotVerse.exe"; DestDir: "{app}"; DestName: "{#SpotExe}"; Flags: ignoreversion
 Source: "{#SpotPayload}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SpotPayload}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 #ifndef SpotTest
-Name: "{userprograms}\SpotVerse"; Filename: "{app}\SpotVerse.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\{#SpotName}"; Filename: "{app}\{#SpotExe}"; WorkingDir: "{app}"
 #endif
 
 ; Only setup-owned files are uninstalled. Never remove profile or user files.
@@ -62,7 +68,40 @@ Name: "{userprograms}\SpotVerse"; Filename: "{app}\SpotVerse.exe"; WorkingDir: "
 [Tasks]
 Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 545 MB with runtime)"; Flags: unchecked
 
+#endif
+
 [Code]
+#ifdef SpotPreview
+function PreviewFolderError(Directory: String): String;
+begin
+  Result := '';
+  if FileExists(AddBackslash(Directory) + 'SpotVerse.exe') then
+    Result := 'That folder already contains regular SpotVerse. Choose a separate folder for SpotVerse Preview.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Detail: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    Detail := PreviewFolderError(WizardDirValue);
+    if Detail <> '' then
+    begin
+      MsgBox(Detail, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := PreviewFolderError(ExpandConstant('{app}'));
+end;
+#endif
+
+#ifdef SpotM2M
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
@@ -81,7 +120,7 @@ begin
   begin
     WizardForm.StatusLabel.Caption := 'Downloading offline translation (about 545 MB)...';
     WizardForm.StatusLabel.Update;
-    Started := Exec(ExpandConstant('{app}\SpotVerse.exe'), '--install-m2m-translation',
+    Started := Exec(ExpandConstant('{app}\{#SpotExe}'), '--install-m2m-translation',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     if not Started or (ResultCode <> 0) then
       MsgBox('SpotVerse is installed. The optional translation download did not finish. You can try again from Settings > Lyrics.', mbInformation, MB_OK);

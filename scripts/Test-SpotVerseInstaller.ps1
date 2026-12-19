@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string] $Setup, [Parameter(Mandatory)][string] $Sandbox, [switch] $TestM2M)
+param([Parameter(Mandatory)][string] $Setup, [Parameter(Mandatory)][string] $Sandbox, [switch] $TestM2M, [switch] $TestPreview)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Setup).Path
 if ([IO.Path]::GetFileName($exe) -cne 'SpotVerse-Installer-Smoke.exe') { throw 'Use the test-identity installer.' }
@@ -8,7 +8,8 @@ if ((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparseP
 $root = Join-Path $base ('installer-smoke-' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $root 'Test Application'
 $profile = Join-Path $root 'test-profile.txt'
-$app = Join-Path $install 'SpotVerse.exe'
+$appName = if ($TestPreview) { 'SpotVersePreview.exe' } else { 'SpotVerse.exe' }
+$app = Join-Path $install $appName
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpotVerse.Installer.Smoke.1_is1'
 if (Test-Path -LiteralPath $entry) { throw 'A previous installer test is still registered.' }
 New-Item -Path $root -ItemType Directory | Out-Null
@@ -38,5 +39,17 @@ for ($cycle=1; $cycle -le 2; $cycle++) {
  if ((Test-Path -LiteralPath $entry) -or (Test-Path -LiteralPath $app)) { throw 'Installed apps registration or application was not removed.' }
  if ((Get-Content -LiteralPath $profile -Raw).Trim() -ne 'preserve profile' -or (Get-Content -LiteralPath $unmanaged -Raw).Trim() -ne 'preserve unrelated file') { throw 'Uninstall touched unmanaged data.' }
  Write-Host "Cycle $cycle passed: installation, direct uninstall registration, removal, and data preservation."
+}
+if ($TestPreview) {
+ $regular = Join-Path $root 'Regular App Sentinel'
+ New-Item -ItemType Directory -Path $regular | Out-Null
+ $sentinel = Join-Path $regular 'SpotVerse.exe'
+ Set-Content -LiteralPath $sentinel -Value 'preserve regular SpotVerse'
+ $log = Join-Path $root 'blocked-regular.log'
+ $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$regular+'"'),('/LOG="'+$log+'"'))
+ $p = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+ if ($p.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $regular $appName)) -or (Test-Path -LiteralPath $entry)) { throw 'Preview installer should refuse the regular app folder.' }
+ if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve regular SpotVerse') { throw 'Preview touched the regular app sentinel.' }
+ Write-Host 'Regular app folder rejected with no changes or registration.'
 }
 Write-Host 'Graphical installer package passed install/uninstall/reinstall checks.'
