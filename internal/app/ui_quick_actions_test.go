@@ -62,3 +62,33 @@ func TestQuickActionsCustomBinding(t *testing.T) {
 		t.Fatal("palette stole a custom shortcut binding")
 	}
 }
+
+func TestQuickActionsDoesNotOpenAboveVisualizerGallery(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			view := ui.NewTester(func(c *ui.Context) {
+				a.shortcuts(c)
+				ui.Row(c).FillWidth().Center().Padding(15).Children(func() { a.visualizerSelector(c) })
+				a.quickActionsView(c)
+			}, 600, 580)
+			view.SetPreferences(ui.Preferences{ReduceMotion: true})
+			view.Frame()
+			click(t, view, l10n.T("Visualizer"))
+			view.Frame()
+			view.Key(quickActionsMods, ui.KeyK)
+			view.Frame()
+			if !a.visualizerOpen || a.quickActions.open {
+				t.Fatal("Quick Actions stole focus from the active visualizer gallery")
+			}
+			view.Key(0, ui.KeyEscape)
+			view.Frame()
+			view.Key(quickActionsMods, ui.KeyK)
+			view.Frame()
+			if a.visualizerOpen || !a.quickActions.open {
+				t.Fatal("Quick Actions did not become available after closing the gallery")
+			}
+		})
+	}
+}
