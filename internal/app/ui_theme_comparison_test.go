@@ -69,7 +69,11 @@ func TestThemeComparisonNarrow(t *testing.T) {
 		t.Run(tc.lang, func(t *testing.T) {
 			testLanguage(t, tc.lang)
 			a := &app{pal: selectedAppTheme(tc.theme).colors()}
-			v := ui.NewTester(a.themeComparison, 150, 1400)
+			v := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).FillWidth().FillHeight().Background(a.pal.bg).Children(func() {
+					a.themeComparison(c.Key("comparison"))
+				})
+			}, 150, 1400)
 			v.SetDirection(tc.direction)
 			v.Frame()
 			for _, theme := range appThemes {
