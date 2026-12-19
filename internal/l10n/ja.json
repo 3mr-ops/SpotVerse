@@ -750,5 +750,9 @@
   "Hide theme previews": "テーマのプレビューを非表示",
   "Cover Wall": "\u30ab\u30d0\u30fc\u30a6\u30a9\u30fc\u30eb",
   "Albums and playlists from Home": "\u30db\u30fc\u30e0\u306e\u30a2\u30eb\u30d0\u30e0\u3068\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8",
-  "No covers on Home yet": "\u30db\u30fc\u30e0\u306b\u30ab\u30d0\u30fc\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093"
+  "No covers on Home yet": "\u30db\u30fc\u30e0\u306b\u30ab\u30d0\u30fc\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093",
+  "Record room": "レコードルーム",
+  "In the sleeve": "今日のジャケット",
+  "Open release": "リリースを開く",
+  "Open playlist": "プレイリストを開く"
 }

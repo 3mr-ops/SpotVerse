@@ -85,10 +85,15 @@ func (a *app) homePage(c *ui.Context) {
 	}
 	top, bottom := a.insets(c)
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
-	a.homeWash(c, page, top)
+	if !a.paperHomeActive() {
+		a.homeWash(c, page, top)
+	}
 	page.Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
+		if a.paperHomeActive() {
+			a.paperHome(c.Key("studio-paper-spread"))
+		}
 		a.homeChips(c)
 		if a.homeFacet == coverWallFacet {
 			a.coverWall(c)
