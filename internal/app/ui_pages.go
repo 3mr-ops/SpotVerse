@@ -253,7 +253,12 @@ func (a *app) playlistPage(c *ui.Context) {
 	// playlist they sit at, so that the rows keep the positions they have
 	// there; nil leaves the playlist whole, as when the filter holds
 	// nothing and the sort is off.
-	orig := a.sortedOrder(pl.Tracks, filterTracks(pl.Tracks, a.plFilter))
+	var orig []int
+	if pl.Liked() && a.likedBrowser.open {
+		orig = a.likedBrowser.order(pl, a.plFilter, a.plSort, a.plDesc)
+	} else {
+		orig = a.sortedOrder(pl.Tracks, filterTracks(pl.Tracks, a.plFilter))
+	}
 	var footer func(c *ui.Context)
 	if orig != nil && len(orig) == 0 {
 		footer = func(c *ui.Context) {
@@ -264,7 +269,12 @@ func (a *app) playlistPage(c *ui.Context) {
 	}
 	// Show each track's artwork on playlist and album pages as well as on
 	// search/recent lists. This keeps the main song column visually consistent.
-	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
+	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) {
+		a.playlistHeader(c, pl, orig)
+		if pl.Liked() {
+			a.likedBrowserPanel(c, pl)
+		}
+	}, footer, orig)
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
@@ -338,15 +348,15 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				// The pills play the playlist or just the matches of a filter.
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					list := pl.Tracks
-					if orig != nil {
-						list = tracksAt(pl.Tracks, orig)
-					}
 					active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
 					if playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent).Clicked() {
 						if active {
 							a.pl.TogglePlay()
 						} else {
+							list := pl.Tracks
+							if orig != nil {
+								list = tracksAt(pl.Tracks, orig)
+							}
 							a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
 						}
 					}
@@ -402,6 +412,9 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 				// The sort and the filter are the row's last: quiet icons as
 				// high as the pills beside it.
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					if pl.Liked() && len(pl.Tracks) > 0 {
+						a.likedBrowserToggle(c.Key("browse-artists-albums"))
+					}
 					a.sortButton(c, pl)
 					// The filter is the row's last: a quiet icon as high as the
 					// pills beside it, which opens its field in place. Left

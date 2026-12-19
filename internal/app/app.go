@@ -191,6 +191,7 @@ type app struct {
 	streamFetching   int
 	smartShuffling   bool
 
+	likedBrowser   likedShelfBrowser
 	plFilter       string    // the playlist filter as typed in its field
 	filterBox      ui.Handle // the playlist filter's field, for focusing it
 	filterOpen     bool      // the filter shows its field, rather than its icon

@@ -324,6 +324,7 @@ func (a *app) leave() {
 	// the filter was for finding songs there and then, not a habit of
 	// the page; so is the sort.
 	a.plFilter = ""
+	a.likedBrowser = likedShelfBrowser{}
 	a.filterOpen, a.filterHadFocus = false, false
 	a.plSort, a.plDesc = sortNone, false
 }

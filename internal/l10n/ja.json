@@ -1,4 +1,11 @@
 {
+  "Browse artists and albums": "アーティストとアルバムを閲覧",
+  "All artists": "すべてのアーティスト",
+  "All albums": "すべてのアルバム",
+  "Find an artist": "アーティストを検索",
+  "Find an album": "アルバムを検索",
+  "Clear filters": "フィルターをクリア",
+  "No matching artists or albums": "該当するアーティストやアルバムはありません",
   "Track Moments": "曲のしおり",
   "Saved on this device for your profile.": "このデバイスにプロフィールごとに保存されます。",
   "Captured at": "記録した位置",
