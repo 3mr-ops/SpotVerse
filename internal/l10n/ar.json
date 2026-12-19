@@ -608,5 +608,17 @@
   "Played again after a week without a recorded play.": "شغّلتها مجددًا بعد أسبوع لم يُسجّل فيه أي تشغيل لها.",
   "No plays recorded in these two weeks.": "لا يوجد تشغيل مسجّل في هذين الأسبوعين.",
   "Compare two full weeks of listening on this device.": "قارن أسبوعين كاملين من الاستماع على هذا الجهاز.",
-  "Deep Glass": "\u0632\u062c\u0627\u062c \u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0637\u0628\u0642\u0627\u062a"
+  "Deep Glass": "\u0632\u062c\u0627\u062c \u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0637\u0628\u0642\u0627\u062a",
+  "Find duplicates": "البحث عن التكرار",
+  "Playlist audit": "مراجعة قائمة التشغيل",
+  "Back to playlist": "العودة إلى قائمة التشغيل",
+  "Only loaded entries are checked. Nothing is changed.": "يتم فحص العناصر المحمّلة فقط. لن يتغيّر شيء.",
+  "Loaded entries: %d of %d": "العناصر المحمّلة: %d من %d",
+  "Loaded entries: %d": "العناصر المحمّلة: %d",
+  "Repeated entries: %d": "العناصر المكرّرة: %d",
+  "No exact repeats found in the loaded songs.": "لا يوجد تكرار مطابق في الأغاني المحمّلة.",
+  "The playlist is no longer loaded.": "قائمة التشغيل غير محمّلة الآن.",
+  "First: %d · Repeat: %d": "الأول: %d · التكرار: %d",
+  "Show more repeats": "عرض المزيد من التكرارات",
+  "No identifiable songs loaded.": "لا توجد أغانٍ محمّلة يمكن التعرّف عليها."
 }

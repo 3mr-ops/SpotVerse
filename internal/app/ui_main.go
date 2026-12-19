@@ -334,6 +334,8 @@ func (a *app) show(r route) {
 		a.cacheViewMeasured = false
 	case pagePlaylist:
 		a.loadPlaylist(r.playlist, false)
+	case pagePlaylistAudit:
+		a.playlistAudit = auditPlaylist(a.playlists[r.playlist])
 	case pageArtist:
 		a.loadArtist(r.artist)
 	case pageRecent:
@@ -679,6 +681,8 @@ func (a *app) content(c *ui.Context) {
 		a.chartsPage(c)
 	case pagePlaylist:
 		a.playlistPage(c)
+	case pagePlaylistAudit:
+		a.playlistAuditPage(c)
 	case pageSearch:
 		a.searchPage(c)
 	case pageArtist:

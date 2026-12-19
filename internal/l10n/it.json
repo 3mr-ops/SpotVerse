@@ -770,5 +770,17 @@
   "Played again after a week without a recorded play.": "Riascoltato dopo una settimana senza riproduzioni registrate.",
   "No plays recorded in these two weeks.": "Nessuna riproduzione registrata in queste due settimane.",
   "Compare two full weeks of listening on this device.": "Confronta due settimane intere di ascolto su questo dispositivo.",
-  "Deep Glass": "Vetro stratificato"
+  "Deep Glass": "Vetro stratificato",
+  "Find duplicates": "Trova duplicati",
+  "Playlist audit": "Controllo playlist",
+  "Back to playlist": "Torna alla playlist",
+  "Only loaded entries are checked. Nothing is changed.": "Si controllano solo le voci caricate. Non viene modificato nulla.",
+  "Loaded entries: %d of %d": "Voci caricate: %d di %d",
+  "Loaded entries: %d": "Voci caricate: %d",
+  "Repeated entries: %d": "Voci ripetute: %d",
+  "No exact repeats found in the loaded songs.": "Nessun duplicato esatto nei brani caricati.",
+  "The playlist is no longer loaded.": "La playlist non è più caricata.",
+  "First: %d · Repeat: %d": "Prima: %d · Ripetizione: %d",
+  "Show more repeats": "Mostra altri duplicati",
+  "No identifiable songs loaded.": "Nessun brano identificabile caricato."
 }

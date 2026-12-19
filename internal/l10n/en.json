@@ -778,5 +778,17 @@
   "Played again after a week without a recorded play.": "Played again after a week without a recorded play.",
   "No plays recorded in these two weeks.": "No plays recorded in these two weeks.",
   "Compare two full weeks of listening on this device.": "Compare two full weeks of listening on this device.",
-  "Deep Glass": "Deep Glass"
+  "Deep Glass": "Deep Glass",
+  "Find duplicates": "Find duplicates",
+  "Playlist audit": "Playlist audit",
+  "Back to playlist": "Back to playlist",
+  "Only loaded entries are checked. Nothing is changed.": "Only loaded entries are checked. Nothing is changed.",
+  "Loaded entries: %d of %d": "Loaded entries: %d of %d",
+  "Loaded entries: %d": "Loaded entries: %d",
+  "Repeated entries: %d": "Repeated entries: %d",
+  "No exact repeats found in the loaded songs.": "No exact repeats found in the loaded songs.",
+  "The playlist is no longer loaded.": "The playlist is no longer loaded.",
+  "First: %d · Repeat: %d": "First: %d · Repeat: %d",
+  "Show more repeats": "Show more repeats",
+  "No identifiable songs loaded.": "No identifiable songs loaded."
 }

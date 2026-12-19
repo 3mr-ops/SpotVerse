@@ -40,6 +40,7 @@ const (
 	pageListen
 	pageStats
 	pageFriends
+	pagePlaylistAudit
 )
 
 type route struct {
@@ -70,6 +71,7 @@ type app struct {
 	settingsPreviews         [2]settingsPreviewMotion
 	settingsTabMoved         bool
 	friends                  friendsPanel
+	playlistAudit            playlistAuditReport
 
 	route   route
 	history []route

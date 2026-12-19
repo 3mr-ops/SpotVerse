@@ -361,9 +361,12 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 						}
 					}
 					mine, shareURL := a.editable(pl.ID), pl.URL()
-					if mine != nil || shareURL != "" {
+					if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
 						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 						more.Menu(func(m *ui.Menu) {
+							if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(menuIcon(iconSearch)).Chosen() {
+								a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
+							}
 							if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
 								copyText(shareURL)
 							}
