@@ -342,23 +342,33 @@ func (a *app) miniQueueView(c *ui.Context, pal palette) {
 		return
 	}
 	first := min(len(order)-1, max(0, at))
+	spotifyQueue := a.spotifyOwnsUpNext()
+	if spotifyQueue {
+		drawUpNextSection(c, l10n.T("Spotify Connect queue"), pal.muted)
+	}
 	a.miniQueueList.Key = func(row int) any { return order[first+row] }
 	ui.List(c.Key("mini-queue"), &a.miniQueueList, len(order)-first, func(row int) {
 		row += first
 		i := order[row]
 		tr := &tracks[i]
-		b := ui.ButtonBase(c.Key(i)).Height(36).PaddingX(8).Radius(7).AlignItems(ui.Center).
-			Disabled(row == at || !tr.Playable()).Label(tr.Name)
-		if row == at {
-			b.Background(pal.press)
+		label := ""
+		if !spotifyQueue {
+			label = upNextSection(pl.QueueSourceAt, order, at, row)
 		}
-		b.Children(func() {
-			ui.Text(c, tr.Name).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, clock(tr.Length())).TextColor(pal.muted).FontSize(11)
+		upNextRow(c.Key(i), label, pal.muted, func() {
+			b := ui.ButtonBase(c.Key(i)).Height(36).PaddingX(8).Radius(7).AlignItems(ui.Center).
+				Disabled(row == at || !tr.Playable()).Label(tr.Name)
+			if row == at {
+				b.Background(pal.press)
+			}
+			b.Children(func() {
+				ui.Text(c, tr.Name).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, clock(tr.Length())).TextColor(pal.muted).FontSize(11)
+			})
+			if b.Clicked() {
+				pl.Jump(i)
+			}
 		})
-		if b.Clicked() {
-			pl.Jump(i)
-		}
 	}).Grow(1).Padding(4, 0).Gap(2)
 }
 

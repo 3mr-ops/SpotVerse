@@ -15,6 +15,7 @@ func (p *Player) ConnectQueue(tracks []spotify.Track) {
 	if len(tracks) == 0 || p.track == nil || p.track.URI() != tracks[0].URI() {
 		return
 	}
+	p.resetQueueSources(0)
 	renamed := p.track.ArtistNames() != tracks[0].ArtistNames()
 	p.queue = append([]spotify.Track(nil), tracks...)
 	p.order = make([]int, len(tracks))
@@ -86,6 +87,7 @@ func (p *Player) ApplyConnect(track spotify.Track, position time.Duration, pause
 		position = p.Position()
 	}
 	p.endRadioUnless(track)
+	p.resetQueueSources(0)
 	p.queue = []spotify.Track{track}
 	p.order = []int{0}
 	p.loadSkipping(0, 0, !paused, max(0, position))
@@ -95,6 +97,7 @@ func (p *Player) MirrorConnect(track spotify.Track, position time.Duration, play
 	output, remote := p.out.(*remoteOutput)
 	if !remote || p.track == nil || p.track.URI() != track.URI() {
 		p.endRadioUnless(track)
+		p.resetQueueSources(0)
 		p.queue = []spotify.Track{track}
 		p.order = []int{0}
 		p.cue(0, false, 0)

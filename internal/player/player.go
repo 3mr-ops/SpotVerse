@@ -83,6 +83,10 @@ type Player struct {
 	repeat       RepeatMode
 	volume       float64
 	eq           []float64 // the gain of each band in dB, nil with the equalizer off
+
+	queueCollectionLen int          // initial slots from a known album or playlist
+	queueManual        map[int]bool // indices explicitly queued by the listener
+
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
@@ -596,12 +600,16 @@ func (p *Player) PlayQueueInContext(tracks []spotify.Track, start int, contextUR
 	if p.control("play", QueueRequest{Tracks: tracks, Start: start, ContextURI: contextURI}) {
 		return false
 	}
-	p.playQueue(tracks, start)
+	p.playQueue(tracks, start, localCollectionQueue(contextURI))
 	return true
 }
 
 // playQueue makes tracks the queue here and plays the one at start.
-func (p *Player) playQueue(tracks []spotify.Track, start int) {
+func (p *Player) playQueue(tracks []spotify.Track, start int, collection bool) {
+	p.resetQueueSources(0)
+	if collection {
+		p.queueCollectionLen = len(tracks)
+	}
 	p.smartShuffle = false
 	p.queue = append([]spotify.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
@@ -627,7 +635,7 @@ func (p *Player) PlayRadio(name string, tracks []spotify.Track, feed func(got fu
 	p.shuffle = false
 	if !p.control("play", QueueRequest{Tracks: tracks}) {
 		p.endRadio()
-		p.playQueue(tracks, 0)
+		p.playQueue(tracks, 0, false)
 	}
 	p.shuffle = shuffle
 	p.tune(name, tracks, feed)
@@ -645,6 +653,7 @@ func (p *Player) RadioFrom(name string, tracks []spotify.Track, feed func(got fu
 	next := newTracks(queue, tracks)
 	queue = append(queue, next...)
 	if !p.control("upnext", next) {
+		p.resetQueueSources(0)
 		p.queue, p.order, p.at = queue, make([]int, len(queue)), 0
 		for i := range p.order {
 			p.order[i] = i
@@ -684,6 +693,7 @@ func (p *Player) EndRadio() {
 		for i, k := range p.order[:p.at+1] {
 			kept[i] = p.queue[k]
 		}
+		p.resetQueueSources(0)
 		p.queue, p.order = kept, make([]int, len(kept))
 		for i := range p.order {
 			p.order[i] = i
@@ -816,7 +826,9 @@ func (p *Player) PlayNext(tr spotify.Track) {
 			p.at--
 		}
 		p.order = slices.Insert(p.order, p.at+1, i)
+		p.markManualQueue(i)
 	} else {
+		p.markManualQueue(len(p.queue))
 		p.order = slices.Insert(p.order, p.at+1, len(p.queue))
 		p.queue = append(p.queue, tr)
 	}
@@ -839,6 +851,7 @@ func (p *Player) AddToQueue(tr spotify.Track) bool {
 	if slices.ContainsFunc(p.queue, func(t spotify.Track) bool { return t.ID == tr.ID }) {
 		return false
 	}
+	p.markManualQueue(len(p.queue))
 	p.order = append(p.order, len(p.queue))
 	p.queue = append(p.queue, tr)
 	p.sync()
@@ -2061,6 +2074,7 @@ func (p *Player) Restore(s Session) {
 		}
 		seen[i] = true
 	}
+	p.resetQueueSources(0)
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
 	p.cue(s.At, false, time.Duration(s.Position)*time.Millisecond)

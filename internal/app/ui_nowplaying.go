@@ -1036,55 +1036,74 @@ func (a *app) queuePane(c *ui.Context) {
 		}
 		a.queueAt = at
 	}
+	spotifyQueue := a.spotifyOwnsUpNext()
+	if spotifyQueue {
+		drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(0.75))
+	}
 	a.queueList.Key = func(row int) any { return order[row] }
 	// Dragged, rows of what is to come move; the song playing and those
 	// played stay.
-	a.queueList.Reorder = func(rows []int, to int) { pl.MoveInQueue(rows, to) }
+	a.queueList.Reorder = nil
+	if !spotifyQueue {
+		a.queueList.Reorder = func(rows []int, to int) {
+			if !a.spotifyOwnsUpNext() {
+				pl.MoveInQueue(rows, to)
+			}
+		}
+	}
 	ui.List(c.Key("queue"), &a.queueList, len(order), func(r int) {
 		i := order[r]
 		tr := &pl.Queue()[i]
 		playing := r == at
-		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			PopoverMenu(func(m *ui.Menu) {
-				if r > at+1 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
-					pl.MoveInQueue([]int{r}, r-1)
-				}
-				if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
-					pl.MoveInQueue([]int{r}, r+2)
-				}
-				if r > at+1 || r > at && r+1 < len(order) {
-					m.Separator()
-				}
-				a.songItems(tr, "")(m)
-			}, a.frostedContextMenu())
-		switch {
-		case playing:
-			row.Background(white.Alpha(0.12))
-		case row.Hovered():
-			row.Background(white.Alpha(0.08))
+		label := ""
+		if !spotifyQueue {
+			label = upNextSection(pl.QueueSourceAt, order, at, r)
 		}
-		if !tr.Playable() {
-			row.Opacity(0.4)
-		}
-		row.Children(func() {
-			a.cover(c, tr.Album.PicURL, 96, 42, 7)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if tr.Video {
-						ui.Text(c, mvName(tr)).FontSize(9).FontWeight(800).TextColor(white.Alpha(0.6)).Padding(0, 4).Radius(3).Border(1, white.Alpha(0.35))
+		upNextRow(c.Key(i), label, white.Alpha(0.75), func() {
+			row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+				PopoverMenu(func(m *ui.Menu) {
+					if !a.spotifyOwnsUpNext() {
+						if r > at+1 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
+							pl.MoveInQueue([]int{r}, r-1)
+						}
+						if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
+							pl.MoveInQueue([]int{r}, r+2)
+						}
+						if r > at+1 || r > at && r+1 < len(order) {
+							m.Separator()
+						}
 					}
-					a.artistLinks(c, tr.Artists, 12.5, white.Alpha(0.62), white)
-				})
-			})
-			if at >= 0 && r == at+1 {
-				ui.Text(c, l10n.T("Up next")).FontSize(10.5).FontWeight(700).TextColor(white.Alpha(0.85)).Padding(2, 7).Radius(5).Background(white.Alpha(0.14))
+					a.songItems(tr, "")(m)
+				}, a.frostedContextMenu())
+			switch {
+			case playing:
+				row.Background(white.Alpha(0.12))
+			case row.Hovered():
+				row.Background(white.Alpha(0.08))
 			}
-			ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			if !tr.Playable() {
+				row.Opacity(0.4)
+			}
+			row.Children(func() {
+				a.cover(c, tr.Album.PicURL, 96, 42, 7)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						if tr.Video {
+							ui.Text(c, mvName(tr)).FontSize(9).FontWeight(800).TextColor(white.Alpha(0.6)).Padding(0, 4).Radius(3).Border(1, white.Alpha(0.35))
+						}
+						a.artistLinks(c, tr.Artists, 12.5, white.Alpha(0.62), white)
+					})
+				})
+				if at >= 0 && r == at+1 && label == "" {
+					ui.Text(c, l10n.T("Up next")).FontSize(10.5).FontWeight(700).TextColor(white.Alpha(0.85)).Padding(2, 7).Radius(5).Background(white.Alpha(0.14))
+				}
+				ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			})
+			if row.Clicked() && tr.Playable() && !playing {
+				pl.Jump(i)
+			}
 		})
-		if row.Clicked() && tr.Playable() && !playing {
-			pl.Jump(i)
-		}
 	}).Grow(1).Padding(8, 14, 40, 0).Gap(2) // the right, the scrollbar's: it does not cover the rows
 }
 
