@@ -13,6 +13,9 @@ import (
 type friendPicksPanel struct {
 	friend, account, path string
 	link, note, notice    string
+	folderURI             string
+	focusFolder           bool
+	folderReturn          string
 	data                  friendPicksStore
 	loadFailed            bool
 }
@@ -28,16 +31,6 @@ func (a *app) isSavedFriend(id string) bool {
 	return validFriendID(id) && slices.ContainsFunc(a.settings.Friends, func(saved friendShortcut) bool {
 		return saved.ID == id
 	})
-}
-
-func (a *app) toggleFriendPicks(friend string) {
-	v := &a.friends.shared
-	if v.friend == friend {
-		*v = friendPicksPanel{}
-		a.redraw()
-		return
-	}
-	a.loadFriendPicks(friend)
 }
 
 func (a *app) loadFriendPicks(friend string) {
@@ -122,7 +115,9 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 			}
 			return
 		}
-		ui.Text(c, l10n.T("Keep a Spotify link a friend sent you. Nothing is sent back.")).
+		ui.Text(c.Key("section-title"), l10n.T("Shared playlists")).
+			Role(ui.RoleHeading).Level(2).FontSize(20).FontWeight(700)
+		ui.Text(c, l10n.T("Spotify does not list a friend's playlists here. Add a link they shared, or open their Spotify profile.")).
 			TextColor(p.muted).FontSize(13).FillWidth()
 		linkLabel := l10n.T("Spotify track, album or playlist link")
 		in := ui.TextInput(c.Key("shared-link"), &v.link).Direction(ui.LeftToRight).Label(linkLabel).
@@ -145,9 +140,26 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 			ui.Text(c.Key("empty"), l10n.T("No links saved for this friend.")).TextColor(p.muted).FontSize(13).FillWidth()
 			return
 		}
-		ui.Text(c.Key("saved"), l10n.T("Links saved for this friend")).TextColor(p.text).FontSize(14).FontWeight(700)
+		var havePlaylist, haveOther bool
 		for _, row := range rows {
-			a.friendPickRow(c.Key(row.uri()), friend, row)
+			if row.Kind == "playlist" {
+				a.friendPickRow(c.Key(row.uri()), friend, row)
+				havePlaylist = true
+			} else {
+				haveOther = true
+			}
+		}
+		if !havePlaylist {
+			ui.Text(c.Key("no-playlists"), l10n.T("No shared playlists yet.")).TextColor(p.muted).FontSize(13)
+		}
+		if haveOther {
+			ui.Text(c.Key("other-links"), l10n.T("Other shared links")).Role(ui.RoleHeading).Level(2).
+				TextColor(p.text).FontSize(14).FontWeight(700)
+			for _, row := range rows {
+				if row.Kind != "playlist" {
+					a.friendPickRow(c.Key(row.uri()), friend, row)
+				}
+			}
 		}
 	})
 }
@@ -229,12 +241,19 @@ func (a *app) friendPickRow(c *ui.Context, friend string, pick friendPick) {
 			}
 			ui.Row(c.Key("actions")).FillWidth().AlignItems(ui.Center).Wrap().Gap(5).Children(func() {
 				dest, valid := pick.destination()
-				open := l10n.T("Open in SpotVerse")
-				if motionPrimaryButton(c.Key("open-app"), open).Label(open+": "+label).Disabled(!valid).Clicked() &&
-					valid && a.friendPicksActive(friend) {
-					a.open(dest)
+				if pick.Kind != "playlist" {
+					open := l10n.T("Open in SpotVerse")
+					if motionPrimaryButton(c.Key("open-app"), open).Label(open+": "+label).Disabled(!valid).Clicked() &&
+						valid && a.friendPicksActive(friend) {
+						a.open(dest)
+					}
+				} else {
+					a.friendPlaylistFolderButton(c.Key("folder-action"), friend, pick, label)
 				}
 				external := l10n.T("Open in Spotify")
+				if pick.Kind == "playlist" {
+					external = l10n.T("Open in Spotify to save")
+				}
 				if motionButton(c.Key("open-spotify"), external).Label(external+": "+label).Clicked() && a.friendPicksActive(friend) {
 					if err := openFriendExternal(pick.url()); err != nil {
 						v.notice = "Could not open Spotify."
@@ -254,8 +273,14 @@ func (a *app) friendPickRow(c *ui.Context, friend string, pick friendPick) {
 				}
 				if iconButton(c.Key("remove-pick"), iconTrash, 16, p.muted,
 					l10n.T("Remove saved link")+": "+label).FocusRing(true).Clicked() {
-					a.updateFriendPicks(friend, func(data *friendPicksStore) error { return data.remove(friend, pick) })
+					if a.updateFriendPicks(friend, func(data *friendPicksStore) error { return data.remove(friend, pick) }) &&
+						v.folderURI == pick.uri() {
+						v.folderURI, v.focusFolder = "", false
+					}
 				}
 			})
+			if v.folderURI == pick.uri() && pick.Kind == "playlist" {
+				a.friendPlaylistFolderChooser(c.Key("folder-picker"), friend, pick)
+			}
 		})
 }

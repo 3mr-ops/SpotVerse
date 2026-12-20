@@ -1,11 +1,17 @@
 package app
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
+)
+
+var (
+	errFolderPlaylistDuplicate = errors.New("playlist already in local folder")
+	errFolderPlaylistLinkWrite = errors.New("could not write local playlist folder")
 )
 
 type folderPlaylistLinkView struct {
@@ -94,39 +100,63 @@ func (a *app) addFolderPlaylistLink(owner string, id int, raw string) bool {
 		a.redraw()
 		return false
 	}
-	const duplicateMessage = "This playlist is already in this folder."
 	uri := folderPlaylistLink(raw)
 	if uri == "" {
 		return reject("Use an official Spotify playlist link or URI.")
 	}
-	if folderHasMember(f, uri) {
-		return reject(duplicateMessage)
-	}
-	if len(f.Playlists) >= maxFolderPlaylists {
+	switch a.addLocalPlaylistToFolder(owner, id, uri) {
+	case nil:
+		v.link, v.picker = folderPlaylistLinkView{}, false
+		v.members.focusURI = uri
+		return true
+	case errFolderPlaylistDuplicate:
+		return reject("This playlist is already in this folder.")
+	case errFolderFull:
 		return reject("Folder limit reached.")
+	default:
+		return false
+	}
+}
+
+// Both user entry points keep their own route/selection guards. This
+// operation only attaches a canonical URI to a real folder of the current
+// account; the same checks run again inside the atomic local update.
+func (a *app) addLocalPlaylistToFolder(owner string, id int, uri string) error {
+	v := &a.folders
+	if owner == "" || owner != a.playlistFolderAccount() || owner != v.account ||
+		!v.loaded || v.loadFailed || v.path == "" || !validFolderPlaylist(uri) {
+		return errFolderData
+	}
+	check := func(f *playlistFolder) error {
+		switch {
+		case f == nil:
+			return errFolderData
+		case folderHasMember(f, uri):
+			return errFolderPlaylistDuplicate
+		case len(f.Playlists) >= maxFolderPlaylists:
+			return errFolderFull
+		}
+		return nil
+	}
+	if err := check(v.store.folder(id)); err != nil {
+		return err
 	}
 	entry := folderEntry{URI: uri}
 	if pl := a.knownFolderPlaylists()[uri]; pl != nil {
 		entry.Name = folderEntryName(pl.DisplayName())
 	}
-	duplicate := false
+	var rejected error
 	if !a.editPlaylistFolder(id, func(next *playlistFolder) error {
-		if folderHasMember(next, uri) {
-			duplicate = true
-			return errFolderData
-		}
-		if len(next.Playlists) >= maxFolderPlaylists {
-			return errFolderFull
+		if rejected = check(next); rejected != nil {
+			return rejected
 		}
 		next.Playlists = append(next.Playlists, entry)
 		return nil
 	}) {
-		if duplicate {
-			return reject(duplicateMessage)
+		if rejected != nil {
+			return rejected
 		}
-		return false
+		return errFolderPlaylistLinkWrite
 	}
-	v.link, v.picker = folderPlaylistLinkView{}, false
-	v.members.focusURI = uri
-	return true
+	return nil
 }

@@ -96,7 +96,7 @@ func TestFriendPicksWorkflowEnglishArabic(t *testing.T) {
 			tt.Frame()
 			click(t, tt, l10n.T("Friends"))
 			tt.Advance(time.Second)
-			click(t, tt, l10n.T("Shared picks")+": "+name)
+			click(t, tt, l10n.T("View friend")+": "+name)
 			if !tt.HasText(l10n.T("No links saved for this friend.")) {
 				t.Fatal("separate friend shelf was not visible")
 			}
