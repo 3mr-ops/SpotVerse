@@ -75,80 +75,79 @@ func TestSidebarRecentWaitsForObservedPlayback(t *testing.T) {
 		t.Fatal("confirmed collection did not appear")
 	}
 }
-func TestSidebarRecentDisclosureNavigationAndLayout(t *testing.T) {
+
+// This presentation-only change must leave genuine listening history and
+// the library's existing Recents sort available on the real app routes.
+func TestSidebarRecentSubsectionRemovedENAR(t *testing.T) {
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
 			testLanguage(t, lang)
-			a := sidebarTestFixture(lang)
-			a.settings.SidebarWidth = 168
-			a.route = route{page: pageFriends}
-			a.syncSidebarRecentAccount()
-			item := sidebarRecentItem("spotify:album:unsaved", "Fixture night album")
-			a.sidebarRecent.remember(a.profile.UserID, item)
-			// Target already loaded, so this test never asks Spotify.
-			a.playlists[item.ID()] = item.List
-			a.pl.Cue([]spotify.Track{{ID: "keep", Name: "Current track"}})
-			tt := ui.NewTester(a.view, 690, 950)
-			rtl := lang == "ar"
-			if rtl {
-				tt.SetDirection(ui.RightToLeft)
-			}
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			tt.Frame()
-			label := "Recent albums and playlists"
-			section := railControls(t, tt, label)
-			folders := railControls(t, tt, "Playlist folders")
-			if tt.HasText(item.List.Name) || a.sidebarRecent.open {
-				t.Fatal("rows automatically expanded")
-			}
-			if folders.Bounds.Y+folders.Bounds.H > section.Bounds.Y || (section.Bounds.X > 345) != rtl {
-				t.Fatalf("section affected existing navigation or did not mirror: %+v %+v", section.Bounds, folders.Bounds)
-			}
-			click(t, tt, l10n.T(label))
-			tt.Frame()
-			row, ok := tt.AccessByRole(ui.RoleButton, item.List.Name)
-			if !ok || row.Bounds.X < section.Bounds.X-1 || row.Bounds.X+row.Bounds.W > section.Bounds.X+section.Bounds.W+1 {
-				t.Fatalf("row left narrow sidebar: %+v", row.Bounds)
-			}
-			tt.Key(0, ui.KeyTab)
-			tt.Frame()
-			if !tt.Focused(item.List.Name) {
-				t.Fatal("keyboard focus missed the first recent")
-			}
-			tt.Key(0, ui.KeySpace)
-			tt.Frame()
-			if a.route.page != pagePlaylist || a.route.playlist != item.ID() {
-				t.Fatalf("did not open exact unsaved album: %+v", a.route)
-			}
-			if a.pl.Playing() || len(a.pl.Queue()) != 1 || a.pl.Current() == nil || a.pl.Current().ID != "keep" {
-				t.Fatal("opening album changed audio or queue")
-			}
-			a.profile = &spotify.Profile{UserID: "other"}
-			a.syncSidebarRecentAccount()
-			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleButton, l10n.T(label)); ok {
-				t.Fatal("other profile can see the sidebar section")
+			for _, surface := range []struct {
+				name, theme string
+				w, h        int
+			}{{"sidebar", "", 760, 940}, {"material-drawer", "material-dark", 1360, 850}} {
+				t.Run(surface.name, func(t *testing.T) {
+					a := sidebarTestFixture(lang)
+					a.settings.AppTheme = surface.theme
+					a.settings.SidebarWidth = 180
+					a.route = route{page: pageFriends}
+					a.recentLoading = true // make this fixture independent of Spotify
+					item := sidebarRecentItem("spotify:album:unsaved", "Fixture night album")
+					played := spotify.Track{ID: "previous", Name: "Fixture listening history", Duration: 180000}
+					a.settings.HomeResume = &homeResumeEntry{Account: a.profile.UserID, URI: item.ID()}
+					a.playedFrom = []spotify.HomeItem{item}
+					a.played = []spotify.Track{played}
+					a.syncSidebarRecentAccount()
+					a.sidebarRecent.open = true // a seeded disclosure would have rendered if still mounted
+					a.setCachedPlaylist(item.ID(), item.List)
+					a.pl.Cue([]spotify.Track{{ID: "keep", Name: "Current track", Duration: 126000}})
+					v := ui.NewTester(a.view, surface.w, surface.h)
+					if lang == "ar" {
+						v.SetDirection(ui.RightToLeft)
+					}
+					v.SetPreferences(ui.Preferences{ReduceMotion: true})
+					v.Frame()
+					drawer := surface.theme != ""
+					if drawer {
+						click(t, v, l10n.T("Your Library"))
+						v.Frame()
+					}
+					railControls(t, v, "Library layout")
+					railControls(t, v, "Search your library")
+					if !v.HasText(l10n.T("Recents")) || !v.HasText("Moon Deck") {
+						t.Fatal("removing the subsection also removed the library sort or saved playlists")
+					}
+					if v.HasText(l10n.T("Recent albums and playlists")) || v.HasText(item.List.Name) {
+						t.Fatal("the redundant disclosure or its rows are still rendered")
+					}
+					if _, ok := v.AccessByRole(ui.RoleButton, l10n.T("Recent albums and playlists")); ok {
+						t.Fatal("the removed disclosure remains keyboard-accessible")
+					}
+					saveTestFrame(t, v, "no-recent-collections-"+surface.name+"-"+lang+".png")
+					if drawer {
+						click(t, v, l10n.T("Your Library"))
+						v.Frame()
+					}
+					railControls(t, v, "Recently played")
+					click(t, v, l10n.T("Recently played"))
+					v.Frame()
+					if a.route.page != pageRecent || !v.HasText(played.Name) {
+						t.Fatal("the Recent page or listening history disappeared")
+					}
+					if len(a.sidebarRecent.entries) != 1 || a.sidebarRecent.entries[0].uri != item.ID() ||
+						len(a.playedFrom) != 1 || a.pl.Playing() || a.pl.Current() == nil || a.pl.Current().ID != "keep" {
+						t.Fatal("the presentation-only change altered local history or playback")
+					}
+					a.settings.HideHomeShortcuts = false
+					a.homeSections = testSections(1)
+					click(t, v, l10n.T("Made for you"))
+					v.Frame()
+					label := l10n.T("Jump back in") + " · " + item.List.Name
+					if _, ok := v.AccessByRole(ui.RoleButton, label); !ok {
+						t.Fatal("removing the sidebar disclosure also removed Jump Back In on Home")
+					}
+				})
 			}
 		})
-	}
-}
-func TestSidebarRecentStaysInsideMaterialLibraryDrawer(t *testing.T) {
-	testLanguage(t, "en")
-	a := sidebarTestFixture("en")
-	a.settings.AppTheme = "material-dark"
-	a.syncSidebarRecentAccount()
-	item := sidebarRecentItem("spotify:playlist:confirmed", "Fixture mix")
-	a.sidebarRecent.remember(a.profile.UserID, item)
-	tt := ui.NewTester(a.view, 1360, 820)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Recent albums and playlists"); ok {
-		t.Fatal("recent section duplicated the Material toolbar")
-	}
-	click(t, tt, "Your Library")
-	tt.Frame()
-	railControls(t, tt, "Recent albums and playlists")
-	if tt.HasText(item.List.Name) {
-		t.Fatal("Material drawer opened with recent rows expanded")
 	}
 }

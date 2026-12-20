@@ -117,7 +117,6 @@ func (a *app) materialLibrary(c *ui.Context) {
 			})
 		}
 		ui.Scroll(c.Key("material-library-scroll")).Grow(1).MinHeight(0).TrackScroll(&a.navScroll).Gap(4).Children(func() {
-			a.sidebarRecentCollections(c)
 			a.libraryGroups(c)
 		})
 	})
