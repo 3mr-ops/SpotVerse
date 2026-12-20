@@ -114,8 +114,45 @@ func TestNativeThumbPackSwitchRefreshesWithoutPlaybackChange(t *testing.T) {
 		t.Fatal("pack-aware ThumbBar did not play or update its pause image")
 	}
 	a.thumbDark = true
-	if bytes.Equal(a.thumbButtons()[0].Icon, styled[0].Icon) {
+	playing := a.thumbButtons()
+	if bytes.Equal(playing[0].Icon, styled[0].Icon) {
 		t.Fatal("the Windows thumbnail buttons lost their dark-taskbar ink")
+	}
+
+	// The actual taskbar route should pick the new Prev/Pause/Next
+	// cutouts, not flatten them to the normal ink or disturb playback.
+	activeSignature := a.thumbSignature(a.nativeIcons())
+	a.settings.IconPack = photographicIconPack
+	photos := a.thumbButtons()
+	if len(photos) != 3 || a.thumbSignature(a.nativeIcons()) == activeSignature ||
+		!a.pl.Playing() || a.pl.Current() == nil || a.pl.Current().ID != "fixture" {
+		t.Fatal("Photographic taskbar refresh changed the active playback state")
+	}
+	for i, b := range photos {
+		img, err := png.Decode(bytes.NewReader(b.Icon))
+		if err != nil || img.Bounds() != image.Rect(0, 0, 32, 32) ||
+			b.ToolTip != playing[i].ToolTip || b.Disabled != playing[i].Disabled {
+			t.Fatalf("Photographic taskbar icon %d changed action or PNG bounds: %v", i, err)
+		}
+		chromatic := 0
+		for y := 0; y < 32; y++ {
+			for x := 0; x < 32; x++ {
+				r, g, b, alpha := img.At(x, y).RGBA()
+				if (x < 4 || x >= 28 || y < 4 || y >= 28) && alpha != 0 {
+					t.Fatalf("Photographic taskbar icon %d painted into its transparent inset", i)
+				}
+				if alpha >= 32768 && (r != g || g != b) {
+					chromatic++
+				}
+			}
+		}
+		if chromatic < 20 {
+			t.Fatalf("Photographic taskbar icon %d used ink fallback instead of the new cutout", i)
+		}
+	}
+	if bytes.Equal(photos[0].Icon, photos[2].Icon) || bytes.Equal(photos[0].Icon, photos[1].Icon) ||
+		bytes.Equal(photos[1].Icon, photos[2].Icon) {
+		t.Fatal("Photographic taskbar reused an image across distinct transport actions")
 	}
 }
 
