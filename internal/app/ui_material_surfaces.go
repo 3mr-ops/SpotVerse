@@ -313,7 +313,7 @@ func (a *app) materialLeadShortcut(c *ui.Context, item *spotify.HomeItem, width,
 			a.openItem(item)
 		}
 		if !playing && !resume {
-			play := materialDockButton(c.Key("play-shortcut"), l10n.T("Play"), p.accent, p.onAccent, 34, 34, 15, 15).
+			play := materialDockButton(c.Key("play-shortcut"), l10n.T("Play"), p.accent, p.onAccent, 34, 34, 15).
 				Tooltip(l10n.T("Play"))
 			play.Children(func() { identityIcon(c, iconPlay).Size(16, 16) })
 			if play.Clicked() {
