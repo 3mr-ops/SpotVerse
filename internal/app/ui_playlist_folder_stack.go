@@ -78,7 +78,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 				if len(f.Playlists) > 0 {
 					mark = iconCoverMode
 				}
-				ui.Icon(c, mark).Size(29, 29).TextColor(ink)
+				identityIconAt(c, mark, 29).TextColor(ink)
 			})
 		} else {
 			if sharper := a.folderFrontArtwork(c, bed, f, front, known[front.uri]); sharper != nil {

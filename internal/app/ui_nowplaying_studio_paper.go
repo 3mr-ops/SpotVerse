@@ -78,7 +78,7 @@ func (a *app) studioPaperFrontPage(c *ui.Context, tr *spotify.Track, art *artwor
 		ui.Row(c).Height(20).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, l10n.T("Now Playing")).FontSize(11).FontWeight(750).TextColor(studioPaperMuted).SingleLine()
 			ui.Box(c).Grow(1).Height(1).Background(studioPaperRule.Alpha(.60))
-			ui.Icon(c, iconCoverMode).Size(15, 15).TextColor(studioPaperMuted)
+			identityIconAt(c, iconCoverMode, 15).TextColor(studioPaperMuted)
 		})
 		titleRow := ui.Row(c).AlignItems(ui.Center).Gap(8)
 		titleRow.Children(func() {

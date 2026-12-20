@@ -117,7 +117,7 @@ var (
 // sheet and coverage denominator. Brand marks, album images, and system
 // controls are not registry entries; there is no pack override for them.
 type iconDefinition struct {
-	id IconID
+	id   IconID
 	mark *ui.SVG
 }
 
@@ -218,13 +218,17 @@ var iconRegistry = [...]iconDefinition{
 
 var (
 	iconDefaultsByID = func() map[IconID]*ui.SVG {
-		m := make(map[IconID]*ui.SVG,len(iconRegistry))
-		for _, d := range iconRegistry { m[d.id] = d.mark }
+		m := make(map[IconID]*ui.SVG, len(iconRegistry))
+		for _, d := range iconRegistry {
+			m[d.id] = d.mark
+		}
 		return m
 	}()
 	iconIDsBySVG = func() map[*ui.SVG]IconID {
-		m := make(map[*ui.SVG]IconID,len(iconRegistry)+7)
-		for _, d := range iconRegistry { m[d.mark] = d.id }
+		m := make(map[*ui.SVG]IconID, len(iconRegistry)+7)
+		for _, d := range iconRegistry {
+			m[d.mark] = d.id
+		}
 		// Theme drawings are alternate default artwork, not extra pack
 		// obligations. The real Console and Now Playing actions above
 		// are independent, even when a theme also uses their outlines.
@@ -235,9 +239,9 @@ var (
 	appIconExtras = make(map[string]map[IconID]*ui.SVG)
 )
 
-func iconIDForSVG(mark *ui.SVG) (IconID,bool) {
+func iconIDForSVG(mark *ui.SVG) (IconID, bool) {
 	id, ok := iconIDsBySVG[mark]
-	return id,ok
+	return id, ok
 }
 
 func effectiveIconPack(s *settings) string {
@@ -254,11 +258,11 @@ func effectiveIconPack(s *settings) string {
 // selected packs do not mutate global asset tables or parse icons at runtime.
 func registerAppIconExtras(pack string, symbols map[IconID]*ui.SVG) {
 	if pack == "" || appIconExtras[pack] != nil {
-		panic("invalid or duplicate app icon pack extensions: "+pack)
+		panic("invalid or duplicate app icon pack extensions: " + pack)
 	}
 	for id, mark := range symbols {
 		if iconDefaultsByID[id] == nil || mark == nil || mark == iconDefaultsByID[id] {
-			panic("invalid app icon override: "+pack+"/"+string(id))
+			panic("invalid app icon override: " + pack + "/" + string(id))
 		}
 	}
 	appIconExtras[pack] = symbols
@@ -282,13 +286,13 @@ const (
 )
 
 type iconResolution struct {
-	svg *ui.SVG
-	bitmap *ui.Bitmap
-	raster image.Image
+	svg      *ui.SVG
+	bitmap   *ui.Bitmap
+	raster   image.Image
 	fallback iconFallback
 }
 
-func iconVectorVariant(pack string,id IconID) *ui.SVG {
+func iconVectorVariant(pack string, id IconID) *ui.SVG {
 	if mark := appIconExtras[pack][id]; mark != nil {
 		return mark
 	}
@@ -297,7 +301,7 @@ func iconVectorVariant(pack string,id IconID) *ui.SVG {
 
 func resolveAppIcon(pack string, id IconID, use iconUse) iconResolution {
 	mark := iconDefaultsByID[id]
-	v := iconResolution{svg:mark, fallback:iconFallbackDefault}
+	v := iconResolution{svg: mark, fallback: iconFallbackDefault}
 	if mark == nil {
 		v.fallback = iconFallbackUnregistered
 		return v
@@ -322,18 +326,18 @@ func resolveAppIcon(pack string, id IconID, use iconUse) iconResolution {
 		}
 		if use.native {
 			if raster := nativePhotoIconImage(i); raster != nil {
-				return iconResolution{raster:raster}
+				return iconResolution{raster: raster}
 			}
 		} else if tiles := photoIconBitmaps(); tiles != nil {
 			if bitmap := tiles[i]; bitmap != nil {
-				return iconResolution{bitmap:bitmap}
+				return iconResolution{bitmap: bitmap}
 			}
 		}
 		v.fallback = iconFallbackAsset
 		return v
 	}
-	if alt := iconVectorVariant(pack,id); alt != nil {
-		return iconResolution{svg:alt}
+	if alt := iconVectorVariant(pack, id); alt != nil {
+		return iconResolution{svg: alt}
 	}
 	v.fallback = iconFallbackUnmapped
 	return v

@@ -256,11 +256,11 @@ func deckKey(c *ui.Context, icon, variant *ui.SVG, label string, width float32, 
 		bg = bg.Mix(fg, .2)
 	}
 	b.Background(bg).TextColor(fg).Children(func() {
+		mark := icon
 		if variant != nil && c.Theme().IconPack == "" {
-			ui.Icon(c, variant).Size(17, 17)
-		} else {
-			identityIcon(c, icon).Size(17, 17)
+			mark = variant
 		}
+		identityIconAt(c, mark, 17)
 	})
 	return b
 }

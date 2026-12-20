@@ -85,7 +85,7 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 		ui.Scroll(c.Key("body")).Shrink(1).MinHeight(0).Padding(3, 5).Gap(15).Children(func() {
 			ui.Row(c.Key("track-credit")).FillWidth().AlignItems(ui.Center).Gap(13).
 				Background(p.sidebar).Border(1, p.hairline).Radius(12).Padding(9, 12).Children(func() {
-				quoteArtwork(c.Key("album-art"), cover, 58, 6, p.sidebar.Mix(p.accent, .14), p.accent)
+				quoteArtwork(c.Key("album-art"), cover, 58, 6, p.sidebar.Mix(p.accent, .14), p.accent, false)
 				ui.Column(c.Key("track-info")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c.Key("title"), tr.Name).FillWidth().Direction(lyricDirection(tr.Name)).
 						TextAlign(quoteTextAlign(tr.Name, ui.Start, dir)).FontSize(19).FontWeight(750).TextColor(p.text)

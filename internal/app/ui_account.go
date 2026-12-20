@@ -562,7 +562,7 @@ func (a *app) accountRow(c *ui.Context) {
 	b.Label(prof.Nickname).Expanded(a.accountOpen).Children(func() {
 		a.profileAvatar(c, prof, 26)
 		ui.Text(c, prof.Nickname).FontSize(13).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.faint)
+		identityIconAt(c, iconUpDown, 13).TextColor(p.faint)
 	})
 	if b.Clicked() {
 		a.accountOpen = !a.accountOpen

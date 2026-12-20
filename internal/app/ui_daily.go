@@ -323,7 +323,11 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 	}
 	b.Label(label)
 	b.Children(func() {
-		if playing && !b.Hovered() {
+		if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) {
+			ui.Box(c).Size(14, 13).Center().Children(func() {
+				identityIconAt(c, iconPlayingIndicator, 13).TextColor(a.pal.accent).PassThrough().AccessHidden(true)
+			})
+		} else if playing && !b.Hovered() {
 			accent := a.pal.accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
 				lv, live := a.pl.Levels()
@@ -338,7 +342,7 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 			if playing {
 				icon = iconPause
 			}
-			ui.Icon(c, icon).Size(14, 14)
+			identityIconAt(c, icon, 14)
 		}
 		ui.Text(c, label).FontSize(14).FontWeight(650).SingleLine()
 	})

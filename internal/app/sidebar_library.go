@@ -186,7 +186,7 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 		}
 		button.Children(func() {
 			ui.Text(c, l10n.T(sortTitle)).FontSize(12).FontWeight(600).TextColor(p.text).SingleLine()
-			ui.Icon(c, modeIcon).Size(16, 16).TextColor(p.muted)
+			identityIconAt(c, modeIcon, 16).TextColor(p.muted)
 		})
 		if button.Clicked() {
 			a.libraryMenuOpen = !a.libraryMenuOpen
@@ -218,7 +218,7 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 				row.Children(func() {
 					ui.Text(c, label).FontSize(13).TextColor(p.text).Grow(1).MinWidth(0).SingleLine()
 					if selected {
-						ui.Icon(c, iconCheck).Size(14, 14).TextColor(p.accent).Shrink(0)
+						identityIconAt(c, iconCheck, 14).TextColor(p.accent).Shrink(0)
 					}
 				})
 				if row.Clicked() {

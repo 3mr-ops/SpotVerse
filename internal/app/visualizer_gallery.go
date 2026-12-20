@@ -67,7 +67,7 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 									FontSize(11).FontWeight(650).TextColor(white).AccessHidden(true)
 								ui.Box(c.Key("selection")).Size(13, 13).Shrink(0).Center().AccessHidden(true).Children(func() {
 									if selected {
-										ui.Icon(c, iconCheck).Size(11, 11).TextColor(white)
+										identityIconAt(c, iconCheck, 11).TextColor(white)
 									}
 								})
 							})
@@ -186,7 +186,7 @@ func visualizerSwatch(c *ui.Context, mode string, icon *ui.SVG) {
 			}
 		}).Children(func() {
 		if icon != nil {
-			ui.Icon(c.Key("mark"), icon).Size(18, 18).TextColor(ink)
+			identityIconAt(c.Key("mark"), icon, 18).TextColor(ink)
 		}
 	})
 }

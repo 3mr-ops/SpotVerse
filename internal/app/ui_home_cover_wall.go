@@ -125,7 +125,7 @@ func coverWallArtworkBox(c *ui.Context, it *spotify.HomeItem, art *artwork, radi
 		if img := bitmap(art); img != nil {
 			ui.Image(c, img).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
 		} else {
-			ui.Icon(c, iconCoverMode).Size(32, 32).TextColor(white.Alpha(.48))
+			identityIconAt(c, iconCoverMode, 32).TextColor(white.Alpha(.48))
 		}
 	})
 }
@@ -199,7 +199,7 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 				ui.Row(c.Key("spotlight-link")).Height(29).AlignItems(ui.Center).Gap(7).Margin(4, 0, 0, 0).PassThrough().
 					Children(func() {
 						ui.Text(c, l10n.T(label)).FontSize(12).FontWeight(720).TextColor(ink).AccessHidden(true)
-						ui.Icon(c, arrow).Size(14, 14).TextColor(ink).AccessHidden(true)
+						identityIconAt(c, arrow, 14).TextColor(ink).AccessHidden(true)
 					})
 			})
 		})

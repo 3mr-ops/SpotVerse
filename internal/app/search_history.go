@@ -117,7 +117,7 @@ func (a *app) sidebarSearchInput(c *ui.Context) {
 				row.Background(a.pal.hover)
 			}
 			row.Children(func() {
-				ui.Icon(c, icon).Size(14, 14).TextColor(a.pal.muted)
+				identityIconAt(c, icon, 14).TextColor(a.pal.muted)
 				ui.Text(c, text).Direction(lyricDirection(text)).Grow(1).MinWidth(0).TextAlign(ui.Start).FontSize(13).TextColor(a.pal.text).SingleLine()
 			})
 		}

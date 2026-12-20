@@ -161,7 +161,7 @@ func (a *app) miniView(c *ui.Context) {
 	theme.Background, theme.Surface = pal.bg, pal.sidebar
 	theme.Accent, theme.AccentText = pal.accent, pal.onAccent
 	theme.Font = appFont()
-	theme.IconPack = a.settings.IconPack
+	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
 	pl := a.pl
 	tr := pl.Current()

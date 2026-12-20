@@ -60,6 +60,7 @@ func (a *app) pixelDeckColorPicker(c *ui.Context, palette pixelDeckPalette) {
 		console.Text, console.TextMuted, console.Border = palette.ink, palette.dim, palette.line
 		console.Accent, console.AccentText = palette.ink, palette.bed
 		console.Font, console.Radius = quoteMono, 1
+		console.IconPack = c.Theme().IconPack
 		ui.Themed(c.Key("console"), &console).Background(ui.Transparent).Children(func() {
 			choice := ui.Select(c.Key("palette"), &selected, choices[:]).Label(l10n.T("Pixel Deck color")).Width(136)
 			if choice.Changed() {

@@ -368,7 +368,7 @@ func (n *notch) view(c *ui.Context) {
 	tr := pl.Current()
 	theme := *c.Theme()
 	theme.Font = appFont()
-	theme.IconPack = a.settings.IconPack
+	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
 	c.Root().Background(ui.Transparent)
 

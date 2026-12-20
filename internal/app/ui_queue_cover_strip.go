@@ -112,7 +112,7 @@ func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int
 				b.Background(white.Alpha(.16))
 			}
 			b.Children(func() {
-				ui.Icon(c, icon).Size(13, 13).TextColor(white.Alpha(.75))
+				identityIconAt(c, icon, 13).TextColor(white.Alpha(.75))
 				ui.Text(c, label).FontSize(11).FontWeight(700).TextColor(white)
 			})
 			if b.Clicked() {
@@ -172,7 +172,7 @@ func (a *app) drawQueueCoverStrip(c *ui.Context, queue []spotify.Track, order []
 							if art := a.queueCovers.lookups[i].bitmap(a.art, item.track.Album.PicURL); art != nil {
 								ui.Image(c, art).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
 							} else {
-								ui.Icon(c, iconNote).Size(17, 17).TextColor(white.Alpha(.45))
+								identityIconAt(c, iconNote, 17).TextColor(white.Alpha(.45))
 							}
 						})
 						ui.Column(c.Key("track-credit")).Grow(1).MinWidth(0).Gap(4).Children(func() {
@@ -199,7 +199,7 @@ func (a *app) drawQueueCoverStrip(c *ui.Context, queue []spotify.Track, order []
 					b.Background(white.Alpha(.09))
 				}
 				b.Children(func() {
-					ui.Icon(c, iconQueue).Size(14, 14).TextColor(accent)
+					identityIconAt(c, iconQueue, 14).TextColor(accent)
 					ui.Text(c, label).FontSize(12).FontWeight(700).TextColor(white)
 				})
 				if b.Clicked() {

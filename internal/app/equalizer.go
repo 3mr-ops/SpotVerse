@@ -79,7 +79,7 @@ func (a *app) presetSelect(c *ui.Context, chosen *string, labels []string) bool 
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(l10n.T("Preset"))
 	sel.Trigger.Children(func() {
 		ui.Text(c, *chosen).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconDown).Size(14, 14).Shrink(0)
+		identityIconAt(c, iconDown, 14).Shrink(0)
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Margin(4, 0, 0, 0).Padding(4).Radius(10).Background(p.bg).Border(1, p.hairline).

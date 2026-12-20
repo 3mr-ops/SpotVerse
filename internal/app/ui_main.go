@@ -59,10 +59,7 @@ func (a *app) view(c *ui.Context) {
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
 	t.Font = appFont()
-	t.IconPack = a.settings.IconPack
-	if t.IconPack == "" && a.settings.AppTheme == dotMatrixTheme {
-		t.IconPack = dotMatrixTheme
-	}
+	t.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&t)
 
 	if a.lyricsFind.open && !a.lyricsFindAvailable(c) {

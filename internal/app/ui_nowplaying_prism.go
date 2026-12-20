@@ -61,7 +61,7 @@ func nowPlayingPrism(c *ui.Context, art *artwork, size, in float32) {
 				ui.Image(c, img).Fill().Fit(ui.Contain).Opacity(in).PassThrough()
 			} else {
 				ui.Box(c).Fill().Center().Children(func() {
-					ui.Icon(c, iconPrismMode).Size(size*.22, size*.22).TextColor(beam)
+					identityIconAt(c, iconPrismMode, size*.22).TextColor(beam)
 				})
 			}
 		})

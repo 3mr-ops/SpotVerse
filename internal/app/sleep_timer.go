@@ -187,7 +187,7 @@ func (a *app) sleepTimerButton(c *ui.Context) {
 		trigger.Background(white.Alpha(.12))
 	}
 	trigger.Children(func() {
-		ui.Icon(c, sleepTimerIcon).Size(17, 17).TextColor(white.Alpha(.86))
+		identityIconAt(c, sleepTimerIcon, 17).TextColor(white.Alpha(.86))
 		if remaining := a.sleepTimeLeft(c); remaining != "" {
 			ui.Text(c, remaining).Direction(ui.LeftToRight).FontSize(11).FontWeight(650).TextColor(white).FontFeatures("tnum")
 		}

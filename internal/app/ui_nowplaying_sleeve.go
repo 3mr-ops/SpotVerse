@@ -56,7 +56,7 @@ func nowPlayingSleeve(c *ui.Context, art *artwork, size, in float32, album strin
 			pocket.Children(func() {
 				if bitmap(art) == nil {
 					ui.Box(c).Fill().Center().Children(func() {
-						ui.Icon(c, iconSleeveMode).Size(size*.22, size*.22).TextColor(light.Alpha(.75))
+						identityIconAt(c, iconSleeveMode, size*.22).TextColor(light.Alpha(.75))
 					})
 				}
 				if art != nil && in > 0 && bitmap(art) != nil {

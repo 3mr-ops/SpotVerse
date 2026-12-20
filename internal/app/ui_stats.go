@@ -554,7 +554,7 @@ func (a *app) statsRankCard(c *ui.Context, it statsRankItem) {
 			if it.art != "" {
 				a.coverFill(c, it.art, 320, radius)
 			} else {
-				ui.Icon(c, icon).Size(32, 32).TextColor(p.text.Alpha(.43))
+				identityIconAt(c, icon, 32).TextColor(p.text.Alpha(.43))
 			}
 		})
 		ui.Column(c).MinWidth(0).Gap(4).Children(func() {

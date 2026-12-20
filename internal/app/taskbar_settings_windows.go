@@ -141,7 +141,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	maxPreview := min(float32(460), max(float32(220), w-a.sidebarSize()-268))
 	width := min(maxPreview, float32(taskbarPreferredWidth(s.TaskbarWidth)))
 	ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(3, 0, 5, 0).Children(func() {
-		ui.Icon(c, iconTaskbarPlayer).Size(24, 24).TextColor(p.accent).Shrink(0)
+		identityIconAt(c, iconTaskbarPlayer, 24).TextColor(p.accent).Shrink(0)
 		ui.Text(c, l10n.T("Taskbar player")).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1)
 		a.taskbarWidgetButton(c)
 	})
@@ -170,7 +170,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			}
 			ui.Column(c.Key(label)).Padding(12, 14).Gap(9).Radius(12).Background(p.text.Alpha(0.065)).Border(1, p.hairline).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Icon(c, glyph).Size(16, 16).TextColor(p.accent)
+					identityIconAt(c, glyph, 16).TextColor(p.accent)
 					ui.Text(c, l10n.T(label)).FontSize(14).FontWeight(700).TextColor(p.text)
 				})
 				children()
@@ -204,14 +204,14 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 										ui.Box(c).Width(14).Height(2).Radius(1).Background(style.ink.Alpha(0.44))
 									})
 									ui.Box(c).Size(16, 16).Radius(8).Shrink(0).Background(style.button).Center().Children(func() {
-										ui.Icon(c, iconPlay).Size(7, 7).TextColor(style.buttonInk)
+										identityIconAt(c, iconPlay, 7).TextColor(style.buttonInk)
 									})
 								})
 						})
 						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 							ui.Text(c, label).FontSize(11.5).FontWeight(650).TextColor(p.text).Grow(1).MinWidth(0).SingleLine()
 							if selected {
-								ui.Icon(c, iconCheck).Size(11, 11).TextColor(p.accent).Shrink(0)
+								identityIconAt(c, iconCheck, 11).TextColor(p.accent).Shrink(0)
 							}
 						})
 					})
@@ -256,7 +256,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			button.Children(func() {
 				ui.Box(c).Size(26, 14).Radius(4).Background(color)
 				ui.Text(c, label).FontSize(12).TextColor(p.text).Grow(1)
-				ui.Icon(c, iconDown).Size(12, 12).TextColor(p.muted)
+				identityIconAt(c, iconDown, 12).TextColor(p.muted)
 			})
 			if button.Clicked() {
 				a.taskbarColorOpen = !a.taskbarColorOpen
@@ -353,7 +353,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	card("Volume", func() {
 		volume := a.volume
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, volumeIcon(volume)).Size(16, 16).TextColor(p.muted)
+			identityIconAt(c, volumeIcon(volume), 16).TextColor(p.muted)
 			slider := ui.Slider(c.Key("taskbar-volume-level"), &volume, 0, 1).Step(0.01).Label(l10n.T("Volume")).Grow(1)
 			if a.volumeSliderInput(slider).Changed() {
 				a.setVolume(volume)

@@ -158,7 +158,7 @@ func quoteTextAlign(text string, align ui.Align, dir ui.Direction) ui.Align {
 
 // The art tile shows the entire image without cropping. The same renderer
 // draws the preview and PNG; an offline/missing cover gets an original icon.
-func quoteArtwork(c *ui.Context, cover *ui.Bitmap, size, radius float32, matte, accent ui.Color) {
+func quoteArtwork(c *ui.Context, cover *ui.Bitmap, size, radius float32, matte, accent ui.Color, composition bool) {
 	if cover != nil {
 		ui.Image(c, cover).Size(size, size).Shrink(0).Fit(ui.Contain).Radius(radius).
 			Background(matte).Label(l10n.T("Album cover"))
@@ -167,7 +167,12 @@ func quoteArtwork(c *ui.Context, cover *ui.Bitmap, size, radius float32, matte, 
 	ui.Box(c).Size(size, size).Shrink(0).Radius(radius).Background(matte).Center().Children(func() {
 		ui.Box(c).Size(size*.62, size*.62).Radius(size*.31).Border(1, accent.Alpha(.48)).
 			Center().Children(func() {
-			ui.Icon(c, iconNote).Size(size*.27, size*.27).TextColor(accent)
+			if composition {
+				// Fixed graphic for the shared preview/export composition.
+				ui.Icon(c, iconNote).Size(size*.27, size*.27).TextColor(accent)
+			} else {
+				identityIconAt(c, iconNote, size*.27).TextColor(accent)
+			}
 		})
 	})
 }
@@ -330,7 +335,7 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 			hero = ui.Row(c.Key("record")).FillWidth().Gap(artGap).AlignItems(ui.Center)
 		}
 		hero.Children(func() {
-			quoteArtwork(c.Key("cover"), card.cover, edge, 6, style.bg.Mix(style.accent, .17), style.accent)
+			quoteArtwork(c.Key("cover"), card.cover, edge, 6, style.bg.Mix(style.accent, .17), style.accent, true)
 			identity := ui.Column(c.Key("credit")).MinWidth(0).Gap(4)
 			if card.story {
 				identity.FillWidth()

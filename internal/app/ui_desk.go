@@ -265,7 +265,7 @@ func (d *desk) view(c *ui.Context) {
 	a := d.a
 	theme := *c.Theme()
 	theme.Font = appFont()
-	theme.IconPack = a.settings.IconPack
+	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
 	c.Root().Background(ui.Transparent)
 	panel := ui.Hex("#121214")

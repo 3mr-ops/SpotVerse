@@ -1193,7 +1193,12 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 // nowPlayingBars dance in the row of the track playing.
 func (a *app) nowPlayingBars(c *ui.Context) {
 	color := a.pal.accent
-	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
+	row := ui.Box(c).Size(16, 14)
+	if hasIdentityIcon(c, iconIDPlayingIndicator) {
+		row.Center().Children(func() { identityIconAt(c, iconPlayingIndicator, 14).TextColor(color).PassThrough().AccessHidden(true) })
+		return
+	}
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
 		a.rowBars.step(p.Now(), lv, live)
 		drawBars(p, r, &a.rowBars, 4, color, 2.5)

@@ -567,6 +567,7 @@ func taskbarWidgetLeft(start, end, width int32, percent float64) int32 {
 }
 
 func (a *app) taskbarView(c *ui.Context) {
+	useEffectiveIconPack(c, &a.settings)
 	// Let the taskbar show through the overlay.
 	c.Root().Background(ui.Transparent)
 	width, height := c.Size()
@@ -576,6 +577,7 @@ func (a *app) taskbarView(c *ui.Context) {
 // The side widget reflows the existing skin and controls into a column.
 // Its size and position controls follow the long axis of the taskbar.
 func (a *app) sideTaskbarView(c *ui.Context) {
+	useEffectiveIconPack(c, &a.settings)
 	c.Root().Background(ui.Transparent)
 	width, height := c.Size()
 	if width < 18 || height < 128 {
@@ -660,7 +662,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 					if volume.Hovered() {
 						ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(10).FontWeight(700).SingleLine()
 					} else {
-						ui.Icon(c, volumeIcon(a.volume)).Size(14, 14)
+						identityIconAt(c, volumeIcon(a.volume), 14)
 					}
 				})
 				volume.HandleInput(a.scrollVolume)
@@ -680,9 +682,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 				grip.Bottom(0)
 			}
 			if grip.Hovered() || a.taskbarSizing {
-				grip.Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y + 2, W: r.W * 0.5, H: 2}, ink.Alpha(0.55), 1)
-				})
+				taskbarResizeMark(c, grip, ink.Alpha(0.55), false)
 			}
 			if _, dy, dragging := grip.Dragged(); dragging {
 				if onTop {
@@ -798,7 +798,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 					ui.Box(c).Size(artSize, artSize).Radius(6).Clip().Shrink(0).Background(foreground.Alpha(0.12)).
 						Children(func() {
 							if preview && bitmap(art) == nil {
-								ui.Box(c).Fill().Center().Children(func() { ui.Icon(c, iconNote).Size(13, 13).TextColor(tint) })
+								ui.Box(c).Fill().Center().Children(func() { identityIconAt(c, iconNote, 13).TextColor(tint) })
 							} else {
 								artImage(c, bitmap(art), 6, 1)
 							}
@@ -862,7 +862,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 					if !preview && volume.Hovered() {
 						ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(10).FontWeight(700).SingleLine()
 					} else {
-						ui.Icon(c, volumeIcon(a.volume)).Size(14, 14)
+						identityIconAt(c, volumeIcon(a.volume), 14)
 					}
 				})
 				if !preview {
@@ -889,9 +889,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 			grip.Right(0)
 		}
 		if grip.Hovered() || a.taskbarSizing {
-			grip.Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X + 2, Y: r.Y + r.H*0.25, W: 2, H: r.H * 0.5}, foreground.Alpha(0.55), 1)
-			})
+			taskbarResizeMark(c, grip, foreground.Alpha(0.55), true)
 		}
 		if dx, _, dragging := grip.Dragged(); dragging {
 			if onLeft {
@@ -905,6 +903,26 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		} else if a.taskbarSizing {
 			a.taskbarSizing = false
 			a.changed()
+		}
+	})
+}
+
+// Different skins reuse the same 5/6-DIP drag lane and report the same axis.
+func taskbarResizeMark(c *ui.Context, grip ui.Element, ink ui.Color, vertical bool) {
+	if hasIdentityIcon(c, iconIDResizeGrip) {
+		grip.Center().Children(func() {
+			mark := identityIconAt(c.Key("resize-mark"), iconResizeGrip, 14).Shrink(0).TextColor(ink).PassThrough().AccessHidden(true)
+			if vertical {
+				mark.Rotate(90)
+			}
+		})
+		return
+	}
+	grip.Draw(func(p *ui.Painter, r ui.Rect) {
+		if vertical {
+			p.Fill(ui.Rect{X: r.X + 2, Y: r.Y + r.H*0.25, W: 2, H: r.H * 0.5}, ink, 1)
+		} else {
+			p.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y + 2, W: r.W * 0.5, H: 2}, ink, 1)
 		}
 	})
 }

@@ -64,7 +64,7 @@ func paletteFor(t *ui.Theme) palette {
 // marks under the pointer and which gives a little as it is pressed.
 func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
 	b := roundButton(c, size, color, label)
-	b.Children(func() { identityIcon(c, icon).Size(size, size) })
+	b.Children(func() { identityIconAt(c, icon, size) })
 	return b
 }
 
@@ -77,10 +77,10 @@ func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color,
 	glow := b.AnimateTo("active-icon-glow", target, ui.Snappy)
 	b.Children(func() {
 		if glow > 0.01 {
-			ui.Icon(c.Key("glow"), iconForPack(c.Theme().IconPack, icon)).Absolute().Top(8).Left(8).Size(size, size).
+			identityIconGlow(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
 				TextColor(color.Alpha(0.75 * glow)).Blur(3).PassThrough()
 		}
-		identityIcon(c.Key("icon"), icon).Size(size, size)
+		identityIconAt(c.Key("icon"), icon, size)
 	})
 	return b
 }
@@ -116,7 +116,7 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 				continue
 			}
 			scale := 0.86 + 0.14*glyph.alpha
-			identityIcon(c.Key(glyph.key), glyph.svg).Absolute().Top(0).Left(0).Size(size, size).
+			identityIconAt(c.Key(glyph.key), glyph.svg, size).Absolute().Top(0).Left(0).
 				Translate(0, glyph.y).Scale(scale, scale).Opacity(glyph.alpha).PassThrough()
 		}
 	})

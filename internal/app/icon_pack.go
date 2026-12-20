@@ -97,6 +97,27 @@ func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
 	return svg
 }
 
+// Standalone app windows inherit the pack without replacing their host palette.
+func useEffectiveIconPack(c *ui.Context, s *settings) {
+	pack := effectiveIconPack(s)
+	if host := c.Theme(); host.IconPack != pack {
+		theme := *host
+		theme.IconPack = pack
+		c.SetTheme(&theme)
+	}
+}
+
+// A semantic paint-only status keeps its current native drawing until an
+// authored skin exists. Numeric progress and real spectrum views are not icons.
+func hasIdentityIcon(c *ui.Context, id IconID) bool {
+	return resolveAppIcon(c.Theme().IconPack, id, iconUse{highContrast: c.Preferences().HighContrast}).fallback == iconNoFallback
+}
+
+// A tint-only lighting layer uses a vector, never a second photo texture.
+func identityIconGlow(c *ui.Context, mark *ui.SVG) ui.Element {
+	return ui.Icon(c, iconForPack(c.Theme().IconPack, mark))
+}
+
 func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
 	return renderIdentityIcon(c, svg, iconUse{})
 }

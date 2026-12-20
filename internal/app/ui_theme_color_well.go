@@ -131,7 +131,7 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 								ui.Box(c).FillWidth().Height(25).Radius(5).Background(swatch.color).Border(1, p.text.Alpha(.26)).
 									Center().PassThrough().AccessHidden(true).Children(func() {
 									if selected {
-										ui.Icon(c, iconCheck).Size(14, 14).TextColor(paletteReadableOn(swatch.color))
+										identityIconAt(c, iconCheck, 14).TextColor(paletteReadableOn(swatch.color))
 									}
 								})
 								ui.Text(c, name).FontSize(10).FontWeight(600).TextColor(p.text).

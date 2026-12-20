@@ -412,7 +412,7 @@ func (a *app) playlistFolderPicker(c *ui.Context, f playlistFolder, known map[st
 				row.Background(p.hover)
 			}
 			row.Children(func() {
-				ui.Icon(c, iconPlus).Size(15, 15).TextColor(p.accent).Shrink(0)
+				identityIconAt(c, iconPlus, 15).TextColor(p.accent).Shrink(0)
 				metadataText(c.Key("title"), name).Grow(1).MinWidth(0).SingleLine().Tooltip(name)
 				if ref != "" {
 					ui.Text(c.Key("uri"), ref).Direction(ui.LeftToRight).FontSize(11).TextColor(p.muted).SingleLine()
