@@ -129,7 +129,9 @@ func (a *app) view(c *ui.Context) {
 			}
 			if !materialShell {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
-				if p.liquidGlassSelected() {
+				if a.matrixActive() {
+					a.matrixSidebarFrame(c, side)
+				} else if p.liquidGlassSelected() {
 					a.liquidSurface(side, p.sidebar, 23, liquidTile)
 				} else if glassOn && !sidebarAnimating {
 					material := a.liquidGlass(p.sidebar)
@@ -480,7 +482,13 @@ func (a *app) sidebar(c *ui.Context) {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
 				field := ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center)
 				focused := c.Focused(a.searchBox)
-				if focused {
+				if a.matrixActive() {
+					rule := a.matrixRule(c)
+					if focused {
+						rule = p.text
+					}
+					field.Radius(0).Background(p.bg).Border(1, rule)
+				} else if focused {
 					field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 				} else {
 					a.glassHighlight(field, p.hover)
@@ -515,7 +523,11 @@ func (a *app) sidebar(c *ui.Context) {
 		} else {
 			a.updateBadge(c)
 			profile := ui.Row(c.Key("profile-bar")).MinHeight(52).Radius(11).AlignItems(ui.Center).Gap(3)
-			a.glassHighlight(profile, p.hover)
+			if a.matrixActive() {
+				profile.Radius(0).BorderWidth(1, 0, 0, 0).BorderColor(a.matrixRule(c))
+			} else {
+				a.glassHighlight(profile, p.hover)
+			}
 			profile.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.accountRow(c) })
 				if iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings")).Clicked() {
@@ -561,8 +573,8 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
 	}
 	wide := a.materialShell()
-	if p.identity != nil && p.identity.instrument {
-		b.Border(1, p.hairline).FocusRing(true)
+	if a.matrixActive() {
+		a.matrixNavRow(c, b, selected)
 	}
 	if wide {
 		// Share spare space after setting aside the actual label width.
@@ -592,7 +604,12 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	if p.identity != nil && selected {
 		bg = p.identity.selected
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	if a.matrixActive() {
+		// Its physical notch and fill must change together with the route.
+		b.Background(bg)
+	} else {
+		b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	}
 	if p.identity == nil && selected && a.settings.GlassIntensity > 0 {
 		a.glassHighlight(b, p.press.Alpha(0.45))
 	} else if p.identity == nil && b.Hovered() && a.settings.GlassIntensity > 0 {
@@ -606,13 +623,16 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		}
 	}
 	b.Children(func() {
+		if a.matrixActive() && selected {
+			a.matrixNavNotch(c.Key("index-notch"), labelInk)
+		}
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
-			if p.identity != nil && p.identity.instrument {
+			if a.matrixActive() {
 				text.Grow(1).MinWidth(0).SingleLine()
 				if selected {
-					matrixMarks(c, labelInk, 2, 2)
+					text.FontWeight(740)
 				}
 			}
 			if wide {
@@ -707,6 +727,8 @@ func (a *app) pageTop(c *ui.Context) {
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
 	if a.pal.liquidGlassSelected() {
 		a.liquidSurface(edge, a.pal.sidebar, 18, liquidChrome)
+	} else if a.matrixActive() {
+		a.matrixPageEdge(c, edge, top)
 	} else if m := a.pal.identity; m != nil {
 		edge.Background(m.raised)
 	} else if a.settings.GlassIntensity > 0 {

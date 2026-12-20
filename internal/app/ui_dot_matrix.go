@@ -33,6 +33,10 @@ var matrixGlyphs = map[*ui.SVG]*ui.SVG{
 
 // Sparse screenprinting is bounded and static; it never schedules a frame.
 func matrixMarks(c *ui.Context, ink ui.Color, columns, rows int) {
+	if c.Preferences().HighContrast {
+		return
+	}
+	columns, rows = min(columns, 8), min(rows, 3)
 	ui.Box(c).Width(float32(columns * 5)).Height(float32(rows * 5)).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		for y := range rows {
 			for x := range columns {
@@ -58,54 +62,77 @@ func (a *app) matrixStamp(c *ui.Context, label string, ink ui.Color) {
 func (a *app) matrixHome(c *ui.Context) {
 	p := a.pal
 	w, _ := c.Size()
-	type module struct {
-		code, label string
-		icon        *ui.SVG
-		action      func()
-		disabled    bool
+	inner := w - a.sidebarSize() - 2*pagePad
+	type command struct {
+		label    string
+		icon     *ui.SVG
+		action   func()
+		disabled bool
 	}
-	modules := [...]module{
-		{"01", "Search", matrixSearchIcon, a.focusSearch, false},
-		{"02", "Playlist folders", matrixFolderIcon, func() { a.goTo(route{page: pagePlaylistFolders}) }, false},
-		{"03", "Listening Console", matrixRoutingIcon, func() { a.listeningConsole = true }, false},
-		{"04", "Now Playing", matrixTransportIcon, func() { a.nowPlaying = true }, a.pl.Current() == nil},
+	commands := [...]command{
+		{"Search", matrixSearchIcon, a.focusSearch, false},
+		{"Playlist folders", matrixFolderIcon, func() { a.goTo(route{page: pagePlaylistFolders}) }, false},
+		{"Listening Console", matrixRoutingIcon, func() { a.listeningConsole = true }, false},
+		{"Now Playing", matrixTransportIcon, func() { a.nowPlaying = true }, a.pl.Current() == nil},
 	}
-	ui.Column(c).FillWidth().Margin(4, 0, 10, 0).Padding(12).Gap(10).Radius(7).Background(p.sidebar).Border(1, p.hairline).Children(func() {
-		ui.Row(c.Key("matrix-home-title")).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				p.identityHeading(c, ui.Text(c, l10n.T("Quick actions")).TextColor(p.text).MaxLines(2), 25, 750)
-			})
-			if w-a.sidebarSize() > 365 {
-				matrixMarks(c, p.accent, 10, 5)
+	cols := 4
+	if inner < 670 {
+		cols = 2
+	}
+	if inner < 285 {
+		cols = 1
+	}
+	rule := a.matrixRule(c)
+	ui.Column(c).FillWidth().MinWidth(0).Margin(2, 0, 15, 0).Gap(8).Children(func() {
+		ui.Row(c.Key("home-label")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			metadataText(c.Key("title"), l10n.T("Made for you")).FontSize(31).FontWeight(780).
+				TextColor(p.text).Grow(1).MinWidth(0).MaxLines(2)
+			if inner >= 370 {
+				matrixMarks(c.Key("edge-print"), p.text.Alpha(.62), 8, 3)
 			}
 		})
-		cols := 4
-		if w-a.sidebarSize() < 740 {
-			cols = 2
-		}
-		if w-a.sidebarSize() < 360 {
-			cols = 1
-		}
-		ui.Grid(c.Key("matrix-module-grid")).Columns(cols).Gap(6).Children(func() {
-			for _, m := range modules {
-				label := l10n.T(m.label)
-				b := ui.ButtonBase(c.Key(m.code)).Column().Padding(8).Gap(3).MinWidth(0).MinHeight(62).Radius(4).
-					Border(1, p.hairline).Background(p.identity.raised).Label(label).Tooltip(label).Disabled(m.disabled).FocusRing(true)
-				if b.Hovered() || b.FocusVisible() {
-					b.Background(p.press).Border(1, p.accent)
-				}
-				b.Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-						ui.Icon(c, m.icon).Size(17, 17).TextColor(p.accent).Shrink(0)
-						ui.Spacer(c)
-						ui.Text(c, m.code).Direction(ui.LeftToRight).FontSize(10).FontFeatures("tnum").TextColor(p.muted).Shrink(0).AccessHidden(true)
+		ui.Column(c.Key("commands")).FillWidth().MinWidth(0).Background(p.sidebar).Border(1, rule).Children(func() {
+			metadataText(c.Key("caption"), l10n.T("Quick actions")).FontSize(12).FontWeight(650).
+				TextColor(p.text).Padding(6, 10)
+			ui.Divider(c.Key("command-joint")).Background(rule)
+			ui.Grid(c.Key("command-strip")).Columns(cols).FillWidth().Gap(0).Children(func() {
+				for i, m := range commands {
+					label := l10n.T(m.label)
+					b := ui.ButtonBase(c.Key(m.label)).MinWidth(0).MinHeight(42).Gap(7).Padding(6, 9).
+						AlignItems(ui.Center).Justify(ui.Start).Label(label).Tooltip(label).Disabled(m.disabled).FocusRing(true)
+					if (i+1)%cols != 0 {
+						if c.Direction() == ui.RightToLeft {
+							b.BorderWidth(0, 0, 0, 1)
+						} else {
+							b.BorderWidth(0, 1, 0, 0)
+						}
+					}
+					if i+cols < len(commands) {
+						if (i+1)%cols == 0 {
+							b.BorderWidth(0, 0, 1, 0)
+						} else if c.Direction() == ui.RightToLeft {
+							b.BorderWidth(0, 0, 1, 1)
+						} else {
+							b.BorderWidth(0, 1, 1, 0)
+						}
+					}
+					b.BorderColor(rule)
+					ink := p.text
+					if m.disabled {
+						ink = p.muted
+					} else if b.Hovered() || b.FocusVisible() {
+						b.Background(p.press)
+					}
+					b.Children(func() {
+						identityIcon(c.Key("glyph"), m.icon).Size(17, 17).TextColor(ink).Shrink(0)
+						metadataText(c.Key("command-name"), label).FontSize(12).FontWeight(650).TextColor(ink).
+							Grow(1).MinWidth(0).MaxLines(2).AccessHidden(true)
 					})
-					ui.Text(c, label).FontSize(12).FontWeight(650).MaxLines(2).MinWidth(0).TextColor(p.text).AccessHidden(true)
-				})
-				if !m.disabled && b.Clicked() {
-					m.action()
+					if !m.disabled && b.Clicked() {
+						m.action()
+					}
 				}
-			}
+			})
 		})
 	})
 }

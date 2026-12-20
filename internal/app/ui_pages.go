@@ -293,63 +293,71 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		}
 	}
 	p := a.pal
-	cover, radius := float32(212), float32(14)
-	if p.identity != nil && p.identity.instrument {
-		cover, radius = 164, 4
+	details := func(c *ui.Context) {
+		kind, countKey := l10n.T("Playlist"), "songCount"
+		switch {
+		case strings.HasPrefix(pl.ID, "spotify:album:"):
+			kind = l10n.T("Album")
+		case strings.HasPrefix(pl.ID, "spotify:show:"):
+			kind, countKey = l10n.T("Podcasts"), "episodeCount"
+		}
+		ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
+		text := ui.Text
+		if kind == l10n.T("Album") || a.matrixActive() {
+			text = metadataText
+		}
+		title := text(c, pl.DisplayName()).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
+		if a.matrixActive() {
+			title.FontSize(29).FontWeight(760)
+		} else {
+			title.LetterSpacing(-0.6)
+		}
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			if len(pl.Artists) > 0 {
+				a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted)
+			} else if contributors := playlistContributors(pl); len(contributors) > 0 {
+				a.playlistHeaderContributors(c, contributors)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			} else if pl.Owner != "" {
+				if link(c.Key("owner"), pl.Creator.Nickname, 13, p.muted, p.text).Clicked() {
+					a.goTo(route{page: pageUser, user: pl.Owner})
+				}
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			} else if pl.Creator.Nickname != "" {
+				ui.Text(c, pl.Creator.Nickname+" · ").FontSize(13).TextColor(p.muted)
+			}
+			n := len(pl.Tracks)
+			if countKey == "episodeCount" {
+				// The latest episodes list; the podcast has them all.
+				n = max(n, pl.TrackCount)
+			}
+			summary := l10n.Count(countKey, n)
+			if countKey == "songCount" {
+				var total time.Duration
+				for i := range pl.Tracks {
+					total += max(0, pl.Tracks[i].Length())
+				}
+				if total >= time.Minute {
+					summary += " · " + listened(total)
+				} else if total > 0 {
+					summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
+				}
+			}
+			ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
+		})
+		if d := strings.TrimSpace(pl.Description); d != "" {
+			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+		}
+	}
+	if a.matrixActive() {
+		a.matrixPlaylistHeader(c, pl, orig, details)
+		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		a.playlistHeaderArt(c, pl, cover, radius)
+		a.playlistHeaderArt(c, pl, 212, 14)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind, countKey := l10n.T("Playlist"), "songCount"
-			switch {
-			case strings.HasPrefix(pl.ID, "spotify:album:"):
-				kind = l10n.T("Album")
-			case strings.HasPrefix(pl.ID, "spotify:show:"):
-				kind, countKey = l10n.T("Podcasts"), "episodeCount"
-			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
-			text := ui.Text
-			if kind == l10n.T("Album") {
-				text = metadataText
-			}
-			text(c, pl.DisplayName()).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				if len(pl.Artists) > 0 {
-					a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted)
-				} else if contributors := playlistContributors(pl); len(contributors) > 0 {
-					a.playlistHeaderContributors(c, contributors)
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
-				} else if pl.Owner != "" {
-					if link(c.Key("owner"), pl.Creator.Nickname, 13, p.muted, p.text).Clicked() {
-						a.goTo(route{page: pageUser, user: pl.Owner})
-					}
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
-				} else if pl.Creator.Nickname != "" {
-					ui.Text(c, pl.Creator.Nickname+" · ").FontSize(13).TextColor(p.muted)
-				}
-				n := len(pl.Tracks)
-				if countKey == "episodeCount" {
-					// The latest episodes list; the podcast has them all.
-					n = max(n, pl.TrackCount)
-				}
-				summary := l10n.Count(countKey, n)
-				if countKey == "songCount" {
-					var total time.Duration
-					for i := range pl.Tracks {
-						total += max(0, pl.Tracks[i].Length())
-					}
-					if total >= time.Minute {
-						summary += " · " + listened(total)
-					} else if total > 0 {
-						summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
-					}
-				}
-				ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
-			})
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
+			details(c)
 			a.playlistActions(c, pl, orig)
 		})
 	})

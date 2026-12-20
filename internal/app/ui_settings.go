@@ -69,7 +69,8 @@ func (a *app) settingsPage(c *ui.Context) {
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
-	material, stack := a.materialTheme() && p.identity != nil, a.materialSettingsStack(c)
+	material, matrix := a.materialTheme() && p.identity != nil, a.matrixActive()
+	stack := a.materialSettingsStack(c) || a.matrixSettingsStack(c)
 	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
 	if stack {
 		shell.Column().Gap(10)
@@ -83,6 +84,8 @@ func (a *app) settingsPage(c *ui.Context) {
 		}
 		if material {
 			a.materialContainer(c, navigation, p.sidebar, p.identity.panelRadius).AlignSelf(ui.Start).Padding(9)
+		} else if matrix {
+			a.matrixSettingsIndex(c, navigation)
 		}
 		navigation.Children(func() {
 			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
@@ -101,6 +104,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					if material {
 						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
 							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
+					} else if matrix {
+						b.Radius(0).MinHeight(35).FocusRing(true).BorderWidth(0, 0, 1, 0).BorderColor(a.matrixRule(c)).
+							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
 					}
 					bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
 					if a.settingsSection == section {
@@ -115,7 +121,12 @@ func (a *app) settingsPage(c *ui.Context) {
 					} else if b.Hovered() {
 						bg = p.hover
 					}
-					if p.liquidGlassSelected() {
+					if matrix {
+						b.Radius(0).Background(bg)
+						if a.settingsSection == section {
+							mark = ink
+						}
+					} else if p.liquidGlassSelected() {
 						// Switch selected fill and ink together for readable glass tabs.
 						a.glassHighlight(b, bg)
 					} else {
@@ -141,7 +152,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			if stack {
 				ui.Row(c.Key("material-settings-tabs")).FillWidth().Wrap().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Horizontal | ui.Vertical).Children(sectionButtons)
-			} else if material {
+			} else if material || matrix {
 				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Vertical).Children(sectionButtons)
 			} else {
@@ -230,14 +241,15 @@ func (a *app) settingsPage(c *ui.Context) {
 				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
 					heading := ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
-					if p.identity != nil && p.identity.instrument {
+					if matrix {
 						p.identityHeading(c, heading, 15, 700)
-						ui.Spacer(c)
-						matrixMarks(c, p.accent, 5, 2)
+						heading.Grow(1).MinWidth(0).MaxLines(2)
 					}
 				})
 				sheet := ui.Column(c.Key("settings-rows-"+title)).Dividers(1, p.hairline)
-				if p.liquidGlassSelected() {
+				if matrix {
+					a.matrixSettingsGroup(c, sheet)
+				} else if p.liquidGlassSelected() {
 					a.liquidSurface(sheet, groupBg, groupRadius, liquidTile)
 				} else {
 					sheet.Radius(groupRadius).Background(groupBg).Border(1, p.hairline)
