@@ -56,6 +56,7 @@ func (a *app) applyAppAppearanceTheme(next string) {
 		a.settingsColorOpen = false
 	}
 	s.AppTheme = next
+	a.appThemeBackdrop.requested = true
 	a.changed()
 }
 

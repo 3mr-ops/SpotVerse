@@ -71,6 +71,7 @@ type app struct {
 	settingsGroup    string
 	themeColorPicker themeColorPickerState
 	themeColorMemo   map[string]paletteMemo
+	appThemeBackdrop appThemeBackgroundMotion
 	signalMemoEdit   themeColorSet
 	signalMemo       signalSkin
 

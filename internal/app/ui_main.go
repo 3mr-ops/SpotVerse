@@ -107,6 +107,9 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen, npSettled := a.npState(c)
+	a.appThemeBackdrop.sync(c.Now(), p, customTheme != nil && p.identity != nil &&
+		!p.liquidGlassSelected() && !npOpen && npSettled && !c.WindowHidden() && !a.coverPreview.open &&
+		appThemeBackgroundMotionAllowed(c.Preferences()))
 	a.syncPortraitMinimum(npOpen)
 	if npOpen && !c.WindowHidden() && a.theater() {
 		// Theater skips the portrait view, so clear its width hysteresis.
@@ -190,6 +193,10 @@ func (a *app) view(c *ui.Context) {
 				main.Background(p.bg.Alpha(0.66))
 			} else {
 				main.Background(p.bg)
+				if a.appThemeBackdrop.running() {
+					radius := p.identity.panelRadius // Only eligible solid identities can animate.
+					main.Draw(func(paint *ui.Painter, r ui.Rect) { a.appThemeBackdrop.paint(paint, r, radius) })
+				}
 			}
 			main.Children(func() {
 				content := ui.Box(c.Key(a.route)).Fill()
