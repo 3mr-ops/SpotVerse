@@ -27,9 +27,10 @@ var (
 )
 
 type playlistFolder struct {
-	ID        int           `json:"id"`
-	Name      string        `json:"name"`
-	Playlists []folderEntry `json:"playlists,omitempty"`
+	ID         int           `json:"id"`
+	ShowOnHome bool          `json:"show_on_home,omitempty"`
+	Name       string        `json:"name"`
+	Playlists  []folderEntry `json:"playlists,omitempty"`
 }
 
 type folderEntry struct {

@@ -81,7 +81,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c, materialShell) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c, materialShell) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -368,6 +368,17 @@ func (a *app) show(r route) {
 		a.playlistAudit = auditPlaylist(a.playlists[r.playlist])
 	case pagePlaylistFolders:
 		a.loadPlaylistFolders()
+		if r.folderID != 0 {
+			selected := 0
+			if !a.folders.loadFailed && r.folderAccount != "" && a.folders.account == r.folderAccount {
+				// A history entry stays a folder link after unpinning, but
+				// can never resolve into another listener's numeric ID.
+				if f := a.folders.store.folder(r.folderID); f != nil {
+					selected = f.ID
+				}
+			}
+			a.selectPlaylistFolder(selected)
+		}
 	case pageArtist:
 		a.loadArtist(r.artist)
 	case pageRecent:

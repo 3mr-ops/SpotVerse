@@ -45,13 +45,15 @@ const (
 )
 
 type route struct {
-	page     pageKind
-	playlist string
-	artist   string // its URI
-	track    string // its ID
-	category string // its page's URI
-	user     string // their username
-	section  string // a home section's key (sectionKey)
+	folderID      int    // local folder deep link from Home
+	folderAccount string // guards numeric IDs when accounts change
+	page          pageKind
+	playlist      string
+	artist        string // its URI
+	track         string // its ID
+	category      string // its page's URI
+	user          string // their username
+	section       string // a home section's key (sectionKey)
 }
 
 // app is the state both windows show. Everything in it is read and changed

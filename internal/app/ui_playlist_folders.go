@@ -18,6 +18,8 @@ type playlistFolderView struct {
 	store                         playlistFolderStore
 	loadFailed, loaded            bool
 	current, pickerPage           int
+	pinToggle                     ui.Handle
+	homePage                      int
 	returnCard                    int
 	name, rename, query           string
 	notice                        string
@@ -100,6 +102,10 @@ func (a *app) selectPlaylistFolder(id int) {
 		v.returnCard = v.current
 	}
 	v.current, v.pickerPage = id, 0
+	if id == 0 && a.route.page == pagePlaylistFolders {
+		a.route.folderID = 0
+		a.route.folderAccount = ""
+	}
 	v.rename, v.query, v.notice = "", "", ""
 	v.editing, v.removing, v.picker = false, false, false
 	a.pageScroll = ui.ScrollState{}
@@ -241,7 +247,16 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	}
 	metadataText(c.Key("folder-title"), f.Name).FontSize(29).FontWeight(730).Margin(0, 0, 3, 0)
 	ui.Text(c.Key("folder-detail-count"), fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).FontSize(12).TextColor(p.muted).Margin(0, 0, 14, 0)
+
 	a.folderNotice(c)
+	ui.Row(c.Key("folder-home-setting")).FillWidth().AlignItems(ui.Center).Gap(10).Margin(0, 0, 12, 0).Children(func() {
+		label := l10n.T("Show on Home")
+		ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(p.text).AccessHidden(true)
+		shown := f.ShowOnHome
+		if ui.Switch(c.Key("pin-folder"), &shown).Label(label).Bind(&v.pinToggle).Changed() {
+			a.editPlaylistFolder(f.ID, func(next *playlistFolder) error { next.ShowOnHome = shown; return nil })
+		}
+	})
 	ui.Row(c.Key("folder-actions")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
 		if v.editing {
 			label := l10n.T("Folder name")

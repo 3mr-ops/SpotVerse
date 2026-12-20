@@ -33,10 +33,14 @@ func (a *app) playlistFolderGallery(c *ui.Context, folders []playlistFolder, kno
 }
 
 func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist) {
+	a.folderCard(c, f, known, func() { a.selectPlaylistFolder(f.ID) })
+}
+
+func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist, open func()) {
 	card := ui.ButtonBase(c).FillWidth().Column().FocusRing(true).Label(f.Name).Direction(c.Direction()).
 		Description(fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).Justify(ui.Start).AlignItems(ui.Stretch).
 		MinWidth(0).Gap(8).Radius(14).Tooltip(f.Name)
-	if a.folders.returnCard == f.ID {
+	if a.route.page == pagePlaylistFolders && a.folders.returnCard == f.ID {
 		card.Focus(ui.FocusOptions{})
 		a.folders.returnCard = 0
 	}
@@ -83,7 +87,7 @@ func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[stri
 			TextColor(a.pal.text).AccessHidden(true)
 	})
 	if card.Clicked() {
-		a.selectPlaylistFolder(f.ID)
+		open()
 	}
 }
 

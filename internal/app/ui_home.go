@@ -78,8 +78,12 @@ func (a *app) homeShelfTitle(c *ui.Context, title string) {
 func (a *app) homePage(c *ui.Context) {
 	// Local/saved shortcuts do not depend on Spotify's Home feed. Keep
 	// them usable when the shelves are loading, unavailable or empty.
+	var pinned []playlistFolder
+	if a.homeFacet == "" {
+		pinned = a.homePinnedFolders()
+	}
 	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
-	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && a.homeFacet != coverWallFacet {
+	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && a.homeFacet != coverWallFacet {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -101,6 +105,7 @@ func (a *app) homePage(c *ui.Context) {
 			a.coverWall(c)
 			return
 		}
+		a.homeFolderShelf(c, pinned)
 		if len(a.homeSections) == 0 {
 			if hasShortcuts {
 				if midnight {
@@ -120,7 +125,7 @@ func (a *app) homePage(c *ui.Context) {
 				} else {
 					a.homeSkeleton(c, a.pageShimmer(c))
 				}
-			} else {
+			} else if len(pinned) == 0 || a.homeErr != "" {
 				a.centered(c, a.homeErr, a.loadHome)
 			}
 			return
