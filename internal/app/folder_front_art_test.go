@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
@@ -147,13 +148,39 @@ func TestFolderFrontArtworkGalleryAndHome(t *testing.T) {
 					if len(a.art.busy) != 0 || v.HasText("Set 01") {
 						t.Fatalf("a hidden Home section rendered or fetched front covers: exists=%t, busy=%v", v.HasText("Set 01"), a.art.busy)
 					}
-					delete(a.homeLayout.saved.Visible, homePinnedID)
-					a.homeLayout.editing = true
-					twoFrames()
-					if len(a.art.busy) != 0 || v.HasText("Set 01") {
-						t.Fatalf("the Home editor rendered or fetched front covers: exists=%t, busy=%v", v.HasText("Set 01"), a.art.busy)
+					click(t, v, l10n.T("Edit Home"))
+					if !a.homeLayout.editing || v.HasText("Set 01") {
+						t.Fatal("opening the editor changed the saved hidden section")
 					}
-					a.homeLayout.editing = false
+					// Show the real Home shelf through its draft disclosure.
+					// Set 01's cached small sleeve should paint without a
+					// larger download; Set 04's cache miss must stay quiet.
+					missing := regularCoverRequest(frontSources[3], 48)
+					cachedFourth := a.art.art[missing]
+					delete(a.art.art, missing)
+					click(t, v, l10n.T("Hidden sections"))
+					click(t, v, l10n.T("Show section")+": "+l10n.T("Pinned folders"))
+					twoFrames()
+					firstDraft, firstSeen := v.Find("Set 01")
+					fourthDraft, fourthSeen := v.Find("Set 04")
+					editFront := func(b ui.Rect) color.RGBA {
+						return v.Image().RGBAAt(int(b.X+b.W*.5), int(b.Y+b.W*.45))
+					}
+					if !firstSeen || firstDraft.W < 100 || !fourthSeen || fourthDraft.W < 100 ||
+						editFront(firstDraft) != frontInk || editFront(fourthDraft) == frontInk {
+						t.Fatalf("wrong cached/missing art in the actual draft: first=%+v rgba=%v; fourth=%+v rgba=%v",
+							firstDraft, editFront(firstDraft), fourthDraft, editFront(fourthDraft))
+					}
+					if _, interactive := v.AccessByRole(ui.RoleButton, "Set 01"); interactive ||
+						len(a.art.busy) != 0 || a.art.art[missing] != nil {
+						t.Fatalf("the draft activated a folder or requested art: button=%t, busy=%v", interactive, a.art.busy)
+					}
+					click(t, v, l10n.T("Cancel"))
+					if a.homeLayout.editing || v.HasText("Set 01") || len(a.art.busy) != 0 {
+						t.Fatal("Cancel failed to restore the previous hidden section")
+					}
+					a.art.art[missing] = cachedFourth
+					delete(a.homeLayout.saved.Visible, homePinnedID)
 				}
 				twoFrames()
 				if len(a.art.busy) != 1 || !request(frontSources[0]) || request(frontSources[1]) ||
