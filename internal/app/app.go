@@ -217,6 +217,7 @@ type app struct {
 	portraitMinimum bool
 	portraitCompact bool
 	portraitShowing bool
+	lyricDeckLayout bool
 	portraitGlow    portraitGlowCache
 	verticalPlayer  verticalPlayerSize
 	lyricScroll     ui.ScrollState

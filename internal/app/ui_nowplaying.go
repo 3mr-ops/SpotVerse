@@ -167,13 +167,20 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			a.portraitShowing = portrait
 			a.lyricAt = -2
 		}
+		deckLayout := !portrait && a.etchedDeckActive(w, h)
+		if a.lyricDeckLayout != deckLayout {
+			// Pixel Deck reflows the same lyrics in a different rack.
+			// The old offset no longer identifies the current line.
+			a.lyricDeckLayout, a.lyricAt = deckLayout, -2
+			c.AnimationFrame() // measure the new viewport even if paused
+		}
 		if portrait {
 			a.backdropCache = backdropCache{}
 			a.nowPlayingPortrait(c, tr, coverArt, coverTint, w, h)
 			return
 		}
 		a.portraitGlow = portraitGlowCache{}
-		if a.etchedDeckActive(w, h) {
+		if deckLayout {
 			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
