@@ -603,7 +603,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
-			if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() {
+			if m.Item(l10n.T("Hide from sidebar")).Icon(a.menuIcon(iconSidebar)).Chosen() {
 				a.hideSidebarItem(id)
 			}
 		}, a.frostedContextMenu())

@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -17,20 +16,6 @@ import (
 
 // copyText puts text on the clipboard; tests replace it.
 var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.TextData(text)) }
-
-var contextMenuIcons sync.Map
-
-func menuIcon(icon *ui.SVG) *mygo.MenuIcon {
-	if icon == nil {
-		return nil
-	}
-	if cached, ok := contextMenuIcons.Load(icon); ok {
-		return cached.(*mygo.MenuIcon)
-	}
-	image, _ := mygo.NewMenuIconSVG(icon, true)
-	contextMenuIcons.Store(icon, image)
-	return image
-}
 
 func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 	return ui.PopoverMenuOptions{
@@ -54,12 +39,16 @@ type menuBuilder struct {
 	submenu   func(label string, icon *ui.SVG, fn func(menuBuilder))
 }
 
-func nativeMenu(m *ui.Menu) menuBuilder {
+func (a *app) nativeMenu(m *ui.Menu) menuBuilder {
+	return nativeMenuWithStyle(m, a.nativeIcons())
+}
+
+func nativeMenuWithStyle(m *ui.Menu, style nativeIconStyle) menuBuilder {
 	return menuBuilder{
-		item:      func(label string, icon *ui.SVG) bool { return m.Item(label).Icon(menuIcon(icon)).Chosen() },
+		item:      func(label string, icon *ui.SVG) bool { return m.Item(label).Icon(style.menuIcon(icon)).Chosen() },
 		separator: m.Separator,
 		submenu: func(label string, icon *ui.SVG, fn func(menuBuilder)) {
-			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenu(sub)) }).Icon(menuIcon(icon))
+			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenuWithStyle(sub, style)) }).Icon(style.menuIcon(icon))
 		},
 	}
 }
@@ -175,7 +164,7 @@ func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32,
 // if set.
 func (a *app) songItems(tr *spotify.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
-		a.buildSongItems(nativeMenu(m), tr, pid)
+		a.buildSongItems(a.nativeMenu(m), tr, pid)
 	}
 }
 

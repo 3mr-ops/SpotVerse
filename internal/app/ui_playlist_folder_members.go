@@ -155,7 +155,7 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 			more := iconButton(c.Key("more"), iconMore, 16, p.muted, l10n.T("More")+": "+label).
 				FocusRing(true).Shrink(0).Tooltip(l10n.T("More"))
 			more.Menu(func(m *ui.Menu) {
-				menu := nativeMenu(m)
+				menu := a.nativeMenu(m)
 				if selected || multiple {
 					action := l10n.T("Set as folder cover")
 					if selected {

@@ -669,13 +669,13 @@ func (a *app) homeShelfWithLayout(c *ui.Context, s *spotify.HomeSection, homeID 
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).PopoverMenu(func(m *ui.Menu) {
 		if a.homeFacet == "" && a.playlistFolderAccount() != "" {
 			v := a.homeLayoutState()
-			if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Disabled(homeID == "" || v.loadFailed).Chosen() {
+			if m.Item(l10n.T("Hide from Home")).Icon(a.menuIcon(iconHome)).Disabled(homeID == "" || v.loadFailed).Chosen() {
 				next := v.saved.clone()
 				if next.setShown(homeID, false) {
 					a.applyHomeLayout(v, next)
 				}
 			}
-		} else if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
+		} else if m.Item(l10n.T("Hide from Home")).Icon(a.menuIcon(iconHome)).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
 			a.settings.HiddenHomeShelves = append(a.settings.HiddenHomeShelves, sectionKey(s))
 			a.changed()
 		}

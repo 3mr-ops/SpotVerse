@@ -1,17 +1,13 @@
 package app
 
 import (
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
-var (
-	smartRelatedTracks      = spotify.RelatedTracks
-	smartShuffleMenuIcon, _ = mygo.NewMenuIconSVG(iconSmartShuffle, true)
-)
+var smartRelatedTracks = spotify.RelatedTracks
 
 func smartShuffleTracks(uri string, queue []spotify.Track) ([]spotify.Track, error) {
 	known := make(map[string]bool, len(queue))
@@ -58,9 +54,7 @@ func (a *app) smartShuffle() {
 func (a *app) shuffleMenu(m *ui.Menu) {
 	tr := a.pl.Current()
 	item := m.Item(l10n.T("Smart Shuffle")).Disabled(a.smartShuffling || a.isRemote() || tr == nil || tr.Episode)
-	if smartShuffleMenuIcon != nil {
-		item.Icon(smartShuffleMenuIcon)
-	}
+	item.Icon(a.menuIcon(iconSmartShuffle))
 	if item.Chosen() {
 		a.smartShuffle()
 	}

@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"runtime"
+	"sync"
 
 	"github.com/egoist/mygo"
 
@@ -20,20 +21,29 @@ func (a *app) syncThumbBar() {
 	if runtime.GOOS != "windows" || a.win == nil {
 		return
 	}
-	sig := fmt.Sprint(a.pl.Playing(), a.pl.Current() == nil, a.thumbDark, l10n.T("Play"))
+	style := a.nativeIcons()
+	sig := a.thumbSignature(style)
 	if sig == a.thumbSig {
 		return
 	}
 	a.thumbSig = sig
 	// Turned down, as before the taskbar has the window's button, it is
 	// set again on the next redraw.
-	if a.win.SetThumbBar(a.thumbButtons()) != nil {
+	if a.win.SetThumbBar(a.thumbButtonsForStyle(style)) != nil {
 		a.thumbSig = ""
 	}
 }
 
+func (a *app) thumbSignature(style nativeIconStyle) string {
+	return fmt.Sprintf("%t:%t:%t:%t:%q:%q", a.pl.Playing(), a.pl.Current() == nil, a.thumbDark, style.highContrast, style.pack, l10n.T("Play"))
+}
+
 // thumbButtons are the taskbar preview's buttons as the player is now.
 func (a *app) thumbButtons() []mygo.ThumbButton {
+	return a.thumbButtonsForStyle(a.nativeIcons())
+}
+
+func (a *app) thumbButtonsForStyle(style nativeIconStyle) []mygo.ThumbButton {
 	run := func(fn func()) func(*mygo.ThumbButton, *mygo.Window) {
 		return func(*mygo.ThumbButton, *mygo.Window) {
 			fn()
@@ -41,10 +51,7 @@ func (a *app) thumbButtons() []mygo.ThumbButton {
 		}
 	}
 	// The preview is drawn in the taskbar's mode, not the apps'.
-	g := thumbLight
-	if a.thumbDark {
-		g = thumbDark
-	}
+	g := nativeThumbGlyphs(style, a.thumbDark)
 	toggle, tip := g.play, l10n.T("Play")
 	if a.pl.Playing() {
 		toggle, tip = g.pause, l10n.T("Pause")
@@ -62,6 +69,43 @@ func (a *app) thumbButtons() []mygo.ThumbButton {
 type thumbGlyphs struct{ play, pause, prev, next []byte }
 
 var thumbLight, thumbDark = thumbSet(color.NRGBA{0x1f, 0x1f, 0x1f, 0}), thumbSet(color.NRGBA{0xff, 0xff, 0xff, 0})
+
+type thumbIconKey struct {
+	style nativeIconStyle
+	dark  bool
+}
+
+var thumbPackIcons sync.Map
+
+func nativeThumbGlyphs(style nativeIconStyle, dark bool) thumbGlyphs {
+	fallback, ink := thumbLight, color.NRGBA{0x1f, 0x1f, 0x1f, 0xff}
+	if dark {
+		fallback, ink = thumbDark, color.NRGBA{0xff, 0xff, 0xff, 0xff}
+	}
+	if style.pack == "" {
+		return fallback
+	}
+	key := thumbIconKey{style, dark}
+	if cached, ok := thumbPackIcons.Load(key); ok {
+		return cached.(func() thumbGlyphs)()
+	}
+	create := sync.OnceValue(func() thumbGlyphs {
+		glyph := func(id IconID, original []byte) []byte {
+			if encoded := style.thumbnailPNG(id, ink); len(encoded) != 0 {
+				return encoded
+			}
+			return original
+		}
+		return thumbGlyphs{
+			play:  glyph(iconIDPlay, fallback.play),
+			pause: glyph(iconIDPause, fallback.pause),
+			prev:  glyph(iconIDPrev, fallback.prev),
+			next:  glyph(iconIDNext, fallback.next),
+		}
+	})
+	cached, _ := thumbPackIcons.LoadOrStore(key, create)
+	return cached.(func() thumbGlyphs)()
+}
 
 func thumbSet(ink color.NRGBA) thumbGlyphs {
 	return thumbGlyphs{

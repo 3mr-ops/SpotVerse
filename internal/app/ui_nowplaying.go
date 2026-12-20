@@ -1246,10 +1246,10 @@ func (a *app) queuePane(c *ui.Context) {
 			row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 				PopoverMenu(func(m *ui.Menu) {
 					if !a.spotifyOwnsUpNext() {
-						if r > at+1 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
+						if r > at+1 && m.Item(l10n.T("Move up")).Icon(a.menuIcon(iconMoveUp)).Chosen() {
 							pl.MoveInQueue([]int{r}, r-1)
 						}
-						if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
+						if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(a.menuIcon(iconMoveDown)).Chosen() {
 							pl.MoveInQueue([]int{r}, r+2)
 						}
 						if r > at+1 || r > at && r+1 < len(order) {

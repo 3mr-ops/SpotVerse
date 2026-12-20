@@ -411,7 +411,7 @@ func (a *app) moveRefused(pid string, pl *spotify.Playlist, before []spotify.Tra
 // that put them in the listener's playlists, or take them out of pid, the
 // one they are listed in, if set.
 func (a *app) playlistItems(m *ui.Menu, songs []spotify.Track, pid string) {
-	a.buildPlaylistItems(nativeMenu(m), songs, pid)
+	a.buildPlaylistItems(a.nativeMenu(m), songs, pid)
 }
 
 func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid string) {

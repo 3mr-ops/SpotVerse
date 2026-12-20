@@ -439,15 +439,15 @@ func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
 				more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 				more.Menu(func(m *ui.Menu) {
-					if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(menuIcon(iconSearch)).Chosen() {
+					if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(a.menuIcon(iconSearch)).Chosen() {
 						a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
 					}
-					if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
+					if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(a.menuIcon(iconLink)).Chosen() {
 						copyText(shareURL)
 					}
 					if strings.HasPrefix(pl.ID, "spotify:playlist:") {
 						a.playlistContributorsMenu(m, pl)
-						if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
+						if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(a.menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
 							if a.settings.HidePlaylistDates == nil {
 								a.settings.HidePlaylistDates = make(map[string]bool)
 							}
@@ -463,11 +463,11 @@ func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
 						if shareURL != "" {
 							m.Separator()
 						}
-						if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
+						if m.Item(l10n.T("Rename…")).Icon(a.menuIcon(iconEdit)).Chosen() {
 							a.startRename(mine)
 						}
 						m.Separator()
-						if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
+						if m.Item(l10n.T("Delete Playlist…")).Icon(a.menuIcon(iconTrash)).Chosen() {
 							a.confirmDelete(mine)
 						}
 					}
@@ -558,7 +558,7 @@ func (a *app) playlistHeaderContributors(c *ui.Context, users []*spotify.Playlis
 
 func (a *app) playlistContributorsMenu(m *ui.Menu, pl *spotify.Playlist) {
 	if users := playlistContributors(pl); len(users) > 0 {
-		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) }).Icon(menuIcon(iconUser))
+		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) }).Icon(a.menuIcon(iconUser))
 	}
 }
 
@@ -1177,10 +1177,10 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 			items(m)
 			return
 		}
-		if at > 0 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
+		if at > 0 && m.Item(l10n.T("Move up")).Icon(a.menuIcon(iconMoveUp)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at)
 		}
-		if at+1 < n && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
+		if at+1 < n && m.Item(l10n.T("Move down")).Icon(a.menuIcon(iconMoveDown)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at+3)
 		}
 		if at > 0 || at+1 < n {

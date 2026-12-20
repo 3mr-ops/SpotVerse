@@ -50,7 +50,7 @@ func (a *app) libraryViewButton(c *ui.Context) {
 	b.Menu(func(m *ui.Menu) {
 		current := a.libraryView()
 		for _, view := range libraryViews {
-			if m.Item(l10n.T(view.title)).Icon(menuIcon(view.icon)).Radio(current == view.mode).Chosen() {
+			if m.Item(l10n.T(view.title)).Icon(a.menuIcon(view.icon)).Radio(current == view.mode).Chosen() {
 				a.settings.SidebarLibraryView = string(view.mode)
 				a.changed()
 			}
