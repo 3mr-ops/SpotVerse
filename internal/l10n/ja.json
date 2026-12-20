@@ -938,5 +938,9 @@
   "Open in SpotVerse": "SpotVerseで開く",
   "Could not copy shared link.": "共有リンクをコピーできませんでした。",
   "Shared link copied.": "共有リンクをコピーしました。",
-  "Remove saved link": "保存したリンクを削除"
+  "Remove saved link": "保存したリンクを削除",
+  "Clean studio": "モダンスタジオ",
+  "Display serif / Naskh": "ディスプレイ・セリフ／ナスフ体",
+  "Typewriter / geometric Kufi": "タイプライター／幾何学的なクーフィー体",
+  "Modern sans / Arabic sans": "モダンサンセリフ／アラビア語サンセリフ"
 }

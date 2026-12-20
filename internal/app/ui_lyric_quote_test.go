@@ -279,8 +279,10 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 					card.title = "حين تنام المدينة عند النافذة الأخيرة بعد رحيل القطار • Side B"
 					card.artist = "فرقة الفوانيس وأوركسترا المدينة القديمة"
 					card.lines[0] = "أَتْرُكُ ضَوْءَ الْمَصْبَاحِ قُرْبَ النَّافِذَةِ"
+					card.lines[1] = "في هدوء اللَّيل · Side B"
+					card.lines[3] = "والضَّوْءُ فوقَ النَّافِذَةِ"
 				}
-				var last []byte
+				var previous [][]byte
 				for mode := range lyricQuoteFonts {
 					card.typeface = mode
 					reader := ui.NewTester(func(c *ui.Context) {
@@ -293,16 +295,16 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if bytes.Equal(got, last) {
+					if slices.ContainsFunc(previous, func(other []byte) bool { return bytes.Equal(got, other) }) {
 						t.Fatal("typography choices exported identical pixels")
 					}
-					last = got
+					previous = append(previous, got)
 					im, err := png.Decode(bytes.NewReader(got))
 					if err != nil || im.Bounds() != image.Rect(0, 0, 1080, card.height()*3) {
 						t.Fatalf("invalid %s PNG: %v", ratio, err)
 					}
 					if dir := os.Getenv("NM_FRAMES"); dir != "" {
-						if err := os.WriteFile(filepath.Join(dir, "quote-art-"+lang+"-"+ratio+"-"+[]string{"editorial", "liner"}[mode]+".png"), got, 0600); err != nil {
+						if err := os.WriteFile(filepath.Join(dir, "quote-art-"+lang+"-"+ratio+"-"+[]string{"editorial", "liner", "clean"}[mode]+".png"), got, 0600); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -396,9 +398,21 @@ func TestLyricQuoteCompactEditor(t *testing.T) {
 				t.Fatal("track identity did not mirror the artwork placement")
 			}
 			click(t, view, "Test compact verse")
-			click(t, view, l10n.T("Liner notes"))
-			if a.lyricQuote.typeface != 1 || a.lyricQuote.preview == nil {
-				t.Fatal("visible typography controls did not update the image")
+			for _, i := range []int{1, 2, 0} {
+				label := l10n.T(lyricQuoteFonts[i].name)
+				before := a.lyricQuote.preview
+				click(t, view, label)
+				if a.lyricQuote.typeface != i || a.lyricQuote.preview == nil || a.lyricQuote.preview == before {
+					t.Fatalf("visible specimen %q did not update the card", label)
+				}
+				b, found := view.Find(label)
+				if !found || b.W <= 0 || b.X < 0 || b.X+b.W > 475 {
+					t.Fatalf("compact type choice clipped: %s %+v", label, b)
+				}
+				if !view.HasText(l10n.T(lyricQuoteFonts[i].description)) {
+					t.Fatalf("does not describe selected type choice %q", label)
+				}
+				saveTestFrame(t, view, "quote-editor-compact-"+lang+"-"+[]string{"editorial", "liner", "clean"}[i]+".png")
 			}
 			if option, ok := view.AccessByRole(ui.RoleButton, l10n.T("Save quote PNG")); !ok || option.Disabled {
 				t.Fatal("sticky Save not exposed for a usable compact card")

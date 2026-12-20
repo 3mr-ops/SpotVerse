@@ -792,5 +792,9 @@
   "Open in SpotVerse": "فتح في SpotVerse",
   "Could not copy shared link.": "تعذّر نسخ الرابط.",
   "Shared link copied.": "تم نسخ الرابط.",
-  "Remove saved link": "إزالة الرابط المحفوظ"
+  "Remove saved link": "إزالة الرابط المحفوظ",
+  "Clean studio": "استوديو حديث",
+  "Display serif / Naskh": "سيريف للعرض / خط النسخ",
+  "Typewriter / geometric Kufi": "آلة كاتبة / كوفي هندسي",
+  "Modern sans / Arabic sans": "خط حديث بلا زوائد / عربي بلا زوائد"
 }

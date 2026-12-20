@@ -54,14 +54,12 @@ type lyricQuoteStyle struct {
 	name                    string
 	bg, ink, credit, accent ui.Color
 	alignment               ui.Align
-	font                    string
-	weight                  int
 }
 
 var lyricQuoteStyles = []lyricQuoteStyle{
-	{"Letterpress", ui.Hex("#F6EEE1"), ui.Hex("#2C2420"), ui.Hex("#563E37"), ui.Hex("#954636"), ui.Start, quoteFont, 480},
-	{"Midnight Ink", ui.Hex("#11182E"), ui.Hex("#FFF8EC"), ui.Hex("#CDCFE6"), ui.Hex("#C0C9FF"), ui.Center, quoteFont, 480},
-	{"Concert Poster", ui.Hex("#1B372E"), ui.Hex("#FCF7E5"), ui.Hex("#CAE8CC"), ui.Hex("#DAED95"), ui.End, quoteFont, 480},
+	{"Letterpress", ui.Hex("#F6EEE1"), ui.Hex("#2C2420"), ui.Hex("#563E37"), ui.Hex("#954636"), ui.Start},
+	{"Midnight Ink", ui.Hex("#11182E"), ui.Hex("#FFF8EC"), ui.Hex("#CDCFE6"), ui.Hex("#C0C9FF"), ui.Center},
+	{"Concert Poster", ui.Hex("#1B372E"), ui.Hex("#FCF7E5"), ui.Hex("#CAE8CC"), ui.Hex("#DAED95"), ui.End},
 }
 
 var errQuoteDoesNotFit = errors.New("lyric quote does not fit on the card")
@@ -175,13 +173,16 @@ func quoteArtwork(c *ui.Context, cover *ui.Bitmap, size, radius float32, matte, 
 }
 
 func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
+	_ = registerQuoteTypefaces()
 	style := card.resolvedStyle()
+	kind := quoteTypeFor(card.typeface)
 	dir := ui.LeftToRight
 	if card.rtl {
 		dir = ui.RightToLeft
 	}
 	c.Root().Background(style.bg)
-	const padding, contentWidth, lineGap = 24, quoteWidth - 48, 7
+	const padding, contentWidth = 24, quoteWidth - 48
+	lineGap := kind.lineGap
 	const artGap, beforeRule, afterRule = 15, 17, 15
 	edge, creditWidth := float32(76), float32(contentWidth-76-artGap)
 	titleSize, artistSize, quoteSize := float32(23), float32(14), float32(32)
@@ -191,13 +192,14 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 		titleSize, artistSize, quoteSize = 31, 16, 38
 		creditAlign = ui.Center
 	}
+	quoteSize += kind.sizeAdjustment
 	measure := func(width float32, text, font string, size float32, weight int) (float32, float32) {
-		return c.MeasureText(width, ui.Span{Text: text, Font: quoteFontFor(text, font), Size: size, Weight: weight})
+		return c.MeasureText(width, ui.Span{Text: text, Font: font, Size: size, Weight: weight})
 	}
 	var creditHeight float32
 	for ; titleSize >= 14; titleSize, artistSize = titleSize-1, max(11.5, artistSize-.5) {
-		tw, th := measure(creditWidth, card.title, quoteFont, titleSize, 750)
-		aw, ah := measure(creditWidth, card.artist, quoteFont, artistSize, 500)
+		tw, th := measure(creditWidth, card.title, quoteFontFor(card.title, quoteFont), titleSize, 750)
+		aw, ah := measure(creditWidth, card.artist, quoteFontFor(card.artist, quoteFont), artistSize, 500)
 		creditHeight = th + ah + 4
 		if tw <= creditWidth+1 && aw <= creditWidth+1 && creditHeight <= 110 {
 			break
@@ -214,7 +216,7 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 	watermarkSize, footerHeight := float32(10.5), float32(0)
 	if watermark != "" {
 		for ; watermarkSize >= 8.5; watermarkSize -= .5 {
-			w, h := measure(0, watermark, quoteFont, watermarkSize, 550)
+			w, h := measure(0, watermark, quoteFontFor(watermark, quoteFont), watermarkSize, 550)
 			if w <= contentWidth {
 				footerHeight = h + 13
 				break
@@ -225,11 +227,19 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 		}
 	}
 	budget := float32(card.height()) - (2*padding + heroHeight + beforeRule + 1 + afterRule + footerHeight + 3)
+	// Resolve font stacks once per paragraph. Native bidi and shaping handle
+	// mixed runs in one layout instead of separating Arabic into fragments.
+	var faces [quoteLineLimit]ui.Span
+	for i, line := range card.lines {
+		font, weight := kind.face(line)
+		faces[i] = ui.Span{Text: line, Font: font, Weight: weight}
+	}
 	for ; quoteSize >= 14; quoteSize-- {
 		used := float32(max(0, len(card.lines)-1)) * lineGap
 		valid := true
-		for _, line := range card.lines {
-			w, h := measure(contentWidth, line, style.font, quoteSize, style.weight)
+		for _, span := range faces[:len(card.lines)] {
+			span.Size = quoteSize
+			w, h := c.MeasureText(contentWidth, span)
 			valid = valid && w <= contentWidth+1
 			used += h
 		}
@@ -275,7 +285,7 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 		ui.Column(c.Key("excerpt")).FillWidth().Grow(1).MinHeight(0).Gap(lineGap).Justify(ui.Center).Children(func() {
 			for i, line := range card.lines {
 				ui.Text(c.Key(i), line).Direction(lyricDirection(line)).TextAlign(quoteTextAlign(line, style.alignment, dir)).
-					FillWidth().Font(quoteFontFor(line, style.font)).FontSize(quoteSize).FontWeight(style.weight).TextColor(style.ink)
+					FillWidth().Font(faces[i].Font).FontSize(quoteSize).FontWeight(faces[i].Weight).TextColor(style.ink)
 			}
 		})
 		if watermark != "" {

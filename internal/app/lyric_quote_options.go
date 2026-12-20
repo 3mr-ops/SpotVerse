@@ -37,8 +37,6 @@ var quoteAlbumPalette = len(lyricQuotePalettes)
 
 const quoteMono = "SpotVerse Quote Mono, " + quoteFont
 
-var lyricQuoteFonts = []string{"Editorial", "Liner notes"}
-
 func init() {
 	// This open font is already shipped by our x/image dependency; no OS
 	// font or web download determines how an exported card looks.
@@ -69,11 +67,6 @@ func (card lyricQuoteCard) resolvedStyle() lyricQuoteStyle {
 	}
 	if p.bg.A != 0 {
 		style.bg, style.ink, style.credit, style.accent = p.bg, p.ink, p.credit, p.accent
-	}
-	if card.typeface == 1 {
-		// In mixed Arabic excerpts the Latin uses the printed monospace
-		// face; Arabic uses the matching strong, shaped Plex weight.
-		style.font, style.weight = quoteMono, 700
 	}
 	switch card.alignment {
 	case 1:
@@ -121,36 +114,37 @@ func (a *app) lyricQuoteCachedCover(pic string) *artwork {
 }
 
 func (s *lyricQuoteState) chooseTypography(c *ui.Context, p palette) {
-	ui.Text(c.Key("label"), l10n.T("Quote typography")).FontSize(12).TextColor(p.muted)
-	ui.Row(c.Key("options")).FillWidth().Wrap().Gap(5).Children(func() {
-		for i, name := range lyricQuoteFonts {
-			label := l10n.T(name)
-			btn := ui.ButtonBase(c.Key(i)).Role(ui.RoleRadio).Label(label).Checked(s.typeface == i).
-				MinHeight(34).Padding(6, 9).Gap(6).AlignItems(ui.Center).Radius(7).FocusRing(true).
-				Background(p.sidebar).Border(1, p.hairline)
+	_ = registerQuoteTypefaces()
+	ui.Text(c.Key("label"), l10n.T("Quote typography")).FontSize(12).TextColor(p.text).FontWeight(650)
+	ui.Row(c.Key("options")).FillWidth().Gap(5).AlignItems(ui.Stretch).Children(func() {
+		for i, treatment := range lyricQuoteFonts {
+			label := l10n.T(treatment.name)
+			btn := ui.ButtonBase(c.Key(i)).Column().Role(ui.RoleRadio).Label(label).Checked(s.typeface == i).
+				Grow(1).Basis(0).MinWidth(0).MinHeight(70).Padding(5, 6).Gap(1).AlignItems(ui.Center).
+				Justify(ui.Center).Radius(7).FocusRing(true).Background(p.sidebar).Border(1, p.hairline)
 			if s.typeface == i {
-				btn.Background(p.accent.Alpha(.16).Over(p.bg)).Border(1, p.accent)
+				btn.Background(p.accent.Alpha(.12).Over(p.bg)).Border(1.3, p.accent)
 			} else if btn.Hovered() {
 				btn.Background(p.hover.Over(p.sidebar))
 			}
 			btn.Children(func() {
-				font, weight := quoteFont, 480
-				if i == 1 {
-					font, weight = quoteMono, 700
-				}
-				sample := "Aa"
+				sample := "Night"
 				if c.Direction() == ui.RightToLeft {
-					sample = "أب"
+					sample = "ضَوْء"
 				}
-				ui.Text(c.Key("sample"), sample).Direction(lyricDirection(sample)).
-					Font(quoteFontFor(sample, font)).FontSize(17).FontWeight(weight).TextColor(p.accent)
-				ui.Text(c.Key("name"), label).FontSize(12).TextColor(p.text)
+				font, weight := treatment.face(sample)
+				ui.Text(c.Key("specimen"), sample).Direction(lyricDirection(sample)).TextAlign(ui.Center).
+					FillWidth().SingleLine().Font(font).FontSize(23).FontWeight(weight).TextColor(p.text)
+				ui.Text(c.Key("name"), label).FillWidth().MaxLines(2).TextAlign(ui.Center).
+					FontSize(11).FontWeight(620).TextColor(p.text)
 			})
 			if btn.Clicked() {
 				s.typeface, s.dirty = i, true
 			}
 		}
 	})
+	ui.Text(c.Key("current-pair"), l10n.T(quoteTypeFor(s.typeface).description)).MaxLines(2).
+		FontSize(11).TextColor(p.muted)
 }
 func quoteSelect(c *ui.Context, label string, current *int, raw []string) bool {
 	names := make([]string, len(raw))
