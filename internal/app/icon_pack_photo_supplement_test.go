@@ -11,14 +11,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
+	"vinyl/internal/spotify"
 )
 
 func TestPhotoSupplementEligibleRegistryAndTransparentCells(t *testing.T) {
-	if len(photoTiles) != 9 || len(photoTransportSlots) != 12 || len(photoSupplementByID) != 71 ||
-		len(iconRegistry) != 93 || !photoPackIsPartial {
+	if len(photoTiles) != 9 || len(photoTransportSlots) != 12 || len(photoSupplementByID) != 72 ||
+		len(iconRegistry) != 93 || photoPackIsPartial {
 		t.Fatalf("unexpected authored Photo coverage: %d + %d + %d for %d roles",
 			len(photoTiles), len(photoTransportSlots), len(photoSupplementByID), len(iconRegistry))
 	}
@@ -37,16 +39,10 @@ func TestPhotoSupplementEligibleRegistryAndTransparentCells(t *testing.T) {
 		}
 		if photoIconAuthored(id) {
 			authored++
-		} else if id != iconIDExitFullScreen {
+		} else {
 			t.Fatalf("%s unexpectedly lacks authored Photo art", id)
 		}
 		native := resolveAppIcon(photographicIconPack, id, iconUse{native: true})
-		if id == iconIDExitFullScreen {
-			if native.fallback != iconFallbackUnmapped || native.svg != def.mark || native.raster != nil {
-				t.Fatal("Exit Full Screen should retain its explicit SVG fallback")
-			}
-			continue
-		}
 		if native.fallback != iconNoFallback || native.raster == nil || native.bitmap != nil {
 			t.Fatalf("%s lacks its eligible native Photo cutout", id)
 		}
@@ -59,6 +55,11 @@ func TestPhotoSupplementEligibleRegistryAndTransparentCells(t *testing.T) {
 		imageBounds := native.raster.Bounds()
 		if imageBounds.Dx() != side || imageBounds.Dy() != side {
 			t.Fatalf("wrong bounds for %s: %v", id, imageBounds)
+		}
+		if id == iconIDExitFullScreen {
+			if _, _, _, a := native.raster.At(imageBounds.Min.X+side/2, imageBounds.Min.Y+side/2).RGBA(); a != 0 {
+				t.Fatal("Photo Exit filled the central viewport instead of preserving the cutout")
+			}
 		}
 		var pixels [side * side * 4]byte
 		opaque, empty := 0, 0
@@ -104,7 +105,7 @@ func TestPhotoSupplementEligibleRegistryAndTransparentCells(t *testing.T) {
 			}
 		}
 	}
-	if authored != 92 || legacy != 21 {
+	if authored != 93 || legacy != 21 {
 		t.Fatalf("wrong eligible Photo count: %d authored, %d legacy", authored, legacy)
 	}
 	for _, mark := range []*ui.SVG{artistInstagramIcon, artistXIcon, artistFacebookIcon, artistWikipediaIcon} {
@@ -210,7 +211,7 @@ func TestPhotoSupplementNativeProofAt17And40DIPs(t *testing.T) {
 							}
 						}
 					}
-					if id == iconIDPlayingIndicator || id == iconIDReorderGrip || id == iconIDSidebarRecentDown || id == iconIDSidebarRecentUp || id == iconIDShrink {
+					if id == iconIDPlayingIndicator || id == iconIDReorderGrip || id == iconIDSidebarRecentDown || id == iconIDSidebarRecentUp || id == iconIDShrink || id == iconIDExitFullScreen {
 						t.Logf("%s at %d DIPs on %s: %d pixels at 3:1 contrast", id, dip, mode.name, strong)
 					}
 					if strong < max(4, dip*dip/60) {
@@ -223,10 +224,10 @@ func TestPhotoSupplementNativeProofAt17And40DIPs(t *testing.T) {
 	}
 }
 
-func TestPhotoSupplementNativeAdaptersKeepAssetAndExitFallback(t *testing.T) {
+func TestPhotoSupplementNativeAdaptersKeepAssetAndProtectedExit(t *testing.T) {
 	ink := color.NRGBA{255, 255, 255, 255}
 	style := nativeIconStyle{pack: photographicIconPack}
-	for _, id := range []IconID{iconIDMore, iconIDComment, iconIDSparkleSettings, iconIDComputer, iconIDTaskbarPlayer} {
+	for _, id := range []IconID{iconIDMore, iconIDComment, iconIDSparkleSettings, iconIDComputer, iconIDTaskbarPlayer, iconIDExitFullScreen} {
 		mark := iconDefaultsByID[id]
 		menu := style.menuIcon(mark)
 		if menu == nil || menu.PlatformMenuIcon().Template || menu != style.menuIcon(mark) {
@@ -244,10 +245,13 @@ func TestPhotoSupplementNativeAdaptersKeepAssetAndExitFallback(t *testing.T) {
 			}
 		}
 	}
-	exit := style.menuIcon(iconExitFullScreen)
-	if exit == nil || !exit.PlatformMenuIcon().Template ||
-		!bytes.Equal(style.thumbnailPNG(iconIDExitFullScreen, ink), (nativeIconStyle{}).thumbnailPNG(iconIDExitFullScreen, ink)) {
-		t.Fatal("Exit Full Screen no longer uses the standard native SVG fallback")
+	hc := nativeIconStyle{pack: photographicIconPack, highContrast: true}
+	exit := hc.menuIcon(iconExitFullScreen)
+	standard := nativeIconStyle{}.menuIcon(iconExitFullScreen)
+	if exit == nil || standard == nil || !exit.PlatformMenuIcon().Template ||
+		!bytes.Equal(exit.PlatformMenuIcon().PNG, standard.PlatformMenuIcon().PNG) ||
+		!bytes.Equal(hc.thumbnailPNG(iconIDExitFullScreen, ink), (nativeIconStyle{}).thumbnailPNG(iconIDExitFullScreen, ink)) {
+		t.Fatal("High Contrast Exit Full Screen no longer uses the exact standard native SVG")
 	}
 }
 
@@ -296,6 +300,150 @@ func TestPhotoSupplementRealShellKeepsENARControls(t *testing.T) {
 				t.Fatal("static Photos don't need idle frames")
 			}
 			saveTestFrame(t, v, "photographic-supplement-shell-"+lang+".png")
+		})
+	}
+}
+
+func TestPhotoExitFullScreenNativeComparisonENAR(t *testing.T) {
+	const cell = 48
+	const width = 3 * cell
+	for _, lang := range []string{"en", "ar"} {
+		for _, dark := range []bool{false, true} {
+			polarity, bg, ink := "light", ui.Hex("#f6f6f6"), ui.Hex("#131313")
+			if dark {
+				polarity, bg, ink = "dark", ui.Hex("#171717"), ui.Hex("#eeeeee")
+			}
+			for _, dip := range []int{17, 40} {
+				name := fmt.Sprintf("%s-%s-%d", lang, polarity, dip)
+				t.Run(name, func(t *testing.T) {
+					testLanguage(t, lang)
+					panel := func(pack string, highContrast bool, size int) *ui.Tester {
+						v := ui.NewTesterWith(func(c *ui.Context) {
+							theme := *c.Theme()
+							theme.IconPack = pack
+							c.SetTheme(&theme)
+							ui.Row(c).Size(width, cell).Background(bg).Children(func() {
+								for i, mark := range []*ui.SVG{iconFullScreen, iconExitFullScreen, iconShrink} {
+									ui.Box(c.Key(i)).Size(cell, cell).Center().Children(func() {
+										identityIconAt(c, mark, float32(size)).TextColor(ink)
+									})
+								}
+							})
+						}, width, cell, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{ReduceMotion: true, HighContrast: highContrast}})
+						if lang == "ar" {
+							v.SetDirection(ui.RightToLeft)
+						}
+						v.Frame()
+						return v
+					}
+					photoPanel := panel(photographicIconPack, false, dip)
+					photo := photoPanel.Image()
+					base := panel("", false, dip).Image()
+					if photo.Bounds() != image.Rect(0, 0, width, cell) {
+						t.Fatalf("the comparison is not at native 1x: %v", photo.Bounds())
+					}
+					exitBox := image.Rect(cell, 0, 2*cell, cell)
+					if n := iconRouteChangedPixels(photo, base, exitBox); n < 8 {
+						t.Fatalf("Photo Exit did not change actual renderer pixels: %d", n)
+					}
+					strong := 0
+					background := photoSupplementRelativeLight(photo.RGBAAt(0, 0))
+					for y := range cell {
+						for x := range cell {
+							value := photoSupplementRelativeLight(photo.RGBAAt(cell+x, y))
+							if (max(value, background)+.05)/(min(value, background)+.05) >= 3 {
+								strong++
+							}
+						}
+					}
+					minimum := 12
+					if dip == 40 {
+						minimum = 64
+					}
+					t.Logf("Exit full screen at %d DIPs on %s: %d pixels at 3:1 contrast", dip, polarity, strong)
+					if strong < minimum {
+						t.Fatalf("Photo Exit washed out: %d strong pixels, want at least %d", strong, minimum)
+					}
+					for _, comparison := range []int{0, 2 * cell} {
+						diff := 0
+						for y := range cell {
+							for x := range cell {
+								p, q := photo.RGBAAt(cell+x, y), photo.RGBAAt(comparison+x, y)
+								delta := absPhotoDelta(int(p.R)-int(q.R)) + absPhotoDelta(int(p.G)-int(q.G)) + absPhotoDelta(int(p.B)-int(q.B))
+								if delta >= 48 {
+									diff++
+								}
+							}
+						}
+						if diff < max(8, dip/2) {
+							t.Fatalf("Photo Exit is not visually distinct from its neighbor: %d strongly different pixels", diff)
+						}
+					}
+					hc := panel(photographicIconPack, true, dip).Image()
+					hcStandard := panel("", true, dip).Image()
+					if !bytes.Equal(hc.Pix, hcStandard.Pix) {
+						t.Fatal("Photo High Contrast did not paint the exact standard icons")
+					}
+					tiny := panel(photographicIconPack, false, 10).Image()
+					tinyStandard := panel("", false, 10).Image()
+					if !bytes.Equal(tiny.Pix, tinyStandard.Pix) {
+						t.Fatal("Photo at a physically tiny size did not paint the exact standard icons")
+					}
+					saveTestFrame(t, photoPanel, "photographic-exit-fullscreen-"+name+".png")
+				})
+			}
+		}
+	}
+}
+
+func TestPhotoExitFullScreenRealVideoControlENAR(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.Language = lang
+			a.settings.MVFill = true // Returning from full screen leaves this preference alone.
+			a.pl.Cue([]spotify.Track{{ID: "photo-exit-fixture", Name: "Fixture", Duration: 190000}})
+			// A headless empty WebView follows the established local fixture route.
+			// There is no media URL, external browser or playback in this test.
+			a.pl.ShowVideo(&mygo.WebView{})
+			a.nowPlaying, a.mvMode, a.mvFrom = true, mvFullScreen, mvTheater
+			view := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{
+				Dark: true, Preferences: ui.Preferences{ReduceMotion: true},
+			})
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			view.Frame()
+			view.Advance(time.Second)
+			view.Frame()
+			label := l10n.T("Exit full screen")
+			before, ok := view.AccessByRole(ui.RoleButton, label)
+			if !ok || before.Bounds.W <= 0 || before.Bounds.H <= 0 || before.Disabled {
+				t.Fatalf("missing accessible Exit full screen: %+v", before)
+			}
+			standard := view.Image()
+			baseline := image.NewRGBA(standard.Bounds())
+			copy(baseline.Pix, standard.Pix)
+			a.settings.IconPack = photographicIconPack
+			view.Frame()
+			view.Frame()
+			after, ok := view.AccessByRole(ui.RoleButton, label)
+			if !ok || after.Bounds != before.Bounds || after.Disabled {
+				t.Fatalf("Photo moved or lost Exit full screen: %+v vs %+v", after, before)
+			}
+			b := before.Bounds
+			box := image.Rect(int(b.X), int(b.Y), int(b.X+b.W), int(b.Y+b.H)).Intersect(baseline.Bounds())
+			if changed := iconRouteChangedPixels(baseline, view.Image(), box); changed < 8 {
+				t.Fatalf("the actual video control did not paint its Photo Exit: %d changed pixels", changed)
+			}
+			saveTestFrame(t, view, "photographic-exit-video-theme-"+lang+".png")
+			click(t, view, label)
+			if a.mvMode != mvTheater || !a.nowPlaying || a.pl.Playing() {
+				t.Fatalf("Photo Exit changed the actual action: mode=%d, now playing=%v, audio on=%v",
+					a.mvMode, a.nowPlaying, a.pl.Playing())
+			}
 		})
 	}
 }

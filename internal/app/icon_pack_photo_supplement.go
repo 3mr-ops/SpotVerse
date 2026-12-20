@@ -45,6 +45,9 @@ var photoVisualizerPNG []byte
 //go:embed photographic_controls_atlas.png
 var photoControlsPNG []byte
 
+//go:embed photo-exit-fullscreen-graphite.png
+var photoExitFullScreenPNG []byte
+
 // Order is the row-major order of the verified cutouts in each sheet.
 // Unused cells in the last row are deliberately absent from the ID list.
 var photoSupplementSpecs = [...]photoSupplementSpec{
@@ -94,6 +97,9 @@ var photoSupplementSpecs = [...]photoSupplementSpec{
 			iconIDInfoSettings, iconIDKeyboardSettings, iconIDTrackMoment, iconIDPlayingIndicator, iconIDResizeGrip,
 			iconIDReorderGrip,
 		},
+	},
+	{png: photoExitFullScreenPNG, columns: 1, rows: 1, maxBytes: 4 << 10,
+		ids: []IconID{iconIDExitFullScreen},
 	},
 }
 

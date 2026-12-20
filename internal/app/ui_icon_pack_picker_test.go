@@ -28,12 +28,12 @@ func TestIconPackPickerKeepsOptionsAndPlainNamesENAR(t *testing.T) {
 				}
 				names[option.label] = true
 			}
-			for _, label := range []string{"Mechanical", "Dotted", "Photo (preview)", "Some icons use the standard style."} {
+			for _, label := range []string{"Mechanical", "Dotted", "Photo"} {
 				if lang == "ar" && l10n.T(label) == label {
 					t.Errorf("missing Arabic translation for %q", label)
 				}
 			}
-			if !names[l10n.T("Mechanical")] || !names[l10n.T("Dotted")] || !names[l10n.T("Photo (preview)")] {
+			if !names[l10n.T("Mechanical")] || !names[l10n.T("Dotted")] || !names[l10n.T("Photo")] || names[l10n.T("Photo (preview)")] {
 				t.Fatalf("plain labels missing: %v", options)
 			}
 			s.AppTheme = dotMatrixTheme
@@ -56,11 +56,11 @@ func TestIconPackPickerKeepsOptionsAndPlainNamesENAR(t *testing.T) {
 			v.Frame()
 			v.Frame()
 			note := l10n.T("Some icons use the standard style.")
-			if !v.HasText(note) || a.settings.IconPack != photographicIconPack {
-				t.Fatal("opening saved Photo did not show its honest disclosure")
+			if v.HasText(note) || a.settings.IconPack != photographicIconPack {
+				t.Fatal("complete saved Photo did not use its regular picker option")
 			}
 			for _, fixture := range []struct{ id, label string }{
-				{"instrument", "Mechanical"}, {pinpointIconPack, "Dotted"}, {"", "Theme icons"},
+				{"instrument", "Mechanical"}, {pinpointIconPack, "Dotted"}, {"", "Theme icons"}, {photographicIconPack, "Photo"},
 			} {
 				menu, ok := v.AccessByRole(ui.RolePopUpButton, l10n.T("Icon pack"))
 				if !ok || menu.Bounds.W < 50 || menu.Bounds.H < 20 {

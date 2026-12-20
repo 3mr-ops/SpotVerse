@@ -68,13 +68,13 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 			const gap, cell, w, h = 2, 25, 9 * 25, 115
 			const extraTop = 30 + gap + 52 + gap
 			pack, contrast := photographicIconPack, false
-			converted, supplemental, bypassed := 0, 0, 0
+			converted, supplemental := 0, 0
 			makePanel := func() *ui.Tester {
 				return ui.NewTesterWith(func(c *ui.Context) {
 					theme := *host
 					theme.IconPack = pack
 					c.SetTheme(&theme)
-					converted, supplemental, bypassed = 0, 0, 0
+					converted, supplemental = 0, 0
 					ui.Column(c).Size(w, h).Background(bg).Gap(gap).Children(func() {
 						ui.Row(c).Direction(ui.LeftToRight).Width(w).Height(30).AlignItems(ui.Center).Children(func() {
 							for n, mark := range marks {
@@ -95,8 +95,6 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 							for n, mark := range extraMarks {
 								if photographicIcon(c, mark) != nil {
 									supplemental++
-								} else if mark == iconExitFullScreen {
-									bypassed++
 								}
 								ui.Box(c.Key(n)).Size(cell, 26).Center().Children(func() {
 									identityIconAt(c, mark, 17).TextColor(ink)
@@ -109,8 +107,8 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 				})
 			}
 			panel := makePanel()
-			if converted != len(marks) || supplemental != 3 || bypassed != 1 {
-				t.Fatalf("wrong Photo cell or Exit fallback selection: %d originals, %d supplements, %d bypasses", converted, supplemental, bypassed)
+			if converted != len(marks) || supplemental != len(extraMarks) {
+				t.Fatalf("wrong Photo cell selection: %d originals, %d supplements", converted, supplemental)
 			}
 			photo := panel.Image()
 			photographed := bytes.Clone(photo.Pix)
@@ -120,17 +118,14 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 			for i, mark := range extraMarks {
 				rect := image.Rect(i*cell, extraTop, (i+1)*cell, extraTop+26)
 				changed := iconRouteChangedPixels(photo, standard, rect)
-				if mark == iconExitFullScreen && changed != 0 {
-					t.Fatalf("Exit Full Screen should use the unchanged standard pixels: %d changed", changed)
-				}
-				if mark != iconExitFullScreen && changed < 4 {
+				if changed < 4 {
 					id, _ := iconIDForSVG(mark)
 					t.Fatalf("%s did not get visibly different Photo pixels: %d changed", id, changed)
 				}
 			}
 			pack, contrast = photographicIconPack, true
 			hc := makePanel()
-			if converted != 0 || supplemental != 0 || bypassed != 1 || bytes.Equal(photographed, hc.Image().Pix) {
+			if converted != 0 || supplemental != 0 || bytes.Equal(photographed, hc.Image().Pix) {
 				t.Fatal("High Contrast did not return to native contrast icons")
 			}
 			fallback := bytes.Clone(hc.Image().Pix)
@@ -183,7 +178,7 @@ func TestPhotographicAppearancePreservesNativeTransport(t *testing.T) {
 				}
 			}
 			open()
-			click(t, v, l10n.T("Photo (preview)"))
+			click(t, v, l10n.T("Photo"))
 			if a.settings.IconPack != photographicIconPack || a.settings.AppTheme != "" {
 				t.Fatal("Appearance didn't preserve the chosen app theme")
 			}
