@@ -641,7 +641,16 @@ func (a *app) playerBar(c *ui.Context) {
 		})
 
 		// Controls over the progress.
-		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
+		const seekOverlap = 4
+		seekTop := float32(-seekOverlap)
+		transport := ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch)
+		if pixelDock && compact {
+			// Compact Pixel keys have visible edges. Drop the rail overlap,
+			// and offset the extra height so the keys stay centered in place.
+			seekTop = 0
+			transport.MarginTop(seekOverlap)
+		}
+		transport.Children(func() {
 			a.transportRow(c, p.text, p.muted, p.accent, 18, materialDock, pixelDock)
 			labelInk, rail := p.faint, p.press
 			if materialDock {
@@ -649,7 +658,7 @@ func (a *app) playerBar(c *ui.Context) {
 			} else if pixelDock {
 				labelInk, rail = p.muted, p.hairline
 			}
-			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
+			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).MarginTop(seekTop).Children(func() {
 				elapsed := ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34).TextAlign(ui.End)
 				if pixelDock {
 					pixelCounter(c, elapsed)

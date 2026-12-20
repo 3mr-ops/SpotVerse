@@ -50,6 +50,7 @@ func TestCarbonPixelDockProof(t *testing.T) {
 					a := newDockProofApp(lang, rtl)
 					a.settings.AppTheme = carbonThemeID
 					v := dockProofTester(a, screen.w, screen.h, rtl)
+					var carbonPlay ui.Rect
 					for _, theme := range []struct{ id, stem string }{
 						{carbonThemeID, "carbon"},
 						{pixelAppThemeID, "pixel"},
@@ -68,9 +69,31 @@ func TestCarbonPixelDockProof(t *testing.T) {
 						if screen.name == "roomy" && cover.Empty() {
 							t.Errorf("%s roomy frame did not render the cached diagnostic cover", theme.stem)
 						}
+						if screen.name == "tight" && !cover.Empty() {
+							t.Errorf("%s changed compact cover visibility: %v", theme.stem, cover)
+						}
+						var play, seek ui.Rect
 						for _, name := range []string{"Open Now Playing", "Like", "Previous", "Play/Pause", "Next", "Playback position", "Volume"} {
 							box := themeGeometryBounds(t, v, screen, l10n.T(name))
 							t.Logf("%s %q %+v", theme.stem, name, box)
+							switch name {
+							case "Play/Pause":
+								play = box
+							case "Playback position":
+								seek = box
+							}
+						}
+						if theme.id == carbonThemeID {
+							carbonPlay = play
+						} else if screen.name == "tight" {
+							// drawSeek paints a 4-DIP idle line centered in its real slider hitbox.
+							gapPixels := (seek.Y + (seek.H-4)/2 - play.Y - play.H) * scale
+							dx := play.X + play.W/2 - carbonPlay.X - carbonPlay.W/2
+							dy := play.Y + play.H/2 - carbonPlay.Y - carbonPlay.H/2
+							t.Logf("%s compact idle rail gap=%.2f physical px, play center delta=(%.2f,%.2f) DIP", theme.stem, gapPixels, dx, dy)
+							if gapPixels < 5 || dx < -.25 || dx > .25 || dy < -1 || dy > 1 {
+								t.Errorf("compact Pixel keys need rail clearance without drifting from the paired center")
+							}
 						}
 						if a.pl.Playing() || a.pl.Current() == nil || a.pl.Current().Name != themeGeometryTitle || len(a.art.busy) != 0 {
 							t.Fatalf("%s changed the fixture track/playback or requested artwork", theme.stem)
