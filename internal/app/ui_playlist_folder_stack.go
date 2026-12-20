@@ -10,9 +10,9 @@ import (
 	"vinyl/internal/spotify"
 )
 
-const folderGalleryGap = 18
-const folderGalleryMinimum = 182
-const folderGalleryMaximum = 268
+const folderGalleryGap = 16
+const folderGalleryMinimum = 184
+const folderGalleryMaximum = 236
 
 // Full-size sleeves should not collapse into the same six-column grid
 // as generic library cards. Leave the last short row at the leading edge.
@@ -22,7 +22,7 @@ func (a *app) playlistFolderGallery(c *ui.Context, folders []playlistFolder, kno
 		w -= a.sidebarSize()
 	}
 	w = max(0, w-2*pagePad)
-	columns := max(1, min(4, int((w+folderGalleryGap)/(folderGalleryMinimum+folderGalleryGap))))
+	columns := max(1, min(len(folders), 4, int((w+folderGalleryGap)/(folderGalleryMinimum+folderGalleryGap))))
 	galleryWidth := min(w, float32(columns*folderGalleryMaximum+(columns-1)*folderGalleryGap))
 	ui.Grid(c.Key("folder-cards")).Width(galleryWidth).MaxWidthPercent(100).AlignSelf(ui.Start).Columns(columns).
 		Gap(folderGalleryGap).AlignItems(ui.Start).Children(func() {
@@ -35,13 +35,13 @@ func (a *app) playlistFolderGallery(c *ui.Context, folders []playlistFolder, kno
 func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist) {
 	card := ui.ButtonBase(c).FillWidth().Column().FocusRing(true).Label(f.Name).Direction(c.Direction()).
 		Description(fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).Justify(ui.Start).AlignItems(ui.Stretch).
-		MinWidth(0).Gap(9).Radius(14).Tooltip(f.Name)
+		MinWidth(0).Gap(8).Radius(14).Tooltip(f.Name)
 	if a.folders.returnCard == f.ID {
 		card.Focus(ui.FocusOptions{})
 		a.folders.returnCard = 0
 	}
-	top, bottom := ui.Hex("#39393d").Alpha(.86), ui.Hex("#26262a").Alpha(.96)
-	edge := white.Alpha(.16)
+	top, bottom := ui.Hex("#333438").Alpha(.83), ui.Hex("#262629").Alpha(.90)
+	edge := white.Alpha(.15)
 	high := c.Preferences().HighContrast
 	if high {
 		top, bottom, edge = ui.Hex("#232326"), ui.Hex("#232326"), white.Alpha(.80)
@@ -56,26 +56,30 @@ func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[stri
 	card.Children(func() {
 		covers, n := a.folderGalleryImages(f, known)
 		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(15).Clip().
-			Gradient(top, bottom, 160).Border(1, edge).PassThrough().AccessHidden(true)
+			Gradient(top, bottom, 173).Border(1, edge).PassThrough().AccessHidden(true)
+		if !high && a.settings.GlassIntensity > 0 {
+			// Use the real window backdrop glass, not a second, animated
+			// imitation. The thin top glaze catches light without tinting art.
+			glass := a.liquidGlass(ui.Hex("#363941"))
+			glass.Tint = ui.Hex("#303139").Alpha(.41)
+			bed.Material(glass).Gradient(top.Alpha(.33), bottom.Alpha(.58), 173)
+		}
 		if n == 0 {
 			bed.Center().Children(func() {
-				ui.Box(c.Key("empty-sleeve")).Size(66, 66).Center().Radius(11).
-					Background(white.Alpha(.055)).Border(1, white.Alpha(.11)).Children(func() {
-					ink := white.Alpha(.49)
-					if high {
-						ink = white
-					}
-					mark := folderIcon
-					if len(f.Playlists) > 0 {
-						mark = iconCoverMode
-					}
-					ui.Icon(c, mark).Size(30, 30).TextColor(ink)
-				})
+				ink := white.Alpha(.36)
+				if high {
+					ink = white
+				}
+				mark := folderIcon
+				if len(f.Playlists) > 0 {
+					mark = iconCoverMode
+				}
+				ui.Icon(c, mark).Size(29, 29).TextColor(ink)
 			})
 		} else {
 			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high) })
 		}
-		metadataText(c.Key("name"), f.Name).FontSize(15).FontWeight(560).SingleLine().MinWidth(0).
+		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
 			TextColor(a.pal.text).AccessHidden(true)
 	})
 	if card.Clicked() {
@@ -117,27 +121,24 @@ func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n
 		{.132, .243, .543, -9},
 		{.320, .203, .543, 9},
 	}
+	// The artwork is flat paper: a diffuse cast under the whole stack,
+	// with no per-cover rim, dark extrusion, or raised border.
+	x0, y0 := r.X+(r.W-side)*.5, r.Y+(r.H-side)*.5
+	if !high {
+		shadow := ui.Rect{X: x0 + side*.23, Y: y0 + side*.28, W: side * .54, H: side * .46}
+		p.Shadow(shadow, side*.063, 0, side*.047, side*.078, 0, ui.Hex("#08090b").Alpha(.44))
+	}
 	for i := n - 1; i >= 0; i-- {
 		a := poses[i]
 		if rtl {
 			a.x = 1 - a.x - a.scale
 			a.angle = -a.angle
 		}
-		x0, y0 := r.X+(r.W-side)*.5, r.Y+(r.H-side)*.5
 		dst := ui.Rect{X: x0 + side*a.x, Y: y0 + side*a.y, W: side * a.scale, H: side * a.scale}
 		corner := max(3, side*.018)
 		cx, cy := dst.X+dst.W/2, dst.Y+dst.H/2
 		p.Transform(ui.Rotation(a.angle), cx, cy, func() {
-			if !high {
-				p.Shadow(dst, corner, 0, side*.018, side*.035, 0, ui.Hex("#000000").Alpha(.45))
-			}
-			p.Fill(dst, ui.Hex("#242428"), corner)
 			p.Clip(dst, corner, func() { p.Image(covers[i], dst, ui.Cover) })
-			stroke := white.Alpha(.11)
-			if high {
-				stroke = white.Alpha(.9)
-			}
-			p.Stroke(dst, stroke, corner, 1)
 		})
 	}
 }

@@ -14,15 +14,15 @@ import (
 var folderIcon = strokeIcon("<path d='M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>")
 
 type playlistFolderView struct {
-	account, path       string
-	store               playlistFolderStore
-	loadFailed, loaded  bool
-	current, pickerPage int
-	returnCard          int
-	name, rename, query string
-	notice              string
-	editing, removing   bool
-	picker              bool
+	account, path                 string
+	store                         playlistFolderStore
+	loadFailed, loaded            bool
+	current, pickerPage           int
+	returnCard                    int
+	name, rename, query           string
+	notice                        string
+	editing, removing             bool
+	picker, creating, createFocus bool
 }
 
 func folderInputDirection(c *ui.Context, text string) ui.Direction {
@@ -154,20 +154,42 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 				return
 			}
 		}
-		a.heading(c, l10n.T("Playlist folders"), "")
-		ui.Text(c, l10n.T("Private to this Spotify account on this device. Spotify playlists are never changed.")).
-			TextColor(p.muted).FontSize(13).Margin(0, 0, 13, 0)
-		ui.Row(c.Key("create-row")).Wrap().AlignItems(ui.Center).FillWidth().Gap(8).Margin(0, 0, 13, 0).Children(func() {
-			label := l10n.T("Folder name")
-			in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(label).Width(230).
-				Direction(folderInputDirection(c, v.name)).MaxLength(folderNameLimit)
-			name := strings.TrimSpace(v.name)
-			btn := motionPrimaryButton(c.Key("create"), l10n.T("Create folder")).Disabled(!validFolderName(name))
-			if (in.Submitted() || btn.Clicked()) && validFolderName(name) &&
-				a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.makeFolder(name) }) {
-				v.name = ""
+		showCreate := v.creating || len(v.store.Folders) == 0
+		ui.Row(c.Key("folder-gallery-heading")).FillWidth().Wrap().Gap(9).AlignItems(ui.Center).Margin(0, 0, 7, 0).Children(func() {
+			p.identityHeading(c, ui.Text(c, l10n.T("Playlist folders")).LetterSpacing(-0.6), 30, 700).Grow(1).MinWidth(0)
+			if !showCreate {
+				create := motionButton(c.Key("open-create"), l10n.T("Create folder"))
+				if v.createFocus {
+					create.Focus(ui.FocusOptions{})
+					v.createFocus = false
+				}
+				if create.Clicked() {
+					v.creating = true
+				}
 			}
 		})
+		ui.Text(c, l10n.T("Private to this Spotify account on this device. Spotify playlists are never changed.")).
+			TextColor(p.muted).FontSize(12).Margin(0, 0, 14, 0)
+		if showCreate {
+			ui.Row(c.Key("create-row")).Wrap().AlignItems(ui.Center).FillWidth().Gap(8).Margin(0, 0, 13, 0).Children(func() {
+				label := l10n.T("Folder name")
+				in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(label).Width(230).
+					Direction(folderInputDirection(c, v.name)).MaxLength(folderNameLimit)
+				if v.creating {
+					in.AutoFocus()
+				}
+				name := strings.TrimSpace(v.name)
+				btn := motionPrimaryButton(c.Key("create"), l10n.T("Create folder")).Disabled(!validFolderName(name))
+				if (in.Submitted() || btn.Clicked()) && validFolderName(name) &&
+					a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.makeFolder(name) }) {
+					v.name, v.creating = "", false
+					v.returnCard = v.store.Folders[len(v.store.Folders)-1].ID
+				}
+				if len(v.store.Folders) > 0 && (motionButton(c.Key("cancel-create"), l10n.T("Cancel")).Clicked() || in.Shortcut(0, ui.KeyEscape)) {
+					v.name, v.creating, v.createFocus = "", false, true
+				}
+			})
+		}
 		a.folderNotice(c)
 		if len(v.store.Folders) == 0 {
 			ui.Text(c, l10n.T("No folders yet.")).TextColor(p.muted).FontSize(13)
@@ -217,7 +239,8 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 		a.selectPlaylistFolder(0)
 		return
 	}
-	metadataText(c.Key("folder-title"), f.Name).FontSize(29).FontWeight(730).Margin(0, 0, 14, 0)
+	metadataText(c.Key("folder-title"), f.Name).FontSize(29).FontWeight(730).Margin(0, 0, 3, 0)
+	ui.Text(c.Key("folder-detail-count"), fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).FontSize(12).TextColor(p.muted).Margin(0, 0, 14, 0)
 	a.folderNotice(c)
 	ui.Row(c.Key("folder-actions")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
 		if v.editing {
