@@ -72,6 +72,12 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 					w, h := float32(dims[0]), float32(dims[1])
 					a, out := materialExpandedFixture(rtl)
 					v := materialExpandedTester(a, dims[0], dims[1], rtl, true)
+					high := rtl && dims[0] == mainWindowMinWidth
+					if high {
+						v.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true})
+						v.SetScale(1.5)
+						v.Frame()
+					}
 					start := a.route
 					name := a.pl.Current().Name
 					lines, ok := a.pl.Lyrics()
@@ -108,13 +114,21 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 					next := access(l10n.T("Next"), ui.RoleButton).Bounds
 					close := access(l10n.T("Close Now Playing"), ui.RoleButton).Bounds
 					full := access(l10n.T("Full screen"), ui.RoleButton).Bounds
-					if cover.Y < h*.38 || cover.W != cover.H || cover.Y+cover.H > seek.Y+1 ||
+					if cover.Y < h*.38 || cover.W < cover.H-.5 || cover.W > cover.H+.5 || cover.Y+cover.H > seek.Y+1 ||
 						title.Y+title.H > seek.Y+1 || seek.W < w*.76 || seek.Y+seek.H > play.Y+1 ||
 						volume.Y < seek.Y+seek.H || prev.X+prev.W > play.X || play.X+play.W > next.X ||
 						(!rtl && (cover.X+cover.W > title.X+1 || full.X+full.W > w-142)) ||
 						(rtl && (title.X+title.W > cover.X+1 || full.X < 142)) || close.Y > 46 {
 						t.Fatalf("unsafe expanded geometry: cover=%+v title=%+v seek=%+v play=%+v volume=%+v close=%+v full=%+v",
 							cover, title, seek, play, volume, close, full)
+					}
+					if high {
+						r1, g1, b1, _ := v.Image().At(2, 100).RGBA()
+						r2, g2, b2, _ := v.Image().At(2, 350).RGBA()
+						if r1 != r2 || g1 != g2 || b1 != b2 || max(r1, g1, b1) > 40*257 {
+							t.Fatal("high contrast brought through the colored background wash")
+						}
+						saveTestFrame(t, v, "material-expanded-cover-ar-high-contrast.png")
 					}
 					saveTestFrame(t, v, fmt.Sprintf("material-expanded-cover-%s-%d.png", lang, dims[0]))
 					label := l10n.T("Lyrics")
@@ -131,13 +145,14 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 					v.Frame()
 					lyricCover := rect(l10n.T("Album cover"))
 					line := rect(active)
-					if a.npPane != paneLyrics || !access(label, ui.RoleButton).Selected ||
+					if a.npPane != paneLyrics || !access(label, ui.RoleToggleButton).Checked ||
 						lyricCover.W > cover.W-26 || line.Y+line.H > lyricCover.Y+1 {
 						t.Fatalf("lyrics did not get their own space above a smaller cover: %+v / %+v", line, lyricCover)
 					}
 					saveTestFrame(t, v, fmt.Sprintf("material-expanded-lyrics-%s-%d.png", lang, dims[0]))
 					click(t, v, l10n.T("Queue"))
-					if a.npPane != paneQueue || v.HasText(active) || !v.HasText("Material queue next") {
+					if a.npPane != paneQueue || !access(l10n.T("Queue"), ui.RoleToggleButton).Checked ||
+						v.HasText(active) || !v.HasText("Material queue next") {
 						t.Fatal("could not switch from lyrics to the real queue")
 					}
 					click(t, v, l10n.T("Queue"))

@@ -192,7 +192,8 @@ func (a *app) materialExpandedControls(c *ui.Context, tr *spotify.Track, tint ui
 			if a.connect != nil {
 				a.nowPlayingConnectButton(c, tint)
 			}
-			if a.materialDockToggle(c.Key("material-sheet-lyrics"), iconLyrics, lyricsName(tr), lyricsOpen).Clicked() {
+			if a.materialDockToggle(c.Key("material-sheet-lyrics"), iconLyrics, lyricsName(tr), lyricsOpen).
+				Role(ui.RoleToggleButton).Clicked() {
 				a.npSongMenuOpen = false
 				if lyricsOpen {
 					a.npPane = paneMaterialCover
@@ -200,7 +201,8 @@ func (a *app) materialExpandedControls(c *ui.Context, tr *spotify.Track, tint ui
 					a.npPane, a.lyricAt = paneLyrics, -2
 				}
 			}
-			if a.materialDockToggle(c.Key("material-sheet-queue"), iconQueue, l10n.T("Queue"), queueOpen).Clicked() {
+			if a.materialDockToggle(c.Key("material-sheet-queue"), iconQueue, l10n.T("Queue"), queueOpen).
+				Role(ui.RoleToggleButton).Clicked() {
 				a.npSongMenuOpen = false
 				if queueOpen {
 					a.npPane = paneMaterialCover
