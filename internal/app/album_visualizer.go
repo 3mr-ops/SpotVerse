@@ -61,8 +61,9 @@ func validVisualizerAlbum(uri string) bool {
 
 func albumVisualizerModeAllowed(mode string) bool {
 	// Vertical Player can resize the native window. A saved album design
-	// must never turn that on/off while changing tracks.
-	return mode != artworkGlowMode && slices.Contains(visualizerModes[:], mode)
+	// must never turn that on/off while changing tracks. Legacy Prism is
+	// hidden from new choices; keep existing stored choices working.
+	return mode == prismMode || mode != artworkGlowMode && slices.Contains(visualizerModes[:], mode)
 }
 
 func readAlbumVisualizers(path string) (map[string]string, error) {

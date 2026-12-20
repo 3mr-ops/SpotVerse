@@ -163,8 +163,8 @@ func TestAlbumVisualizerGalleryUsesCurrentAccountAndAlbum(t *testing.T) {
 			}
 			open()
 			click(t, view, l10n.T("Use for this album"))
-			click(t, view, l10n.T("Prism"))
-			if a.lyricsVisualizerMode() != prismMode || a.settings.LyricsVisualizer != "cassette" {
+			click(t, view, l10n.T("Album sleeve"))
+			if a.lyricsVisualizerMode() != sleeveMode || a.settings.LyricsVisualizer != "cassette" {
 				t.Fatal("album B didn't receive exclusive style")
 			}
 			// Return to a different track on A; restore the chosen style without a write.
@@ -201,13 +201,13 @@ func TestAlbumVisualizerGalleryUsesCurrentAccountAndAlbum(t *testing.T) {
 				t.Fatal("reset failed to restore global")
 			}
 			file, err = readAlbumVisualizers(path(first))
-			if err != nil || len(file) != 1 || file[albumFixtureB] != prismMode {
+			if err != nil || len(file) != 1 || file[albumFixtureB] != sleeveMode {
 				t.Fatal("reset removed another album's style")
 			}
 			a.pl.Cue([]spotify.Track{other})
 			a.art.original = art
 			view.Frame()
-			if a.visualizerOpen || a.lyricsVisualizerMode() != prismMode {
+			if a.visualizerOpen || a.lyricsVisualizerMode() != sleeveMode {
 				t.Fatal("album change left stale menu or lost B's style")
 			}
 			// A pre-existing global Vertical Player stays a native window setting.

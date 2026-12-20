@@ -17,6 +17,7 @@ func TestPrismPreservesNowPlayingLayout(t *testing.T) {
 			rtl := lang == "ar"
 			a := portraitTestApp(rtl)
 			a.npPane = paneLyrics
+			a.settings.LyricsVisualizer = prismMode
 			a.settings.Fog = false
 			a.settings.GlassIntensity = 0
 			a.settings.LyricsTheme = "dark"
@@ -41,9 +42,10 @@ func TestPrismPreservesNowPlayingLayout(t *testing.T) {
 				t.Fatal(err)
 			}
 			view.Advance(time.Second)
-			if err := view.Click(l10n.T("Prism")); err != nil {
-				t.Fatal(err)
+			if view.HasText(l10n.T("Prism")) {
+				t.Fatal("legacy Prism is still offered as a new choice")
 			}
+			view.Key(0, ui.KeyEscape)
 			view.Advance(time.Second)
 			if a.settings.LyricsVisualizer != prismMode || a.portraitShowing || original == nil || a.npArt != original {
 				t.Fatal("prism selection lost the artwork or wide layout")
