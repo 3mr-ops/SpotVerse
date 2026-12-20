@@ -47,6 +47,34 @@ func TestThemeColorsPreserveDefaultsAndContrast(t *testing.T) {
 		})
 	}
 }
+func TestThemeColorsPreserveSurfaceIdentity(t *testing.T) {
+	a := newTestApp()
+	stock := a.themePalette(liquidGlassThemeID, true)
+	if !stock.liquidGlassSelected() || stock.identity.instrument {
+		t.Fatal("stock theme did not select the Liquid Glass surface")
+	}
+	a.setThemeColorSet(liquidGlassThemeID, themeColorSet{Primary: "#F4D6BA", Secondary: "#5A3388"})
+	custom := a.themePalette(liquidGlassThemeID, true)
+	if custom.identity == stock.identity || custom.sidebar == stock.sidebar {
+		t.Fatal("Liquid Glass did not receive customized colors")
+	}
+	if !custom.liquidGlassSelected() || custom.identity.instrument {
+		t.Fatal("customizing colors changed the selected Liquid Glass surface")
+	}
+	a.setThemeColorSet(liquidGlassThemeID, themeColorSet{})
+	if fallback := a.themePalette(liquidGlassThemeID, true); fallback != stock || !fallback.liquidGlassSelected() {
+		t.Fatal("reset did not recover exact Liquid Glass defaults")
+	}
+	a.setThemeColorSet("dot-matrix", themeColorSet{Primary: "#F4D6BA", Secondary: "#5A3388"})
+	matrix := a.themePalette("dot-matrix", true)
+	if matrix.identity == nil || !matrix.identity.instrument || matrix.liquidGlassSelected() {
+		t.Fatal("custom Dot Matrix did not retain its separate surface")
+	}
+	if normal := a.themePalette("", true); normal.liquidGlassSelected() {
+		t.Fatal("the default theme incorrectly selected Liquid Glass")
+	}
+}
+
 func TestThemeColorsSignalBothRolesAndLegacyIsolation(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()

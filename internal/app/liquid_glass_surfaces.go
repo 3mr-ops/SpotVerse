@@ -17,11 +17,11 @@ var liquidGlassTheme = appColorTheme{
 var liquidGlassIdentity = surfaceIdentity{
 	raised: ui.Hex("#20364C"), selected: ui.Hex("#B4EDFC"), onSelected: ui.Hex("#0A2538"),
 	variant: ui.Hex("#BECDDD"), outline: ui.Hex("#405A73"), nowPlaying: ui.Hex("#0B1527"),
-	controlRadius: 16, panelRadius: 25, navRadius: 18, cardRadius: 20, chipRadius: 11, artRadius: 13, spacing: 6,
+	controlRadius: 16, panelRadius: 25, navRadius: 18, cardRadius: 20, chipRadius: 11, artRadius: 13, spacing: 6, liquidGlass: true,
 	enter: ui.Animation{Duration: 210 * time.Millisecond, Ease: ui.CubicBezier(.17, .7, .21, 1)},
 }
 
-func (p palette) liquidGlassSelected() bool { return p.identity == &liquidGlassIdentity }
+func (p palette) liquidGlassSelected() bool { return p.identity != nil && p.identity.liquidGlass }
 
 type liquidRole uint8
 

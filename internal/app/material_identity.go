@@ -12,7 +12,7 @@ type surfaceIdentity struct {
 	raised, selected, onSelected, variant, outline, nowPlaying                        ui.Color
 	controlRadius, panelRadius, navRadius, cardRadius, chipRadius, artRadius, spacing float32
 	enter                                                                             ui.Animation
-	editorial, poster, instrument                                                     bool
+	editorial, poster, instrument, liquidGlass                                        bool
 }
 
 var materialEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, 0, 1)}
