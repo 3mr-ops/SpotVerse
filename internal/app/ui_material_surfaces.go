@@ -99,17 +99,17 @@ func (a *app) materialSettingsSheet(c *ui.Context, e ui.Element) {
 	a.materialContainer(c, e, a.materialTone(materialContainerHigh), 24).Clip()
 }
 
-// The lead and the grid consume the exact same shortcut list in its
-// established order, with the same cover tier and one existing size grip.
-// The layout neither defines the order of Home sections nor adds one.
+// The lead and grid share the same collection list. One explicit Library
+// open may lead it without changing the order of the other shortcuts,
+// the existing cover tier, size grip, or Home section positions.
 func (a *app) materialHomeStart(c *ui.Context) {
-	items := a.gridItems()
+	items, leadID := a.materialHomeShortcutItems()
 	if len(items) == 0 {
 		return
 	}
 	p := a.pal
 	if p.identity == nil {
-		a.shortcutGridItems(c, items, a.shortcutColumns(c))
+		a.shortcutGridWithLead(c, items, a.shortcutColumns(c), leadID)
 		return
 	}
 	w, _ := c.Size()
@@ -119,15 +119,14 @@ func (a *app) materialHomeStart(c *ui.Context) {
 		ui.Text(c, l10n.T("Your shortcuts")).FontSize(24).FontWeight(750).TextColor(p.text).
 			MinWidth(0).Role(ui.RoleHeading).Level(2)
 		if available < 770 || len(items) < 4 {
-			a.shortcutGridItems(c, items, a.shortcutColumns(c))
+			a.shortcutGridWithLead(c, items, a.shortcutColumns(c), leadID)
 			return
 		}
 		const columns, gap = 2, 8
 		rest := items[1:]
 		rows := (len(rest) + columns - 1) / columns
 		height := a.homeShortcutHeight()
-		resume, hasResume := a.homeResumeItem()
-		resuming := func(i *spotify.HomeItem) bool { return hasResume && i.ID() == resume.ID() }
+		resuming := func(i *spotify.HomeItem) bool { return i.ID() == leadID }
 		ui.Row(c.Key("material-shortcut-composition")).FillWidth().Gap(11).AlignItems(ui.Stretch).Children(func() {
 			a.materialLeadShortcut(c.Key(items[0].ID()), &items[0], min(343, available*.34),
 				height*float32(rows)+gap*float32(rows-1), resuming(&items[0]))

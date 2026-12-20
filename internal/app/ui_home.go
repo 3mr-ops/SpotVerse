@@ -421,15 +421,19 @@ func (a *app) shortcutGrid(c *ui.Context) {
 }
 
 func (a *app) shortcutGridItems(c *ui.Context, items []spotify.HomeItem, columns int) {
+	resume, _ := a.homeResumeItem()
+	a.shortcutGridWithLead(c, items, columns, resume.ID())
+}
+
+func (a *app) shortcutGridWithLead(c *ui.Context, items []spotify.HomeItem, columns int, leadID string) {
 	if len(items) == 0 {
 		return
 	}
 	var tint ui.Color
 	height := a.homeShortcutHeight()
-	resume, hasResume := a.homeResumeItem()
 	ui.Grid(c).Columns(columns).Gap(8).Children(func() {
 		for i := range items {
-			if t, hovered := a.homeShortcutTile(c.Key(items[i].ID()), &items[i], height, hasResume && items[i].ID() == resume.ID()); hovered || i == 0 && tint == (ui.Color{}) {
+			if t, hovered := a.homeShortcutTile(c.Key(items[i].ID()), &items[i], height, items[i].ID() == leadID); hovered || i == 0 && tint == (ui.Color{}) {
 				tint = cmp.Or(t, tint)
 			}
 		}

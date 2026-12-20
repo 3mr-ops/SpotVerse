@@ -349,6 +349,7 @@ func (a *app) signedIn(prof *spotify.Profile) {
 		prof.Email = a.profile.Email
 	}
 	a.accountGen++
+	a.materialLibraryLead = materialLibraryLeadState{}
 	a.mineGen++
 	a.mineLoading, a.mineAgain = false, false
 	a.mineChecked = time.Time{}
@@ -765,7 +766,7 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 		}, a.frostedContextMenu())
 	}
 	if b.Clicked() {
-		a.open(route{page: pagePlaylist, playlist: pl.ID})
+		a.openLibraryPlaylist(pl.ID)
 	}
 }
 

@@ -945,10 +945,13 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 	}
 	a.loadingPl[id] = true
 	delete(a.plErr, id)
-	asked := time.Now()
+	asked, account := time.Now(), a.accountGen
 	go func() {
 		pl, err := spotify.PlaylistDetail(id)
-		a.post(func() { a.receivePlaylist(id, pl, err, thenPlay, asked) })
+		a.post(func() {
+			a.receivePlaylist(id, pl, err, thenPlay, asked)
+			a.finishMaterialLibraryOpen(account, id, pl, err)
+		})
 	}()
 }
 

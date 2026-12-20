@@ -274,6 +274,7 @@ type app struct {
 	taskbarTab            int
 	taskbarSettingsGroup  string
 	materialLibraryOpen   bool
+	materialLibraryLead   materialLibraryLeadState
 	sidebarViewport       float32
 	sidebarWidthRendered  float32
 	sidebarWidthFrom      float32
