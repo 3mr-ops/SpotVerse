@@ -14,6 +14,39 @@ import (
 	"vinyl/internal/spotify"
 )
 
+func TestFrostedAppPickerKeepsLegacyIDAndMiniLabel(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.Language, a.settings.AppTheme = lang, "liquid-glass"
+			a.route = route{page: pageSettings}
+			v := ui.NewTester(a.view, 1100, 1000)
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				v.SetDirection(ui.RightToLeft)
+			}
+			settle(v)
+			label, oldLabel := l10n.T("Frosted Glass"), l10n.T("Liquid Glass")
+			if !v.HasText(label) || (lang == "ar" && label == "Frosted Glass") {
+				t.Fatalf("saved theme failed to display its localized Frosted Glass name: %q", label)
+			}
+			click(t, v, label)
+			settle(v)
+			if _, ok := v.AccessByRole(ui.RoleOption, label); !ok {
+				t.Fatal("the app picker has no Frosted Glass option")
+			}
+			if _, ok := v.AccessByRole(ui.RoleOption, oldLabel); ok {
+				t.Fatal("the former app theme label is still a second option")
+			}
+			if a.settings.AppTheme != "liquid-glass" || !a.pal.liquidGlassSelected() || miniThemeLabel(liquidGlassTheme) != oldLabel {
+				t.Fatal("renaming the app choice affected a stored ID, rendering, or the Mini picker")
+			}
+		})
+	}
+}
+
 func TestFrostedAppGrainSharesOneBoundedTexture(t *testing.T) {
 	texture := frostedAppGrain()
 	w, h := texture.Size()

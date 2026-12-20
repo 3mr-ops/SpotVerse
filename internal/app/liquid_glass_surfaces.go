@@ -10,7 +10,7 @@ import (
 const liquidGlassThemeID = "liquid-glass"
 
 var liquidGlassTheme = appColorTheme{
-	id: liquidGlassThemeID, name: "Liquid Glass", dark: true,
+	id: liquidGlassThemeID, name: "Frosted Glass", dark: true,
 	bg: "#09111F", sidebar: "#142238", text: "#F3F8FF", accent: "#9CE9FC", onAccent: "#0D263B",
 }
 

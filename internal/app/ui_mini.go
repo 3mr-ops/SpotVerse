@@ -384,13 +384,22 @@ func (a *app) miniQueueView(c *ui.Context, pal palette) {
 	}).Grow(1).Padding(4, 0).Gap(2)
 }
 
+// Only the app shell changed to matte frost. The independent Mini picker
+// keeps its original Liquid Glass name and saved palette ID.
+func miniThemeLabel(option appColorTheme) string {
+	if option.id == liquidGlassThemeID {
+		return l10n.T("Liquid Glass")
+	}
+	return l10n.T(option.name)
+}
+
 func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 	s := &a.settings
 	ui.Scroll(c.Key("mini-options")).Grow(1).Padding(4, 0).Gap(8).Children(func() {
 		standard := l10n.T("Follow app theme")
 		names, chosen := []string{standard}, standard
 		for _, option := range selectableAppThemes {
-			name := l10n.T(option.name)
+			name := miniThemeLabel(option)
 			names = append(names, name)
 			if s.MiniTheme == option.id {
 				chosen = name
@@ -399,7 +408,7 @@ func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 		if ui.Select(c.Key("mini-theme"), &chosen, names).Label(l10n.T("App theme")).FillWidth().Changed() {
 			s.MiniTheme = ""
 			for _, option := range selectableAppThemes {
-				if chosen == l10n.T(option.name) {
+				if chosen == miniThemeLabel(option) {
 					s.MiniTheme = option.id
 				}
 			}
