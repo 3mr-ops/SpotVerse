@@ -195,12 +195,19 @@ func (a *app) cachedFolderCover(url string) *ui.Bitmap {
 	if url == "" || a.art == nil {
 		return nil
 	}
+	// Test the same cached renditions in the same order without creating a
+	// string per lookup. Go borrows each byte slice for the map read; long
+	// URLs can grow this call's scratch space, but nothing is kept afterward.
+	var scratch [256]byte
+	key := scratch[:0]
 	for _, size := range [...]int{640, 600, 480, 400, 320, 256, 240, 192, 160, 128, 120, 96, 64, 48} {
-		key := regularCoverRequest(url, size)
-		for _, suffix := range [...]string{"", "#backdrop"} {
-			if b := bitmap(a.art.art[key+suffix]); b != nil {
-				return b
-			}
+		key = spotify.AppendSizedCoverKey(key[:0], url, size)
+		if b := bitmap(a.art.art[string(key)]); b != nil {
+			return b
+		}
+		key = append(key, "#backdrop"...)
+		if b := bitmap(a.art.art[string(key)]); b != nil {
+			return b
 		}
 	}
 	return nil

@@ -236,16 +236,36 @@ func albumCoverCode(pic string) (int, bool) {
 	}
 	return len(prefix) + len(host) + len("/image/ab67616d"), true
 }
+
+// AppendSizedCoverKey appends the same cache key as Sized to reusable scratch
+// space. This is for lookups only: it doesn't retain the URL or fetch artwork.
+func AppendSizedCoverKey(dst []byte, pic string, n int) []byte {
+	if pic == "" {
+		return dst
+	}
+	head, rendition, tail := cdnSizedParts(pic, n)
+	dst = append(dst, head...)
+	dst = append(dst, rendition...)
+	dst = append(dst, tail...)
+	dst = append(dst, '#')
+	return strconv.AppendInt(dst, int64(n), 10)
+}
+
 func cdnSized(pic string, n int) string {
+	head, rendition, tail := cdnSizedParts(pic, n)
+	return head + rendition + tail
+}
+
+func cdnSizedParts(pic string, n int) (head, rendition, tail string) {
 	if rest, ok := strings.CutPrefix(pic, "https://mosaic.scdn.co/640/"); ok {
-		size := "640"
+		prefix := "https://mosaic.scdn.co/640/"
 		switch {
 		case n <= 60:
-			size = "60"
+			prefix = "https://mosaic.scdn.co/60/"
 		case n <= 300:
-			size = "300"
+			prefix = "https://mosaic.scdn.co/300/"
 		}
-		return "https://mosaic.scdn.co/" + size + "/" + rest
+		return prefix, rest, ""
 	}
 	if i := strings.Index(pic, "/ab676161"); i >= 0 && len(pic) >= i+17 {
 		// An artist's picture: as album art, but its own sizes.
@@ -256,7 +276,7 @@ func cdnSized(pic string, n int) string {
 		case n <= 320:
 			code = "00005174"
 		}
-		return pic[:i+9] + code + pic[i+17:]
+		return pic[:i+9], code, pic[i+17:]
 	}
 	if i, ok := albumCoverCode(pic); ok {
 		code := "0000b273"
@@ -268,9 +288,9 @@ func cdnSized(pic string, n int) string {
 		case n <= 300:
 			code = "00001e02"
 		}
-		return pic[:i] + code + pic[i+8:]
+		return pic[:i], code, pic[i+8:]
 	}
-	return pic
+	return pic, "", ""
 }
 
 func idOf(uri string) string { return uri[strings.LastIndexByte(uri, ':')+1:] }
