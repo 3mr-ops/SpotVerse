@@ -38,9 +38,7 @@ func (a *app) themeColorEditor(c *ui.Context) {
 					ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(650).TextColor(a.pal.text)
 					ui.Text(c, l10n.T(desc)).FontSize(11).TextColor(a.pal.muted).MaxLines(2)
 				})
-				if ui.ColorWell(c.Key("picker"), ch).Label(l10n.T(label)).Changed() {
-					choose()
-				}
+				a.themeColorWell(c, id, key, l10n.T(label), *ch, func(next ui.Color) { *ch = next; choose() })
 			})
 		}
 		add("primary", "Primary color", "Accent, controls, and active states.", &pickPrimary, func() { edit.Primary = paletteHex(pickPrimary); a.setThemeColorSet(id, edit) })
@@ -52,6 +50,7 @@ func (a *app) themeColorEditor(c *ui.Context) {
 			a.setThemeColorSet(id, edit)
 		})
 		if motionButton(c.Key("reset-theme-colors"), l10n.T("Restore theme colors")).Disabled(!inherited && edit == (themeColorSet{})).AlignSelf(ui.Start).Clicked() {
+			a.themeColorPicker.open = false
 			a.setThemeColorSet(id, themeColorSet{})
 		}
 	})

@@ -105,6 +105,9 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			a.setThemeColorSet("signal", themeColorSet{Primary: "#70D7B5", Secondary: "#2257A0"})
 			tt := ui.NewTester(func(c *ui.Context) {
 				a.pal = a.themePalette(a.settings.AppTheme, true)
+				theme := *c.Theme()
+				applyThemePalette(&theme, a.pal)
+				c.SetTheme(&theme)
 				ui.Column(c).Fill().Background(a.pal.bg).Children(func() { a.themeColorEditor(c) })
 			}, 280, 330)
 			if lang == "ar" {
@@ -123,10 +126,11 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			b := well.Bounds
 			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 			tt.Frame()
-			field, ok := tt.AccessByRole(ui.RoleTextField, "")
+			field, ok := tt.AccessByRole(ui.RoleTextField, l10n.T("Enter a six-digit hex color"))
 			if !ok || field.Bounds.H < 16 {
 				t.Fatalf("exact color entry is out of the compact window: %+v", field.Bounds)
 			}
+			saveTestFrame(t, tt, "spotverse-theme-swatch-editor-"+lang+".png")
 			b = field.Bounds
 			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 			tt.Key(ui.Cmd, ui.KeyA)

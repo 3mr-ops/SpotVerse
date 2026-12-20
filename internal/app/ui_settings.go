@@ -411,6 +411,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 					ui.Column(c.Key("theme-options")).Gap(4).AlignItems(ui.End).Children(func() {
 						if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
+							a.themeColorPicker.open = false
 							s.AppTheme = ""
 							for _, theme := range appThemes {
 								if chosen == l10n.T(theme.name) {
@@ -469,6 +470,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 					if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
 						a.settingsColorOpen = !a.settingsColorOpen
+						if !a.settingsColorOpen {
+							a.themeColorPicker.open = false
+						}
 					}
 				})
 				if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(colorsLabel), query)) {

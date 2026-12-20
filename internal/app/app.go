@@ -59,19 +59,20 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	coverPreview    listCoverPreview
-	win             *mygo.Window
-	notch           *notch
-	desk            *desk      // the desktop lyrics, where they can be had
-	tray            *mygo.Tray // the icon in the notification area, where there is one
-	art             *artCache
-	pl              *player.Player
-	pal             palette
-	settingsSection settingsSection
-	settingsGroup   string
-	themeColorMemo  map[string]paletteMemo
-	signalMemoEdit  themeColorSet
-	signalMemo      signalSkin
+	coverPreview     listCoverPreview
+	win              *mygo.Window
+	notch            *notch
+	desk             *desk      // the desktop lyrics, where they can be had
+	tray             *mygo.Tray // the icon in the notification area, where there is one
+	art              *artCache
+	pl               *player.Player
+	pal              palette
+	settingsSection  settingsSection
+	settingsGroup    string
+	themeColorPicker themeColorPickerState
+	themeColorMemo   map[string]paletteMemo
+	signalMemoEdit   themeColorSet
+	signalMemo       signalSkin
 
 	settingsColorOpen        bool
 	settingsThemePreviewOpen bool
