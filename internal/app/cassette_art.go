@@ -239,9 +239,7 @@ func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float
 			angle := float32(0)
 			if animate && !c.Preferences().ReduceMotion {
 				angle = float32(a.pl.Position()%cassetteReelPeriod) * 360 / float32(cassetteReelPeriod)
-				if a.pl.Playing() {
-					c.After(time.Second / 60)
-				}
+				a.scheduleCoverSpin(c)
 			}
 			if art != nil {
 				ui.Box(c.Key("cassette-window-art")).Absolute().Left(width*0.191).Top(height*0.321).

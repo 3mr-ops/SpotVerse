@@ -293,6 +293,17 @@ func recordCenterImage(c *ui.Context, cover *ui.Bitmap, opacity float32) {
 	}
 }
 
+const coverSpinFrame = time.Second / 60
+
+func (a *app) scheduleCoverSpin(c *ui.Context) {
+	// Playing is the requested state. Until a local or mirrored output
+	// supplies a clock, Position is fixed. The playback change that attaches
+	// the output already invalidates the view and restarts the motion.
+	if a.pl.Playing() && a.pl.Ready() {
+		c.After(coverSpinFrame)
+	}
+}
+
 // styledCover keeps the album art and playback interactions in each presentation.
 func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in float32, track bool) {
 	switch style {
@@ -315,12 +326,9 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 			}
 			// Pointer events may redraw the cover faster than the rotation
 			// timer. Keep the disc angle stable between rotation frames.
-			const spinFrame = time.Second / 60
-			position := a.pl.Position().Truncate(spinFrame)
+			position := a.pl.Position().Truncate(coverSpinFrame)
 			angle = 360 * float32(position%period) / float32(period)
-			if a.pl.Playing() {
-				c.After(spinFrame)
-			}
+			a.scheduleCoverSpin(c)
 		}
 		// Cache the label, grooves, and reflections together. Spin and hover
 		// transform the cached disc without rebuilding those layers each frame.
@@ -428,9 +436,7 @@ func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, tr
 			angle := float32(0)
 			if track && !c.Preferences().ReduceMotion {
 				angle = float32(a.pl.Position()%period) * 360 / float32(period)
-				if a.pl.Playing() {
-					c.After(time.Second / 60)
-				}
+				a.scheduleCoverSpin(c)
 			}
 			label := size * 0.286
 			record := size * 2 * platterRadius
