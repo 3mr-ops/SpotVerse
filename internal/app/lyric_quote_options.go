@@ -134,7 +134,7 @@ func (s *lyricQuoteState) chooseTypography(c *ui.Context, p palette) {
 				}
 				font, weight := treatment.face(sample)
 				ui.Text(c.Key("specimen"), sample).Direction(lyricDirection(sample)).TextAlign(ui.Center).
-					FillWidth().SingleLine().Font(font).FontSize(23).FontWeight(weight).TextColor(p.text)
+					FillWidth().SingleLine().Font(font).FontSize(treatment.specimenSize).FontWeight(weight).TextColor(p.text)
 				ui.Text(c.Key("name"), label).FillWidth().MaxLines(2).TextAlign(ui.Center).
 					FontSize(11).FontWeight(620).TextColor(p.text)
 			})

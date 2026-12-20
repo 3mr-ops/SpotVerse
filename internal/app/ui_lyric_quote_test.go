@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/draw"
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
@@ -247,6 +248,46 @@ func TestLyricQuotePaletteAndCredit(t *testing.T) {
 	}
 }
 
+// Optional proof sheet: two languages by three choices, keeping ink and
+// card identity fixed within each row. This never writes unless requested.
+func quoteGrayTile(src image.Image, width int) image.Image {
+	b := src.Bounds()
+	target := image.Rect(0, 0, width, max(1, width*b.Dy()/b.Dx()))
+	out := image.NewGray(target)
+	draw.ApproxBiLinear.Scale(out, target, src, b, draw.Src, nil)
+	return out
+}
+
+func writeQuoteComparison(t *testing.T, dir, name string, cards [2][3]image.Image) {
+	t.Helper()
+	if dir == "" || t.Failed() {
+		return
+	}
+	const gap = 12
+	b := cards[0][0].Bounds()
+	w, h := b.Dx(), b.Dy()
+	out := image.NewGray(image.Rect(0, 0, 3*w+4*gap, 2*h+3*gap))
+	draw.Draw(out, out.Bounds(), image.NewUniform(color.Gray{Y: 24}), image.Point{}, draw.Src)
+	for y, row := range cards {
+		for x, card := range row {
+			offset := image.Pt(gap+x*(w+gap), gap+y*(h+gap))
+			draw.Draw(out, b.Add(offset), card, b.Min, draw.Src)
+		}
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(f, out)
+	closeErr := f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
+}
+
 func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 	art := image.NewRGBA(image.Rect(0, 0, 650, 400))
 	// Contrasting edge bands survive an uncropped, aspect-preserving render.
@@ -266,7 +307,9 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 	if w, h := detached.Size(); w != 432 || h != 265 || detached == cache {
 		t.Fatalf("export did not privately snapshot only the pixels it could use: %dx%d", w, h)
 	}
-	for _, lang := range []string{"en", "ar"} {
+	proofDir := os.Getenv("SPOTVERSE_QUOTE_COMPARISON_FIXTURE")
+	var fullProof [2][3]image.Image
+	for language, lang := range []string{"en", "ar"} {
 		for _, ratio := range []string{"square", "story"} {
 			t.Run(lang+"/"+ratio, func(t *testing.T) {
 				testLanguage(t, lang)
@@ -283,6 +326,7 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 					card.lines[3] = "والضَّوْءُ فوقَ النَّافِذَةِ"
 				}
 				var previous [][]byte
+				var previousHero [4]ui.Rect
 				for mode := range lyricQuoteFonts {
 					card.typeface = mode
 					reader := ui.NewTester(func(c *ui.Context) {
@@ -308,6 +352,9 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
+					if proofDir != "" && ratio == "story" {
+						fullProof[language][mode] = quoteGrayTile(im, 270)
+					}
 					title, ok := reader.Find(card.title)
 					line, lineOK := reader.Find(card.lines[0])
 					artist, artOK := reader.Find(card.artist)
@@ -319,6 +366,26 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 						title.Y+title.H > artist.Y+.5 || artist.Y+artist.H > line.Y || cover.Y+cover.H > line.Y ||
 						(card.story && cover.Y+cover.H > title.Y) || (!card.story && (card.rtl != (cover.X > title.X))) {
 						t.Fatalf("lost, misordered or clipped art/credit: title=%+v artist=%+v cover=%+v line=%+v", title, artist, cover, line)
+					}
+					hero := [4]ui.Rect{cover, title, artist}
+					brand, brandOK := reader.Find(card.watermarkText())
+					if !brandOK || !inside(brand) {
+						t.Fatalf("watermark moved outside %s: %+v", ratio, brand)
+					}
+					hero[3] = brand
+					if mode == 0 {
+						previousHero = hero
+					} else if hero != previousHero {
+						t.Fatalf("changing typography moved cover, title, artist or watermark: %+v != %+v", hero, previousHero)
+					}
+
+					last := line
+					for i, excerpt := range card.lines[1:] {
+						next, found := reader.Find(excerpt)
+						if !found || !inside(next) || next.Y < last.Y+last.H-.5 || next.Y+next.H > brand.Y+.5 {
+							t.Fatalf("excerpt text clipped or changed in mode %d, line %d: %+v / %+v", mode, i+1, last, next)
+						}
+						last = next
 					}
 					at := func(frac float32) color.RGBA {
 						r, g, b, a := im.At(int(3*(cover.X+cover.W*frac)), int(3*(cover.Y+cover.H*.5))).RGBA()
@@ -345,6 +412,7 @@ func TestLyricQuoteArtworkAndTypePNG(t *testing.T) {
 			})
 		}
 	}
+	writeQuoteComparison(t, proofDir, "quote-comparison-full.png", fullProof)
 }
 
 func TestLyricQuoteCacheNeverRequestsArtwork(t *testing.T) {
@@ -371,13 +439,19 @@ func TestLyricQuoteCacheNeverRequestsArtwork(t *testing.T) {
 }
 
 func TestLyricQuoteCompactEditor(t *testing.T) {
-	for _, lang := range []string{"en", "ar"} {
+	proofDir := os.Getenv("SPOTVERSE_QUOTE_COMPARISON_FIXTURE")
+	var compactProof [2][3]image.Image
+	for language, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
 			testLanguage(t, lang)
 			a := portraitTestApp(lang == "ar")
 			a.npPane = paneLyrics
 			a.pl.Current().Artists = []spotify.Artist{{Name: "The Lantern Ensemble"}}
-			a.pl.SetLyrics([]lyrics.Line{{Text: "Test compact verse"}, {Text: "Another line"}, {Text: "Final line"}})
+			excerpt := "A light in the things we leave"
+			if lang == "ar" {
+				excerpt = "ضَوْءٌ فِي مَا تَرَكْنَا · Side B"
+			}
+			a.pl.SetLyrics([]lyrics.Line{{Text: excerpt}, {Text: "Another line"}, {Text: "Final line"}})
 			view := ui.NewTesterWith(func(c *ui.Context) {
 				a.pal = paletteFor(c.Theme())
 				ui.Row(c).Children(func() { a.lyricQuoteButton(c) })
@@ -397,7 +471,7 @@ func TestLyricQuoteCompactEditor(t *testing.T) {
 			if lang == "ar" && art.X < title.X || lang == "en" && art.X > title.X {
 				t.Fatal("track identity did not mirror the artwork placement")
 			}
-			click(t, view, "Test compact verse")
+			click(t, view, excerpt)
 			for _, i := range []int{1, 2, 0} {
 				label := l10n.T(lyricQuoteFonts[i].name)
 				before := a.lyricQuote.preview
@@ -412,6 +486,9 @@ func TestLyricQuoteCompactEditor(t *testing.T) {
 				if !view.HasText(l10n.T(lyricQuoteFonts[i].description)) {
 					t.Fatalf("does not describe selected type choice %q", label)
 				}
+				if proofDir != "" {
+					compactProof[language][i] = quoteGrayTile(view.Image(), 330)
+				}
 				saveTestFrame(t, view, "quote-editor-compact-"+lang+"-"+[]string{"editorial", "liner", "clean"}[i]+".png")
 			}
 			if option, ok := view.AccessByRole(ui.RoleButton, l10n.T("Save quote PNG")); !ok || option.Disabled {
@@ -420,4 +497,5 @@ func TestLyricQuoteCompactEditor(t *testing.T) {
 			saveTestFrame(t, view, "quote-editor-compact-"+lang+".png")
 		})
 	}
+	writeQuoteComparison(t, proofDir, "quote-comparison-compact.png", compactProof)
 }

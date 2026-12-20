@@ -172,6 +172,47 @@ func quoteArtwork(c *ui.Context, cover *ui.Bitmap, size, radius float32, matte, 
 	})
 }
 
+const (
+	quoteLinerRuleGap    = 3
+	quoteLinerRuleHeight = 1
+	quotePosterInsetY    = 8
+)
+
+func quoteDivider(c *ui.Context, kind quoteTypeTreatment, style lyricQuoteStyle, mark string, height float32) {
+	switch kind.composition {
+	case quoteBookPage:
+		ui.Row(c).FillWidth().Height(height).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c.Key("mark"), mark).Direction(ui.LeftToRight).Font(quoteSerifFamily).
+				FontSize(min(28, height*.85)).FontWeight(400).TextColor(style.accent)
+			ui.Box(c.Key("spine")).Grow(1).Height(1).Background(style.accent.Alpha(.38))
+		})
+	case quoteLinerGrid:
+		ui.Row(c).FillWidth().Height(height).AlignItems(ui.Center).Gap(5).Children(func() {
+			for i := 0; i < 3; i++ {
+				ui.Box(c.Key(i)).Size(3, 3).Background(style.accent.Alpha(.8))
+			}
+			ui.Box(c.Key("rule")).Grow(1).Height(1).Background(style.accent.Alpha(.25))
+		})
+	case quotePoster:
+		ui.Row(c).FillWidth().Height(height).Justify(ui.Center).Children(func() {
+			ui.Box(c.Key("bar")).Size(52, 3).Radius(1.5).Background(style.accent)
+		})
+	}
+}
+
+func (t quoteTypeTreatment) backdrop(style lyricQuoteStyle) ui.Color {
+	if t.composition != quotePoster {
+		return style.bg
+	}
+	// The panel should read as paper stock, not an opaque panel whose tint
+	// can lower contrast unpredictably with custom album colors.
+	tinted := style.bg.Mix(style.accent, .06)
+	if paletteContrast(style.ink, tinted) < 7 {
+		return style.bg
+	}
+	return tinted
+}
+
 func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 	_ = registerQuoteTypefaces()
 	style := card.resolvedStyle()
@@ -182,17 +223,17 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 	}
 	c.Root().Background(style.bg)
 	const padding, contentWidth = 24, quoteWidth - 48
-	lineGap := kind.lineGap
-	const artGap, beforeRule, afterRule = 15, 17, 15
+	quoteAlign := kind.alignment(card.alignment, style.alignment)
+	const artGap = 15
+	beforeRule, afterRule := float32(14), float32(12)
 	edge, creditWidth := float32(76), float32(contentWidth-76-artGap)
-	titleSize, artistSize, quoteSize := float32(23), float32(14), float32(32)
+	titleSize, artistSize := float32(23), float32(14)
 	creditAlign := ui.Start
 	if card.story {
 		edge, creditWidth = 144, contentWidth
-		titleSize, artistSize, quoteSize = 31, 16, 38
+		titleSize, artistSize = 31, 16
 		creditAlign = ui.Center
 	}
-	quoteSize += kind.sizeAdjustment
 	measure := func(width float32, text, font string, size float32, weight int) (float32, float32) {
 		return c.MeasureText(width, ui.Span{Text: text, Font: font, Size: size, Weight: weight})
 	}
@@ -226,7 +267,20 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 			return false
 		}
 	}
-	budget := float32(card.height()) - (2*padding + heroHeight + beforeRule + 1 + afterRule + footerHeight + 3)
+	dividerHeight := float32(3)
+	mark := ""
+	if kind.composition == quoteBookPage {
+		mark = "“"
+		if dir == ui.RightToLeft {
+			mark = "”"
+		}
+		_, dividerHeight = measure(contentWidth, mark, quoteSerifFamily, 28, 400)
+	}
+	inset, gap, lineRuleGap := kind.inset, kind.lineGap, float32(quoteLinerRuleGap)
+	bodyPaddingY := float32(0)
+	if kind.composition == quotePoster {
+		bodyPaddingY = quotePosterInsetY
+	}
 	// Resolve font stacks once per paragraph. Native bidi and shaping handle
 	// mixed runs in one layout instead of separating Arabic into fragments.
 	var faces [quoteLineLimit]ui.Span
@@ -234,18 +288,35 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 		font, weight := kind.face(line)
 		faces[i] = ui.Span{Text: line, Font: font, Weight: weight}
 	}
-	for ; quoteSize >= 14; quoteSize-- {
-		used := float32(max(0, len(card.lines)-1)) * lineGap
-		valid := true
-		for _, span := range faces[:len(card.lines)] {
-			span.Size = quoteSize
-			w, h := c.MeasureText(contentWidth, span)
-			valid = valid && w <= contentWidth+1
-			used += h
+	fit := func() float32 {
+		bodyWidth := contentWidth - 2*inset
+		budget := float32(card.height()) - (2*padding + heroHeight + beforeRule + dividerHeight + afterRule + footerHeight + 3 + 2*bodyPaddingY)
+		minUsed := float32(max(0, len(card.lines)-1)) * gap
+		if kind.composition == quoteLinerGrid {
+			minUsed += float32(len(card.lines)) * (lineRuleGap + quoteLinerRuleHeight)
 		}
-		if valid && used <= budget {
-			break
+		for size := kind.size(card.story); size >= 14; size-- {
+			used := minUsed
+			valid := true
+			for _, span := range faces[:len(card.lines)] {
+				span.Size = size
+				w, h := c.MeasureText(bodyWidth, span)
+				valid = valid && w <= bodyWidth+1
+				used += h
+			}
+			if valid && used <= budget {
+				return size
+			}
 		}
+		return 0
+	}
+	quoteSize := fit()
+	if quoteSize == 0 {
+		// In a dense square, give space back to the exact lyrics before
+		// rejecting an otherwise valid card. Credits never move or truncate.
+		inset, bodyPaddingY, gap, lineRuleGap = 0, 0, 4, 1
+		beforeRule, dividerHeight, afterRule = 12, min(dividerHeight, 15), 10
+		quoteSize = fit()
 	}
 	if quoteSize < 14 {
 		return false
@@ -277,15 +348,29 @@ func drawLyricQuote(c *ui.Context, card lyricQuoteCard) bool {
 			})
 		})
 		ui.Box(c.Key("head-gap")).Height(beforeRule)
-		ui.Row(c.Key("rule")).FillWidth().Children(func() {
-			ui.Box(c.Key("accent")).Width(22).Height(1).Background(style.accent)
-			ui.Box(c.Key("rest")).Grow(1).Height(1).Background(style.accent.Alpha(.34))
-		})
+		quoteDivider(c.Key("rule"), kind, style, mark, dividerHeight)
 		ui.Box(c.Key("quote-gap")).Height(afterRule)
-		ui.Column(c.Key("excerpt")).FillWidth().Grow(1).MinHeight(0).Gap(lineGap).Justify(ui.Center).Children(func() {
+		body := ui.Column(c.Key("excerpt")).FillWidth().Grow(1).MinHeight(0).
+			Padding(bodyPaddingY, inset).Gap(gap).Justify(ui.Center)
+		if kind.composition == quotePoster && len(card.lines) > 0 {
+			body.Background(kind.backdrop(style)).Radius(3)
+		}
+		body.Children(func() {
 			for i, line := range card.lines {
-				ui.Text(c.Key(i), line).Direction(lyricDirection(line)).TextAlign(quoteTextAlign(line, style.alignment, dir)).
-					FillWidth().Font(faces[i].Font).FontSize(quoteSize).FontWeight(faces[i].Weight).TextColor(style.ink)
+				put := func(textCtx *ui.Context) {
+					ui.Text(textCtx, line).Direction(lyricDirection(line)).
+						TextAlign(quoteTextAlign(line, quoteAlign, dir)).
+						FillWidth().Font(faces[i].Font).FontSize(quoteSize).FontWeight(faces[i].Weight).TextColor(style.ink)
+				}
+				if kind.composition != quoteLinerGrid {
+					put(c.Key(i))
+					continue
+				}
+				ui.Column(c.Key(i)).FillWidth().Gap(lineRuleGap).Children(func() {
+					put(c.Key("lyric"))
+					ui.Box(c.Key("baseline")).FillWidth().Height(quoteLinerRuleHeight).
+						Background(style.accent.Alpha(.21))
+				})
 			}
 		})
 		if watermark != "" {

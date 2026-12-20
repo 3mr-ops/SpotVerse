@@ -48,17 +48,45 @@ var registerQuoteTypefaces = sync.OnceValue(func() error {
 	return nil
 })
 
+type quoteComposition uint8
+
+const (
+	quoteBookPage quoteComposition = iota
+	quoteLinerGrid
+	quotePoster
+)
+
 type quoteTypeTreatment struct {
 	name, description         string
 	latin, arabic             string
 	latinWeight, arabicWeight int
-	sizeAdjustment, lineGap   float32
+	composition               quoteComposition
+	squareSize, storySize     float32
+	lineGap, inset            float32
+	specimenSize              float32
 }
 
 var lyricQuoteFonts = [...]quoteTypeTreatment{
-	{"Editorial", "Display serif / Naskh", quoteSerifFamily, quoteNaskhFamily, 400, 400, 2, 8},
-	{"Liner notes", "Typewriter / geometric Kufi", quotePlexMonoFamily, quoteKufiFamily, 500, 500, -2, 9},
-	{"Clean studio", "Modern sans / Arabic sans", "Inter", "IBM Plex Sans Arabic", 600, 600, 0, 7},
+	{"Editorial", "Display serif / Naskh", quoteSerifFamily, quoteNaskhFamily, 400, 400, quoteBookPage, 36, 44, 9, 12, 24},
+	{"Liner notes", "Typewriter / geometric Kufi", quotePlexMonoFamily, quoteKufiFamily, 500, 500, quoteLinerGrid, 24, 29, 6, 12, 17},
+	{"Clean studio", "Modern sans / Arabic sans", "Inter", "IBM Plex Sans Arabic", 800, 700, quotePoster, 42, 51, 4, 10, 25},
+}
+
+func (t quoteTypeTreatment) alignment(selected int, fallback ui.Align) ui.Align {
+	if selected != 0 {
+		return fallback
+	}
+	if t.composition == quotePoster {
+		return ui.Center
+	}
+	return ui.Start
+}
+
+func (t quoteTypeTreatment) size(story bool) float32 {
+	if story {
+		return t.storySize
+	}
+	return t.squareSize
 }
 
 func quoteTypeFor(index int) quoteTypeTreatment {
