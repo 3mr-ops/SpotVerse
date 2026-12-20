@@ -2,9 +2,12 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"vinyl/internal/l10n"
 )
 
 func TestLensFullOriginalRegistry(t *testing.T) {
@@ -91,6 +94,52 @@ func TestLensFamiliesKeepDistinctNativeSilhouettesAtControlSize(t *testing.T) {
 				}
 			}
 			saveTestFrame(t, view, fmt.Sprintf("lens-states-%d-dip.png", size))
+		})
+	}
+}
+
+func TestLensCompactMiniUsesOwnArtWithoutMovingControls(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := iconRouteFixture()
+			view := ui.NewTester(a.miniView, 418, 125)
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			view.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true})
+			view.Frame()
+			view.Frame()
+
+			standard := view.Image()
+			before := image.NewRGBA(standard.Bounds())
+			copy(before.Pix, standard.Pix)
+			labels := [...]string{"Previous", "Play/Pause", "Next", "Volume", "Settings"}
+			var bounds [len(labels)]ui.Rect
+			for i, label := range labels {
+				var ok bool
+				bounds[i], ok = view.Find(l10n.T(label))
+				if !ok || bounds[i].W <= 0 || bounds[i].H <= 0 {
+					t.Fatalf("standard compact control %q is missing: %+v", label, bounds[i])
+				}
+			}
+
+			a.settings.IconPack = lensIconPack
+			view.Frame()
+			view.Frame()
+			lens := view.Image()
+			for i, label := range labels {
+				b, ok := view.Find(l10n.T(label))
+				if !ok || b != bounds[i] {
+					t.Errorf("Lens moved or lost compact control %q: %+v vs %+v", label, b, bounds[i])
+					continue
+				}
+				crop := image.Rect(int(b.X), int(b.Y), int(b.X+b.W), int(b.Y+b.H)).Intersect(before.Bounds())
+				if changed := iconRouteChangedPixels(before, lens, crop); changed < 4 {
+					t.Errorf("compact Lens did not redraw the %q icon (%d pixels changed)", label, changed)
+				}
+			}
+			saveTestFrame(t, view, "lens-compact-mini-"+lang+".png")
 		})
 	}
 }
