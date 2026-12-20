@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"os"
 	"testing"
 	"time"
 
@@ -55,6 +56,7 @@ func TestMaterialHomeCompanionShortBannerENAR(t *testing.T) {
 
 			lead := &spotify.Playlist{ID: leadURI, Name: name, CoverURL: artSource, Tracks: []spotify.Track{*a.pl.Current()}}
 			a.setCachedPlaylist(lead.ID, lead)
+			a.playedFrom = []spotify.HomeItem{{List: lead}}
 			a.settings.HomeResume = &homeResumeEntry{Account: a.profile.UserID, URI: lead.ID}
 			ids := make([]string, len(names))
 			for i, title := range names {
@@ -91,6 +93,17 @@ func TestMaterialHomeCompanionShortBannerENAR(t *testing.T) {
 				t.Fatal("fixture did not open the actual companion")
 			}
 			hero := bounds(ui.RoleButton, heroLabel)
+			// A temporary overlay of the delivered surface can render the
+			// predecessor with precisely the same pane, data and window.
+			if os.Getenv("NM_HOME_GAP_BEFORE") == "1" {
+				first, last := bounds(ui.RoleButton, names[0]), bounds(ui.RoleButton, names[6])
+				if hero.H <= 110 || !near(first.W, last.W) {
+					t.Fatalf("the before overlay did not reproduce the original gap: %v / %v / %v", hero, first, last)
+				}
+				t.Logf("before: banner %.0f px high, final shortcut %.0f px wide", hero.H, last.W)
+				saveTestFrame(t, v, "material-home-gap-before-"+lang+".png")
+				return
+			}
 			if hero.H < 90 || hero.H > 110 || hero.H*2 >= closed.H {
 				t.Fatalf("open-panel feature did not become a short banner: %v (from %v)", hero, closed)
 			}
@@ -132,6 +145,7 @@ func TestMaterialHomeCompanionShortBannerENAR(t *testing.T) {
 			if a.route.page != pageHome || a.pl.Playing() || out.playCalls != 0 || len(a.art.busy) != 0 {
 				t.Fatal("banner reflow changed route/playback or requested new art")
 			}
+			t.Logf("after: banner %.0f px high, final shortcut %.0f px wide", hero.H, last.W)
 			saveTestFrame(t, v, "material-home-gap-open-"+lang+".png")
 
 			v.SetSize(920, h)
