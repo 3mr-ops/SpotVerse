@@ -36,6 +36,7 @@ func (a *app) confirmHomeResume() {
 		if item.List == nil || item.ID() != uri || strings.TrimSpace(itemName(&item)) == "" {
 			continue
 		}
+		a.sidebarRecent.remember(a.profile.UserID, item)
 		next := homeResumeEntry{Account: a.profile.UserID, URI: uri}
 		if a.settings.HomeResume == nil || *a.settings.HomeResume != next {
 			a.settings.HomeResume = &next

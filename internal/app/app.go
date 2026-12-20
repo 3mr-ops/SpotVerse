@@ -269,6 +269,9 @@ type app struct {
 	sidebarWidthTarget    float32
 	sidebarWidthStart     time.Time
 
+	sidebarRecent      sidebarRecentState
+	sidebarRecentFocus ui.Handle
+
 	sidebarToggleBox     ui.Handle
 	sidebarRailBox       ui.Handle
 	librarySearchBox     ui.Handle

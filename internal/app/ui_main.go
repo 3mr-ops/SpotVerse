@@ -475,6 +475,9 @@ func (a *app) sidebar(c *ui.Context) {
 			if !collapsed && a.sidebarHasLibrary() {
 				a.sidebarLibraryControls(c)
 			}
+			if !collapsed {
+				a.sidebarRecentCollections(c)
+			}
 			a.libraryGroups(c)
 		})
 
