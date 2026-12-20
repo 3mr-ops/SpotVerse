@@ -69,8 +69,8 @@ func (a *app) settingsPage(c *ui.Context) {
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
-	material, matrix := a.materialTheme() && p.identity != nil, a.matrixActive()
-	stack := a.materialSettingsStack(c) || a.matrixSettingsStack(c)
+	material, matrix, carbon := a.materialTheme() && p.identity != nil, a.matrixActive(), a.carbonActive()
+	stack := a.materialSettingsStack(c) || a.matrixSettingsStack(c) || a.carbonSettingsStack(c)
 	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
 	if stack {
 		shell.Column().Gap(10)
@@ -86,6 +86,8 @@ func (a *app) settingsPage(c *ui.Context) {
 			a.materialSettingsNav(c, navigation)
 		} else if matrix {
 			a.matrixSettingsIndex(c, navigation)
+		} else if carbon {
+			a.carbonSheet(c, navigation, p.sidebar, 18).AlignSelf(ui.Start).Padding(8)
 		}
 		navigation.Children(func() {
 			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
@@ -101,7 +103,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					label := l10n.T(title)
 					b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
 						AlignItems(ui.Center).Justify(ui.Start).Gap(7)
-					if material {
+					if material || carbon {
 						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
 							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
 					} else if matrix {
@@ -128,6 +130,11 @@ func (a *app) settingsPage(c *ui.Context) {
 						if a.settingsSection == section {
 							mark = ink
 						}
+					} else if carbon {
+						b.Background(bg)
+						if a.settingsSection == section && c.Preferences().HighContrast {
+							b.Border(1, ink)
+						}
 					} else if p.liquidGlassSelected() {
 						// Switch selected fill and ink together for readable glass tabs.
 						a.glassHighlight(b, bg)
@@ -135,7 +142,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
 					}
 					b.Children(func() {
-						if !material {
+						if !material && !carbon {
 							ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
 						}
 						identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
@@ -154,7 +161,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			if stack {
 				ui.Row(c.Key("material-settings-tabs")).FillWidth().Wrap().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Horizontal | ui.Vertical).Children(sectionButtons)
-			} else if material || matrix {
+			} else if material || matrix || carbon {
 				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Vertical).Children(sectionButtons)
 			} else {
@@ -241,6 +248,10 @@ func (a *app) settingsPage(c *ui.Context) {
 					glyph = iconKeyboardSettings
 				}
 				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+					if carbon {
+						a.carbonHeading(c, title, 17)
+						return
+					}
 					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
 					heading := ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
 					if material {
@@ -258,6 +269,8 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.liquidSurface(sheet, groupBg, groupRadius, liquidTile)
 				} else if material {
 					a.materialSettingsSheet(c, sheet)
+				} else if carbon {
+					a.carbonSheet(c, sheet, p.identity.raised, 17).Clip()
 				} else {
 					sheet.Radius(groupRadius).Background(groupBg).Border(1, p.hairline)
 				}

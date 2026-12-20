@@ -496,8 +496,11 @@ func (a *app) playerBar(c *ui.Context) {
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
 	materialDock := a.materialTheme() && p.identity != nil
+	carbonDock := a.carbonActive()
 	if materialDock {
 		a.materialPageDock(c, edge)
+	} else if carbonDock {
+		a.carbonPageDock(c, edge)
 	} else if p.liquidGlassSelected() {
 		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
 	} else if m := p.identity; m != nil {
@@ -580,11 +583,18 @@ func (a *app) playerBar(c *ui.Context) {
 				return
 			}
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
-			if materialDock {
+			if materialDock || carbonDock {
 				info.Radius(12).FocusRing(true)
 			}
+			if carbonDock {
+				info.Grow(1).Basis(0).Clip()
+			}
 			info.Children(func() {
-				a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
+				// Don't let the decorative thumbnail displace the song
+				// name or its separate Like control on a tight Carbon dock.
+				if !carbonDock || !compact || titleRoom >= 144 {
+					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
+				}
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
 					switch {

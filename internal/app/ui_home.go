@@ -102,7 +102,7 @@ func (a *app) homePage(c *ui.Context) {
 	}
 	top, bottom := a.insets(c)
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
-	if !a.paperHomeActive() && !midnight && !materialHome && !matrix {
+	if !a.paperHomeActive() && !midnight && !materialHome && !matrix && !a.carbonActive() {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {

@@ -131,6 +131,8 @@ func (a *app) view(c *ui.Context) {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
 				if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
+				} else if a.carbonActive() {
+					a.carbonSidebar(c, side)
 				} else if p.liquidGlassSelected() {
 					a.liquidSurface(side, p.sidebar, 23, liquidTile)
 				} else if glassOn && !sidebarAnimating {
@@ -506,7 +508,12 @@ func (a *app) sidebar(c *ui.Context) {
 		}
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.browseDestinations(c)
+			if a.carbonActive() {
+				dest := ui.Column(c.Key("carbon-locations")).Padding(3, 4).Gap(1)
+				a.carbonSheet(c, dest, p.bg, 16).Children(func() { a.browseDestinations(c) })
+			} else {
+				a.browseDestinations(c)
+			}
 			if !collapsed && a.sidebarHasLibrary() {
 				a.sidebarLibraryControls(c)
 			}
@@ -587,6 +594,8 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 	if a.materialTheme() {
 		a.materialDestination(c, b, selected, wide)
+	} else if a.carbonActive() {
+		a.carbonNav(c, b, selected)
 	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
@@ -607,8 +616,8 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	if p.identity != nil && selected {
 		bg = p.identity.selected
 	}
-	if a.matrixActive() {
-		// Its physical notch and fill must change together with the route.
+	if a.matrixActive() || a.carbonActive() {
+		// Switch the fill and its contrasting ink together.
 		b.Background(bg)
 	} else {
 		b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
@@ -632,7 +641,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
-			if a.materialTheme() {
+			if a.materialTheme() || a.carbonActive() {
 				text.SingleLine().MinWidth(0)
 				if selected {
 					text.FontWeight(650)

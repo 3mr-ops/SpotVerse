@@ -267,6 +267,8 @@ func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned [
 				}
 			} else if material {
 				a.materialHomeStart(c)
+			} else if a.carbonActive() {
+				a.carbonHome(c)
 			} else {
 				a.shortcutGrid(c)
 			}

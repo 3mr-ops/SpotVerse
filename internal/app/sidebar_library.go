@@ -116,6 +116,16 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 		if !grid && !collapsed && mode != libraryText {
 			b.PaddingX(8)
 		}
+	} else if a.carbonActive() {
+		ink := p.text
+		fill := p.identity.raised
+		if selected {
+			fill, ink, noteColor = p.identity.selected, p.identity.onSelected, p.identity.onSelected
+			b.Current(ui.CurrentPage)
+		} else if b.Hovered() || b.FocusVisible() {
+			fill = fill.Mix(ink, .09)
+		}
+		a.carbonSheet(c, b, fill, 13).TextColor(ink).FocusRing(true)
 	} else if selected {
 		a.glassHighlight(b, a.pal.press)
 	} else if b.Hovered() {

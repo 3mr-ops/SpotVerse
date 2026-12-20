@@ -14,12 +14,15 @@ const (
 	paperThemeSketch
 	signalThemeSketch
 	matrixThemeSketch
+	carbonThemeSketch
 )
 
 func themeSketchFor(id string) (themeSketchKind, string) {
 	switch id {
 	case dotMatrixTheme:
 		return matrixThemeSketch, "Quick actions"
+	case carbonThemeID:
+		return carbonThemeSketch, "Your shortcuts"
 	case "material-light", "material-dark":
 		return materialThemeSketch, "Top navigation band"
 	case studioPaperTheme:
@@ -85,6 +88,26 @@ func drawThemeSketch(painter *ui.Painter, bounds ui.Rect, p palette, sketch them
 	ink := surface.Mix(p.text, .67)
 	tint := surface.Mix(p.accent, .46)
 	switch sketch {
+	case carbonThemeSketch:
+		block(5, 5, 24, 50, 5, p.sidebar)
+		block(9, 12, 16, 5, 2, p.accent)
+		block(9, 22, 16, 4, 2, mid)
+		block(9, 30, 16, 4, 2, mid)
+		block(9, 39, 16, 4, 2, mid)
+		block(35, 7, 34, 4, 1, p.text)
+		for i := range 3 {
+			x := 35 + 27*float32(i)
+			for j := range 2 {
+				y := 16 + 17*float32(j)
+				color := surface
+				if i == 0 && j == 0 {
+					color = p.accent
+				}
+				block(x, y, 23, 14, 3, color)
+				block(x+3, y+3, 5, 6, 2, p.hairline)
+			}
+		}
+		block(35, 52, 77, 5, 2, mid)
 	case materialThemeSketch:
 		block(5, 5, 110, 15, cardRadius, surface)
 		block(9, 8, 24, 9, chipRadius, p.accent)

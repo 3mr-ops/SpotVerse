@@ -303,12 +303,14 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		}
 		ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
 		text := ui.Text
-		if kind == l10n.T("Album") || a.matrixActive() {
+		if kind == l10n.T("Album") || a.matrixActive() || a.carbonActive() {
 			text = metadataText
 		}
 		title := text(c, pl.DisplayName()).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
 		if a.matrixActive() {
 			title.FontSize(29).FontWeight(760)
+		} else if a.carbonActive() {
+			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
 		} else {
 			title.LetterSpacing(-0.6)
 		}
@@ -352,6 +354,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 	}
 	if a.matrixActive() {
 		a.matrixPlaylistHeader(c, pl, orig, details)
+		return
+	}
+	if a.carbonActive() {
+		a.carbonCollectionHeader(c, pl, orig, details)
 		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
