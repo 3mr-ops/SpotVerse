@@ -68,6 +68,18 @@ func (a *app) folderFrontInView(c *ui.Context, f playlistFolder) bool {
 
 func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolder, front folderStackFront, pl *spotify.Playlist) *ui.Bitmap {
 	base := bitmap(front.art)
+	if a.homeLayout.preview {
+		if base != nil && a.art != nil && pl != nil && pl.ID == front.uri {
+			for _, tier := range [...]int{320, 256, 160} {
+				if key, ok := spotify.FolderCoverUpgrade(pl.CoverURL, tier); ok {
+					if cached := bitmap(a.art.art[key+folderFrontKey]); cached != nil {
+						return cached
+					}
+				}
+			}
+		}
+		return nil // the existing front already paints its cached art and tint
+	}
 	if base == nil || pl == nil || pl.ID != front.uri || !validFolderPlaylist(front.uri) ||
 		len(pl.CoverURL) == 0 || !a.folderFrontInView(c, f) {
 		return nil

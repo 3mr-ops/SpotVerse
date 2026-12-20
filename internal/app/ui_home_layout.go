@@ -9,11 +9,13 @@ import (
 )
 
 type homeLayoutPanel struct {
-	account, path         string
-	loaded, editing, snap bool
-	loadFailed            bool
-	saved, draft          homeLayoutPrefs
-	notice                string
+	account, path                   string
+	loaded, editing, snap           bool
+	loadFailed                      bool
+	saved, draft                    homeLayoutPrefs
+	notice, focusSection            string
+	focusHidden, focusSave, preview bool
+	session                         *homeEditSession
 }
 
 type homeLayoutBlock struct {
@@ -42,10 +44,11 @@ func (a *app) editHomeLayout() {
 		return
 	}
 	v.draft, v.editing, v.notice, v.snap = v.saved.clone(), true, "", true
+	v.session = &homeEditSession{marker: 1}
+	v.focusSave = true
 	if v.loadFailed {
 		v.notice = "Could not read the saved Home layout."
 	}
-	a.pageScroll = ui.ScrollState{}
 }
 
 func (a *app) applyHomeLayout(v *homeLayoutPanel, next homeLayoutPrefs) bool {
@@ -62,6 +65,7 @@ func (a *app) applyHomeLayout(v *homeLayoutPanel, next homeLayoutPrefs) bool {
 
 func closeHomeLayout(v *homeLayoutPanel) {
 	v.editing, v.draft, v.notice, v.snap = false, homeLayoutPrefs{}, "", true
+	v.session, v.focusSection, v.focusHidden, v.focusSave = nil, "", false, false
 }
 
 func (a *app) homeLayoutBlocks(sections []spotify.HomeSection) []homeLayoutBlock {
@@ -129,7 +133,12 @@ func moveHomeLayout(prefs *homeLayoutPrefs, editable []string, id string, offset
 		return false
 	}
 	order := slices.Clone(editable)
-	order[from], order[to] = order[to], order[from]
+	if from < to {
+		copy(order[from:to], order[from+1:to+1])
+	} else if from > to {
+		copy(order[to+1:from+1], order[to:from])
+	}
+	order[to] = id
 	// Do not lose server sections that happen to be absent on this visit.
 	next := make([]string, 0, max(len(order), len(prefs.Order)))
 	i := 0
@@ -149,110 +158,57 @@ func moveHomeLayout(prefs *homeLayoutPrefs, editable []string, id string, offset
 	return true
 }
 
-func (a *app) homeLayoutEditor(c *ui.Context, v *homeLayoutPanel, blocks []homeLayoutBlock) {
-	p := a.pal
-	panel := ui.Column(c.Key("edit-home-panel")).FillWidth().MaxWidth(780).Gap(8).
-		Padding(12).Radius(10).Background(p.sidebar).Border(1, p.hairline)
-	panel.Children(func() {
-		ui.Text(c, l10n.T("Edit Home")).Role(ui.RoleHeading).Level(2).FontSize(23).FontWeight(700)
-		if panel.Shortcut(0, ui.KeyEscape) {
-			closeHomeLayout(v)
-			return
-		}
-		ui.Row(c.Key("edit-home-actions")).FillWidth().Wrap().Gap(8).Children(func() {
-			if motionPrimaryButton(c.Key("save"), l10n.T("Save")).FocusRing(true).Disabled(v.loadFailed).Clicked() &&
-				a.applyHomeLayout(v, v.draft) {
-				closeHomeLayout(v)
-				a.pageScroll = ui.ScrollState{}
-			}
-			if motionButton(c.Key("cancel"), l10n.T("Cancel")).FocusRing(true).Clicked() {
-				closeHomeLayout(v)
-			}
-			if motionButton(c.Key("reset"), l10n.T("Restore Home layout")).FocusRing(true).Disabled(v.loadFailed).Clicked() {
-				v.draft, v.notice = defaultHomeLayout(), ""
-				v.draft.ClearLegacy, v.snap = true, true
-			}
-		})
-		if !v.editing {
-			return
-		}
-		blocks = orderedHomeLayout(blocks, v.draft.Order)
-		var editable []string
-		for _, block := range blocks {
-			if block.id != "" {
-				editable = append(editable, block.id)
-			}
-		}
-		for _, block := range blocks {
-			if block.id == "" {
-				continue
-			}
-			id, label := block.id, block.title
-			index := slices.Index(editable, id)
-			shown := v.draft.shows(id, block.legacyHidden)
-			ui.Row(c.Key(id)).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Padding(7).
-				Border(1, p.hairline).Radius(6).Children(func() {
-				ui.Text(c, label).Grow(1).MinWidth(83).MaxLines(2).FontSize(14).FontWeight(630)
-				toggle := l10n.T("Show section")
-				ui.Row(c.Key("visibility")).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, toggle).FontSize(12).TextColor(p.muted)
-					fill, thumb, slot := p.hover.Alpha(.86).Over(p.sidebar), p.text, ui.Start
-					if shown {
-						fill, thumb, slot = p.accent, p.onAccent, ui.End
-					}
-					switcher := ui.ButtonBase(c.Key("visible")).Size(36, 21).Shrink(0).PaddingX(3).
-						Radius(10.5).Justify(slot).AlignItems(ui.Center).Background(fill).Border(1, p.hairline).
-						Role(ui.RoleSwitch).Checked(shown).Label(toggle + ": " + label).FocusRing(true).Disabled(v.loadFailed)
-					switcher.Children(func() {
-						ui.Box(c).Size(13, 13).Shrink(0).Radius(6.5).Background(thumb).PassThrough().AccessHidden(true)
-					})
-					space := switcher.Shortcut(0, ui.KeySpace)
-					if (switcher.Clicked() || space) && !v.draft.setShown(id, !shown) {
-						v.notice = "Too many Home layout changes."
-					}
-				})
-				for _, move := range []struct {
-					key, label string
-					delta      int
-					disabled   bool
-				}{
-					{"up", "Move up", -1, index == 0},
-					{"down", "Move down", 1, index == len(editable)-1},
-				} {
-					action := l10n.T(move.label)
-					if motionButton(c.Key(move.key), action).FocusRing(true).Label(action + ": " + label).
-						Disabled(v.loadFailed || move.disabled).Clicked() {
-						if moveHomeLayout(&v.draft, editable, id, move.delta) {
-							v.snap = true
-						} else {
-							v.notice = "Too many Home layout changes."
-						}
-					}
-				}
-			})
-		}
-		if v.notice != "" {
-			ui.Text(c.Key("edit-home-notice"), l10n.T(v.notice)).FontSize(13).TextColor(p.text).MaxLines(3)
-		}
-	})
-}
-
 func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned []playlistFolder, shortcuts bool, loading bool) {
 	v := a.homeLayoutState()
+	prefs := v.saved
+	if v.editing {
+		prefs = v.draft
+	}
+	ordered := orderedHomeLayout(blocks, prefs.Order)
 	shown := make([]homeLayoutBlock, 0, len(blocks))
 	midnight, material := a.settings.AppTheme == "midnight", a.materialTheme()
-	for _, b := range orderedHomeLayout(blocks, v.saved.Order) {
-		if v.saved.shows(b.id, b.legacyHidden) && (b.id != homePinnedID || len(pinned) != 0) {
-			shown = append(shown, b)
+	var edit *inlineHomeEdit
+	hasGrid, hasHistory := true, true
+	if v.editing {
+		edit = &inlineHomeEdit{app: a, v: v, titles: make(map[string]string, len(ordered))}
+		hasGrid = len(a.gridItems()) > 0
+		hasHistory = len(homeRecentSongs(a.played)) > 0
+	}
+	for _, b := range ordered {
+		if edit != nil && b.id != "" {
+			edit.order = append(edit.order, b.id)
+			edit.titles[b.id] = b.title
+			if midnight && b.id == homeSongsID {
+				edit.titles[b.id] = l10n.T("Recently played")
+			}
+		}
+		if !prefs.shows(b.id, b.legacyHidden) || b.id == homePinnedID && len(pinned) == 0 ||
+			b.id == homeShortcutsID && !hasGrid || b.id == homeSongsID && !hasHistory {
+			continue
+		}
+		shown = append(shown, b)
+		if edit != nil && b.id != "" {
+			edit.shown = append(edit.shown, b.id)
 		}
 	}
 	hasPin, any := false, false
+	section := func(b homeLayoutBlock, title bool, draw func()) {
+		if edit == nil {
+			draw()
+		} else if b.id != "" {
+			edit.section(c, b.id, title, draw)
+		} else {
+			// A temporary shelf without a stable ID is visible and passive,
+			// but cannot be accidentally changed by a translated title.
+			a.homeDraftPreview(c.Key("temporary-preview:"+sectionKey(b.shelf)), draw)
+		}
+	}
 	for i := 0; i < len(shown); i++ {
 		b := shown[i]
 		switch b.id {
 		case homePinnedID:
 			hasPin = len(pinned) > 0
-			a.homeFolderShelf(c, pinned)
+			section(b, false, func() { a.homeFolderShelf(c, pinned) })
 		case homeShortcutsID, homeSongsID:
 			if midnight {
 				short, recent := b.id == homeShortcutsID, b.id == homeSongsID
@@ -260,24 +216,40 @@ func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned [
 					short, recent = true, true
 					i++
 				}
-				a.midnightDeskSections(c.Key("desk:"+b.id), short, recent, b.id == homeSongsID)
+				a.midnightDeskSections(c.Key("desk:"+b.id), short, recent, b.id == homeSongsID, edit)
 			} else if b.id == homeSongsID {
-				if !loading || shortcuts {
-					a.homeRecentTracks(c)
+				if !loading || shortcuts || edit != nil {
+					section(b, false, func() { a.homeRecentTracks(c) })
 				}
-			} else if material {
-				a.materialHomeStart(c)
-			} else if a.carbonActive() {
-				a.carbonHome(c)
 			} else {
-				a.shortcutGrid(c)
+				section(b, !material && !a.carbonActive(), func() {
+					if material {
+						a.materialHomeStart(c)
+					} else if a.carbonActive() {
+						a.carbonHome(c)
+					} else {
+						a.shortcutGrid(c)
+					}
+				})
 			}
 		default:
 			if b.shelf != nil {
-				a.homeShelfWithLayout(c.Key(sectionKey(b.shelf)), b.shelf, b.id)
+				section(b, false, func() {
+					a.homeShelfWithLayout(c.Key(sectionKey(b.shelf)), b.shelf, b.id)
+				})
 				any = true
 			}
 		}
+	}
+	if v.editing {
+		if len(shown) == 0 {
+			label := "No Home sections to show yet."
+			if len(blocks) > 3 || len(pinned) != 0 || hasGrid || hasHistory {
+				label = "All Home sections are hidden."
+			}
+			ui.Text(c, l10n.T(label)).TextColor(a.pal.muted).FontSize(13)
+		}
+		return
 	}
 	if len(a.homeSections) == 0 {
 		if loading {

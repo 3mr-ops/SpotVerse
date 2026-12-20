@@ -173,14 +173,19 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 	}
 	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
 		px = artPixels(max(size.W, size.H), c.PixelScale())
-	} else if url != "" {
+	} else if url != "" && !a.homeLayout.preview {
 		// The first frame supplies layout bounds; defer the fetch so the
 		// provisional card size does not start a second image request.
 		box.Background(a.pal.hover)
 		c.AnimationFrame()
 		return nil
 	}
-	art := a.art.getCover(url, px, false)
+	var art *artwork
+	if a.homeLayout.preview {
+		art = a.homePreviewCover(url, px)
+	} else {
+		art = a.art.getCover(url, px, false)
+	}
 	bmp := bitmap(art)
 	in := artIn(box, bmp)
 	if in < 1 {

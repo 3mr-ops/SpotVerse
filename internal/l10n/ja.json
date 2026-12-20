@@ -995,5 +995,11 @@
   "All Home sections are hidden.": "ホームのすべてのセクションが非表示です。",
   "Too many Home layout changes.": "ホームのレイアウト変更が多すぎます。",
   "Could not save your Home layout.": "ホームのレイアウトを保存できませんでした。",
-  "Could not read the saved Home layout.": "保存済みのホームのレイアウトを読み込めませんでした。"
+  "Could not read the saved Home layout.": "保存済みのホームのレイアウトを読み込めませんでした。",
+  "Hidden sections": "非表示のセクション",
+  "Move section": "セクションを移動",
+  "Drag section": "セクションをドラッグ",
+  "Section options": "セクションのオプション",
+  "Hide section": "セクションを非表示",
+  "No Home sections to show yet.": "ホームに表示できるセクションはまだありません。"
 }

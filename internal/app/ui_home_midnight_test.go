@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			a.settings = defaultSettings()
 			a.settings.Language = tc.lang
 			a.settings.AppTheme = "midnight"
+			a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+			a.profile = &spotify.Profile{UserID: "midnight-home-edit-fixture"}
 			a.route = route{page: pageHome}
 			a.homeSections = testSections(1)
 			a.homeSections[0].Title, a.homeSections[0].URI = "Synthetic shelf", "spotify:section:midnight-fixture"
@@ -36,7 +39,10 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			for i, name := range []string{"Evening side A", "Evening side B", "Evening side C", "Evening side D"} {
 				tr := statsSong(fmt.Sprintf("fixture%d", i), name, "singer", "record")
 				tr.Album.PicURL = fmt.Sprintf("synthetic:midnight-home-proof-%d", i)
-				a.art.art[regularCoverRequest(tr.Album.PicURL, 80)] = editorialFixtureArt(i)
+				art := editorialFixtureArt(i)
+				for _, pixels := range []int{64, 96} {
+					a.art.art[regularCoverRequest(tr.Album.PicURL, pixels)] = art
+				}
 				a.played = append(a.played, tr)
 			}
 			v := ui.NewTester(a.view, tc.width, 1160)
@@ -84,6 +90,36 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 				t.Fatalf("static desk requested %d frames", n)
 			}
 			saveTestFrame(t, v, "midnight-desk-"+tc.lang+map[bool]string{true: "-wide", false: "-narrow"}[tc.wide]+".png")
+			click(t, v, l10n.T("Edit Home"))
+			v.Frame()
+			left := l10n.T("Section options") + ": " + l10n.T("Your shortcuts")
+			right := l10n.T("Section options") + ": " + l10n.T("Recently played")
+			if !v.HasText(left) || !v.HasText(right) || !v.HasText("Evening side A") || !v.HasText("Suggestion 1") {
+				t.Fatal("inline Midnight Home did not keep both actual panes with independent controls")
+			}
+			if _, ok := v.AccessByRole(ui.RoleButton, "Evening side A"); ok {
+				t.Fatal("an inline Midnight history row retained its normal playback action")
+			}
+			if tc.wide {
+				m, mok := v.Find(left)
+				n, nok := v.Find(right)
+				if !mok || !nok || m.Y != n.Y || (tc.lang == "ar" && m.X <= n.X) || (tc.lang == "en" && m.X >= n.X) {
+					t.Fatalf("the draft broke Midnight’s paired control geometry: %+v / %+v", m, n)
+				}
+				first, firstOK := v.Find("Evening side A")
+				firstTile, firstTileOK := v.Find("Suggestion 1")
+				for i, name := range []string{"Evening side B", "Evening side C", "Evening side D"} {
+					line, gotLine := v.Find(name)
+					tile, gotTile := v.Find(fmt.Sprintf("Suggestion %d", (i+1)*2+1))
+					delta := (line.Y - first.Y) - (tile.Y - firstTile.Y)
+					if !firstOK || !firstTileOK || !gotLine || !gotTile || delta < -2 || delta > 2 {
+						t.Fatalf("draft row %d drifted from its matching suggestion: delta %.1f", i+2, delta)
+					}
+				}
+			}
+			saveTestFrame(t, v, "inline-home-midnight-"+tc.lang+map[bool]string{true: "-wide", false: "-narrow"}[tc.wide]+".png")
+			click(t, v, l10n.T("Cancel"))
+			v.Frame()
 			prefs := a.homeLayout.saved.clone()
 			prefs.setShown(homeShortcutsID, false)
 			a.homeLayout.saved = prefs

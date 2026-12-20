@@ -9,7 +9,7 @@ import (
 
 // Midnight pairs adjacent Home sections, but the same panes are first-class
 // sections when hidden or moved independently.
-func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, recentFirst bool) {
+func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, recentFirst bool, edit *inlineHomeEdit) {
 	var items []spotify.HomeItem
 	var recent []spotify.Track
 	if wantShortcuts {
@@ -48,7 +48,7 @@ func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, rec
 			board = ui.Column(c.Key("desk-panes")).FillWidth().Gap(10)
 		}
 		board.Children(func() {
-			panel := func(key, label string, content func()) {
+			panel := func(key, label, id string, content func()) {
 				col := ui.Column(c.Key(key)).MinWidth(0).Padding(12).Gap(8).
 					Radius(10).Background(p.bg.Mix(p.sidebar, .65)).Border(1, p.hairline)
 				if wide {
@@ -56,7 +56,15 @@ func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, rec
 				} else {
 					col.FillWidth()
 				}
+				if edit != nil {
+					edit.dropTarget(col, id)
+				}
 				col.Children(func() {
+					if edit != nil {
+						edit.controls(c, id, true)
+						a.homeDraftPreview(c.Key("desk-content-preview"), content)
+						return
+					}
 					ui.Row(c.Key("desk-panel-title")).Height(22).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, l10n.T(label)).TextColor(p.accent.Mix(p.text, .22)).FontWeight(700).FontSize(14).
 							SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
@@ -68,7 +76,7 @@ func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, rec
 				if len(items) == 0 {
 					return
 				}
-				panel("desk-library", "Your shortcuts", func() {
+				panel("desk-library", "Your shortcuts", homeShortcutsID, func() {
 					cols := 1
 					if paneWidth >= 350 {
 						cols = 2
@@ -81,7 +89,7 @@ func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, rec
 			}
 			drawRecent := func() {
 				if len(recent) != 0 {
-					panel("desk-history", "Recently played", func() {
+					panel("desk-history", "Recently played", homeSongsID, func() {
 						a.midnightRecentSongs(c.Key("desk-recent"), recent, rowHeight)
 					})
 				}

@@ -855,5 +855,11 @@
   "All Home sections are hidden.": "كل أقسام الصفحة الرئيسية مخفية.",
   "Too many Home layout changes.": "هناك تغييرات كثيرة جدًا في ترتيب الصفحة الرئيسية.",
   "Could not save your Home layout.": "تعذّر حفظ ترتيب الصفحة الرئيسية.",
-  "Could not read the saved Home layout.": "تعذّر قراءة ترتيب الصفحة الرئيسية المحفوظ."
+  "Could not read the saved Home layout.": "تعذّر قراءة ترتيب الصفحة الرئيسية المحفوظ.",
+  "Hidden sections": "الأقسام المخفية",
+  "Move section": "نقل القسم",
+  "Drag section": "اسحب القسم",
+  "Section options": "خيارات القسم",
+  "Hide section": "إخفاء القسم",
+  "No Home sections to show yet.": "لا توجد أقسام لعرضها في الصفحة الرئيسية بعد."
 }

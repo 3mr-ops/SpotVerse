@@ -107,28 +107,50 @@ func (a *app) homePage(c *ui.Context) {
 		return
 	}
 	top, bottom := a.insets(c)
-	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
+	// Keep the scroll offset, but never let outgoing browse cards crossfade
+	// underneath differently positioned draft cards.
+	pageKey := "home"
+	if all && layout.editing {
+		pageKey = "home-inline-edit"
+	}
+	page := ui.Scroll(c.Key(pageKey)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0)
+	if !layout.editing {
+		page.PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
+	}
 	if !a.paperHomeActive() && !midnight && !materialHome && !matrix && !a.carbonActive() {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
+		lead := func() {
+			if a.paperHomeActive() {
+				a.paperHome(c.Key("studio-paper-spread"))
+			}
+			if matrix {
+				a.matrixHome(c.Key("matrix-home"))
+			}
+			a.homeChips(c)
+		}
 		if all && layout.editing {
+			page.Shortcut(0, ui.KeySpace) // Space in the draft never reaches global playback.
+			if page.Shortcut(0, ui.KeyEscape) {
+				closeHomeLayout(layout)
+				return
+			}
 			var feed []spotify.HomeSection
 			if len(a.homeSections) != 0 {
 				feed = a.withPlayedFrom(a.homeSections)
 			}
-			a.homeLayoutEditor(c, layout, a.homeLayoutBlocks(feed))
+			blocks := a.homeLayoutBlocks(feed)
+			a.inlineHomeToolbar(c, layout, blocks, len(pinned) != 0, len(a.gridItems()) != 0, slices.ContainsFunc(a.played, func(track spotify.Track) bool { return !track.Episode }))
+			if layout.editing {
+				a.homeDraftPreview(c.Key("home-lead-preview"), lead)
+				a.renderHomeLayout(c, blocks, pinned, hasShortcuts, a.homeLoading)
+			}
 			return
 		}
-		if a.paperHomeActive() {
-			a.paperHome(c.Key("studio-paper-spread"))
-		}
-		if matrix {
-			a.matrixHome(c.Key("matrix-home"))
-		}
-		a.homeChips(c)
+		lead()
 		if all {
 			if layout.notice != "" {
 				ui.Text(c.Key("home-layout-notice"), l10n.T(layout.notice)).TextColor(a.pal.muted).FontSize(13)
@@ -312,7 +334,7 @@ func (a *app) homeChips(c *ui.Context) {
 				a.chooseFacet(f.id)
 			}
 		}
-		if a.homeFacet == "" && a.playlistFolderAccount() != "" &&
+		if a.homeFacet == "" && !a.homeLayout.editing && a.playlistFolderAccount() != "" &&
 			motionButton(c.Key("edit-home"), l10n.T("Edit Home")).FocusRing(true).Clicked() {
 			a.editHomeLayout()
 		}
@@ -552,7 +574,7 @@ func (a *app) homePlayingBars(c *ui.Context) {
 	preferences := c.Preferences()
 	badge.Draw(func(p *ui.Painter, r ui.Rect) {
 		var phase float64
-		if !preferences.ReduceMotion {
+		if !preferences.ReduceMotion && !a.homeLayout.preview {
 			phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
 			p.AnimationFrameRate(24)
 		}
@@ -598,7 +620,11 @@ func (a *app) shortcutTitleLines(c *ui.Context, name string, height float32, tin
 		}
 		if flag != "" && a.art != nil {
 			url := "https://flagcdn.com/w40/" + flag + ".png"
-			if flagImage := bitmap(a.art.get(url, false)); flagImage != nil {
+			art := a.art.art[url]
+			if !a.homeLayout.preview {
+				art = a.art.get(url, false)
+			}
+			if flagImage := bitmap(art); flagImage != nil {
 				ui.Image(c, flagImage).Size(size*1.25, size*0.82).Fit(ui.Contain).Radius(2).Shrink(0)
 			}
 		}

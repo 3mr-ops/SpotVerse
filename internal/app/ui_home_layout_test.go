@@ -1,6 +1,10 @@
 package app
 
 import (
+	"image"
+	"image/color"
+	"image/draw"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -77,7 +81,20 @@ func TestHomeLayoutEditorActualHomeENAR(t *testing.T) {
 			a.settings.Language, a.settings.GlassIntensity, a.settings.HideHomeShortcuts = lang, 0, true
 			a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 			a.homeSections = testSections(1)
-			a.homeSections[0].Title, a.homeSections[0].URI = "Synthetic Home shelf", "spotify:section:home-editor-test"
+			shelf := &a.homeSections[0]
+			shelf.Title, shelf.URI = "Synthetic Home shelf", "spotify:section:home-editor-test"
+			const cachedURL = "synthetic:inline-home-visible-art"
+			const artworkRed, artworkGreen, artworkBlue = 231, 35, 108
+			poster := image.NewRGBA(image.Rect(0, 0, 48, 48))
+			draw.Draw(poster, poster.Bounds(), image.NewUniform(color.RGBA{R: artworkRed, G: artworkGreen, B: artworkBlue, A: 255}), image.Point{}, draw.Src)
+			playlist := shelf.Items[0].List
+			playlist.Name, playlist.CoverURL = "Cached artwork fixture", cachedURL
+			cached := &artwork{bmp: ui.NewBitmap(poster)}
+			// The shelf's actual rendered sizes resolve to different
+			// 256/320 pixel tiers in the wide and compact fixtures.
+			for _, pixels := range []int{256, 320} {
+				a.art.art[regularCoverRequest(cachedURL, pixels)] = cached
+			}
 			paths := fakePlaylistFolderPaths(t)
 			if _, err := changePlaylistFolderStore(paths(a.profile.UserID), func(s *playlistFolderStore) error {
 				if err := s.makeFolder("Pinned fixture folder"); err != nil {
@@ -88,105 +105,158 @@ func TestHomeLayoutEditorActualHomeENAR(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			v := ui.NewTester(a.view, 900, 920)
-			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			width := 1050
 			if lang == "ar" {
-				v.SetDirection(ui.RightToLeft)
+				width = 760
 			}
-			v.Frame()
-			pin, pinOK := v.Find(l10n.T("Pinned folders"))
-			feed, feedOK := v.Find("Synthetic Home shelf")
+			view := ui.NewTester(a.view, width, 1050)
+			// The production EN path uses ordinary motion. For the compact
+			// Arabic path, settle the platform preference/RTL change before
+			// opening Edit, as already configured on the desktop.
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+				view.SetPreferences(ui.Preferences{ReduceMotion: true})
+			}
+			view.Advance(time.Second)
+			view.Frame()
+			pin, pinOK := view.Find(l10n.T("Pinned folders"))
+			feed, feedOK := view.Find(shelf.Title)
 			if !pinOK || !feedOK || pin.Y >= feed.Y {
 				t.Fatalf("initial Home order is not the existing order: %+v / %+v", pin, feed)
 			}
-			oldPin, ok := v.AccessByRole(ui.RoleButton, "Pinned fixture folder")
-			if !ok {
-				t.Fatal("baseline pin has no interactive card")
-			}
-			oldX, oldY := int(oldPin.Bounds.X+oldPin.Bounds.W*.27), int(oldPin.Bounds.Y+oldPin.Bounds.H*.32)
-			click(t, v, l10n.T("Edit Home"))
-			label := l10n.T("Show section") + ": Synthetic Home shelf"
-			toggle, ok := v.AccessByRole(ui.RoleSwitch, label)
-			if !ok || !toggle.Checked {
-				t.Fatal("current shelf visibility is not exposed as a real switch")
-			}
-			for i := 0; i < 38 && !v.Focused(label); i++ {
-				v.Key(0, ui.KeyTab)
-			}
-			if !v.Focused(label) {
-				t.Fatal("could not reach the visibility switch by keyboard")
-			}
-			v.Key(0, ui.KeySpace)
-			v.Frame()
-			if a.homeLayout.draft.shows(homeFeedPrefix+a.homeSections[0].URI, false) {
-				t.Fatalf("Space did not change draft visibility: %+v", a.homeLayout.draft.Visible)
-			}
-			click(t, v, l10n.T("Cancel"))
-			if !v.HasText("Synthetic Home shelf") {
-				t.Fatal("Cancel applied the draft")
-			}
-			click(t, v, l10n.T("Edit Home"))
-			move := l10n.T("Move down") + ": " + l10n.T("Pinned folders")
-			for i := 0; i < 3; i++ {
-				click(t, v, move)
-				v.Frame()
-			}
-			// Snapshot the settled layout with the pointer away from controls.
-			v.Move(1, 909)
-			v.Advance(650 * time.Millisecond)
-			v.Frame()
-			if lang == "ar" {
-				saveTestFrame(t, v, "home-layout-editor-ar.png")
-			}
-			if _, visible := v.AccessByRole(ui.RoleButton, "Pinned fixture folder"); visible {
-				t.Fatal("an outgoing Home card is still keyboard navigable while editing")
-			}
-			click(t, v, l10n.T("Save"))
-			v.Frame()
-			pin, pinOK = v.Find(l10n.T("Pinned folders"))
-			feed, feedOK = v.Find("Synthetic Home shelf")
-			if !pinOK || !feedOK || pin.Y <= feed.Y+feed.H || !a.folders.store.folder(1).ShowOnHome {
-				t.Fatalf("pin shelf failed to move independently of membership: %+v / %+v", pin, feed)
-			}
-			immediate := v.Image().RGBAAt(oldX, oldY)
-			if lang == "en" {
-				saveTestFrame(t, v, "home-layout-pins-immediate-en.png")
-			}
-			if _, visible := v.AccessByRole(ui.RoleButton, l10n.T("Move down")+": "+l10n.T("Pinned folders")); visible {
-				t.Fatal("an outgoing editor row is still keyboard navigable after Save")
-			}
-			v.Move(1, 909)
-			v.Advance(650 * time.Millisecond)
-			v.Frame()
-			pin, pinOK = v.Find(l10n.T("Pinned folders"))
-			feed, feedOK = v.Find("Synthetic Home shelf")
-			if !pinOK || !feedOK || pin.Y <= feed.Y+feed.H {
-				t.Fatalf("the settled pin shelf lost the saved order: %+v / %+v", pin, feed)
-			}
-			if lang == "en" {
-				settled := v.Image().RGBAAt(oldX, oldY)
-				if max(int(immediate.R)-int(settled.R), int(settled.R)-int(immediate.R)) > 25 {
-					t.Fatalf("outgoing pin remained visible at its old position: first=%v settled=%v", immediate, settled)
+			editTitle := l10n.T("Edit Home")
+			movePin := l10n.T("Section options") + ": " + l10n.T("Pinned folders")
+			dragPin := l10n.T("Drag section") + ": " + l10n.T("Pinned folders")
+			feedMenu := l10n.T("Section options") + ": " + shelf.Title
+			showFeed := l10n.T("Show section") + ": " + shelf.Title
+			const feedID = homeFeedPrefix + "spotify:section:home-editor-test"
+			coverInk := func() (int, image.Rectangle) {
+				var painted int
+				var bounds image.Rectangle
+				ink := view.Image()
+				for x := 0; x < ink.Bounds().Dx(); x += 2 {
+					for y := 0; y < ink.Bounds().Dy(); y += 2 {
+						px := ink.RGBAAt(x, y)
+						if px.R == artworkRed && px.G == artworkGreen && px.B == artworkBlue {
+							painted++
+							bounds = bounds.Union(image.Rect(x, y, x+1, y+1))
+						}
+					}
 				}
-				saveTestFrame(t, v, "home-layout-pins-reordered-en.png")
+				return painted, bounds
 			}
+			normalInk, normalBounds := coverInk()
+			if normalInk < 120 {
+				t.Fatal("the normal Home fixture didn't render its cached cover")
+			}
+			click(t, view, editTitle)
+			// A newly visible art miss in the draft never invokes either loader.
+			beforeArt := maps.Clone(a.art.busy)
+			missing := shelf.Items[1].List
+			missing.CoverURL = "synthetic:inline-home-not-preloaded"
+			view.Frame()
+			if !a.homeLayout.editing || !view.HasText(movePin) || !view.HasText(feedMenu) {
+				t.Fatal("real sections do not have their own inline controls")
+			}
+			if _, ok := view.AccessByRole(ui.RoleButton, playlist.Name); ok {
+				t.Fatal("a preview card was left navigable while editing")
+			}
+			if _, ok := view.AccessByRole(ui.RoleButton, "Pinned fixture folder"); ok {
+				t.Fatal("a preview folder was left navigable while editing")
+			}
+			// Verify actual already-cached cover pixels, not just section labels.
+			painted, draftBounds := coverInk()
+			if painted < 120 || !maps.Equal(a.art.busy, beforeArt) || a.pl.Playing() {
+				t.Fatalf("inline draft lost cached art, queued more art, or played: pixels=%d before=%v after=%v", painted, beforeArt, a.art.busy)
+			}
+			// Even without advancing the clock after opening Edit, only the
+			// draft cover should be painted. A copy at its former browse
+			// position would stretch this one-cover bounding box upward.
+			if draftBounds.Min.Y <= normalBounds.Min.Y+20 || draftBounds.Dy() > normalBounds.Dy()+3 {
+				t.Fatalf("normal and draft Home overlap on entry: normal %+v, draft %+v", normalBounds, draftBounds)
+			}
+			saveTestFrame(t, view, "inline-home-"+lang+".png")
+			for i := 0; i < 32 && !view.Focused(feedMenu); i++ {
+				view.Key(0, ui.KeyTab)
+			}
+			if !view.Focused(feedMenu) {
+				t.Fatal("could not reach the visibility action by keyboard")
+			}
+			view.Key(0, ui.KeyEnter)
+			view.Key(0, ui.KeyEnd)
+			if !view.Focused(l10n.T("Hide section")) {
+				t.Fatal("could not select Hide section in the real menu by keyboard")
+			}
+			view.Key(0, ui.KeyEnter)
+			view.Frame()
+			if a.homeLayout.draft.shows(feedID, false) || view.HasText(feedMenu) || !view.HasText(l10n.T("Hidden sections")) {
+				t.Fatal("hiding a section did not immediately update the actual Home")
+			}
+			click(t, view, l10n.T("Hidden sections"))
+			click(t, view, showFeed)
+			view.Frame()
+			if !a.homeLayout.draft.shows(feedID, false) || !view.HasText(feedMenu) {
+				t.Fatal("Hidden sections did not restore the real shelf")
+			}
+
+			start, found := view.Find(dragPin)
+			target, targetOK := view.Find(feedMenu)
+			if !found || !targetOK {
+				t.Fatal("cannot find the real pinned and feed sections for drag")
+			}
+			sx, sy := start.X+start.W/2, start.Y+start.H/2
+			tx, ty := target.X+target.W/2, target.Y+target.H/2
+			view.Press(sx, sy)
+			view.Move(sx, sy+9)
+			view.Move(tx, ty)
+			view.Frame()
+			view.Release(tx, ty)
+			view.Frame()
+			if slices.Index(a.homeLayout.draft.Order, homePinnedID) <= slices.Index(a.homeLayout.draft.Order, feedID) ||
+				len(a.homeLayout.saved.Order) != 0 {
+				t.Fatalf("in-window drag did not update only the visible draft: %v / %v", a.homeLayout.draft.Order, a.homeLayout.saved.Order)
+			}
+			nowPin, pinOK := view.Find(movePin)
+			nowFeed, feedOK := view.Find(feedMenu)
+			if !pinOK || !feedOK || nowPin.Y <= nowFeed.Y {
+				t.Fatalf("draft order is not visible before saving: %+v / %+v", nowPin, nowFeed)
+			}
+			_, movedBounds := coverInk()
+			if movedBounds.Empty() || movedBounds.Min.Y >= draftBounds.Min.Y-20 || movedBounds.Dy() > draftBounds.Dy()+3 {
+				t.Fatalf("Home painted the original and moved it at once: draft %+v, moved %+v", draftBounds, movedBounds)
+			}
+			saveTestFrame(t, view, "inline-home-reordered-"+lang+".png")
+			missing.CoverURL = ""
+			click(t, view, l10n.T("Cancel"))
+			view.Frame()
+			pin, pinOK = view.Find(l10n.T("Pinned folders"))
+			feed, feedOK = view.Find(shelf.Title)
+			if !pinOK || !feedOK || pin.Y >= feed.Y || len(a.homeLayout.saved.Order) != 0 {
+				t.Fatalf("Cancel did not restore the previous Home: %+v / %+v", pin, feed)
+			}
+
+			click(t, view, editTitle)
+			for i := 0; i < 25 && !view.Focused(movePin); i++ {
+				view.Key(0, ui.KeyTab)
+			}
+			if !view.Focused(movePin) {
+				t.Fatal("cannot focus the move menu")
+			}
+			view.Key(0, ui.KeyEnter)
+			click(t, view, l10n.T("Move down"))
+			view.Frame()
+			if slices.Index(a.homeLayout.draft.Order, homePinnedID) <= slices.Index(a.homeLayout.draft.Order, feedID) {
+				t.Fatalf("keyboard-accessible menu did not reorder the draft: %v", a.homeLayout.draft.Order)
+			}
+			click(t, view, l10n.T("Save"))
+			view.Frame()
 			onDisk, err := readHomeLayout(a.homeLayout.path)
 			if err != nil || len(onDisk.Order) != 4 || onDisk.Order[3] != homePinnedID {
 				t.Fatalf("persisted layout order = %+v, %v", onDisk, err)
 			}
-			click(t, v, l10n.T("Edit Home"))
-			click(t, v, l10n.T("Restore Home layout"))
-			click(t, v, l10n.T("Save"))
-			v.Frame()
-			pin, pinOK = v.Find(l10n.T("Pinned folders"))
-			feed, feedOK = v.Find("Synthetic Home shelf")
-			if !pinOK || !feedOK || pin.Y >= feed.Y || !a.settings.HideHomeShortcuts {
-				t.Fatalf("reset did not recover the default without mutating legacy settings: %+v / %+v", pin, feed)
-			}
 			if a.pl.Playing() || a.folders.store.folder(1) == nil || !a.folders.store.folder(1).ShowOnHome {
 				t.Fatal("editing Home affected playback or pin membership")
 			}
-			saveTestFrame(t, v, "home-layout-"+lang+".png")
 		})
 	}
 }

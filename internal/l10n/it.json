@@ -996,5 +996,11 @@
   "All Home sections are hidden.": "Tutte le sezioni della Home sono nascoste.",
   "Too many Home layout changes.": "Troppe modifiche al layout della Home.",
   "Could not save your Home layout.": "Impossibile salvare il layout della Home.",
-  "Could not read the saved Home layout.": "Impossibile leggere il layout della Home salvato."
+  "Could not read the saved Home layout.": "Impossibile leggere il layout della Home salvato.",
+  "Hidden sections": "Sezioni nascoste",
+  "Move section": "Sposta sezione",
+  "Drag section": "Trascina sezione",
+  "Section options": "Opzioni sezione",
+  "Hide section": "Nascondi sezione",
+  "No Home sections to show yet.": "Non ci sono ancora sezioni da mostrare nella Home."
 }

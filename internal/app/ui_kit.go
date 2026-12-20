@@ -187,7 +187,14 @@ func pillButtonBase(c *ui.Context, bg, fg ui.Color) ui.Element {
 func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
 	p := a.pal
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
-	bmp := bitmap(a.art.getCover(url, artPixels(size, c.PixelScale()), false))
+	pixels := artPixels(size, c.PixelScale())
+	var art *artwork
+	if a.homeLayout.preview {
+		art = a.homePreviewCover(url, pixels)
+	} else {
+		art = a.art.getCover(url, pixels, false)
+	}
+	bmp := bitmap(art)
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(p.hover)

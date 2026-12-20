@@ -1004,5 +1004,11 @@
   "All Home sections are hidden.": "All Home sections are hidden.",
   "Too many Home layout changes.": "Too many Home layout changes.",
   "Could not save your Home layout.": "Could not save your Home layout.",
-  "Could not read the saved Home layout.": "Could not read the saved Home layout."
+  "Could not read the saved Home layout.": "Could not read the saved Home layout.",
+  "Hidden sections": "Hidden sections",
+  "Move section": "Move section",
+  "Drag section": "Drag section",
+  "Section options": "Section options",
+  "Hide section": "Hide section",
+  "No Home sections to show yet.": "No Home sections to show yet."
 }
