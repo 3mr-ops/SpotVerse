@@ -11,6 +11,56 @@ import (
 	"vinyl/internal/shazam"
 )
 
+// fogSpectrumDemand pairs this view's Fog element with an observation from
+// its real painter. Only the main view starts or stops the audio worker.
+// The UI thread owns offered and generation. Paint only touches the atomic
+// mailbox: zero is retired, an even token owns a live element, and its low
+// bit records acceleration. Late paint cannot promote or demote a new owner.
+type fogSpectrumDemand struct {
+	observation atomic.Uint64
+	generation  uint64
+	offered     bool
+}
+
+func (d *fogSpectrumDemand) begin() { d.offered = false }
+
+func (d *fogSpectrumDemand) offer() uint64 {
+	d.offered = true
+	if token := d.observation.Load() &^ 1; token != 0 {
+		return token
+	}
+	d.generation += 2
+	d.observation.Store(d.generation)
+	return d.generation
+}
+
+func (d *fogSpectrumDemand) finish(eligible bool) bool {
+	if !eligible || !d.offered {
+		d.reset()
+		return false
+	}
+	return d.observation.Load()&1 != 0
+}
+
+func (d *fogSpectrumDemand) reset() { d.observation.Store(0) }
+
+// fromPaint returns true exactly on an observed acceleration edge. Invalidation
+// brings the new demand to the next view build, without audio work in paint.
+func (d *fogSpectrumDemand) fromPaint(generation uint64, accelerated bool) bool {
+	if generation == 0 {
+		return false
+	}
+	old := d.observation.Load()
+	if old&^1 != generation {
+		return false
+	}
+	next := generation
+	if accelerated {
+		next |= 1
+	}
+	return old != next && d.observation.CompareAndSwap(old, next)
+}
+
 type spectrumMeter struct {
 	cancel context.CancelFunc
 	sample atomic.Pointer[spectrumSample]
@@ -82,6 +132,7 @@ func (a *app) syncSpectrum(active bool) {
 // The audio monitor has its own loop. End it as soon as the main window
 // stops showing, even if a minimized window will not paint another frame.
 func (a *app) suspendMainPlaybackVisuals() {
+	a.fogSpectrum.reset()
 	a.syncSpectrum(false)
 	a.releaseNowPlayingOriginal()
 }

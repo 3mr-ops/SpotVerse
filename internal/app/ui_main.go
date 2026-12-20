@@ -119,6 +119,7 @@ func (a *app) view(c *ui.Context) {
 		a.portraitCompact = false
 	}
 	a.spectrumWanted = false
+	a.fogSpectrum.begin()
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
@@ -247,10 +248,11 @@ func (a *app) view(c *ui.Context) {
 		a.lyricQuoteStudio(c)
 		a.trackMomentsView(c)
 	})
-	// Start capture only when a consumer was built. A saved Fog or Spectrum
-	// setting alone is not enough: a dark pane or another layout can replace it.
-	a.syncSpectrum(a.spectrumWanted && npOpen && !c.WindowHidden() &&
-		a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion)
+	// The main view owns the worker. Spectrum demands it directly; visible
+	// Fog needs an actual accelerated paint, not merely a saved preference.
+	spectrumEligible := npOpen && !c.WindowHidden() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion
+	fogWanted := a.fogSpectrum.finish(spectrumEligible)
+	a.syncSpectrum(spectrumEligible && (a.spectrumWanted || fogWanted))
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""

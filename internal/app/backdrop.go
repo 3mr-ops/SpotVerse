@@ -202,8 +202,11 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
 	motion := min(1, max(0, a.settings.FogSpeed))
 	animated := fog && !still && motion > 0
+	var fogGeneration uint64
+	var services ui.Services
 	if animated {
-		a.spectrumWanted = true
+		fogGeneration = a.fogSpectrum.offer()
+		services = c.Services()
 	}
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		// The CPU, drawing the fog for want of a GPU, paints far fewer
@@ -226,6 +229,9 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
 		}
 		moving := animated && gpu
+		if fogGeneration != 0 && a.fogSpectrum.fromPaint(fogGeneration, moving) {
+			services.Invalidate()
+		}
 		var lv [player.Bands]float32
 		live := false
 		if moving && pl.Playing() && a.spectrum != nil && !a.spectrum.done.Load() {

@@ -259,7 +259,8 @@ type app struct {
 	miniScrub             scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
 	spectrum              *spectrumMeter
-	spectrumWanted        bool // current main view built an audio-driven effect
+	spectrumWanted        bool // current main view built an explicit Spectrum effect
+	fogSpectrum           fogSpectrumDemand
 	turntableAccent       ui.Color
 	turntableTintEffect   coverTintEffect
 	cassetteTintEffect    coverTintEffect
@@ -498,7 +499,10 @@ func Run(translationAssets fs.FS) error {
 	// Cast discovery starts when the device picker first opens (it asks
 	// macOS for the local network, which shouldn't be asked at launch).
 	defer a.closeCastResources()
-	defer a.syncSpectrum(false)
+	defer func() {
+		a.fogSpectrum.reset()
+		a.syncSpectrum(false)
+	}()
 	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
 	if PrivatePreview {
 		mygo.App.SetName("SpotVerse Preview")
