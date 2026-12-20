@@ -64,33 +64,65 @@ var studioLineSymbols = map[*ui.SVG]*ui.SVG{
 	iconFullScreen: strokeIcon(`<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M7 7h1m8 0h1m-10 10h1m8 0h1"/>`),
 }
 
-func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
-	var symbols map[*ui.SVG]*ui.SVG
+func vectorIconPack(pack string) map[*ui.SVG]*ui.SVG {
 	switch pack {
 	case "rounded":
-		symbols = roundedSymbols
+		return roundedSymbols
 	case dotMatrixTheme:
-		symbols = matrixGlyphs
+		return matrixGlyphs
 	case "instrument":
-		symbols = instrumentMarks
+		return instrumentMarks
 	case lensIconPack:
-		symbols = lensGlyphs
+		return lensGlyphs
 	case pinpointIconPack:
-		symbols = pinpointGlyphs
+		return pinpointGlyphs
 	case presscutIconPack:
-		symbols = presscutGlyphs
+		return presscutGlyphs
 	case "studio-line":
-		symbols = studioLineSymbols
+		return studioLineSymbols
+	default:
+		return nil
 	}
-	if alternative := symbols[svg]; alternative != nil {
-		return alternative
+}
+
+// The tint-only glow behind a control and older tests need a vector, not
+// a second photographic texture. Everything that presents the icon itself
+// uses identityIcon or the equivalent typed-ID menu/thumbnail request.
+func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
+	if id, ok := iconIDForSVG(svg); ok {
+		if alt := iconVectorVariant(pack, id); alt != nil {
+			return alt
+		}
 	}
 	return svg
 }
 
 func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
-	if photo := photographicIcon(c, svg); photo != nil {
-		return ui.Image(c, photo).Fit(ui.Contain).PassThrough().AccessHidden(true)
+	return renderIdentityIcon(c, svg, iconUse{})
+}
+
+// Known physically tiny controls can opt into the safe raster fallback
+// without changing the box used by the layout or the input target.
+func identityIconAt(c *ui.Context, svg *ui.SVG, size float32) ui.Element {
+	return renderIdentityIcon(c, svg, iconUse{tiny: size < 12}).Size(size, size)
+}
+
+func renderIdentityIcon(c *ui.Context, mark *ui.SVG, use iconUse) ui.Element {
+	id, ok := iconIDForSVG(mark)
+	if !ok {
+		// In particular, platform/artist brand marks deliberately keep
+		// their existing shape and color.
+		return ui.Icon(c, mark)
 	}
-	return ui.Icon(c, iconForPack(c.Theme().IconPack, svg))
+	use.highContrast = c.Preferences().HighContrast
+	result := resolveAppIcon(c.Theme().IconPack, id, use)
+	if result.bitmap != nil {
+		return ui.Image(c, result.bitmap).Fit(ui.Contain).PassThrough().AccessHidden(true)
+	}
+	if result.fallback == iconNoFallback && result.svg != nil {
+		return ui.Icon(c, result.svg)
+	}
+	// Keep any specialized original shape (e.g. the four Pixel Deck
+	// defaults) when the selected pack doesn't supply the symbol.
+	return ui.Icon(c, mark)
 }

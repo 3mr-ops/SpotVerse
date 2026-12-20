@@ -37,24 +37,49 @@ var photoTiles = map[*ui.SVG]int{
 	iconListen:   8,
 }
 
-var photoIconBitmaps = sync.OnceValue(func() *[photoTileCount]*ui.Bitmap {
+type photoAtlasImage interface {
+	SubImage(image.Rectangle) image.Image
+}
+
+func decodePhotographicAtlas() photoAtlasImage {
 	img, err := png.Decode(bytes.NewReader(photoAtlasPNG))
 	if err != nil || img.Bounds() != image.Rect(0, 0, photoTileSide*photoTileColumns, photoTileSide*photoTileColumns) {
 		return nil
 	}
-	sheet, ok := img.(interface {
-		SubImage(image.Rectangle) image.Image
-	})
-	if !ok {
+	sheet, _ := img.(photoAtlasImage)
+	return sheet
+}
+
+func photoSourceRectangle(i int) image.Rectangle {
+	x, y := i%photoTileColumns*photoTileSide, i/photoTileColumns*photoTileSide
+	return image.Rect(x, y, x+photoTileSide, y+photoTileSide)
+}
+
+var photoIconBitmaps = sync.OnceValue(func() *[photoTileCount]*ui.Bitmap {
+	sheet := decodePhotographicAtlas()
+	if sheet == nil {
 		return nil
 	}
 	var tiles [photoTileCount]*ui.Bitmap
 	for i := range tiles {
-		x, y := i%photoTileColumns*photoTileSide, i/photoTileColumns*photoTileSide
-		tiles[i] = ui.NewBitmap(sheet.SubImage(image.Rect(x, y, x+photoTileSide, y+photoTileSide)))
+		tiles[i] = ui.NewBitmap(sheet.SubImage(photoSourceRectangle(i)))
 	}
 	return &tiles
 })
+
+// Native adapters encode their small menu/thumbnail images once. The UI
+// never needs to hold this original pixel sheet unless a native host uses it.
+var nativePhotoAtlas = sync.OnceValue(decodePhotographicAtlas)
+
+func nativePhotoIconImage(i int) image.Image {
+	if i < 0 || i >= photoTileCount {
+		return nil
+	}
+	if sheet := nativePhotoAtlas(); sheet != nil {
+		return sheet.SubImage(photoSourceRectangle(i))
+	}
+	return nil
+}
 
 // The regular themed SVG is always the fallback, so High Contrast never
 // depends on the album beneath an icon. One immutable image per mapped

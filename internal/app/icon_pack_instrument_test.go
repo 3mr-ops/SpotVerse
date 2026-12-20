@@ -12,7 +12,7 @@ import (
 
 func TestInstrumentPanelSourceAndLookup(t *testing.T) {
 	// Verify the four primary transport states and the remaining panel inventory
-	// use independent symbols, but an unmapped destructive action stays familiar.
+	// use independent symbols, but a fixed external mark remains intact.
 	if got := len(instrumentMarks); got != 44 {
 		t.Fatalf("%d marks, want 44", got)
 	}
@@ -23,7 +23,7 @@ func TestInstrumentPanelSourceAndLookup(t *testing.T) {
 		}
 		seen[mark] = true
 	}
-	if iconForPack("instrument", iconTrash) != iconTrash {
+	if iconForPack("instrument", artistInstagramIcon) != artistInstagramIcon {
 		t.Fatal("unknown mark replaced")
 	}
 	var selected *ui.SVG
