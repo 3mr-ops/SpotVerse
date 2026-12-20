@@ -668,7 +668,7 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 			})
 			if info.Clicked() {
-				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+				a.nowPlaying, a.npPane = true, a.defaultNowPlayingPane()
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
@@ -709,10 +709,11 @@ func (a *app) playerBar(c *ui.Context) {
 				a.barMVButton(c)
 			}
 			lyr := p.muted
-			if a.nowPlaying {
+			lyricsOpen := a.nowPlaying && a.npPane != paneQueue && a.npPane != paneMaterialCover
+			if lyricsOpen {
 				lyr = p.accent
 			}
-			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), a.nowPlaying && a.npPane != paneQueue).Clicked() && tr != nil {
+			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), lyricsOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			if deskHere {

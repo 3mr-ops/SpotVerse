@@ -33,6 +33,13 @@ func appFont() string {
 
 func (a *app) view(c *ui.Context) {
 	a.refreshAlbumVisualizer()
+	w, h := c.Size()
+	materialExpanded := a.materialExpandedActive(w, h)
+	if a.npPane == paneMaterialCover && !materialExpanded {
+		// Resizing to Vertical Player or choosing a different visualizer
+		// restores that player's familiar lyrics pane.
+		a.npPane = paneLyrics
+	}
 	a.keepSleepTimer()
 	if (a.queueFinder.open || a.queueFinder.highlight) && (!a.nowPlaying || a.npPane != paneQueue) {
 		a.queueFinder.clear()
@@ -40,7 +47,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.nowPlaying {
 		a.sleepTimer.popup = false
 	}
-	a.sidebarViewport, _ = c.Size()
+	a.sidebarViewport = w
 	materialShell := a.materialShell()
 	sidebarAnimating := false
 	if !materialShell {
@@ -101,6 +108,11 @@ func (a *app) view(c *ui.Context) {
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
+		if materialExpanded && npOpen {
+			// The page is still painted under the rising player, not read
+			// or clicked through that player.
+			page.IgnoreInput(true).AccessHidden(true)
+		}
 		if a.coverPreview.open {
 			page.Blur(5 * a.coverPreview.transition(c.Now(), c.Preferences().ReduceMotion))
 		}

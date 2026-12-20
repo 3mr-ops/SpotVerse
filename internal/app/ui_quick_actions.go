@@ -30,10 +30,10 @@ func (a *app) quickActionMatches(query string) []quickAction {
 	if a.pl.Current() != nil {
 		actions = append(actions,
 			quickAction{"Now Playing", func() {
-				a.nowPlaying = true
-				if a.npPane == paneQueue {
-					a.npPane = a.lyricsPaneChosen()
+				if (!a.nowPlaying && a.materialExpandedDefault()) || a.npPane == paneQueue {
+					a.npPane = a.defaultNowPlayingPane()
 				}
+				a.nowPlaying = true
 			}},
 			quickAction{"Queue", func() {
 				a.nowPlaying = true
