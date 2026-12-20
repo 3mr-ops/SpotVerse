@@ -37,7 +37,8 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			ui.Row(c).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					title := func() {
-						metadataText(c, tr.Name).FontSize(20).FontWeight(760).MaxLines(2).MinWidth(0).TextColor(p.text)
+						text := metadataText(c, tr.Name).FontSize(20).FontWeight(760).MaxLines(2).MinWidth(0).TextColor(p.text)
+						carbonDisplay(c, text, tr.Name, 23)
 					}
 					if tr.Album.ID == "" {
 						title()
@@ -83,10 +84,10 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	pod := ui.Column(c.Key("carbon-controls")).Margin(0, inset, 12, inset).Padding(5, 12, 8, 12).Gap(1)
 	a.carbonSheet(c, pod, p.identity.raised, 19).Children(func() {
 		ui.Row(c).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, clock(pl.Position())).Width(36).TextAlign(ui.End).FontSize(11).FontFeatures("tnum").TextColor(p.muted)
+			a.carbonClock(c, clock(pl.Position()), ui.End)
 			ink := p.accent
 			a.scrubber(c.Key("carbon-seek"), &a.npScrub, p.text.Alpha(.20), ink, 15, ink).Grow(1).FocusRing(true)
-			ui.Text(c, clock(pl.Duration())).Width(36).FontSize(11).FontFeatures("tnum").TextColor(p.muted)
+			a.carbonClock(c, clock(pl.Duration()), ui.Start)
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(5).Children(func() {
 			lead := ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(8)
@@ -102,15 +103,19 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	})
 }
 
-// Nothing is synchronized to a beat or timer. The small red status LED is
-// truthful: it is only visible when the loaded player reports playback.
+func (a *app) carbonClock(c *ui.Context, value string, align ui.Align) {
+	text := ui.Text(c, value).Width(54).Shrink(0).TextAlign(align).FontSize(12).FontFeatures("tnum").TextColor(a.pal.text)
+	carbonDisplay(c, text, value, 16)
+}
+
+// The accent light only appears when the loaded player reports audible playback.
 func (a *app) carbonPlaybackLamp(c *ui.Context) {
 	pl := a.pl
 	on := pl.Playing() && pl.Ready() && !pl.Loading()
 	p := a.pal
 	led := ui.Box(c.Key("carbon-playback-light")).Size(7, 7).Radius(4).Shrink(0).PassThrough()
 	if on {
-		ink := ui.Hex("#FF6E5B")
+		ink := p.accent
 		if c.Preferences().HighContrast {
 			ink = p.text
 		}

@@ -613,8 +613,12 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	case b.Hovered():
 		bg = p.hover
 	}
+	carbonAccent := a.carbonActive() && !c.Preferences().HighContrast
 	if p.identity != nil && selected {
 		bg = p.identity.selected
+		if carbonAccent {
+			bg = p.identity.raised
+		}
 	}
 	if a.matrixActive() || a.carbonActive() {
 		// Switch the fill and its contrasting ink together.
@@ -630,7 +634,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	color, labelInk := p.text, p.text
 	if selected {
 		color = p.accent
-		if p.identity != nil {
+		if p.identity != nil && !carbonAccent {
 			color, labelInk = p.identity.onSelected, p.identity.onSelected
 		}
 	}

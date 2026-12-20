@@ -9,15 +9,16 @@ import (
 )
 
 const carbonThemeID = "carbon"
+const carbonAccentHex = "#FF625B"
 
 var carbonTheme = appColorTheme{
 	id: carbonThemeID, name: "Carbon", dark: true,
-	bg: "#141311", sidebar: "#1C1B18", text: "#F4F0E7", accent: "#EDE4D2", onAccent: "#191816",
+	bg: "#121212", sidebar: "#1C1C1C", text: "#F5F2ED", accent: carbonAccentHex, onAccent: "#101010",
 }
 
 var carbonIdentity = surfaceIdentity{
-	raised: ui.Hex("#2A2824"), selected: ui.Hex("#EEE5D6"), onSelected: ui.Hex("#191816"),
-	variant: ui.Hex("#C7C0B5"), outline: ui.Hex("#45413A"), nowPlaying: ui.Hex("#161512"),
+	raised: ui.Hex("#272727"), selected: ui.Hex("#EFEDE8"), onSelected: ui.Hex("#161616"),
+	variant: ui.Hex("#C7C7C7"), outline: ui.Hex("#454545"), nowPlaying: ui.Hex("#141414"),
 	controlRadius: 16, panelRadius: 20, navRadius: 19, cardRadius: 16, chipRadius: 12, artRadius: 12, spacing: 5,
 	enter: ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
 }
@@ -35,36 +36,11 @@ func (a *app) carbonSheet(c *ui.Context, e ui.Element, bed ui.Color, radius floa
 	return e
 }
 
-// A short array of stamped apertures reads as a seam, not a font or
-// trademark. Native headings remain intact for every script.
-func carbonSeam(c *ui.Context, ink ui.Color) {
-	if c.Preferences().HighContrast {
-		return
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	ui.Box(c).Size(32, 13).Shrink(0).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		const top, middle, bottom = 0b001011, 0b011111, 0b101110
-		for i, bits := range [...]int{top, middle, bottom} {
-			for j := range 6 {
-				if bits&(1<<j) == 0 {
-					continue
-				}
-				x := float32(j*5 + 2)
-				if rtl {
-					x = r.W - x - 2
-				}
-				p.Fill(ui.Rect{X: r.X + x, Y: r.Y + float32(i*4+1), W: 2, H: 2}, ink, 1)
-			}
-		}
-	})
-}
-
 func (a *app) carbonHeading(c *ui.Context, title string, size float32) {
-	p := a.pal
-	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Gap(8).Children(func() {
-		metadataText(c, title).FontSize(size).FontWeight(760).MinWidth(0).TextColor(p.text).MaxLines(2).
+	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Children(func() {
+		text := metadataText(c, title).FontSize(size).FontWeight(760).MinWidth(0).TextColor(a.pal.text).MaxLines(2).
 			Role(ui.RoleHeading).Level(2)
-		carbonSeam(c, p.muted.Alpha(.67))
+		carbonDisplay(c, text, title, size+3)
 	})
 }
 
@@ -128,7 +104,6 @@ func (a *app) carbonCollectionHeader(c *ui.Context, pl *spotify.Playlist, orig [
 		a.playlistHeaderArt(c.Key("art"), pl, size, 17)
 		panel := ui.Column(c.Key("carbon-collection-details")).Grow(1).MinWidth(0).Padding(12).Gap(7)
 		a.carbonSheet(c, panel, p.identity.raised, 17).Children(func() {
-			carbonSeam(c, p.muted.Alpha(.61))
 			details(c)
 			ui.Box(c).Grow(1).MinHeight(8)
 			a.playlistActions(c, pl, orig)

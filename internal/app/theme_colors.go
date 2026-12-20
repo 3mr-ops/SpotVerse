@@ -119,9 +119,13 @@ func (a *app) themePalette(id string, dark bool) palette {
 		p.faint = paletteInk(p.bg.Mix(p.text, .48), p.text, 3, p.bg, p.sidebar, raised)
 		if m := p.identity; m != nil {
 			m.variant = p.muted
-			m.selected = paletteSurface(m.raised, p.accent, p.text, .32)
-			if id == "signal" {
+			switch id {
+			case "signal":
 				m.selected = p.accent
+			case carbonThemeID:
+				// Ivory panels stay neutral even when the signal accent changes.
+			default:
+				m.selected = paletteSurface(m.raised, p.accent, p.text, .32)
 			}
 			m.onSelected = paletteInk(m.onSelected, paletteReadableOn(m.selected), 4.5, m.selected)
 		}

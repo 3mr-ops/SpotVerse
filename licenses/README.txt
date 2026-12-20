@@ -45,3 +45,11 @@ Noto Project Authors — Noto Kufi Arabic Medium, 2.109; NotoKufiArabic-OFL.txt
   https://github.com/notofonts/arabic/releases/tag/NotoKufiArabic-v2.109
   Archive entry NotoKufiArabic/hinted/ttf/NotoKufiArabic-Medium.ttf
   SHA-256 3e538f8ba3e167f3ae3ca1541b1cc7532b03baea57a5983ec8e962f8f00154cb
+
+Carbon display typeface (SIL Open Font License 1.1)
+-------------------------------------------------
+The Doto Project Authors — Doto, unmodified variable TrueType; Doto-OFL.txt
+  Used for Carbon display headings and numeric readouts. Latin, Latin Extended.
+  Source: https://github.com/oliverlalan/Doto/tree/1c587f2eed62cb257055540ac2a15f356070414f
+  Path: fonts/variable/Doto[ROND,wght].ttf (bundled as internal/app/fonts/Doto.ttf)
+  SHA-256 6f4fe7d37853b91df3698daa84cde2dbe1c9695d88c986e6510134910337d426

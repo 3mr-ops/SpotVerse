@@ -92,10 +92,16 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 		if width < 220 {
 			cols = 2
 		}
-		rows := len(themeColorSwatches) / cols
+		swatches := themeColorSwatches
+		if theme == carbonThemeID && role == "primary" {
+			// The stock Carbon red is an exact selectable preset, without
+			// affecting the red available to other themes or the surface tint.
+			swatches[0].color = ui.Hex(carbonAccentHex)
+		}
+		rows := len(swatches) / cols
 		height := float32(rows*46 + (rows-1)*6)
 		initial := 0
-		for i, swatch := range themeColorSwatches {
+		for i, swatch := range swatches {
 			if current == swatch.color {
 				initial = i
 				break
@@ -108,11 +114,11 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 					ui.Row(c.Key(row)).FillWidth().Gap(6).Children(func() {
 						for col := range cols {
 							i := row*cols + col
-							swatch := themeColorSwatches[i]
+							swatch := swatches[i]
 							name, selected := l10n.T(swatch.name), current == swatch.color
 							tile := ui.ButtonBase(c.Key(swatch.name)).Column().Grow(1).Basis(0).MinWidth(0).Height(46).
 								Padding(3).Gap(2).AlignItems(ui.Center).Radius(8).Label(name).
-								Role(ui.RoleOption).PositionInSet(i+1, len(themeColorSwatches)).AccessSelected(selected).FocusRing(true)
+								Role(ui.RoleOption).PositionInSet(i+1, len(swatches)).AccessSelected(selected).FocusRing(true)
 							if i == initial {
 								tile.AutoFocus()
 							}

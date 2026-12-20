@@ -30,12 +30,18 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 		if sub != "" {
 			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
 		}
-		a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.6), 30, 700)
+		head := a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.6), 30, 700)
+		if a.carbonActive() {
+			carbonDisplay(c, head.Role(ui.RoleHeading).Level(1), title, 34)
+		}
 	})
 }
 
 func (a *app) section(c *ui.Context, title string) {
-	a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.3), 19, 700).Margin(34, 0, 14, 0)
+	head := a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.3), 19, 700).Margin(34, 0, 14, 0)
+	if a.carbonActive() {
+		carbonDisplay(c, head.Role(ui.RoleHeading).Level(2), title, 22)
+	}
 }
 
 func weekday(t time.Time) string {
@@ -311,6 +317,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			title.FontSize(29).FontWeight(760)
 		} else if a.carbonActive() {
 			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
+			carbonDisplay(c, title, pl.DisplayName(), 34)
 		} else {
 			title.LetterSpacing(-0.6)
 		}
