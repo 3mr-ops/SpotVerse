@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -235,6 +236,52 @@ func albumCoverCode(pic string) (int, bool) {
 		return 0, false
 	}
 	return len(prefix) + len(host) + len("/image/ab67616d"), true
+}
+
+// FolderCoverUpgrade yields a larger regular rendition of the same Spotify
+// art only for source kinds where the CDN exposes a real alias. It does not
+// follow redirects or try to promote arbitrary supplied playlist images.
+func FolderCoverUpgrade(source string, pixels int) (string, bool) {
+	switch pixels {
+	case 256, 320, 480, 640:
+	default:
+		return "", false
+	}
+	if len(source) > 255 {
+		return "", false
+	}
+	u, err := url.Parse(source)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
+		u.Hostname() != u.Host || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
+		u.RawPath != "" || u.String() != source {
+		return "", false
+	}
+	isHex := func(s string) bool {
+		for _, ch := range s {
+			if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+				return false
+			}
+		}
+		return true
+	}
+	if u.Host == "mosaic.scdn.co" {
+		releases, ok := strings.CutPrefix(u.Path, "/640/")
+		if !ok || len(releases) < 40 || len(releases) > 160 || len(releases)%40 != 0 || !isHex(releases) {
+			return "", false
+		}
+	} else {
+		artID, ok := strings.CutPrefix(u.Path, "/image/")
+		if _, resize := albumCoverCode(source); !resize || !ok || len(artID) != 40 || !isHex(artID) {
+			return "", false
+		}
+	}
+	low, _, _ := strings.Cut(Sized(source, 48), "#")
+	key := Sized(source, pixels)
+	high, _, _ := strings.Cut(key, "#")
+	if high == low {
+		return "", false
+	}
+	return key, true
 }
 
 // AppendSizedCoverKey appends the same cache key as Sized to reusable scratch

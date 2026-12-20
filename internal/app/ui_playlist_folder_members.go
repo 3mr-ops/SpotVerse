@@ -90,7 +90,7 @@ func (a *app) folderMembers(c *ui.Context, f playlistFolder, known map[string]*s
 	}
 	preferred := a.folders.covers[f.ID]
 	owner := a.folders.account
-	ui.Grid(c.Key("tiles")).Width(width).MaxWidthPercent(100).AlignSelf(ui.Start).Columns(cols).
+	ui.Grid(c.Key("tiles").Key(f.ID)).Width(width).MaxWidthPercent(100).AlignSelf(ui.Start).Columns(cols).
 		Gap(folderMemberGap).AlignItems(ui.Start).Children(func() {
 		for i, entry := range f.Playlists[first:last] {
 			name, ref := nameFor(entry), ""
@@ -99,13 +99,13 @@ func (a *app) folderMembers(c *ui.Context, f playlistFolder, known map[string]*s
 			}
 			index := first + i
 			a.folderMemberCard(c.Key(entry.URI), f.ID, owner, entry.URI, name, ref,
-				a.folderCoverBitmap(known[entry.URI]), preferred == entry.URI, len(f.Playlists) > 1,
+				known[entry.URI], preferred == entry.URI, len(f.Playlists) > 1,
 				restoreIndex == index && members.focusURI == entry.URI, index)
 		}
 	})
 }
 
-func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref string, art *ui.Bitmap, selected, multiple, restore bool, index int) {
+func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref string, pl *spotify.Playlist, selected, multiple, restore bool, index int) {
 	p, members := a.pal, &a.folders.members
 	label := name
 	if ref != "" {
@@ -122,6 +122,7 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 			open.Focus(ui.FocusOptions{})
 			members.first, members.focusURI = index, ""
 		}
+		art := a.folderMemberArtwork(c, open, id, owner, uri, pl)
 		open.Children(func() {
 			if art != nil {
 				ui.Image(c.Key("image"), art).Fill().Fit(ui.Contain).PassThrough().AccessHidden(true)

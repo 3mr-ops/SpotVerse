@@ -36,15 +36,18 @@ type artwork struct {
 // for a while after: their pixels on the GPU, and on the CPU only their
 // data, which takes a fraction of the pixels. Its methods run on the main
 // thread; post runs a function there.
+type coverArtworkLoader func(dir, sized, source string) (*ui.Bitmap, image.Image, error)
+
 type artCache struct {
-	art      map[string]*artwork
-	busy     map[string]bool
-	sem      chan struct{}
-	post     func(func())
-	now      func() time.Time
-	original activeOriginalArt
-	swept    time.Time
-	dir      string // where the covers fetched are kept on disk, "" to keep none
+	art               map[string]*artwork
+	busy              map[string]bool
+	sem               chan struct{}
+	post              func(func())
+	now               func() time.Time
+	original          activeOriginalArt
+	folderCoverLoader coverArtworkLoader
+	swept             time.Time
+	dir               string // where the covers fetched are kept on disk, "" to keep none
 }
 
 // artKeep is how long a cover not asked for stays: the pages scrolled
@@ -87,6 +90,10 @@ func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *a
 }
 
 func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
+	return c.getWithLoader(url, backdrop, source, loadArt, "")
+}
+
+func (c *artCache) getWithLoader(url string, backdrop bool, source string, load coverArtworkLoader, failureSuffix string) *artwork {
 	if url == "" {
 		return nil
 	}
@@ -96,9 +103,18 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 	}
 	now := c.now()
 	c.sweep(now)
-	if a, ok := c.art[key]; ok {
+	failureKey := key + failureSuffix
+	if a := c.art[key]; a != nil && (!a.failed || failureKey == key) {
 		a.used = now
 		return a
+	}
+	// A stricter local surface can share a successful bitmap without
+	// suppressing the ordinary loader's own cover fallback on failure.
+	if failureKey != key {
+		if failure := c.art[failureKey]; failure != nil {
+			failure.used = now
+			return failure
+		}
 	}
 	if c.busy[key] {
 		return nil
@@ -112,7 +128,7 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 	}
 	c.busy[key] = true
 	go func() {
-		bmp, img, err := loadArt(c.dir, url, source)
+		bmp, img, err := load(c.dir, url, source)
 		var blurred *image.RGBA
 		var pal coverPalette
 		if err == nil {
@@ -125,7 +141,7 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 			<-c.sem
 			delete(c.busy, key)
 			if err != nil {
-				c.art[key] = &artwork{failed: true, used: c.now()}
+				c.art[failureKey] = &artwork{failed: true, used: c.now()}
 				return
 			}
 			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now()}
