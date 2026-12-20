@@ -585,6 +585,9 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	} else if a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
 	}
+	if a.materialTheme() {
+		a.materialDestination(c, b, selected, wide)
+	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
 			if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() {
@@ -629,6 +632,12 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
+			if a.materialTheme() {
+				text.SingleLine().MinWidth(0)
+				if selected {
+					text.FontWeight(650)
+				}
+			}
 			if a.matrixActive() {
 				text.Grow(1).MinWidth(0).SingleLine()
 				if selected {

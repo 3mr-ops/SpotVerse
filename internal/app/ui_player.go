@@ -393,8 +393,16 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 // An episode playing here has its speed where shuffle goes, as podcasts
 // are listened to in order.
 func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
+	a.transportRow(c, color, dim, on, size, false)
+}
+
+func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32, materialDock bool) {
 	pl := a.pl
-	ui.Row(c).Direction(ui.LeftToRight).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	spacing := size * .5
+	if materialDock {
+		spacing = 5
+	}
+	ui.Row(c).Direction(ui.LeftToRight).Gap(spacing).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
 			a.rateButton(c.Key("rate"), dim, on, size)
 		} else {
@@ -411,14 +419,18 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 				pl.ToggleShuffle()
 			}
 		}
-		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
-			pl.Prev()
-		}
-		if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
-			pl.TogglePlay()
-		}
-		if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
-			pl.Next()
+		if materialDock {
+			a.materialPageTransportCore(c)
+		} else {
+			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
+				pl.Prev()
+			}
+			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
+				pl.TogglePlay()
+			}
+			if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
+				pl.Next()
+			}
 		}
 		repeat, ricon := dim, iconRepeat
 		switch pl.Repeat() {
@@ -483,7 +495,10 @@ func (a *app) playerBar(c *ui.Context) {
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
-	if p.liquidGlassSelected() {
+	materialDock := a.materialTheme() && p.identity != nil
+	if materialDock {
+		a.materialPageDock(c, edge)
+	} else if p.liquidGlassSelected() {
 		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
 	} else if m := p.identity; m != nil {
 		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
@@ -565,6 +580,9 @@ func (a *app) playerBar(c *ui.Context) {
 				return
 			}
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
+			if materialDock {
+				info.Radius(12).FocusRing(true)
+			}
 			info.Children(func() {
 				a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
@@ -587,12 +605,17 @@ func (a *app) playerBar(c *ui.Context) {
 
 		// Controls over the progress.
 		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.text, p.muted, p.accent, 18)
+			a.transportRow(c, p.text, p.muted, p.accent, 18, materialDock)
+			labelInk, rail := p.faint, p.press
+			if materialDock {
+				labelInk, rail = p.muted, a.materialTone(materialControl).Mix(p.text, .22)
+			}
 			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
+				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34).TextAlign(ui.End)
 				accent := a.trackAccent(tr, p.accent)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, accent.Mix(p.text, 0.30), 14, accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
+				wave := materialDock && tr != nil && !c.Preferences().HighContrast
+				a.drawScrubber(c.Key("bar-scrub"), &a.barScrub, rail, accent.Mix(p.text, 0.30), 14, accent, wave).Grow(1)
+				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34)
 			})
 		})
 

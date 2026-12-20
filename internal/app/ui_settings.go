@@ -83,7 +83,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			navigation.FillWidth()
 		}
 		if material {
-			a.materialContainer(c, navigation, p.sidebar, p.identity.panelRadius).AlignSelf(ui.Start).Padding(9)
+			a.materialSettingsNav(c, navigation)
 		} else if matrix {
 			a.matrixSettingsIndex(c, navigation)
 		}
@@ -121,7 +121,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					} else if b.Hovered() {
 						bg = p.hover
 					}
-					if matrix {
+					if material {
+						a.materialSettingsTab(c, b, a.settingsSection == section, bg)
+					} else if matrix {
 						b.Radius(0).Background(bg)
 						if a.settingsSection == section {
 							mark = ink
@@ -241,6 +243,9 @@ func (a *app) settingsPage(c *ui.Context) {
 				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
 					heading := ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
+					if material {
+						heading.FontSize(17).Role(ui.RoleHeading).Level(2)
+					}
 					if matrix {
 						p.identityHeading(c, heading, 15, 700)
 						heading.Grow(1).MinWidth(0).MaxLines(2)
@@ -251,6 +256,8 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.matrixSettingsGroup(c, sheet)
 				} else if p.liquidGlassSelected() {
 					a.liquidSurface(sheet, groupBg, groupRadius, liquidTile)
+				} else if material {
+					a.materialSettingsSheet(c, sheet)
 				} else {
 					sheet.Radius(groupRadius).Background(groupBg).Border(1, p.hairline)
 				}

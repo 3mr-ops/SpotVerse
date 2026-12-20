@@ -101,13 +101,18 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	noteColor := p.muted
 	if a.materialTheme() && p.identity != nil {
 		m := p.identity
-		fill, ink := m.raised, p.text
+		ink := p.text
+		fill := a.materialTone(materialContainerLow)
 		if selected {
 			fill, ink, noteColor = m.selected, m.onSelected, m.onSelected
+			b.Current(ui.CurrentPage)
 		} else if b.Hovered() || b.FocusVisible() {
-			fill = fill.Mix(ink, .08)
+			fill = a.materialTone(materialContainerHigh)
 		}
-		b.Radius(m.cardRadius).Background(fill).TextColor(ink).FocusRing(true)
+		b.Radius(14).Background(fill).TextColor(ink).FocusRing(true)
+		if c.Preferences().HighContrast {
+			b.Border(1, ink)
+		}
 		if !grid && !collapsed && mode != libraryText {
 			b.PaddingX(8)
 		}
