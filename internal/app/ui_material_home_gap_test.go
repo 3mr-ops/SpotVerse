@@ -107,8 +107,15 @@ func TestMaterialHomeCompanionShortBannerENAR(t *testing.T) {
 			if hero.H < 90 || hero.H > 110 || hero.H*2 >= closed.H {
 				t.Fatalf("open-panel feature did not become a short banner: %v (from %v)", hero, closed)
 			}
-			title := bounds(ui.RoleText, name)
-			caption := bounds(ui.RoleText, l10n.T("Jump back in"))
+			saveTestFrame(t, v, "material-home-gap-open-"+lang+".png")
+			// The collection button supplies the combined accessible name.
+			// Inspect its actual painted child text rather than expecting two
+			// additional platform accessibility nodes inside the button.
+			title, titleOK := v.Find(name)
+			caption, captionOK := v.Find(l10n.T("Jump back in"))
+			if !titleOK || !captionOK || title.H < 2 || caption.H < 2 {
+				t.Fatalf("the banner caption is not laid out: %v / %v", title, caption)
+			}
 			if !near((title.Y+caption.Y+caption.H)/2, hero.Y+hero.H/2) || title.Y+title.H > caption.Y+1 {
 				t.Fatalf("cover-side text is not vertically centered in the banner: %v / %v / %v", title, caption, hero)
 			}
@@ -146,7 +153,6 @@ func TestMaterialHomeCompanionShortBannerENAR(t *testing.T) {
 				t.Fatal("banner reflow changed route/playback or requested new art")
 			}
 			t.Logf("after: banner %.0f px high, final shortcut %.0f px wide", hero.H, last.W)
-			saveTestFrame(t, v, "material-home-gap-open-"+lang+".png")
 
 			v.SetSize(920, h)
 			stable()
