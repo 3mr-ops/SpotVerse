@@ -17,10 +17,8 @@ const (
 	photoTileCount       = 9
 )
 
-// Only the original optical cutouts that retain their silhouette on both
-// dark and light surfaces are packed. The spare Pause and edge-stop
-// studies aren't used: those real rubber parts disappeared on charcoal,
-// which could make Next look like Play. The native marks stay available.
+// Original navigation and metadata cutouts. The later light-metal
+// transport cutouts use a separately bounded atlas.
 //
 //go:embed photographic_icons_atlas.png
 var photoAtlasPNG []byte
@@ -88,12 +86,9 @@ func photographicIcon(c *ui.Context, mark *ui.SVG) *ui.Bitmap {
 	if c.Theme().IconPack != photographicIconPack || c.Preferences().HighContrast {
 		return nil
 	}
-	slot, ok := photoTiles[mark]
+	id, ok := iconIDForSVG(mark)
 	if !ok {
 		return nil
 	}
-	if tiles := photoIconBitmaps(); tiles != nil {
-		return tiles[slot]
-	}
-	return nil
+	return resolvePhotographicAsset(id, false).bitmap
 }

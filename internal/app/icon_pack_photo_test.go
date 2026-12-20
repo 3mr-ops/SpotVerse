@@ -51,7 +51,7 @@ func TestPhotographicAtlasIsSmallAndTransparent(t *testing.T) {
 	}
 	for _, mark := range []*ui.SVG{iconPause, iconPrev, iconNext, iconMute, iconRepeat} {
 		if _, ok := photoTiles[mark]; ok {
-			t.Fatal("low-contrast or unmatched state must keep its normal icon")
+			t.Fatal("the original atlas must not silently duplicate the transport supplement")
 		}
 	}
 }
@@ -88,7 +88,7 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 							for _, mark := range []*ui.SVG{iconPlay, iconQueue, iconListen} {
 								identityIcon(c, mark).Size(40, 40).TextColor(ink)
 							}
-							for _, mark := range []*ui.SVG{iconPause, iconPrev, iconNext} {
+							for _, mark := range []*ui.SVG{iconStop, iconMoveUp, iconSort} {
 								if photographicIcon(c, mark) == nil {
 									bypassed++
 								}

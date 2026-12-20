@@ -322,21 +322,11 @@ func resolveAppIcon(pack string, id IconID, use iconUse) iconResolution {
 			v.fallback = iconFallbackTiny
 			return v
 		}
-		i, ok := photoTiles[mark]
-		if !ok {
-			v.fallback = iconFallbackUnmapped
-			return v
+		r := resolvePhotographicAsset(id, use.native)
+		if r.fallback == iconNoFallback {
+			return r
 		}
-		if use.native {
-			if raster := nativePhotoIconImage(i); raster != nil {
-				return iconResolution{raster: raster}
-			}
-		} else if tiles := photoIconBitmaps(); tiles != nil {
-			if bitmap := tiles[i]; bitmap != nil {
-				return iconResolution{bitmap: bitmap}
-			}
-		}
-		v.fallback = iconFallbackAsset
+		v.fallback = r.fallback
 		return v
 	}
 	if alt := iconVectorVariant(pack, id); alt != nil {
