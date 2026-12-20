@@ -145,34 +145,126 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			if !tt.HasText(l10n.T("Primary color")) || !tt.HasText(l10n.T("Secondary color")) {
 				t.Fatal("both color roles must stay visible")
 			}
-			saveTestFrame(t, tt, "spotverse-theme-swatches-"+lang+".png")
 			label := l10n.T("Secondary color")
 			well, ok := tt.AccessByRole(ui.RoleColorWell, label)
-			if !ok || well.Bounds.H < 12 {
+			if !ok || !well.Focusable || well.Bounds.H < 25 {
 				t.Fatal("secondary color well is not accessible")
 			}
-			b := well.Bounds
-			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
-			tt.Frame()
-			field, ok := tt.AccessByRole(ui.RoleTextField, l10n.T("Enter a six-digit hex color"))
-			if !ok || field.Bounds.H < 16 {
-				t.Fatalf("exact color entry is out of the compact window: %+v", field.Bounds)
+			tap := func(b ui.Rect) {
+				t.Helper()
+				tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+				tt.Frame()
 			}
-			saveTestFrame(t, tt, "spotverse-theme-swatch-editor-"+lang+".png")
-			b = field.Bounds
-			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			tap(well.Bounds)
+			if _, found := tt.AccessByRole(ui.RoleTextField, ""); found {
+				t.Fatal("opening colors still shows a hex field")
+			}
+			for _, swatch := range themeColorSwatches {
+				name := l10n.T(swatch.name)
+				opt, found := tt.AccessByRole(ui.RoleOption, name)
+				if !found || !opt.Focusable || opt.Bounds.W < 40 || opt.Bounds.H < 40 {
+					t.Fatalf("color %q is unreachable in the compact popover: %+v", name, opt)
+				}
+			}
+			red, _ := tt.AccessByRole(ui.RoleOption, l10n.T("Red"))
+			gold, _ := tt.AccessByRole(ui.RoleOption, l10n.T("Gold"))
+			if (red.Bounds.X < gold.Bounds.X) != (lang == "en") {
+				t.Fatal("the swatch grid order did not mirror")
+			}
+			saveTestFrame(t, tt, "spotverse-theme-swatches-first-"+lang+".png")
+			tap(red.Bounds)
+			if got := a.settings.ThemeColors["signal"]; got.Secondary != "#FF715A" || got.Primary != "#70D7B5" {
+				t.Fatalf("the preset changed the wrong role: %+v", got)
+			}
+			key := ui.KeyRight
+			if lang == "ar" {
+				key = ui.KeyLeft
+			}
+			tt.Key(0, key)
+			tt.Frame()
+			gold, _ = tt.AccessByRole(ui.RoleOption, l10n.T("Gold"))
+			if !gold.Focused {
+				t.Fatal("arrow navigation did not move between visible swatches")
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			gold, _ = tt.AccessByRole(ui.RoleOption, l10n.T("Gold"))
+			if !gold.Selected || a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+				t.Fatal("keyboard selection did not choose or mark gold")
+			}
+			click(t, tt, l10n.T("Custom color"))
+			tt.Frame()
+			square, ok := tt.AccessByRole(ui.RoleSlider, "")
+			field, hasField := tt.AccessByRole(ui.RoleTextField, "")
+			if !ok || square.Bounds.H < 70 || !square.Focusable || !hasField || field.Bounds.H < 16 || field.Focused {
+				t.Fatalf("visual picker or optional exact field is out of the compact window or took focus: %+v / %+v", square, field)
+			}
+			saveTestFrame(t, tt, "spotverse-theme-visual-picker-"+lang+".png")
+			oldDraft := a.themeColorPicker.draft
+			tap(square.Bounds)
+			if a.themeColorPicker.draft == oldDraft || a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+				t.Fatal("the visual color field did not update only its unsaved draft")
+			}
+			tap(field.Bounds)
 			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Type("#3DA5AD")
 			tt.Frame()
-			if got := a.settings.ThemeColors["signal"]; got.Primary != "#70D7B5" || got.Secondary != "#3DA5AD" {
-				t.Fatalf("editing secondary changed the wrong color: %+v", got)
+			if a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+				t.Fatal("the exact field saved before Apply")
+			}
+			click(t, tt, l10n.T("Apply"))
+			tt.Frame()
+			well, _ = tt.AccessByRole(ui.RoleColorWell, label)
+			if got := a.settings.ThemeColors["signal"]; got.Primary != "#70D7B5" || got.Secondary != "#3DA5AD" || a.themeColorPicker.open || !well.Focused {
+				t.Fatalf("Apply changed the wrong role, or did not close and return focus: %+v, %+v", got, well)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if !a.themeColorPicker.open || a.themeColorPicker.custom {
+				t.Fatal("reopening with the keyboard did not return to presets")
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
+			if a.themeColorPicker.open {
+				t.Fatal("Escape did not dismiss the picker")
+			}
 			click(t, tt, l10n.T("Restore theme colors"))
 			tt.Frame()
 			if a.settings.ThemeColors["signal"] != (themeColorSet{}) {
 				t.Fatal("reset did not clear both colors")
+			}
+		})
+	}
+}
+
+func TestThemeColorsRealAppearancePane(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.AppTheme, a.settings.Language = "material-dark", lang
+			a.route = route{page: pageSettings}
+			a.settingsQuery = l10n.T("Theme colors")
+			tt := ui.NewTester(a.view, 850, 680)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			click(t, tt, l10n.T("Edit"))
+			tt.Frame()
+			well, ok := tt.AccessByRole(ui.RoleColorWell, l10n.T("Primary color"))
+			if !ok || well.Bounds.H < 25 {
+				t.Fatalf("Appearance did not expose a primary color well: %+v", well)
+			}
+			tt.ClickAt(well.Bounds.X+well.Bounds.W/2, well.Bounds.Y+well.Bounds.H/2)
+			tt.Frame()
+			saveTestFrame(t, tt, "spotverse-appearance-color-picker-"+lang+".png")
+			click(t, tt, l10n.T("Mint"))
+			tt.Frame()
+			if a.settings.ThemeColors["material-dark"].Primary != "#49CEAA" || a.settings.AppTheme != "material-dark" {
+				t.Fatal("real Appearance swatch failed to edit the active theme's primary color")
 			}
 		})
 	}
