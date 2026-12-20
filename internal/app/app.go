@@ -81,6 +81,7 @@ type app struct {
 	friends                  friendsPanel
 	playlistAudit            playlistAuditReport
 	folders                  playlistFolderView
+	homeLayout               homeLayoutPanel
 
 	route   route
 	history []route

@@ -79,28 +79,43 @@ func (a *app) homePage(c *ui.Context) {
 	if a.homeFacet == coverWallFacet {
 		a.chooseFacet("")
 	}
-	// Local/saved shortcuts do not depend on Spotify's Home feed. Keep
-	// them usable when the shelves are loading, unavailable or empty.
+	all := a.homeFacet == ""
 	var pinned []playlistFolder
-	if a.homeFacet == "" {
+	if all {
 		pinned = a.homePinnedFolders()
 	}
-	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
-	matrix := a.settings.AppTheme == dotMatrixTheme && a.homeFacet == ""
-	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && !matrix {
+	matrix := a.settings.AppTheme == dotMatrixTheme && all
+	midnight := a.settings.AppTheme == "midnight" && all
+	materialHome := a.materialTheme() && all
+	layout := a.homeLayoutState()
+	if all && layout.snap {
+		// Editing replaces whole sections, not their card motion. Commit the
+		// structure in one frame so the outgoing shelves cannot overlap.
+		layout.snap = false
+		c.DisableAnimations()
+	}
+	hasShortcuts := len(a.homeSections) == 0 && all && len(a.gridItems()) > 0
+	if len(a.homeSections) == 0 && !a.homeLoading && !(hasShortcuts && layout.saved.shows(homeShortcutsID, a.settings.HideHomeShortcuts)) &&
+		len(pinned) == 0 && !matrix && layout.account == "" {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
 	top, bottom := a.insets(c)
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
-	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
-	materialHome := a.materialTheme() && a.homeFacet == ""
 	if !a.paperHomeActive() && !midnight && !materialHome && !matrix {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
+		if all && layout.editing {
+			var feed []spotify.HomeSection
+			if len(a.homeSections) != 0 {
+				feed = a.withPlayedFrom(a.homeSections)
+			}
+			a.homeLayoutEditor(c, layout, a.homeLayoutBlocks(feed))
+			return
+		}
 		if a.paperHomeActive() {
 			a.paperHome(c.Key("studio-paper-spread"))
 		}
@@ -108,65 +123,51 @@ func (a *app) homePage(c *ui.Context) {
 			a.matrixHome(c.Key("matrix-home"))
 		}
 		a.homeChips(c)
-		a.homeFolderShelf(c, pinned)
-		if len(a.homeSections) == 0 {
-			if hasShortcuts {
-				if midnight {
-					a.midnightDesk(c.Key("midnight-desk"))
-				} else {
-					if materialHome {
-						a.materialHomeStart(c)
-					} else {
-						a.shortcutGrid(c)
-					}
-					a.homeRecentTracks(c)
-				}
+		if all {
+			if layout.notice != "" {
+				ui.Text(c.Key("home-layout-notice"), l10n.T(layout.notice)).TextColor(a.pal.muted).FontSize(13)
 			}
+			var feed []spotify.HomeSection
+			if len(a.homeSections) != 0 {
+				feed = a.withPlayedFrom(a.homeSections)
+			}
+			a.renderHomeLayout(c, a.homeLayoutBlocks(feed), pinned, hasShortcuts, a.homeLoading)
+			return
+		}
+		if len(a.homeSections) == 0 {
 			if a.homeLoading {
-				if hasShortcuts || a.settings.HideHomeShortcuts {
+				if a.settings.HideHomeShortcuts {
 					a.shelvesSkeleton(c, a.pageShimmer(c), 2)
 				} else {
 					a.homeSkeleton(c, a.pageShimmer(c))
 				}
-			} else if len(pinned) == 0 || a.homeErr != "" {
+			} else {
 				a.centered(c, a.homeErr, a.loadHome)
 			}
 			return
 		}
-		sections := a.withPlayedFrom(a.homeSections)
-		if a.homeFacet != "" {
-			sections = a.facets[a.homeFacet]
-			if sections == nil {
-				key := "home:" + a.homeFacet
-				if err := a.loadErr[key]; err != "" && !a.loading[key] {
-					ui.Column(c).Padding(80, 0).Center().Gap(12).Children(func() {
-						ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-						if motionButton(c, l10n.T("Retry")).Clicked() {
-							a.loadFacet(a.homeFacet)
-						}
-					})
-					return
-				}
-				a.shelvesSkeleton(c, a.pageShimmer(c), 3)
+		sections := a.facets[a.homeFacet]
+		if sections == nil {
+			key := "home:" + a.homeFacet
+			if err := a.loadErr[key]; err != "" && !a.loading[key] {
+				ui.Column(c).Padding(80, 0).Center().Gap(12).Children(func() {
+					ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
+					if motionButton(c, l10n.T("Retry")).Clicked() {
+						a.loadFacet(a.homeFacet)
+					}
+				})
 				return
 			}
-		} else if !a.settings.HideHomeShortcuts {
-			if midnight {
-				a.midnightDesk(c.Key("midnight-desk"))
-			} else if materialHome {
-				a.materialHomeStart(c)
-			} else {
-				a.shortcutGrid(c)
-			}
+			a.shelvesSkeleton(c, a.pageShimmer(c), 3)
+			return
 		}
-		if (a.homeFacet == "" || a.homeFacet == "music-chip") && !midnight && !a.settings.HideHomeShortcuts {
+		if a.homeFacet == "music-chip" && !a.settings.HideHomeShortcuts {
 			a.homeRecentTracks(c)
 		}
 		for i := range sections {
-			if slices.Contains(a.settings.HiddenHomeShelves, sectionKey(&sections[i])) {
-				continue
+			if !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(&sections[i])) {
+				a.shelf(c.Key(sectionKey(&sections[i])), &sections[i])
 			}
-			a.shelf(c.Key(sectionKey(&sections[i])), &sections[i])
 		}
 	})
 }
@@ -304,6 +305,10 @@ func (a *app) homeChips(c *ui.Context) {
 			if b.Clicked() {
 				a.chooseFacet(f.id)
 			}
+		}
+		if a.homeFacet == "" && a.playlistFolderAccount() != "" &&
+			motionButton(c.Key("edit-home"), l10n.T("Edit Home")).FocusRing(true).Clicked() {
+			a.editHomeLayout()
 		}
 	})
 }
@@ -631,7 +636,9 @@ func homeShelfArrowDirections(dir ui.Direction) (back, forward *ui.SVG, backLabe
 }
 
 // shelf shows a section's cards in an independently scrolling row.
-func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
+func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) { a.homeShelfWithLayout(c, s, "") }
+
+func (a *app) homeShelfWithLayout(c *ui.Context, s *spotify.HomeSection, homeID string) {
 	cols := a.columns(c, homeCardMin)
 	width, _ := c.Size()
 	viewport := width - a.sidebarSize() - 2*pagePad + 24
@@ -650,7 +657,15 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 		items = all
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(26, 0, 6, 0).PopoverMenu(func(m *ui.Menu) {
-		if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
+		if a.homeFacet == "" && a.playlistFolderAccount() != "" {
+			v := a.homeLayoutState()
+			if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Disabled(homeID == "" || v.loadFailed).Chosen() {
+				next := v.saved.clone()
+				if next.setShown(homeID, false) {
+					a.applyHomeLayout(v, next)
+				}
+			}
+		} else if m.Item(l10n.T("Hide from Home")).Icon(menuIcon(iconHome)).Chosen() && !slices.Contains(a.settings.HiddenHomeShelves, sectionKey(s)) {
 			a.settings.HiddenHomeShelves = append(a.settings.HiddenHomeShelves, sectionKey(s))
 			a.changed()
 		}

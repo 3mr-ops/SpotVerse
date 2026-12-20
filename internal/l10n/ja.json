@@ -980,5 +980,11 @@
   "Manage folders": "フォルダーを管理",
   "Previous folders": "前のフォルダー",
   "Next folders": "次のフォルダー",
-  "Show track in queue": "キュー内の曲を表示"
+  "Show track in queue": "キュー内の曲を表示",
+  "Edit Home": "ホームを編集",
+  "Show section": "セクションを表示",
+  "All Home sections are hidden.": "ホームのすべてのセクションが非表示です。",
+  "Too many Home layout changes.": "ホームのレイアウト変更が多すぎます。",
+  "Could not save your Home layout.": "ホームのレイアウトを保存できませんでした。",
+  "Could not read the saved Home layout.": "保存済みのホームのレイアウトを読み込めませんでした。"
 }

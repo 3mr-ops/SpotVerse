@@ -989,5 +989,11 @@
   "Manage folders": "Manage folders",
   "Previous folders": "Previous folders",
   "Next folders": "Next folders",
-  "Show track in queue": "Show track in queue"
+  "Show track in queue": "Show track in queue",
+  "Edit Home": "Edit Home",
+  "Show section": "Show section",
+  "All Home sections are hidden.": "All Home sections are hidden.",
+  "Too many Home layout changes.": "Too many Home layout changes.",
+  "Could not save your Home layout.": "Could not save your Home layout.",
+  "Could not read the saved Home layout.": "Could not read the saved Home layout."
 }

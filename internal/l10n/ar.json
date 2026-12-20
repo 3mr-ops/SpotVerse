@@ -840,5 +840,11 @@
   "Next folders": "المجلدات التالية",
   "All": "الكل",
   "Music": "الموسيقى",
-  "Show track in queue": "عرض المقطع في قائمة الانتظار"
+  "Show track in queue": "عرض المقطع في قائمة الانتظار",
+  "Edit Home": "تعديل الصفحة الرئيسية",
+  "Show section": "إظهار القسم",
+  "All Home sections are hidden.": "كل أقسام الصفحة الرئيسية مخفية.",
+  "Too many Home layout changes.": "هناك تغييرات كثيرة جدًا في ترتيب الصفحة الرئيسية.",
+  "Could not save your Home layout.": "تعذّر حفظ ترتيب الصفحة الرئيسية.",
+  "Could not read the saved Home layout.": "تعذّر قراءة ترتيب الصفحة الرئيسية المحفوظ."
 }

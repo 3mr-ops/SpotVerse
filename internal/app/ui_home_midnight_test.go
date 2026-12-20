@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -25,8 +26,19 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			a.settings.AppTheme = "midnight"
 			a.route = route{page: pageHome}
 			a.homeSections = testSections(1)
-			a.homeSections[0].Title = "Synthetic shelf"
-			a.played = []spotify.Track{statsSong("LeadTrack", "Evening side A", "singer", "record"), statsSong("OtherTrack", "Evening side B", "singer", "record")}
+			a.homeSections[0].Title, a.homeSections[0].URI = "Synthetic shelf", "spotify:section:midnight-fixture"
+			a.settings.HomeShortcutHeight = 84
+			for i := 1; i <= 8; i++ {
+				a.homeShortcuts = append(a.homeShortcuts, spotify.HomeItem{List: &spotify.Playlist{
+					ID: fmt.Sprintf("spotify:playlist:midnightfixture%d", i), Name: fmt.Sprintf("Suggestion %d", i),
+				}})
+			}
+			for i, name := range []string{"Evening side A", "Evening side B", "Evening side C", "Evening side D"} {
+				tr := statsSong(fmt.Sprintf("fixture%d", i), name, "singer", "record")
+				tr.Album.PicURL = fmt.Sprintf("synthetic:midnight-home-proof-%d", i)
+				a.art.art[regularCoverRequest(tr.Album.PicURL, 80)] = editorialFixtureArt(i)
+				a.played = append(a.played, tr)
+			}
 			v := ui.NewTester(a.view, tc.width, 1160)
 			if tc.lang == "ar" {
 				v.SetDirection(ui.RightToLeft)
@@ -43,11 +55,19 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 				t.Fatal("desk composition, existing Home routes, or playback state missing")
 			}
 			lead, leadOK := v.AccessByRole(ui.RoleButton, "Evening side A")
-			last, lastOK := v.AccessByRole(ui.RoleButton, "Evening side B")
+			last, lastOK := v.AccessByRole(ui.RoleButton, "Evening side D")
 			if !leadOK || !lastOK || lead.Bounds.H < 50 || lead.Bounds.H != last.Bounds.H || lead.Bounds.W != last.Bounds.W {
 				t.Fatalf("recent rows should be equally sized: first=%+v second=%+v", lead.Bounds, last.Bounds)
 			}
 			if tc.wide {
+				for i, name := range []string{"Evening side A", "Evening side B", "Evening side C", "Evening side D"} {
+					song, gotSong := v.AccessByRole(ui.RoleButton, name)
+					tile, gotTile := v.AccessByRole(ui.RoleButton, fmt.Sprintf("Suggestion %d", i*2+1))
+					if !gotSong || !gotTile || max(song.Bounds.Y-tile.Bounds.Y, tile.Bounds.Y-song.Bounds.Y) > 2 ||
+						max(song.Bounds.H-tile.Bounds.H, tile.Bounds.H-song.Bounds.H) > 1 {
+						t.Fatalf("paired row %d does not follow its suggestion rectangle: song=%+v tile=%+v", i, song.Bounds, tile.Bounds)
+					}
+				}
 				x := int(last.Bounds.X + last.Bounds.W/2)
 				y := int(last.Bounds.Y + last.Bounds.H + 21)
 				bg, pixel := a.pal.bg, v.Image().RGBAAt(x, y)
@@ -64,6 +84,36 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 				t.Fatalf("static desk requested %d frames", n)
 			}
 			saveTestFrame(t, v, "midnight-desk-"+tc.lang+map[bool]string{true: "-wide", false: "-narrow"}[tc.wide]+".png")
+			prefs := a.homeLayout.saved.clone()
+			prefs.setShown(homeShortcutsID, false)
+			a.homeLayout.saved = prefs
+			v.Frame()
+			solo, soloOK := v.AccessByRole(ui.RoleButton, "Evening side A")
+			if !soloOK || v.HasText(l10n.T("Your shortcuts")) || v.HasText(l10n.T("Listening desk")) ||
+				max(solo.Bounds.H-defaultHomeShortcutHeight, defaultHomeShortcutHeight-solo.Bounds.H) > 1 {
+				t.Fatalf("hiding the shortcuts left a phantom desk counterpart: %+v", solo)
+			}
+			if tc.lang == "en" && tc.wide {
+				saveTestFrame(t, v, "midnight-desk-standalone-en.png")
+			}
+			if tc.wide {
+				prefs.setShown(homeShortcutsID, true)
+				prefs.Order = []string{homeShortcutsID, homeFeedPrefix + a.homeSections[0].URI, homeSongsID}
+				a.homeLayout.saved = prefs
+				v.Frame()
+				left, leftOK := v.Find(l10n.T("Your shortcuts"))
+				shelf, shelfOK := v.Find("Synthetic shelf")
+				recentControl, songsOK := v.AccessByRole(ui.RoleHeading, l10n.T("Recently played"))
+				songs := recentControl.Bounds
+				if !leftOK || !shelfOK || !songsOK || !(left.Y < shelf.Y && shelf.Y < songs.Y) ||
+					v.HasText(l10n.T("Listening desk")) {
+					t.Fatalf("moving the recent section still forced it into a pair: %+v / %+v / %+v", left, shelf, songs)
+				}
+				if tc.lang == "ar" {
+					saveTestFrame(t, v, "midnight-desk-reordered-ar.png")
+				}
+			}
+			a.homeLayout.saved = defaultHomeLayout()
 			a.settings.AppTheme = ""
 			v.Frame()
 			if v.HasText(l10n.T("Your shortcuts")) || !v.HasText("Synthetic shelf") ||
@@ -101,7 +151,7 @@ func TestMidnightRecentSongsActions(t *testing.T) {
 				return true // intercept: no real playback and no Spotify traffic
 			}
 			v := ui.NewTester(func(c *ui.Context) {
-				a.midnightRecentSongs(c, homeRecentSongs(a.played))
+				a.midnightRecentSongs(c, homeRecentSongs(a.played), defaultHomeShortcutHeight)
 			}, 278, 420)
 			v.SetPreferences(ui.Preferences{ReduceMotion: true})
 			if lang == "ar" {

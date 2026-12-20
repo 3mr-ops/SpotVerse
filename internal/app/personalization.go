@@ -136,6 +136,12 @@ func (a *app) hideSidebarItem(key string) {
 }
 
 func (a *app) homeLayoutMenu(m *ui.Menu) {
+	if a.homeFacet == "" && a.playlistFolderAccount() != "" {
+		if m.Item(l10n.T("Edit Home")).Icon(menuIcon(iconHome)).Chosen() {
+			a.editHomeLayout()
+		}
+		return
+	}
 	label := l10n.T("Hide shortcuts")
 	if a.settings.HideHomeShortcuts {
 		label = l10n.T("Show shortcuts")

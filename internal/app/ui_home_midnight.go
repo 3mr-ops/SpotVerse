@@ -7,23 +7,38 @@ import (
 	"vinyl/internal/spotify"
 )
 
-// Midnight treats Home like a compact desk: the library and playback
-// history are on the same row where both panes fit, not two stacked feeds.
-func (a *app) midnightDesk(c *ui.Context) {
-	items := a.gridItems()
-	recent := homeRecentSongs(a.played)
+// Midnight pairs adjacent Home sections, but the same panes are first-class
+// sections when hidden or moved independently.
+func (a *app) midnightDeskSections(c *ui.Context, wantShortcuts, wantRecent, recentFirst bool) {
+	var items []spotify.HomeItem
+	var recent []spotify.Track
+	if wantShortcuts {
+		items = a.gridItems()
+	}
+	if wantRecent {
+		recent = homeRecentSongs(a.played)
+	}
 	if len(items) == 0 && len(recent) == 0 {
 		return
 	}
 	p := a.pal
 	width, _ := c.Size()
 	available := max(1, width-a.sidebarSize()-2*pagePad)
-	wide := available >= 840 && len(items) != 0 && len(recent) != 0
+	paired := len(items) != 0 && len(recent) != 0
+	wide := available >= 840 && paired
+	rowHeight := float32(defaultHomeShortcutHeight)
+	if paired {
+		// The same setting drives native suggestion rectangles. Align the
+		// actual row bounds, not only the outside panels.
+		rowHeight = a.homeShortcutHeight()
+	}
 	ui.Column(c).FillWidth().Gap(11).Margin(0, 0, 8, 0).Children(func() {
-		ui.Row(c.Key("desk-heading")).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Text(c, l10n.T("Listening desk")).FontSize(30).FontWeight(760).TextColor(p.text).MaxLines(2)
-			ui.Box(c).Grow(1).Height(1).Background(p.hairline)
-		})
+		if paired {
+			ui.Row(c.Key("desk-heading")).AlignItems(ui.Center).Gap(12).Children(func() {
+				ui.Text(c, l10n.T("Listening desk")).FontSize(30).FontWeight(760).TextColor(p.text).MaxLines(2)
+				ui.Box(c).Grow(1).Height(1).Background(p.hairline)
+			})
+		}
 		var board ui.Element
 		paneWidth := available
 		if wide {
@@ -33,7 +48,7 @@ func (a *app) midnightDesk(c *ui.Context) {
 			board = ui.Column(c.Key("desk-panes")).FillWidth().Gap(10)
 		}
 		board.Children(func() {
-			panel := func(key string, content func()) {
+			panel := func(key, label string, content func()) {
 				col := ui.Column(c.Key(key)).MinWidth(0).Padding(12).Gap(8).
 					Radius(10).Background(p.bg.Mix(p.sidebar, .65)).Border(1, p.hairline)
 				if wide {
@@ -41,11 +56,19 @@ func (a *app) midnightDesk(c *ui.Context) {
 				} else {
 					col.FillWidth()
 				}
-				col.Children(content)
+				col.Children(func() {
+					ui.Row(c.Key("desk-panel-title")).Height(22).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, l10n.T(label)).TextColor(p.accent.Mix(p.text, .22)).FontWeight(700).FontSize(14).
+							SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
+					})
+					content()
+				})
 			}
-			if len(items) != 0 {
-				panel("desk-library", func() {
-					ui.Text(c, l10n.T("Your shortcuts")).TextColor(p.accent.Mix(p.text, .22)).FontWeight(700).FontSize(14)
+			drawShortcuts := func() {
+				if len(items) == 0 {
+					return
+				}
+				panel("desk-library", "Your shortcuts", func() {
 					cols := 1
 					if paneWidth >= 350 {
 						cols = 2
@@ -56,19 +79,29 @@ func (a *app) midnightDesk(c *ui.Context) {
 					a.shortcutGridItems(c.Key("desk-shortcuts"), items, cols)
 				})
 			}
-			if len(recent) != 0 {
-				panel("desk-history", func() { a.midnightRecentSongs(c.Key("desk-recent"), recent) })
+			drawRecent := func() {
+				if len(recent) != 0 {
+					panel("desk-history", "Recently played", func() {
+						a.midnightRecentSongs(c.Key("desk-recent"), recent, rowHeight)
+					})
+				}
+			}
+			if recentFirst {
+				drawRecent()
+				drawShortcuts()
+			} else {
+				drawShortcuts()
+				drawRecent()
 			}
 		})
 	})
 }
 
-func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track) {
-	const rowHeight, coverSize = 56, 40
+func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track, rowHeight float32) {
+	coverSize := min(rowHeight-10, rowHeight*.72)
+	titleSize, artistSize := max(14, min(25, rowHeight*.29)), max(11, min(17, rowHeight*.22))
 	p := a.pal
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
-		ui.Text(c, l10n.T("Recently played")).FontSize(16).FontWeight(700).TextColor(p.text).Margin(0, 0, 5, 0).
-			Role(ui.RoleHeading).Level(2)
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		for i := range tracks {
 			tr := &tracks[i]
 			ui.Row(c.Key(i)).Height(rowHeight).MinWidth(0).PaddingX(5).Gap(5).AlignItems(ui.Center).Children(func() {
@@ -85,8 +118,8 @@ func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track) {
 						a.cover(c, tr.Album.PicURL, 80, coverSize, 6)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-						metadataText(c, tr.Name).FontSize(15).FontWeight(650).TextColor(p.text).SingleLine()
-						metadataText(c, tr.ArtistNames()).FontSize(12).TextColor(p.muted).SingleLine()
+						metadataText(c, tr.Name).FontSize(titleSize).FontWeight(650).TextColor(p.text).SingleLine()
+						metadataText(c, tr.ArtistNames()).FontSize(artistSize).TextColor(p.muted).SingleLine()
 					})
 				})
 				if song.Clicked() && tr.Playable() {

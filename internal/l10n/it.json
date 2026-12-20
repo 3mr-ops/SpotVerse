@@ -981,5 +981,11 @@
   "Manage folders": "Gestisci cartelle",
   "Previous folders": "Cartelle precedenti",
   "Next folders": "Cartelle successive",
-  "Show track in queue": "Mostra brano nella coda"
+  "Show track in queue": "Mostra brano nella coda",
+  "Edit Home": "Modifica Home",
+  "Show section": "Mostra sezione",
+  "All Home sections are hidden.": "Tutte le sezioni della Home sono nascoste.",
+  "Too many Home layout changes.": "Troppe modifiche al layout della Home.",
+  "Could not save your Home layout.": "Impossibile salvare il layout della Home.",
+  "Could not read the saved Home layout.": "Impossibile leggere il layout della Home salvato."
 }
