@@ -396,6 +396,18 @@ func TestPhotoExitFullScreenNativeComparisonENAR(t *testing.T) {
 	}
 }
 
+type photoExitVideoOutput struct {
+	thumbTestOutput
+	commands int
+}
+
+func (o *photoExitVideoOutput) Play()                  { o.commands++ }
+func (o *photoExitVideoOutput) Pause()                 { o.commands++ }
+func (o *photoExitVideoOutput) Seek(time.Duration)     { o.commands++ }
+func (o *photoExitVideoOutput) SetVolume(float64)      { o.commands++ }
+func (o *photoExitVideoOutput) Close()                 { o.commands++ }
+func (*photoExitVideoOutput) Position() time.Duration { return 73 * time.Second }
+
 func TestPhotoExitFullScreenRealVideoControlENAR(t *testing.T) {
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
@@ -408,6 +420,13 @@ func TestPhotoExitFullScreenRealVideoControlENAR(t *testing.T) {
 			// A headless empty WebView follows the established local fixture route.
 			// There is no media URL, external browser or playback in this test.
 			a.pl.ShowVideo(&mygo.WebView{})
+			out := &photoExitVideoOutput{}
+			a.pl.AttachFixtureOutput(out)
+			remoteCommands := 0
+			a.pl.Control = func(string, any) bool {
+				remoteCommands++
+				return true
+			}
 			a.nowPlaying, a.mvMode, a.mvFrom = true, mvFullScreen, mvTheater
 			view := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{
 				Dark: true, Preferences: ui.Preferences{ReduceMotion: true},
@@ -441,15 +460,19 @@ func TestPhotoExitFullScreenRealVideoControlENAR(t *testing.T) {
 			saveTestFrame(t, view, "photographic-exit-video-theme-"+lang+".png")
 			// ShowVideo starts a synthetic playing video. Exiting full screen
 			// must leave that fixture's transport and current item untouched.
-			playing, current := a.pl.Playing(), a.pl.Current()
-			if current == nil || !a.pl.ShowsVideo() {
+			playing, current, page := a.pl.Playing(), a.pl.Current(), a.pl.Video
+			session, position := a.pl.LocalPlaybackEpoch(), a.pl.Position()
+			localBefore, remoteBefore := out.commands, remoteCommands
+			if !playing || current == nil || page == nil || !a.pl.ShowsVideo() {
 				t.Fatal("broken synthetic fullscreen video fixture")
 			}
 			click(t, view, label)
 			if a.mvMode != mvTheater || !a.nowPlaying || a.pl.Playing() != playing ||
-				!a.pl.ShowsVideo() || a.pl.Current() != current {
-				t.Fatalf("Photo Exit changed the actual action or transport: mode=%d, now playing=%v, playing=%v, wanted=%v",
-					a.mvMode, a.nowPlaying, a.pl.Playing(), playing)
+				!a.pl.ShowsVideo() || a.pl.Current() != current || a.pl.Video != page ||
+				a.pl.LocalPlaybackEpoch() != session || a.pl.Position() != position ||
+				out.commands != localBefore || remoteCommands != remoteBefore {
+				t.Fatalf("Photo Exit changed action or transport: mode=%d, now playing=%v, playing=%v, position=%v, local commands=%d, remote commands=%d",
+					a.mvMode, a.nowPlaying, a.pl.Playing(), a.pl.Position(), out.commands-localBefore, remoteCommands-remoteBefore)
 			}
 		})
 	}
