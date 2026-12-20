@@ -139,6 +139,9 @@ func TestMaterialCompanionReadsHomePlaybackWithoutChangingIt(t *testing.T) {
 			// The dock Queue button keeps its original action; select
 			// the peer TAB by role to avoid exercising the dock by name.
 			q := bounds(ui.RoleTab, queueTab)
+			if lyric := bounds(ui.RoleTab, lyricTab); rtl && q.W < lyric.W+15 {
+				t.Fatalf("the longer Arabic queue title was not given room at 150%% scaling: queue=%+v lyrics=%+v", q, lyric)
+			}
 			v.ClickAt(q.X+q.W/2, q.Y+q.H/2)
 			stable()
 			next := bounds(ui.RoleListItem, "Material queue next")

@@ -132,7 +132,11 @@ func (a *app) materialCompanionTabs(c *ui.Context) {
 		FocusGroup(ui.Horizontal).Children(func() {
 			for _, tab := range [...]materialCompanionTab{materialCompanionInfo, materialCompanionLyrics, materialCompanionQueue} {
 				label, active := a.materialCompanionLabel(tab), tab == s.tab
-				b := ui.ButtonBase(c.Key(tab)).Grow(1).Basis(0).MinWidth(0).Height(32).PaddingX(4).
+				// Allocate the flexible row from the actual localized
+				// labels; an equally wide Arabic Queue tab truncates even
+				// when its neighbor has room to share.
+				textW, _ := c.MeasureText(0, ui.Span{Text: label, Size: 12, Weight: 670})
+				b := ui.ButtonBase(c.Key(tab)).Grow(1).Shrink(1).Basis(textW+13).MinWidth(0).Height(32).PaddingX(4).
 					Center().Radius(13).Label(label).Role(ui.RoleTab).AccessSelected(active).FocusRing(true)
 				fill, ink := a.materialTone(materialContainerHigh), p.text
 				if active {
