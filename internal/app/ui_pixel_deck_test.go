@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
+	"slices"
 	"testing"
 	"time"
 	"vinyl/internal/l10n"
@@ -18,15 +19,9 @@ func TestEtchedDeckScale(t *testing.T) {
 			t.Fatal(tc, f, ok)
 		}
 	}
-	x0, y0 := deckVector(0)
-	xm, ym := deckVector(.5)
-	x1, y1 := deckVector(1)
-	if x0 >= 0 || y0 <= 0 || xm < -.001 || xm > .001 || ym > -.999 || x1 <= 0 || y1 <= 0 {
-		t.Fatal("elapsed arc geometry")
-	}
 	a, b := etchedPlate(), etchedPlate()
 	w, h := a.Size()
-	if a != b || w != 224 || h != 224 {
+	if a != b || w != deckGrid || h != deckGrid {
 		t.Fatal("static artwork storage changed")
 	}
 }
@@ -69,6 +64,15 @@ func TestEtchedDeckRealSurface(t *testing.T) {
 			art, artOK := tt.Find(l10n.T("Album cover"))
 			v, volOK := tt.Find(l10n.T("Volume"))
 			s, seekOK := tt.Find(l10n.T("Playback position"))
+			play, playOK := tt.Find(l10n.T("Play"))
+			next, nextOK := tt.Find(l10n.T("Next"))
+			prev, prevOK := tt.Find(l10n.T("Previous"))
+			if !playOK || !nextOK || !prevOK || play.Y != next.Y || prev.Y != next.Y || !(prev.X < play.X && play.X < next.X) {
+				t.Fatalf("transport isn't actionable or in physical order: %v %v %v", prev, play, next)
+			}
+			if !tt.HasText(a.pl.Current().Name) {
+				t.Fatal("track name not on instrument")
+			}
 			line := "Somewhere the night meets the blue"
 			if rtl {
 				line = "هنا يلتقي الليل بالأزرق"
@@ -85,11 +89,11 @@ func TestEtchedDeckRealSurface(t *testing.T) {
 			if lyric.Y < 44 || lyric.Y+lyric.H > s.Y {
 				t.Fatalf("transcript escapes its rack: %+v", lyric)
 			}
-			saveTestFrame(t, tt, "astra-etched-deck-"+lang+".png")
+			saveTestFrame(t, tt, "astra-pixel-instrument-"+lang+".png")
 			tt.Move(w/2, h-2)
 			tt.Advance(time.Second)
 			paused := framesAt(a, tt, 6*time.Second)
-			t.Logf("paused overlay: standard=%d, Pixel Deck=%d; shared texture 224x224", normal, paused)
+			t.Logf("paused overlay: standard=%d, Pixel Deck=%d; shared texture 136x136", normal, paused)
 			if paused > normal || paused != 0 {
 				t.Fatal("additional idle work")
 			}
@@ -106,6 +110,22 @@ func TestEtchedDeckRealSurface(t *testing.T) {
 			if !tt.HasText("50%") {
 				t.Fatal("the elapsed readout didn't follow the seek")
 			}
+			// Catch the real actions at the player boundary; no audio source,
+			// Spotify session, or device is needed for this fixture.
+			var commands []string
+			a.pl.Control = func(action string, _ any) bool {
+				commands = append(commands, action)
+				return true
+			}
+			for _, label := range []string{"Previous", "Play", "Next", "Shuffle", "Repeat"} {
+				if err := tt.Click(l10n.T(label)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !slices.Equal(commands, []string{"skip_prev", "toggle", "skip_next", "shuffle", "repeat"}) {
+				t.Fatalf("transport did not forward real actions: %v", commands)
+			}
+			a.pl.Control = nil
 			tt.Move(w/2, 20)
 			if err := tt.Click(l10n.T("List")); err != nil || a.npPane != paneQueue {
 				t.Fatalf("queue: %v", err)
@@ -118,6 +138,15 @@ func TestEtchedDeckRealSurface(t *testing.T) {
 			tt.Advance(time.Second)
 			if _, ok := tt.Find(l10n.T("Pixel Deck")); !ok {
 				t.Fatal("high contrast lost hardware")
+			}
+			tt.SetSize(860, 560)
+			tt.Frame()
+			tt.Advance(time.Second)
+			for _, label := range []string{l10n.T("Album cover"), l10n.T("Playback position"), l10n.T("Volume"), l10n.T("Next")} {
+				box, ok := tt.Find(label)
+				if !ok || box.W < 12 || box.X < 0 || box.X+box.W > 861 || box.Y < 0 || box.Y+box.H > 561 {
+					t.Fatalf("instrument lost %q at supported minimum: %+v", label, box)
+				}
 			}
 			tt.SetSize(540, 720)
 			tt.Frame()
