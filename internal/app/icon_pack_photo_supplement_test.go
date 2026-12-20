@@ -439,10 +439,17 @@ func TestPhotoExitFullScreenRealVideoControlENAR(t *testing.T) {
 				t.Fatalf("the actual video control did not paint its Photo Exit: %d changed pixels", changed)
 			}
 			saveTestFrame(t, view, "photographic-exit-video-theme-"+lang+".png")
+			// ShowVideo starts a synthetic playing video. Exiting full screen
+			// must leave that fixture's transport and current item untouched.
+			playing, current := a.pl.Playing(), a.pl.Current()
+			if current == nil || !a.pl.ShowsVideo() {
+				t.Fatal("broken synthetic fullscreen video fixture")
+			}
 			click(t, view, label)
-			if a.mvMode != mvTheater || !a.nowPlaying || a.pl.Playing() {
-				t.Fatalf("Photo Exit changed the actual action: mode=%d, now playing=%v, audio on=%v",
-					a.mvMode, a.nowPlaying, a.pl.Playing())
+			if a.mvMode != mvTheater || !a.nowPlaying || a.pl.Playing() != playing ||
+				!a.pl.ShowsVideo() || a.pl.Current() != current {
+				t.Fatalf("Photo Exit changed the actual action or transport: mode=%d, now playing=%v, playing=%v, wanted=%v",
+					a.mvMode, a.nowPlaying, a.pl.Playing(), playing)
 			}
 		})
 	}
