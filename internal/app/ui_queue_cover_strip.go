@@ -88,9 +88,9 @@ func (a *app) queueCoverHasFocus(c *ui.Context) bool {
 	return a.nowPlaying && a.npPane == paneQueue && (c.Focused(s.toggle) || s.open && c.FocusWithin(s.cards))
 }
 
-func (a *app) queueCoverToggle(c *ui.Context, at int, orderSize int) {
+func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int, at int) {
 	s := &a.queueCovers
-	if !s.open && (at < 0 || at+1 >= orderSize) {
+	if !s.open && (at < 0 || at+1 >= len(order)) {
 		return
 	}
 	label := l10n.T("Cover Strip")
@@ -99,10 +99,12 @@ func (a *app) queueCoverToggle(c *ui.Context, at int, orderSize int) {
 		label = l10n.T("Show queue list")
 		icon = iconQueue
 	}
-	ui.Row(c.Key("queue-cover-toolbar")).FillWidth().AlignItems(ui.Center).Justify(ui.End).Padding(2, 10, 5, 10).
+	ui.Row(c.Key("queue-cover-toolbar")).FillWidth().AlignItems(ui.Center).Justify(ui.End).Gap(5).Padding(2, 10, 5, 10).
 		Children(func() {
 			if s.open {
 				ui.Text(c, l10n.T("Up next")).Grow(1).MinWidth(0).SingleLine().FontSize(11).FontWeight(700).TextColor(white.Alpha(.75))
+			} else {
+				a.queueFindButton(c, queue, order, at)
 			}
 			b := ui.ButtonBase(c.Key("queue-cover-toggle")).Label(label).Bind(&s.toggle).MinHeight(26).AlignItems(ui.Center).Gap(6).
 				Padding(4, 8).Radius(7).Background(white.Alpha(.065))
@@ -115,6 +117,9 @@ func (a *app) queueCoverToggle(c *ui.Context, at int, orderSize int) {
 			})
 			if b.Clicked() {
 				s.open = !s.open
+				if s.open {
+					a.queueFinder.clear()
+				}
 				s.selected = queueCoverKey{}
 				// The list keeps its own scroll anchor and queue editor state.
 				if !s.open {

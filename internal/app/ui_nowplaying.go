@@ -1125,7 +1125,11 @@ func (a *app) queuePane(c *ui.Context) {
 	if spotifyQueue {
 		pl.DiscardQueueMoveUndo()
 	}
-	a.queueCoverToggle(c, at, len(order))
+	q, f := pl.Queue(), &a.queueFinder
+	if at < 0 || at+1 >= len(order) {
+		f.clear()
+	}
+	a.queueCoverToggle(c, q, order, at)
 	if a.queueCovers.open {
 		if spotifyQueue {
 			drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(.75))
@@ -1142,6 +1146,13 @@ func (a *app) queuePane(c *ui.Context) {
 			a.queueList.ScrollIntoView(at)
 		}
 		a.queueAt = at
+	}
+	if f.highlight && !f.located.stillAt(q, order, at) {
+		f.highlight, f.pending = false, false
+	}
+	if f.pending {
+		a.queueList.ScrollTo(f.located.row, ui.Center)
+		f.pending = false
 	}
 	if spotifyQueue {
 		drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(0.75))
@@ -1190,6 +1201,8 @@ func (a *app) queuePane(c *ui.Context) {
 			switch {
 			case playing:
 				row.Background(white.Alpha(0.12))
+			case f.highlight && f.located.row == r:
+				row.Background(white.Alpha(.12)).Border(1, white.Alpha(.52))
 			case row.Hovered():
 				row.Background(white.Alpha(0.08))
 			}

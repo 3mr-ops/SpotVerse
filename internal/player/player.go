@@ -88,6 +88,8 @@ type Player struct {
 	queueCollectionLen int          // initial slots from a known album or playlist
 	queueManual        map[int]bool // indices explicitly queued by the listener
 
+	queueOrderVersion uint64 // mutations that keep the same backing slices and length
+
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
@@ -834,6 +836,7 @@ func (p *Player) PlayNext(tr spotify.Track) {
 		if k == p.at {
 			return
 		}
+		p.queueOrderVersion++
 		p.order = slices.Delete(p.order, k, k+1)
 		if k < p.at {
 			p.at--
@@ -985,6 +988,7 @@ func (p *Player) ToggleShuffle() {
 	if len(p.order) == 0 {
 		return
 	}
+	p.queueOrderVersion++
 	cur := p.order[max(p.at, 0)]
 	if p.shuffle {
 		p.shuffleOrder(cur)
@@ -1051,6 +1055,10 @@ func (p *Player) LyricsTranslationStatus() string {
 // PlayOrder returns the queue's indices in play order, and where the
 // current track is among them, -1 for none.
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
+
+// QueueOrderVersion supplements slice identity and length when caching playback
+// order: PlayNext and shuffle can rearrange the same slice in place.
+func (p *Player) QueueOrderVersion() uint64 { return p.queueOrderVersion }
 
 func (p *Player) Next() {
 	if p.control("skip_next", nil) {

@@ -225,6 +225,7 @@ type app struct {
 	lyricEstimate   lyricEstimate
 	queueList       ui.ListState
 	queueCovers     queueCoverState
+	queueFinder     queueFinder
 	queueAt         int // the row of the queue pane last scrolled to, -1 while it is hidden
 
 	scrub          float64

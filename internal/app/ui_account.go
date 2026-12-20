@@ -356,6 +356,7 @@ func (a *app) signedIn(prof *spotify.Profile) {
 	a.syncSidebarRecentAccount()
 	if !same {
 		a.folders = playlistFolderView{}
+		a.queueFinder.clear()
 	}
 	if !same && a.pl != nil {
 		a.pl.DiscardQueueMoveUndo()
