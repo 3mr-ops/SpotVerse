@@ -114,6 +114,29 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			if !tt.HasText(l10n.T("Primary color")) || !tt.HasText(l10n.T("Secondary color")) {
 				t.Fatal("both color roles must stay visible")
 			}
+			saveTestFrame(t, tt, "spotverse-theme-swatches-"+lang+".png")
+			label := l10n.T("Secondary color")
+			well, ok := tt.AccessByRole(ui.RoleColorWell, label)
+			if !ok || well.Bounds.H < 12 {
+				t.Fatal("secondary color well is not accessible")
+			}
+			b := well.Bounds
+			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			tt.Frame()
+			field, ok := tt.AccessByRole(ui.RoleTextField, "")
+			if !ok || field.Bounds.H < 16 {
+				t.Fatalf("exact color entry is out of the compact window: %+v", field.Bounds)
+			}
+			b = field.Bounds
+			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("#3DA5AD")
+			tt.Frame()
+			if got := a.settings.ThemeColors["signal"]; got.Primary != "#70D7B5" || got.Secondary != "#3DA5AD" {
+				t.Fatalf("editing secondary changed the wrong color: %+v", got)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
 			click(t, tt, l10n.T("Restore theme colors"))
 			tt.Frame()
 			if a.settings.ThemeColors["signal"] != (themeColorSet{}) {

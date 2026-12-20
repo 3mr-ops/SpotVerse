@@ -38,7 +38,7 @@ func (a *app) themeColorEditor(c *ui.Context) {
 					ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(650).TextColor(a.pal.text)
 					ui.Text(c, l10n.T(desc)).FontSize(11).TextColor(a.pal.muted).MaxLines(2)
 				})
-				if ui.ColorPicker(c.Key("picker"), ch).Label(l10n.T(label)).Changed() {
+				if ui.ColorWell(c.Key("picker"), ch).Label(l10n.T(label)).Changed() {
 					choose()
 				}
 			})
