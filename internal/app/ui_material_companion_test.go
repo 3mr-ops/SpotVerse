@@ -92,7 +92,7 @@ func TestMaterialCompanionReadsHomePlaybackWithoutChangingIt(t *testing.T) {
 			lastOpen := bounds(ui.RoleButton, names[len(names)-1])
 			if a.materialCompanion.width < 300 || a.materialCompanion.width > 370 ||
 				heroOpen.Y+heroOpen.H > firstOpen.Y+1 || heroOpen.W < 1.8*firstOpen.W ||
-				lastOpen.W > firstOpen.W+1 || lastOpen.W < firstOpen.W-1 ||
+				lastOpen.W <= 1.8*firstOpen.W ||
 				(!rtl && heroOpen.X+heroOpen.W > info.X) || (rtl && info.X+info.W > heroOpen.X) ||
 				!v.HasText(name) || !v.HasText("Material artist") {
 				t.Fatalf("open companion did not reflow the actual cards and read real data: hero=%+v grid=%+v last=%+v panel=%+v",

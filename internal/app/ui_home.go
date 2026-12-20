@@ -499,6 +499,10 @@ func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem, height float32) 
 }
 
 func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float32, resume bool) (ui.Color, bool) {
+	return a.homeShortcutTileSpan(c, it, height, resume, 1)
+}
+
+func (a *app) homeShortcutTileSpan(c *ui.Context, it *spotify.HomeItem, height float32, resume bool, span int) (ui.Color, bool) {
 	name := itemName(it)
 	playing := a.homeCollectionPlaying(it)
 	jumpBack := resume && !playing
@@ -512,6 +516,9 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 		radius = p.identity.artRadius
 	}
 	b := ui.ButtonBase(c).Height(height).Radius(radius).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
+	if span > 1 {
+		b.ColumnSpan(span)
+	}
 	cover := height
 	material := a.materialTheme() && p.identity != nil
 	if material {

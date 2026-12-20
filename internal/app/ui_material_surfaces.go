@@ -132,12 +132,12 @@ func (a *app) materialHomeStart(c *ui.Context) {
 		leadW, leadH := min(343, available*.34), height*float32(rows)+gap*float32(rows-1)
 		if stack {
 			pair.Column()
-			// The same feature and tile group; only their relationship
-			// changes. The grid retains its order, columns and short row.
-			leadW, leadH = max(100, available-34), min(leadH, max(122, height*2))
+			// The same collections, but the banner needs room for its
+			// caption, not the height of the rows it used to sit beside.
+			leadW, leadH = max(100, available-34), min(108, max(92, height+36))
 		}
 		pair.Children(func() {
-			a.materialLeadShortcut(c.Key(items[0].ID()), &items[0], leadW, leadH, resuming(&items[0]))
+			a.materialLeadShortcut(c.Key(items[0].ID()), &items[0], leadW, leadH, resuming(&items[0]), stack)
 			grid := ui.Grid(c.Key("material-shortcut-grid")).MinWidth(0).Columns(columns).Gap(gap)
 			if stack {
 				grid.FillWidth()
@@ -146,7 +146,11 @@ func (a *app) materialHomeStart(c *ui.Context) {
 			}
 			grid.Children(func() {
 				for i := range rest {
-					a.homeShortcutTile(c.Key(rest[i].ID()), &rest[i], height, resuming(&rest[i]))
+					span := 1
+					if stack && i == len(rest)-1 && len(rest)%columns != 0 {
+						span = columns // fill the last row with the real shortcut, not a filler
+					}
+					a.homeShortcutTileSpan(c.Key(rest[i].ID()), &rest[i], height, resuming(&rest[i]), span)
 				}
 			})
 		})
@@ -196,9 +200,9 @@ func (a *app) materialShortcutThumbnail(c *ui.Context, item *spotify.HomeItem, s
 	})
 }
 
-// The featured shortcut is an ordinary collection link. The existing card
-// footprint stays put; the bottom caption belongs to one art-led surface.
-func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, width, height float32) {
+// The featured shortcut is an ordinary collection link. Its intact cover
+// and caption sit in the same art-led surface in both arrangements.
+func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, width, height float32, banner bool) {
 	const radius = 23
 	p := a.pal
 	name := itemName(item)
@@ -207,6 +211,11 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 	prefs := c.Preferences()
 	washed := bitmap(art) != nil && (art.pal != nil || art.tint.A != 0) && !prefs.HighContrast && !prefs.ReduceTransparency
 	cover := min(92, max(58, min(height-35, width*.29)))
+	justify, padTop, padBottom := ui.End, float32(14), float32(15)
+	if banner {
+		justify, padTop, padBottom = ui.Center, 12, 12
+		cover = min(72, height-padTop-padBottom)
+	}
 	ink, secondary, bed := p.identity.onSelected, p.identity.onSelected, p.identity.selected
 	var tones coverPalette
 	if washed {
@@ -219,7 +228,7 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 		ink, secondary = p.text, p.text
 	}
 	b := ui.ButtonBase(c.Key("open")).Column().Width(width).MinHeight(height).Shrink(0).
-		Padding(14, 16, 15, 16).AlignItems(ui.Stretch).Justify(ui.End).FocusRing(true).
+		Padding(padTop, 16, padBottom, 16).AlignItems(ui.Stretch).Justify(justify).FocusRing(true).
 		Label(resume + " · " + name)
 	highlight := b.Hovered() || b.FocusVisible() || b.Pressed()
 	if highlight && !washed && !prefs.HighContrast {
@@ -227,7 +236,7 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 	}
 	a.materialContainer(c, b, bed, radius).Children(func() {
 		if washed {
-			materialResumeWash(c, tones, bed, radius, width, max(.10, 1-(cover+34)/height), highlight)
+			materialResumeWash(c, tones, bed, radius, width, max(.10, 1-(cover+34)/height), highlight, banner)
 		}
 		ui.Row(c.Key("resume-caption")).FillWidth().AlignItems(ui.Center).Gap(12).ZIndex(1).Children(func() {
 			a.materialShortcutThumbnail(c.Key("resume-art"), item, cover, art, true)
@@ -248,7 +257,7 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 
 // Paint with existing decoded cover colors, never with the artwork's
 // pixels. The front cover is the only image and remains unsullied.
-func materialResumeWash(c *ui.Context, tones coverPalette, bed ui.Color, radius, width, caption float32, highlight bool) {
+func materialResumeWash(c *ui.Context, tones coverPalette, bed ui.Color, radius, width, caption float32, highlight, banner bool) {
 	light := float32(.74)
 	if highlight {
 		light = .82
@@ -269,24 +278,34 @@ func materialResumeWash(c *ui.Context, tones coverPalette, bed ui.Color, radius,
 	}
 	lightAt("resume-secondary", y, .64, tones.c2)
 	lightAt("resume-primary", x, .67, tones.c1)
-	// Reserve the opaque contrast treatment for the caption, leaving
-	// the otherwise empty upper half free to show the two cover hues.
-	ui.Box(c.Key("resume-scrim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).
-		PassThrough().AccessHidden(true).
-		LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+	var stops []ui.GradientStop
+	if banner {
+		// Keep the centered caption on a dark band without hiding either
+		// of the existing cover colors along the edges of the banner.
+		stops = []ui.GradientStop{
+			{Color: bed.Alpha(.12), At: 0},
+			{Color: bed.Alpha(.82), At: .28},
+			{Color: bed.Alpha(.87), At: .72},
+			{Color: bed.Alpha(.37), At: 1},
+		}
+	} else {
+		stops = []ui.GradientStop{
 			{Color: bed.Alpha(0), At: 0},
 			{Color: bed.Alpha(.16), At: caption * .54},
 			{Color: bed.Alpha(.89), At: caption},
 			{Color: bed.Alpha(.98), At: 1},
-		}})
+		}
+	}
+	ui.Box(c.Key("resume-scrim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).
+		PassThrough().AccessHidden(true).LinearGradient(ui.LinearGradient{Angle: 180, Stops: stops})
 }
 
-func (a *app) materialLeadShortcut(c *ui.Context, item *spotify.HomeItem, width, height float32, resume bool) {
+func (a *app) materialLeadShortcut(c *ui.Context, item *spotify.HomeItem, width, height float32, resume, banner bool) {
 	p := a.pal
 	playing := a.homeCollectionPlaying(item)
 	name := itemName(item)
 	if resume && !playing {
-		a.materialResumeShortcut(c, item, width, height)
+		a.materialResumeShortcut(c, item, width, height, banner)
 		return
 	}
 	card := ui.Row(c.Key("material-shortcut-lead")).Width(width).MinHeight(height).Shrink(0).
