@@ -243,7 +243,7 @@ func albumCoverCode(pic string) (int, bool) {
 // follow redirects or try to promote arbitrary supplied playlist images.
 func FolderCoverUpgrade(source string, pixels int) (string, bool) {
 	switch pixels {
-	case 256, 320, 480, 640:
+	case 128, 160, 192, 256, 320, 480, 640:
 	default:
 		return "", false
 	}

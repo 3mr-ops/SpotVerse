@@ -64,7 +64,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 		covers, n, front := a.folderGalleryStack(f, known)
 		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(15).Clip().PassThrough().AccessHidden(true)
 		if !high && !prefs.ReduceTransparency && a.settings.GlassIntensity > 0 {
-			a.folderGlassBed(bed, front, edge)
+			a.folderGlassBed(bed, front.art, edge)
 		} else {
 			bed.Gradient(top, bottom, 173).Border(1, edge)
 		}
@@ -81,6 +81,9 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 				ui.Icon(c, mark).Size(29, 29).TextColor(ink)
 			})
 		} else {
+			if sharper := a.folderFrontArtwork(c, bed, f, front, known[front.uri]); sharper != nil {
+				covers[0] = sharper
+			}
 			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high) })
 		}
 		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
@@ -100,21 +103,27 @@ func (a *app) folderCoverBitmap(pl *spotify.Playlist) *ui.Bitmap {
 
 // The selected member leads when its real art is available. The visible
 // stack otherwise uses the same bounded automatic choice as before. Both
-// the gallery and pinned Home use this helper; neither starts a loader.
+// the gallery and pinned Home use this cache-only selection.
 func (a *app) folderGalleryImages(f playlistFolder, known map[string]*spotify.Playlist) ([3]*ui.Bitmap, int) {
 	covers, n, _ := a.folderGalleryStack(f, known)
 	return covers, n
 }
 
-func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Playlist) (covers [3]*ui.Bitmap, n int, front *artwork) {
-	add := func(pl *spotify.Playlist) {
+type folderStackFront struct {
+	uri string
+	art *artwork
+}
+
+func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Playlist) (covers [3]*ui.Bitmap, n int, front folderStackFront) {
+	add := func(uri string) {
+		pl := known[uri]
 		if pl == nil {
 			return
 		}
 		art := a.cachedFolderArtwork(pl.CoverURL)
 		if bmp := bitmap(art); bmp != nil && !slices.Contains(covers[:n], bmp) {
 			if n == 0 {
-				front = art
+				front = folderStackFront{uri: uri, art: art}
 			}
 			covers[n] = bmp
 			n++
@@ -122,11 +131,11 @@ func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Pla
 	}
 	preferred := a.folders.covers[f.ID]
 	if folderHasMember(&f, preferred) {
-		add(known[preferred])
+		add(preferred)
 	}
 	for _, entry := range f.Playlists[:min(len(f.Playlists), 6)] {
 		if entry.URI != preferred {
-			add(known[entry.URI])
+			add(entry.URI)
 			if n == len(covers) {
 				break
 			}
@@ -145,7 +154,7 @@ func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n
 	// Work in normalized DIPs so the arrangement doesn't stretch on resize.
 	type pose struct{ x, y, scale, angle float32 }
 	poses := [3]pose{
-		{.220, .220, .560, 0},
+		{folderFrontInset, folderFrontInset, folderFrontFraction, 0},
 		{.132, .243, .543, -9},
 		{.320, .203, .543, 9},
 	}

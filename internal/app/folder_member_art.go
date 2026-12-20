@@ -37,8 +37,8 @@ func folderCoverVisible(r ui.Rect, w, h, top, bottom float32) bool {
 	return r.W > 0 && r.H > 0 && r.X < w && r.X+r.W > 0 && r.Y < h-bottom && r.Y+r.H > top
 }
 
-// No promotion for Gallery or pinned Home. The detail grid has a measured
-// viewport and a small page of members with real matching playlist metadata.
+// The detail grid has a measured viewport and a small page of members with
+// real matching playlist metadata. Its larger tiles use their own tier sizes.
 func (a *app) folderMemberArtwork(c *ui.Context, cover ui.Element, id int, owner, uri string, pl *spotify.Playlist) *ui.Bitmap {
 	thumbnail := a.folderCoverBitmap(pl)
 	if a.art == nil || pl == nil || pl.ID != uri || !validFolderPlaylist(uri) || a.nowPlaying ||
