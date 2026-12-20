@@ -64,6 +64,10 @@ func TestLyricsFindKeyboardSeeksWithoutResuming(t *testing.T) {
 			testLanguage(t, lang)
 			a := newTestApp()
 			a.settings = defaultSettings()
+			// Drive the real Now Playing shortcut and popover without
+			// rendering unrelated glass and cover backdrops in software.
+			a.settings.GlassIntensity = 0
+			a.settings.LyricsTheme = "dark"
 			a.nowPlaying = true
 			a.npPane = paneLyrics
 			a.pl.Cue([]spotify.Track{{ID: "fixture", Name: "Synthetic lyrics", Duration: 200000}})
@@ -71,8 +75,10 @@ func TestLyricsFindKeyboardSeeksWithoutResuming(t *testing.T) {
 			a.pl.AttachFixtureOutput(out)
 			a.pl.TogglePlay()
 			a.pl.SetLyrics([]lyrics.Line{{At: 2 * time.Second, Text: "The rain fades"}, {At: 34 * time.Second, Text: "نَجْمَة في السماء"}})
-			v := ui.NewTester(a.view, 1080, 620)
-			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			v := ui.NewTesterWith(a.view, 1080, 620, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: true, HighContrast: true},
+				Now:         time.Unix(1_700_000_000, 0),
+			})
 			if lang == "ar" {
 				v.SetDirection(ui.RightToLeft)
 			}
