@@ -86,6 +86,9 @@ func resolvePhotographicAsset(id IconID, native bool) iconResolution {
 	}
 	slot, ok := photoTiles[iconDefaultsByID[id]]
 	if !ok {
+		if supplement := photoSupplementByID[id]; supplement.load != nil {
+			return supplement.resolve(native)
+		}
 		return iconResolution{fallback: iconFallbackUnmapped}
 	}
 	if native {

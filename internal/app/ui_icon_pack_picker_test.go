@@ -122,7 +122,7 @@ func TestIconPackPickerRealSamplesAreQuietAndHonorContrastRTL(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		r := image.Rect(i*26, 0, i*26+18, h)
 		changed := iconRouteChangedPixels(std, photo, r)
-		if (i < 3 && changed < 4) || (i == 3 && changed != 0) {
+		if changed < 4 {
 			t.Errorf("Photo sample %d is not faithful to authored coverage: %d pixels changed", i, changed)
 		}
 	}

@@ -10,15 +10,11 @@ type iconPackChoice struct {
 	id, label string
 }
 
-// Photo uses two asset tables. Count authored roles, not successful paint calls:
-// the picker must not decode assets just to decide whether to say Preview.
-// If another atlas is added, include its IDs here as well as in the resolver.
+// Count only authored Photo roles; the picker never decodes an atlas just
+// to decide whether to say Preview. Vector fallbacks are not Photo art.
 var photoPackIsPartial = func() bool {
 	for _, def := range iconRegistry {
-		if _, ok := photoTiles[def.mark]; ok {
-			continue
-		}
-		if _, ok := photoTransportSlots[def.id]; !ok {
+		if !photoIconAuthored(def.id) {
 			return true
 		}
 	}
