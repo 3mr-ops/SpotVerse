@@ -36,9 +36,10 @@ func nowPlayingGlass(tint ui.Color) glass.Glass {
 	return glass.Glass{Style: glass.Clear, Tint: tint.Mix(ui.Hex("#101014"), 0.72).Alpha(0.45)}
 }
 
-func nowPlayingDarkTheme() *ui.Theme {
+func nowPlayingDarkTheme(iconPack string) *ui.Theme {
 	theme := *ui.DarkTheme()
 	theme.Font = appFont()
+	theme.IconPack = iconPack
 	return &theme
 }
 

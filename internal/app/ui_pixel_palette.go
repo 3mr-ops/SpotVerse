@@ -53,15 +53,24 @@ func (a *app) pixelDeckColorPicker(c *ui.Context, palette pixelDeckPalette) {
 	selected := l10n.T(palette.name)
 	ui.Row(c.Key("pixel-color")).AlignItems(ui.Center).Gap(5).Shrink(0).Children(func() {
 		ui.Box(c).Size(8, 8).Background(palette.ink).PassThrough().AccessHidden(true)
-		choice := ui.Select(c.Key("palette"), &selected, choices[:]).Label(l10n.T("Pixel Deck color")).Width(136)
-		if choice.Changed() {
-			for i, text := range choices {
-				if selected == text && a.settings.PixelDeckColor != pixelDeckPalettes[i].id {
-					a.settings.PixelDeckColor = pixelDeckPalettes[i].id
-					a.changed()
-					break
+		console := *ui.DarkTheme()
+		console.Background, console.Surface = palette.well, palette.stage
+		console.SurfaceHover = palette.stage.Mix(palette.ink, .12)
+		console.SurfacePressed = palette.stage.Mix(palette.ink, .2)
+		console.Text, console.TextMuted, console.Border = palette.ink, palette.dim, palette.line
+		console.Accent, console.AccentText = palette.ink, palette.bed
+		console.Font, console.Radius = quoteMono, 1
+		ui.Themed(c.Key("console"), &console).Background(ui.Transparent).Children(func() {
+			choice := ui.Select(c.Key("palette"), &selected, choices[:]).Label(l10n.T("Pixel Deck color")).Width(136)
+			if choice.Changed() {
+				for i, text := range choices {
+					if selected == text && a.settings.PixelDeckColor != pixelDeckPalettes[i].id {
+						a.settings.PixelDeckColor = pixelDeckPalettes[i].id
+						a.changed()
+						break
+					}
 				}
 			}
-		}
+		})
 	})
 }
