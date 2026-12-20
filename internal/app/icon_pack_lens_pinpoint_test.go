@@ -133,7 +133,7 @@ func TestLensAndPinpointCanBeChosenInActualShell(t *testing.T) {
 					t.Fatal("icon picker didn't open")
 				}
 			}
-			for _, pack := range []struct{ id, label string }{{lensIconPack, "Lens"}, {pinpointIconPack, "Pinpoint"}, {"", "Standard icons"}} {
+			for _, pack := range []struct{ id, label string }{{lensIconPack, "Lens"}, {pinpointIconPack, "Dotted"}, {"", "Standard icons"}} {
 				open()
 				click(t, v, l10n.T(pack.label))
 				v.Frame()

@@ -38,7 +38,7 @@ func TestInstrumentPanelTransportGeometry(t *testing.T) {
 			old := i18n.Locale()
 			i18n.SetLocaleFunc(func() string { return lang })
 			t.Cleanup(func() { i18n.SetLocaleFunc(func() string { return old }) })
-			if lang == "ar" && l10n.T("Instrument Panel") == "Instrument Panel" {
+			if lang == "ar" && l10n.T("Mechanical") == "Mechanical" {
 				t.Fatal("Arabic pack title missing")
 			}
 			play, next := l10n.T("Play"), l10n.T("Next")

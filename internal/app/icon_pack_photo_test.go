@@ -160,7 +160,7 @@ func TestPhotographicAppearancePreservesNativeTransport(t *testing.T) {
 				}
 			}
 			open()
-			click(t, v, l10n.T("Photographic"))
+			click(t, v, l10n.T("Photo (preview)"))
 			if a.settings.IconPack != photographicIconPack || a.settings.AppTheme != "" {
 				t.Fatal("Appearance didn't preserve the chosen app theme")
 			}

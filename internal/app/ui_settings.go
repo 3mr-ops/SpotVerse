@@ -468,51 +468,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.themeComparison(c.Key("theme-comparison"))
 				}
 				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
-					standard, filled, studio := l10n.T("Standard icons"), l10n.T("Rounded symbols"), l10n.T("Studio Line")
-					if s.AppTheme == dotMatrixTheme {
-						standard = l10n.T("Theme icons")
-					}
-					instrument, press := l10n.T("Instrument Panel"), l10n.T("Presscut")
-					lens, pins := l10n.T("Lens"), l10n.T("Pinpoint")
-					photo := l10n.T("Photographic")
-					choice := standard
-					switch s.IconPack {
-					case "rounded":
-						choice = filled
-					case lensIconPack:
-						choice = lens
-					case pinpointIconPack:
-						choice = pins
-					case photographicIconPack:
-						choice = photo
-					case presscutIconPack:
-						choice = press
-					case "instrument":
-						choice = instrument
-					case "studio-line":
-						choice = studio
-					}
-					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument, press, lens, pins, photo}).Label(l10n.T("Icon pack")).Width(180).Changed() {
-						switch choice {
-						case filled:
-							s.IconPack = "rounded"
-						case lens:
-							s.IconPack = lensIconPack
-						case pins:
-							s.IconPack = pinpointIconPack
-						case photo:
-							s.IconPack = photographicIconPack
-						case press:
-							s.IconPack = presscutIconPack
-						case instrument:
-							s.IconPack = "instrument"
-						case studio:
-							s.IconPack = "studio-line"
-						default:
-							s.IconPack = ""
-						}
-						a.changed()
-					}
+					a.iconPackControls(c.Key("icon-pack-controls"), p.text, settingsSecondary)
 				})
 				if !a.materialTheme() {
 					themeColorControls()
