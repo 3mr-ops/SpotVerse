@@ -111,7 +111,7 @@ func (a *app) view(c *ui.Context) {
 		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
 		glassOn := glassStrength > 0 && p.identity == nil
 		if p.liquidGlassSelected() {
-			liquidGlassShell(c, page, p)
+			a.liquidGlassShell(c, page, p, npOpen && npSettled)
 		} else if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
 				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},

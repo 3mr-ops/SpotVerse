@@ -204,7 +204,9 @@ func (a *app) folderNotice(c *ui.Context) {
 		ui.Text(c.Key("folder-notice"), l10n.T(a.folders.notice)).TextColor(a.pal.text).FontSize(13).Margin(4, 0, 10, 0)
 	}
 }
-func (a *app) cachedFolderCover(url string) *ui.Bitmap {
+func (a *app) cachedFolderCover(url string) *ui.Bitmap { return bitmap(a.cachedFolderArtwork(url)) }
+
+func (a *app) cachedFolderArtwork(url string) *artwork {
 	if url == "" || a.art == nil {
 		return nil
 	}
@@ -215,12 +217,12 @@ func (a *app) cachedFolderCover(url string) *ui.Bitmap {
 	key := scratch[:0]
 	for _, size := range [...]int{640, 600, 480, 400, 320, 256, 240, 192, 160, 128, 120, 96, 64, 48} {
 		key = spotify.AppendSizedCoverKey(key[:0], url, size)
-		if b := bitmap(a.art.art[string(key)]); b != nil {
-			return b
+		if art := a.art.art[string(key)]; bitmap(art) != nil {
+			return art
 		}
 		key = append(key, "#backdrop"...)
-		if b := bitmap(a.art.art[string(key)]); b != nil {
-			return b
+		if art := a.art.art[string(key)]; bitmap(art) != nil {
+			return art
 		}
 	}
 	return nil

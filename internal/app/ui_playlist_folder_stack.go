@@ -46,9 +46,12 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 	}
 	top, bottom := ui.Hex("#333438").Alpha(.83), ui.Hex("#262629").Alpha(.90)
 	edge := white.Alpha(.15)
-	high := c.Preferences().HighContrast
+	prefs := c.Preferences()
+	high := prefs.HighContrast
 	if high {
 		top, bottom, edge = ui.Hex("#232326"), ui.Hex("#232326"), white.Alpha(.80)
+	} else if prefs.ReduceTransparency {
+		top.A, bottom.A = 255, 255
 	}
 	if card.Hovered() || card.FocusVisible() {
 		edge = white.Alpha(.32)
@@ -58,17 +61,12 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 	}
 	rtl := c.Direction() == ui.RightToLeft
 	card.Children(func() {
-		covers, n := a.folderGalleryImages(f, known)
-		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(15).Clip().
-			Gradient(top, bottom, 173).Border(1, edge).PassThrough().AccessHidden(true)
-		if !high && a.settings.GlassIntensity > 0 {
-			// Use the real window backdrop glass, not a second, animated
-			// imitation. The thin top glaze catches light without tinting art.
-			glass := a.liquidGlass(ui.Hex("#363941"))
-			glass.Tint = ui.Hex("#41434b").Alpha(.48)
-			bed.Material(glass).LinearGradient(ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
-				{Color: white.Alpha(.16), At: 0}, {Color: top.Alpha(.41), At: .37}, {Color: bottom.Alpha(.56), At: 1},
-			}})
+		covers, n, front := a.folderGalleryStack(f, known)
+		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(15).Clip().PassThrough().AccessHidden(true)
+		if !high && !prefs.ReduceTransparency && a.settings.GlassIntensity > 0 {
+			a.folderGlassBed(bed, front, edge)
+		} else {
+			bed.Gradient(top, bottom, 173).Border(1, edge)
 		}
 		if n == 0 {
 			bed.Center().Children(func() {
@@ -104,28 +102,37 @@ func (a *app) folderCoverBitmap(pl *spotify.Playlist) *ui.Bitmap {
 // stack otherwise uses the same bounded automatic choice as before. Both
 // the gallery and pinned Home use this helper; neither starts a loader.
 func (a *app) folderGalleryImages(f playlistFolder, known map[string]*spotify.Playlist) ([3]*ui.Bitmap, int) {
-	var covers [3]*ui.Bitmap
-	n := 0
-	preferred := a.folders.covers[f.ID]
-	if folderHasMember(&f, preferred) {
-		if bmp := a.folderCoverBitmap(known[preferred]); bmp != nil {
+	covers, n, _ := a.folderGalleryStack(f, known)
+	return covers, n
+}
+
+func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Playlist) (covers [3]*ui.Bitmap, n int, front *artwork) {
+	add := func(pl *spotify.Playlist) {
+		if pl == nil {
+			return
+		}
+		art := a.cachedFolderArtwork(pl.CoverURL)
+		if bmp := bitmap(art); bmp != nil && !slices.Contains(covers[:n], bmp) {
+			if n == 0 {
+				front = art
+			}
 			covers[n] = bmp
 			n++
 		}
 	}
+	preferred := a.folders.covers[f.ID]
+	if folderHasMember(&f, preferred) {
+		add(known[preferred])
+	}
 	for _, entry := range f.Playlists[:min(len(f.Playlists), 6)] {
-		if entry.URI == preferred {
-			continue
-		}
-		if bmp := a.folderCoverBitmap(known[entry.URI]); bmp != nil && !slices.Contains(covers[:n], bmp) {
-			covers[n] = bmp
-			n++
+		if entry.URI != preferred {
+			add(known[entry.URI])
 			if n == len(covers) {
 				break
 			}
 		}
 	}
-	return covers, n
+	return covers, n, front
 }
 
 func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl, high bool) {

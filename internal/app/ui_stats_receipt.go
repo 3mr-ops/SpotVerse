@@ -33,6 +33,7 @@ func (a *app) listeningReceiptDialog(c *ui.Context) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .54))
 		panel.Direction(c.Direction()).Width(min(470, w-26)).MaxHeight(max(0, h-26)).Radius(16).
 			Background(p.bg).Border(1, p.hairline).Padding(13).Gap(8).Label(l10n.T("Listening receipt"))
+		a.liquidDialogSurface(panel)
 		ui.Row(c.Key("heading")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, l10n.T("Listening receipt")).Grow(1).MinWidth(0).FontSize(19).FontWeight(750)
 			if motionButton(c.Key("close"), l10n.T("Close receipt")).AutoFocus().Clicked() {
