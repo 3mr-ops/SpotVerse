@@ -274,12 +274,19 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				if contrast || prefs.ReduceTransparency {
 					p.Background(base)
 				} else {
-					// Feather the controls into the same tint instead of
-					// laying a dark outlined rectangle on top of the art.
-					p.LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-						{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.64), At: .55},
-						{Color: bed.Alpha(.44), At: .82}, {Color: bed.Alpha(0), At: 1},
-					}})
+					// Fade outside the controls so the white title starts
+					// over tint even on a near-white cover, without a hard seam
+					// above the metadata or at the start of the lyrics.
+					ink := bed.Mix(base, .65)
+					p.Draw(func(p *ui.Painter, r ui.Rect) {
+						r.Y -= 24
+						r.H += 42
+						p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+							{Color: ink.Alpha(0), At: 0}, {Color: ink.Alpha(.81), At: .21},
+							{Color: ink.Alpha(.84), At: .47}, {Color: ink.Alpha(.8), At: .82},
+							{Color: ink.Alpha(0), At: 1},
+						}}, 0)
+					})
 				}
 				show := over || contrast || p.FocusWithin() || prefs.Pointer == ui.PointerCoarse || a.visualizerOpen || a.npSongMenuOpen
 				if !show {
