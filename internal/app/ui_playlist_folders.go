@@ -22,6 +22,7 @@ type playlistFolderView struct {
 	current, pickerPage           int
 	pinToggle                     ui.Handle
 	members                       folderMemberBrowser
+	link                          folderPlaylistLinkView
 	homePage                      int
 	returnCard                    int
 	name, rename, query           string
@@ -122,6 +123,7 @@ func (a *app) selectPlaylistFolder(id int) {
 	}
 	v.rename, v.query, v.notice = "", "", ""
 	v.editing, v.removing, v.picker = false, false, false
+	v.link = folderPlaylistLinkView{}
 	a.pageScroll = ui.ScrollState{}
 	a.redraw()
 }
@@ -231,7 +233,7 @@ func (a *app) cachedFolderArtwork(url string) *artwork {
 func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	v, p := &a.folders, a.pal
 	back := motionButton(c.Key("back"), l10n.T("Back to folders"))
-	if v.members.focusURI == "" && !v.members.focusAdd {
+	if !v.picker && v.members.focusURI == "" && !v.members.focusAdd {
 		back.AutoFocus()
 	}
 	if back.Clicked() {
@@ -278,6 +280,7 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 			}
 			if btn.Clicked() {
 				v.picker, v.query, v.pickerPage = true, "", 0
+				v.link = folderPlaylistLinkView{}
 			}
 		}
 	})
@@ -299,6 +302,11 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	known := a.knownFolderPlaylists()
 	if v.picker {
 		a.playlistFolderPicker(c.Key("picker"), f, known)
+		if !v.picker && v.members.focusURI != "" {
+			// An added link now exists in the stored folder, but this frame
+			// still holds the old membership value. Restore its focus next frame.
+			return
+		}
 	}
 	if len(f.Playlists) == 0 {
 		ui.Text(c.Key("empty"), l10n.T("No playlists in this folder.")).FontSize(13).TextColor(p.muted)
@@ -341,15 +349,41 @@ func (a *app) playlistFolderPicker(c *ui.Context, f playlistFolder, known map[st
 	const pageSize = 8
 	ui.Column(c).FillWidth().Gap(6).Padding(10).Radius(8).Border(1, p.hairline).
 		Background(p.bg.Mix(p.sidebar, .68)).Children(func() {
+		if v.link.open {
+			a.playlistFolderLinkForm(c.Key("playlist-link"), f)
+			return
+		}
 		ui.Row(c.Key("tools")).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			label := l10n.T("Find a playlist to add")
 			input := ui.TextInput(c.Key("search"), &v.query).Label(label).Placeholder(label).Grow(1).MinWidth(130).
-				Direction(folderInputDirection(c, v.query)).MaxLength(120).AutoFocus()
+				Direction(folderInputDirection(c, v.query)).MaxLength(120)
+			if v.link.returnFocus == 0 {
+				input.AutoFocus()
+			}
 			if input.Changed() {
 				v.pickerPage = 0
 			}
+			byLink := motionButton(c.Key("add-by-link"), l10n.T("Add by link")).Disabled(len(f.Playlists) >= maxFolderPlaylists)
+			if v.link.returnFocus > 0 {
+				if byLink.Focused() {
+					v.link.returnFocus = 0
+				} else {
+					byLink.Focus(ui.FocusOptions{})
+					v.link.returnFocus--
+					if v.link.returnFocus > 0 {
+						// The link text editor is being removed. Give its
+						// trigger a final focus opportunity after focus repair.
+						c.AnimationFrame()
+					}
+				}
+			}
+			if byLink.Clicked() {
+				v.link = folderPlaylistLinkView{open: true}
+				v.notice = ""
+			}
 			if motionButton(c.Key("done"), l10n.T("Done adding")).Clicked() {
 				v.picker = false
+				v.link = folderPlaylistLinkView{}
 			}
 		})
 		if len(f.Playlists) >= maxFolderPlaylists {
