@@ -60,6 +60,9 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = p.accent.Alpha(0.3)
 	t.Font = appFont()
 	t.IconPack = a.settings.IconPack
+	if t.IconPack == "" && a.settings.AppTheme == dotMatrixTheme {
+		t.IconPack = dotMatrixTheme
+	}
 	c.SetTheme(&t)
 
 	if a.lyricsFind.open && !a.lyricsFindAvailable(c) {
@@ -494,6 +497,9 @@ func (a *app) sidebar(c *ui.Context) {
 			})
 		}
 
+		if p.identity != nil && p.identity.instrument {
+			a.matrixSidebarStamp(c.Key("matrix-sidebar-mark"), collapsed)
+		}
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
 			a.browseDestinations(c)
 			if !collapsed && a.sidebarHasLibrary() {
@@ -558,6 +564,9 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
 	}
 	wide := a.materialShell()
+	if p.identity != nil && p.identity.instrument {
+		b.Border(1, p.hairline).FocusRing(true)
+	}
 	if wide {
 		// Share spare space after setting aside the actual label width.
 		// Equal-width tabs truncate the important longer destinations.
@@ -603,6 +612,12 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
+			if p.identity != nil && p.identity.instrument {
+				text.Grow(1).MinWidth(0).SingleLine()
+				if selected {
+					matrixMarks(c, labelInk, 2, 2)
+				}
+			}
 			if wide {
 				text.FontSize(12).SingleLine().MinWidth(0)
 			}

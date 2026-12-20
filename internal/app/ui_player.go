@@ -478,6 +478,9 @@ func (a *app) playerBar(c *ui.Context) {
 		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
 	} else if m := p.identity; m != nil {
 		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+		if m.instrument {
+			edge.BorderWidth(2, 0, 0, 0).BorderColor(p.accent)
+		}
 	} else if a.settings.GlassIntensity > 0 {
 		material := a.liquidGlass(p.sidebar)
 		// The glass itself softens the artwork behind these small controls.

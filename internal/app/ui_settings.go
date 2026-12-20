@@ -229,7 +229,12 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
-					ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
+					heading := ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
+					if p.identity != nil && p.identity.instrument {
+						p.identityHeading(c, heading, 15, 700)
+						ui.Spacer(c)
+						matrixMarks(c, p.accent, 5, 2)
+					}
 				})
 				sheet := ui.Column(c.Key("settings-rows-"+title)).Dividers(1, p.hairline)
 				if p.liquidGlassSelected() {
@@ -429,6 +434,9 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
 					standard, filled, studio := l10n.T("Standard icons"), l10n.T("Rounded symbols"), l10n.T("Studio Line")
+					if s.AppTheme == dotMatrixTheme {
+						standard = l10n.T("Theme icons")
+					}
 					instrument := l10n.T("Instrument Panel")
 					choice := standard
 					switch s.IconPack {

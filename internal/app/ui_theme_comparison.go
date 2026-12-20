@@ -13,10 +13,13 @@ const (
 	materialThemeSketch
 	paperThemeSketch
 	signalThemeSketch
+	matrixThemeSketch
 )
 
 func themeSketchFor(id string) (themeSketchKind, string) {
 	switch id {
+	case dotMatrixTheme:
+		return matrixThemeSketch, "Patchbay layout"
 	case "material-light", "material-dark":
 		return materialThemeSketch, "Top navigation band"
 	case "studio-paper":
@@ -103,6 +106,22 @@ func drawThemeSketch(painter *ui.Painter, bounds ui.Rect, p palette, sketch them
 		block(7, 51, 31, 5, chipRadius, mid)
 		block(44, 51, 31, 5, chipRadius, mid)
 		block(81, 51, 32, 5, chipRadius, mid)
+	case matrixThemeSketch:
+		block(5, 5, 19, 50, chipRadius, surface)
+		for i := range 5 {
+			block(9, 9+float32(i)*9, 11, 5, 1, mid)
+		}
+		block(30, 5, 84, 21, chipRadius, surface)
+		for x := range 8 {
+			for y := range 3 {
+				block(81+float32(x)*3.2, 9+float32(y)*3, 1.3, 1.3, 1, p.accent)
+			}
+		}
+		block(36, 12, 30, 4, 0, p.text)
+		for i := range 4 {
+			block(30+float32(i)*21, 30, 18, 16, 2, mid)
+		}
+		block(30, 51, 84, 4, 1, p.accent)
 	case signalThemeSketch:
 		block(5, 5, 110, 42, cardRadius, surface)
 		block(9, 9, 40, 34, chipRadius, tint)

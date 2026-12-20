@@ -12,7 +12,7 @@ type surfaceIdentity struct {
 	raised, selected, onSelected, variant, outline, nowPlaying                        ui.Color
 	controlRadius, panelRadius, navRadius, cardRadius, chipRadius, artRadius, spacing float32
 	enter                                                                             ui.Animation
-	editorial, poster                                                                 bool
+	editorial, poster, instrument                                                     bool
 }
 
 var materialEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, 0, 1)}
@@ -39,6 +39,13 @@ var paperIdentity = surfaceIdentity{
 func (p palette) identityHeading(c *ui.Context, text ui.Element, size float32, weight int) ui.Element {
 	text.FontSize(size).FontWeight(weight)
 	if p.identity == nil {
+		return text
+	}
+	if p.identity.instrument {
+		text.FontSize(size + 1).FontWeight(750).LetterSpacing(0)
+		if c.Direction() != ui.RightToLeft {
+			text.Font("Consolas, Menlo, " + appFont())
+		}
 		return text
 	}
 	if p.identity.poster {

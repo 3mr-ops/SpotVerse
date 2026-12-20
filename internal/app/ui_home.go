@@ -54,7 +54,7 @@ func LayerEffect(pos vec2) vec4 {
 `)
 
 func (a *app) homeShelfTitle(c *ui.Context, title string) {
-	if a.pal.identity != nil && (a.pal.identity.editorial || a.pal.identity.poster) {
+	if a.pal.identity != nil && (a.pal.identity.editorial || a.pal.identity.poster || a.pal.identity.instrument) {
 		a.pal.identityHeading(c, ui.Text(c, title), 22, 700).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		return
 	}
@@ -83,7 +83,8 @@ func (a *app) homePage(c *ui.Context) {
 		pinned = a.homePinnedFolders()
 	}
 	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
-	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && a.homeFacet != coverWallFacet {
+	matrix := a.settings.AppTheme == dotMatrixTheme && a.homeFacet == ""
+	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && a.homeFacet != coverWallFacet && !matrix {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -91,7 +92,7 @@ func (a *app) homePage(c *ui.Context) {
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
 	materialHome := a.materialTheme() && a.homeFacet == ""
-	if !a.paperHomeActive() && !midnight && !materialHome && a.homeFacet != coverWallFacet {
+	if !a.paperHomeActive() && !midnight && !materialHome && !matrix && a.homeFacet != coverWallFacet {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -99,6 +100,9 @@ func (a *app) homePage(c *ui.Context) {
 		defer a.endMark(c)
 		if a.paperHomeActive() {
 			a.paperHome(c.Key("studio-paper-spread"))
+		}
+		if matrix {
+			a.matrixHome(c.Key("matrix-home"))
 		}
 		a.homeChips(c)
 		if a.homeFacet == coverWallFacet {

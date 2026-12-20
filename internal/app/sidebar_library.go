@@ -91,6 +91,9 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	default:
 		b.Height(54).PaddingX(6).Gap(9).AlignItems(ui.Center)
 	}
+	if a.pal.identity != nil && a.pal.identity.instrument {
+		b.Radius(4).Border(1, a.pal.hairline).FocusRing(true)
+	}
 	if mode == libraryCovers {
 		b.Tooltip(name)
 	}
