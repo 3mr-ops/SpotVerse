@@ -21,7 +21,7 @@ const pagePad = 40
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
 	w, _ := c.Size()
-	inner := w - a.sidebarSize() - 2*pagePad
+	inner := w - a.sidebarSize() - a.materialCompanion.width - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
 
@@ -173,7 +173,7 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 	}
 	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
 		px = artPixels(max(size.W, size.H), c.PixelScale())
-	} else if url != "" && !a.homeLayout.preview {
+	} else if url != "" && !a.homeLayout.preview && !a.materialCompanion.cacheOnly {
 		// The first frame supplies layout bounds; defer the fetch so the
 		// provisional card size does not start a second image request.
 		box.Background(a.pal.hover)
@@ -181,7 +181,7 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 		return nil
 	}
 	var art *artwork
-	if a.homeLayout.preview {
+	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		art = a.homePreviewCover(url, px)
 	} else {
 		art = a.art.getCover(url, px, false)

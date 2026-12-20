@@ -82,6 +82,12 @@ func (a *app) homeShelfTitle(c *ui.Context, title string) {
 }
 
 func (a *app) homePage(c *ui.Context) {
+	// A temporary narrower Home must not make new cover-tier requests.
+	// This rendering scope does not affect the rail, player or Mini.
+	s := &a.materialCompanion
+	cacheOnly := s.cacheOnly
+	s.cacheOnly = s.width > 0
+	defer func() { s.cacheOnly = cacheOnly }()
 	if a.homeFacet == coverWallFacet {
 		a.chooseFacet("")
 	}
@@ -220,7 +226,7 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 	}
 	p := a.pal
 	w, _ := c.Size()
-	albumWidth := max(float32(100), min(float32(180), (w-a.sidebarSize())*0.23))
+	albumWidth := max(float32(100), min(float32(180), (w-a.sidebarSize()-a.materialCompanion.width)*0.23))
 	countWidth, countGap := float32(104), float32(22)
 	group := ui.Column(c.Key("home-recent-tracks")).Gap(3).Margin(18, 0, 12, 0)
 	group.Children(func() {
@@ -480,7 +486,7 @@ func (a *app) shortcutResizer(c *ui.Context, rows int) {
 // shortcutColumns is how many columns the grid has: four where they fit.
 func (a *app) shortcutColumns(c *ui.Context) int {
 	w, _ := c.Size()
-	if w-a.sidebarSize()-2*pagePad >= 4*190 {
+	if w-a.sidebarSize()-a.materialCompanion.width-2*pagePad >= 4*190 {
 		return 4
 	}
 	return 2
@@ -681,7 +687,7 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) { a.homeShelfWithLayo
 func (a *app) homeShelfWithLayout(c *ui.Context, s *spotify.HomeSection, homeID string) {
 	cols := a.columns(c, homeCardMin)
 	width, _ := c.Size()
-	viewport := width - a.sidebarSize() - 2*pagePad + 24
+	viewport := width - a.sidebarSize() - a.materialCompanion.width - 2*pagePad + 24
 	cardWidth := max(float32(homeCardMin), viewport/float32(cols))
 	key := a.homeFacet + ":" + sectionKey(s)
 	if a.homeShelves == nil {

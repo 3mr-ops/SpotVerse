@@ -229,6 +229,9 @@ type app struct {
 	sleepTimer      sleepTimerState
 	trackMoments    trackMomentsState
 	albumVisualizer albumVisualizerState
+
+	materialCompanion materialCompanionState
+
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows

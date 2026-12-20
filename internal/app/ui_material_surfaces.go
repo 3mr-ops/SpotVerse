@@ -113,12 +113,13 @@ func (a *app) materialHomeStart(c *ui.Context) {
 		return
 	}
 	w, _ := c.Size()
-	available := w - a.sidebarSize() - 2*pagePad
+	stack := a.materialCompanion.width > 0
+	available := w - a.sidebarSize() - a.materialCompanion.width - 2*pagePad
 	pane := ui.Column(c.Key("material-home-start")).FillWidth().Padding(15, 17, 4, 17).Gap(12).Margin(0, 0, 14, 0)
 	a.materialContainer(c, pane, a.materialTone(materialContainerLow), 29).Children(func() {
 		ui.Text(c, l10n.T("Your shortcuts")).FontSize(24).FontWeight(750).TextColor(p.text).
 			MinWidth(0).Role(ui.RoleHeading).Level(2)
-		if available < 770 || len(items) < 4 {
+		if (!stack && available < 770) || len(items) < 4 {
 			a.shortcutGridWithLead(c, items, a.shortcutColumns(c), leadID)
 			return
 		}
@@ -127,10 +128,23 @@ func (a *app) materialHomeStart(c *ui.Context) {
 		rows := (len(rest) + columns - 1) / columns
 		height := a.homeShortcutHeight()
 		resuming := func(i *spotify.HomeItem) bool { return i.ID() == leadID }
-		ui.Row(c.Key("material-shortcut-composition")).FillWidth().Gap(11).AlignItems(ui.Stretch).Children(func() {
-			a.materialLeadShortcut(c.Key(items[0].ID()), &items[0], min(343, available*.34),
-				height*float32(rows)+gap*float32(rows-1), resuming(&items[0]))
-			ui.Grid(c.Key("material-shortcut-grid")).Grow(1).Basis(0).MinWidth(0).Columns(columns).Gap(gap).Children(func() {
+		pair := ui.Row(c.Key("material-shortcut-composition")).FillWidth().Gap(11).AlignItems(ui.Stretch)
+		leadW, leadH := min(343, available*.34), height*float32(rows)+gap*float32(rows-1)
+		if stack {
+			pair.Column()
+			// The same feature and tile group; only their relationship
+			// changes. The grid retains its order, columns and short row.
+			leadW, leadH = max(100, available-34), min(leadH, max(122, height*2))
+		}
+		pair.Children(func() {
+			a.materialLeadShortcut(c.Key(items[0].ID()), &items[0], leadW, leadH, resuming(&items[0]))
+			grid := ui.Grid(c.Key("material-shortcut-grid")).MinWidth(0).Columns(columns).Gap(gap)
+			if stack {
+				grid.FillWidth()
+			} else {
+				grid.Grow(1).Basis(0)
+			}
+			grid.Children(func() {
 				for i := range rest {
 					a.homeShortcutTile(c.Key(rest[i].ID()), &rest[i], height, resuming(&rest[i]))
 				}
@@ -151,7 +165,7 @@ func (a *app) materialShortcutCover(c *ui.Context, item *spotify.HomeItem) *artw
 		return nil
 	}
 	pixels := artPixels(max(30, a.homeShortcutHeight()-12), c.PixelScale())
-	if a.homeLayout.preview {
+	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		return a.homePreviewCover(source, pixels)
 	}
 	return a.art.getCover(source, pixels, false)

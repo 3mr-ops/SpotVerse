@@ -48,6 +48,7 @@ func (a *app) view(c *ui.Context) {
 		a.sleepTimer.popup = false
 	}
 	a.sidebarViewport = w
+	a.syncMaterialCompanion(w)
 	materialShell := a.materialShell()
 	sidebarAnimating := false
 	if !materialShell {
@@ -88,7 +89,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -168,6 +169,9 @@ func (a *app) view(c *ui.Context) {
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
+			if a.materialCompanion.width > 0 {
+				main.MinWidth(0)
+			}
 			if p.identity != nil {
 				main.BorderWidth(0, 0, 0, 0).Radius(p.identity.panelRadius).Clip()
 			}
@@ -206,6 +210,9 @@ func (a *app) view(c *ui.Context) {
 					a.sidebarResizer(c)
 				}
 			})
+			if a.materialCompanion.width > 0 {
+				a.materialCompanionRail(c)
+			}
 			if materialShell {
 				a.materialCommandBar(c)
 			}

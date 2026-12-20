@@ -53,6 +53,9 @@ func (a *app) materialCommandBar(c *ui.Context) {
 			a.suggest(c, field, focused)
 			ui.Box(c).Grow(1)
 			a.updateBadge(c)
+			if a.materialCompanionAvailable() {
+				a.materialCompanionTrigger(c)
+			}
 			ui.Box(c).Width(142).Children(func() { a.accountRow(c) })
 			if iconButton(c.Key("material-settings"), iconSettings, 17, p.text, l10n.T("Settings")).FocusRing(true).Clicked() {
 				a.openSettings()
