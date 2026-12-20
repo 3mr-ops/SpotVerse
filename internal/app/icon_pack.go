@@ -135,15 +135,19 @@ func renderIdentityIcon(c *ui.Context, mark *ui.SVG, use iconUse) ui.Element {
 		// their existing shape and color.
 		return ui.Icon(c, mark)
 	}
+	return renderAppIcon(c, c.Theme().IconPack, id, use, mark)
+}
+
+// Semantic previews may choose an explicit pack without changing their host
+// theme. Regular controls also keep their specialized fallback silhouette.
+func renderAppIcon(c *ui.Context, pack string, id IconID, use iconUse, fallback *ui.SVG) ui.Element {
 	use.highContrast = c.Preferences().HighContrast
-	result := resolveAppIcon(c.Theme().IconPack, id, use)
+	result := resolveAppIcon(pack, id, use)
 	if result.bitmap != nil {
 		return ui.Image(c, result.bitmap).Fit(ui.Contain).PassThrough().AccessHidden(true)
 	}
-	if result.fallback == iconNoFallback && result.svg != nil {
+	if result.svg != nil && (result.fallback == iconNoFallback || fallback == nil) {
 		return ui.Icon(c, result.svg)
 	}
-	// Keep any specialized original shape (e.g. the four Pixel Deck
-	// defaults) when the selected pack doesn't supply the symbol.
-	return ui.Icon(c, mark)
+	return ui.Icon(c, fallback)
 }

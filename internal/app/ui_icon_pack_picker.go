@@ -82,15 +82,10 @@ func (a *app) iconPackControls(c *ui.Context, ink, noteInk ui.Color) {
 // as its controls. This small strip is paint-only and never requests redraws.
 func iconPackSamples(c *ui.Context, pack string, ink ui.Color) {
 	const size = 18
-	use := iconUse{highContrast: c.Preferences().HighContrast}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).PassThrough().AccessHidden(true).Children(func() {
 		for _, id := range [...]IconID{iconIDHome, iconIDPlay, iconIDVolume, iconIDMore} {
-			r := resolveAppIcon(pack, id, use)
-			if r.bitmap != nil {
-				ui.Image(c.Key(id), r.bitmap).Fit(ui.Contain).Size(size, size).Shrink(0).PassThrough().AccessHidden(true)
-			} else if r.svg != nil {
-				ui.Icon(c.Key(id), r.svg).Size(size, size).TextColor(ink).Shrink(0).PassThrough().AccessHidden(true)
-			}
+			renderAppIcon(c.Key(id), pack, id, iconUse{}, nil).
+				Size(size, size).TextColor(ink).Shrink(0).PassThrough().AccessHidden(true)
 		}
 	})
 }
