@@ -288,7 +288,6 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 	cover, radius := float32(212), float32(14)
 	if p.identity != nil && p.identity.instrument {
 		cover, radius = 164, 4
-		ui.Column(c.Key("matrix-library-module")).FillWidth().Padding(4, 8).Margin(0, 0, 8, 0).Background(p.sidebar).Border(1, p.hairline).Children(func() { a.matrixStamp(c, l10n.T("Your Library"), p.accent) })
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		a.playlistHeaderArt(c, pl, cover, radius)

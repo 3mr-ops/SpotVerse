@@ -19,7 +19,7 @@ const (
 func themeSketchFor(id string) (themeSketchKind, string) {
 	switch id {
 	case dotMatrixTheme:
-		return matrixThemeSketch, "Patchbay layout"
+		return matrixThemeSketch, "Quick actions"
 	case "material-light", "material-dark":
 		return materialThemeSketch, "Top navigation band"
 	case "studio-paper":

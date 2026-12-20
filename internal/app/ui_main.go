@@ -497,9 +497,6 @@ func (a *app) sidebar(c *ui.Context) {
 			})
 		}
 
-		if p.identity != nil && p.identity.instrument {
-			a.matrixSidebarStamp(c.Key("matrix-sidebar-mark"), collapsed)
-		}
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
 			a.browseDestinations(c)
 			if !collapsed && a.sidebarHasLibrary() {

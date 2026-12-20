@@ -54,13 +54,6 @@ func (a *app) matrixStamp(c *ui.Context, label string, ink ui.Color) {
 		}
 	})
 }
-func (a *app) matrixSidebarStamp(c *ui.Context, collapsed bool) {
-	if collapsed {
-		ui.Row(c).Height(20).AlignItems(ui.Center).Justify(ui.Center).Children(func() { matrixMarks(c, a.pal.accent, 4, 2) })
-		return
-	}
-	ui.Column(c).PaddingX(5).Margin(4, 0).BorderWidth(0, 0, 1, 0).BorderColor(a.pal.hairline).Children(func() { a.matrixStamp(c, l10n.T("Dot Matrix"), a.pal.accent) })
-}
 
 func (a *app) matrixHome(c *ui.Context) {
 	p := a.pal
@@ -80,8 +73,7 @@ func (a *app) matrixHome(c *ui.Context) {
 	ui.Column(c).FillWidth().Margin(4, 0, 10, 0).Padding(12).Gap(10).Radius(7).Background(p.sidebar).Border(1, p.hairline).Children(func() {
 		ui.Row(c.Key("matrix-home-title")).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				a.matrixStamp(c, l10n.T("Dot Matrix"), p.accent)
-				p.identityHeading(c, ui.Text(c, l10n.T("Listening patchbay")).TextColor(p.text).MaxLines(2), 25, 750)
+				p.identityHeading(c, ui.Text(c, l10n.T("Quick actions")).TextColor(p.text).MaxLines(2), 25, 750)
 			})
 			if w-a.sidebarSize() > 365 {
 				matrixMarks(c, p.accent, 10, 5)
