@@ -14,21 +14,23 @@ import (
 var folderIcon = strokeIcon("<path d='M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>")
 
 type playlistFolderView struct {
-	account, path                 string
-	store                         playlistFolderStore
-	covers                        map[int]string
-	index                         folderPlaylistIndex
-	loadFailed, loaded            bool
-	current, pickerPage           int
-	pinToggle                     ui.Handle
-	members                       folderMemberBrowser
-	link                          folderPlaylistLinkView
-	homePage                      int
-	returnCard                    int
-	name, rename, query           string
-	notice                        string
-	editing, removing             bool
-	picker, creating, createFocus bool
+	account, path                     string
+	store                             playlistFolderStore
+	covers                            map[int]string
+	index                             folderPlaylistIndex
+	loadFailed, loaded                bool
+	current, pickerPage               int
+	pinToggle                         ui.Handle
+	members                           folderMemberBrowser
+	link                              folderPlaylistLinkView
+	homePage                          int
+	returnCard                        int
+	setup                             folderSetupDraft
+	setupReturnFocus, createNameFocus bool
+	name, rename, query               string
+	notice                            string
+	editing, removing                 bool
+	picker, creating, createFocus     bool
 }
 
 func folderInputDirection(c *ui.Context, text string) ui.Direction {
@@ -51,6 +53,7 @@ func (a *app) loadPlaylistFolders() {
 	if v.account != account {
 		*v = playlistFolderView{account: account}
 	}
+	v.setup, v.setupReturnFocus = folderSetupDraft{}, false
 	v.loaded, v.loadFailed, v.path = true, false, ""
 	v.covers = nil
 	if account == "" {
@@ -117,6 +120,7 @@ func (a *app) selectPlaylistFolder(id int) {
 		v.members = folderMemberBrowser{}
 	}
 	v.current, v.pickerPage = id, 0
+	v.setup, v.setupReturnFocus = folderSetupDraft{}, false
 	if id == 0 && a.route.page == pagePlaylistFolders {
 		a.route.folderID = 0
 		a.route.folderAccount = ""
@@ -159,7 +163,7 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 		showCreate := v.creating || len(v.store.Folders) == 0
 		ui.Row(c.Key("folder-gallery-heading")).FillWidth().Wrap().Gap(9).AlignItems(ui.Center).Margin(0, 0, 7, 0).Children(func() {
 			p.identityHeading(c, ui.Text(c, l10n.T("Playlist folders")).LetterSpacing(-0.6), 30, 700).Grow(1).MinWidth(0)
-			if !showCreate {
+			if !showCreate && !v.setup.open {
 				create := motionButton(c.Key("open-create"), l10n.T("Create folder"))
 				if v.createFocus {
 					create.Focus(ui.FocusOptions{})
@@ -169,16 +173,36 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 					v.creating = true
 				}
 			}
+			if !v.setup.open {
+				setup := motionButton(c.Key("open-setup"), l10n.T("Set up folders")).FocusRing(true)
+				if v.setupReturnFocus {
+					setup.Focus(ui.FocusOptions{})
+					v.setupReturnFocus = false
+				}
+				if setup.Clicked() {
+					v.setup = a.newFolderSetupDraft()
+					v.notice = ""
+					a.pageScroll = ui.ScrollState{}
+				}
+			}
 		})
 		ui.Text(c, l10n.T("Private to this Spotify account on this device. Spotify playlists are never changed.")).
 			TextColor(p.muted).FontSize(12).Margin(0, 0, 14, 0)
+		if v.setup.open {
+			a.playlistFolderSetup(c.Key("folder-setup"))
+			return
+		}
 		if showCreate {
 			ui.Row(c.Key("create-row")).Wrap().AlignItems(ui.Center).FillWidth().Gap(8).Margin(0, 0, 13, 0).Children(func() {
 				label := l10n.T("Folder name")
-				in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(label).Width(230).
+				in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(l10n.T("e.g. Late Night")).Width(230).
 					Direction(folderInputDirection(c, v.name)).MaxLength(folderNameLimit)
 				if v.creating {
 					in.AutoFocus()
+				}
+				if v.createNameFocus {
+					in.Focus(ui.FocusOptions{})
+					v.createNameFocus = false
 				}
 				name := strings.TrimSpace(v.name)
 				btn := motionPrimaryButton(c.Key("create"), l10n.T("Create folder")).Disabled(!validFolderName(name))
@@ -191,6 +215,7 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 					v.name, v.creating, v.createFocus = "", false, true
 				}
 			})
+			a.folderNameExamples(c.Key("folder-name-examples"))
 		}
 		a.folderNotice(c)
 		if len(v.store.Folders) == 0 {
