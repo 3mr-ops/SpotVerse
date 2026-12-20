@@ -223,7 +223,11 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 		line := lines[i]
 		fill := a.materialTone(materialRail)
 		ink := p.muted
-		row := ui.Column(c.Key(i)).Padding(6, 8).Gap(3).MinWidth(0).Role(ui.RoleListItem)
+		row := ui.Column(c.Key(i)).Padding(6, 8).Gap(3).MinWidth(0).Role(ui.RoleListItem).
+			Label(line.Text)
+		if line.Translation != "" {
+			row.Description(line.Translation)
+		}
 		if i == at {
 			row.Current(ui.CurrentItem)
 			fill, ink = p.identity.selected, p.identity.onSelected
