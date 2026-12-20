@@ -24,28 +24,38 @@ type friendsPanel struct {
 	link, alias, editID, editAlias string
 	notice                         string
 	query                          string
+	shared                         friendPicksPanel
 }
 
 var openFriendExternal = mygo.Shell.OpenExternal
 
-// Accept only official profile links, and discard share tokens and query strings.
-func friendProfileID(raw string) string {
+// Parse first-party Spotify share URLs without following redirects. Share
+// parameters and fragments are never used or kept.
+func spotifyShareParts(raw string) []string {
 	raw = strings.TrimSpace(raw)
 	if len(raw) == 0 || len(raw) > 1024 {
-		return ""
+		return nil
 	}
 	u, err := url.Parse(raw)
 	if err != nil || !strings.EqualFold(u.Scheme, "https") || !strings.EqualFold(u.Host, "open.spotify.com") || u.User != nil || u.Opaque != "" {
-		return ""
+		return nil
 	}
 	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), "/"), "/")
 	if len(parts) == 3 && strings.HasPrefix(parts[0], "intl-") {
 		tag := strings.TrimPrefix(parts[0], "intl-")
 		if len(tag) < 2 || len(tag) > 12 || strings.ContainsFunc(tag, func(r rune) bool { return r != '-' && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') }) {
-			return ""
+			return nil
 		}
 		parts = parts[1:]
 	}
+	if len(parts) != 2 {
+		return nil
+	}
+	return parts
+}
+
+func friendProfileID(raw string) string {
+	parts := spotifyShareParts(raw)
 	if len(parts) != 2 || parts[0] != "user" || !validFriendID(parts[1]) {
 		return ""
 	}
@@ -119,6 +129,9 @@ func (a *app) updateFriend(id, alias string, remove bool) {
 	}
 	if a.applyFriends(next) {
 		a.friends.editID, a.friends.editAlias = "", ""
+		if remove && a.friends.shared.friend == id {
+			a.friends.shared = friendPicksPanel{}
+		}
 	}
 }
 
@@ -165,9 +178,12 @@ func matchesFriend(saved friendShortcut, query string) bool {
 
 func (a *app) friendsPage(c *ui.Context) {
 	p, f := a.pal, &a.friends
+	if f.shared.account != a.friendPicksAccount() {
+		f.shared = friendPicksPanel{}
+	}
 	a.scrollPage(c, "friends", func() {
 		a.heading(c, l10n.T("Friends"), "")
-		ui.Text(c, l10n.T("Save public Spotify profiles on this device. Open a profile to follow it in Spotify.")).TextColor(p.muted).FontSize(14).MaxLines(3).Margin(0, 0, 16, 0)
+		ui.Text(c, l10n.T("Save links friends send you. This page does not show live activity.")).TextColor(p.muted).FontSize(14).MaxLines(3).Margin(0, 0, 16, 0)
 		ui.Column(c.Key("friend-add")).FillWidth().MaxWidth(780).Padding(14).Gap(9).Radius(12).Background(p.hover).Border(1, p.hairline).Children(func() {
 			linkLabel := l10n.T("Spotify profile link")
 			link := ui.TextInput(c.Key("friend-link"), &f.link).Direction(ui.LeftToRight).Label(linkLabel).Placeholder("https://open.spotify.com/user/…").FillWidth()
@@ -213,11 +229,15 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
 	ui.Column(c).FillWidth().MaxWidth(780).Margin(0, 0, 8, 0).Padding(11, 14).Gap(7).Radius(10).Background(p.hover).Border(1, p.hairline).Children(func() {
 		ui.Row(c.Key("profile-actions")).FillWidth().AlignItems(ui.Center).Gap(11).Wrap().Children(func() {
 			ui.Column(c.Key("profile-name")).Grow(1).MinWidth(145).Gap(3).Children(func() {
-				ui.Text(c, name).FontWeight(650).FontSize(14).SingleLine().MinWidth(0)
+				metadataText(c, name).FontWeight(650).FontSize(14).SingleLine().MinWidth(0)
 				if name != id {
 					ui.Text(c, "@"+id).Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted).SingleLine().MinWidth(0)
 				}
 			})
+			label := l10n.T("Shared picks")
+			if motionButton(c.Key("friend-shared"), label).Label(label + ": " + name).Expanded(f.shared.friend == id).Clicked() {
+				a.toggleFriendPicks(id)
+			}
 			if motionButton(c.Key("friend-open"), l10n.T("Open in Spotify")).Label(l10n.T("Open in Spotify") + ": " + name).Clicked() {
 				a.openFriend(id)
 			}
@@ -231,6 +251,9 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
 				a.updateFriend(id, "", true)
 			}
 		})
+		if f.shared.friend == id {
+			a.friendPicksView(c.Key("friend-picks"), id)
+		}
 		if f.editID == id {
 			ui.Row(c.Key("friend-edit-actions")).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 				label := l10n.T("Profile alias")
