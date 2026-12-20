@@ -85,9 +85,9 @@ func TestPhotographicTransportAt17And40DIPs(t *testing.T) {
 				theme := *skin.base
 				theme.IconPack = photographicIconPack
 				c.SetTheme(&theme)
-				ui.Column(c).Size(w, h).Background(skin.fill).Children(func() {
+				ui.Column(c).Size(float32(w), h).Background(skin.fill).Children(func() {
 					for _, dip := range []float32{17, 40} {
-						ui.Row(c.Key(dip)).Direction(ui.LeftToRight).Width(w).Height(dip + 8).Children(func() {
+						ui.Row(c.Key(dip)).Direction(ui.LeftToRight).Width(float32(w)).Height(dip + 8).Children(func() {
 							for _, id := range photoTransportProofIDs {
 								ui.Box(c.Key(id)).Size(cell, dip+8).Center().Children(func() {
 									identityIconAt(c, iconDefaultsByID[id], dip).TextColor(skin.ink)
