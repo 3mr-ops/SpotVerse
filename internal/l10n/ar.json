@@ -738,5 +738,9 @@
   "This album": "هذا الألبوم",
   "Album choices unavailable.": "خيارات الألبوم غير متاحة.",
   "Album visualizer limit reached.": "تم بلوغ الحد الأقصى لإعدادات الألبومات.",
-  "Could not save your visualizer.": "تعذّر حفظ إعداد العرض."
+  "Could not save your visualizer.": "تعذّر حفظ إعداد العرض.",
+  "Cover Strip": "شريط الأغلفة",
+  "Show queue list": "عرض قائمة الانتظار",
+  "Track title unavailable": "عنوان المقطع غير متاح",
+  "No tracks up next": "لا توجد مقاطع تالية"
 }

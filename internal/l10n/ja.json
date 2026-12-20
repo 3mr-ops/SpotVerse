@@ -899,5 +899,9 @@
   "This album": "このアルバム",
   "Album choices unavailable.": "アルバム設定を利用できません。",
   "Album visualizer limit reached.": "アルバム別設定の上限に達しました。",
-  "Could not save your visualizer.": "ビジュアライザー設定を保存できませんでした。"
+  "Could not save your visualizer.": "ビジュアライザー設定を保存できませんでした。",
+  "Cover Strip": "カバー一覧",
+  "Show queue list": "キューのリストを表示",
+  "Track title unavailable": "曲名を取得できません",
+  "No tracks up next": "次の曲はありません"
 }

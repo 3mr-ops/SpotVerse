@@ -900,5 +900,9 @@
   "This album": "Questo album",
   "Album choices unavailable.": "Opzioni album non disponibili.",
   "Album visualizer limit reached.": "Limite di visualizzatori per album raggiunto.",
-  "Could not save your visualizer.": "Impossibile salvare il visualizzatore."
+  "Could not save your visualizer.": "Impossibile salvare il visualizzatore.",
+  "Cover Strip": "Striscia delle copertine",
+  "Show queue list": "Mostra la coda",
+  "Track title unavailable": "Titolo del brano non disponibile",
+  "No tracks up next": "Nessun brano in coda"
 }

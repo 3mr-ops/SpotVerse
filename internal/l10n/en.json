@@ -908,5 +908,9 @@
   "This album": "This album",
   "Album choices unavailable.": "Album choices unavailable.",
   "Album visualizer limit reached.": "Album visualizer limit reached.",
-  "Could not save your visualizer.": "Could not save your visualizer."
+  "Could not save your visualizer.": "Could not save your visualizer.",
+  "Cover Strip": "Cover Strip",
+  "Show queue list": "Show queue list",
+  "Track title unavailable": "Track title unavailable",
+  "No tracks up next": "No tracks up next"
 }

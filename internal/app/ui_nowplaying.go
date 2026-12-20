@@ -1121,6 +1121,18 @@ func (g *lyricGlide) step(c *ui.Context, s *ui.ScrollState) float32 {
 func (a *app) queuePane(c *ui.Context) {
 	pl := a.pl
 	order, at := pl.PlayOrder()
+	spotifyQueue := a.spotifyOwnsUpNext()
+	if spotifyQueue {
+		pl.DiscardQueueMoveUndo()
+	}
+	a.queueCoverToggle(c, at, len(order))
+	if a.queueCovers.open {
+		if spotifyQueue {
+			drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(.75))
+		}
+		a.drawQueueCoverStrip(c, pl.Queue(), order, at)
+		return
+	}
 	// Opened, it shows the track playing at its top; after, it follows it
 	// as little as keeps it in view.
 	if at >= 0 && at != a.queueAt {
@@ -1131,9 +1143,7 @@ func (a *app) queuePane(c *ui.Context) {
 		}
 		a.queueAt = at
 	}
-	spotifyQueue := a.spotifyOwnsUpNext()
 	if spotifyQueue {
-		pl.DiscardQueueMoveUndo()
 		drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(0.75))
 	} else if pl.CanUndoQueueMove() {
 		ui.Row(c.Key("queue-undo")).FillWidth().Justify(ui.End).Padding(3, 10).Children(func() {
