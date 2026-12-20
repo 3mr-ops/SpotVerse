@@ -194,7 +194,7 @@ func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.
 	}
 	box.Children(func() {
 		if in < 1 {
-			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
+			identityIcon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
 		}
 		artImage(c, bmp, radius, in)
 	})

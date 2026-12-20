@@ -113,9 +113,9 @@ func (a *app) radioChip(c *ui.Context, name string) {
 	}
 	chip.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})).TextColor(fg)
 	chip.Children(func() {
-		ui.Icon(c, iconRadio).Size(12, 12)
+		identityIcon(c, iconRadio).Size(12, 12)
 		ui.Text(c, radioLabel(name)).FontSize(11.5).FontWeight(700).LetterSpacing(0.3).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconX).Size(11, 11).Opacity(cross)
+		identityIcon(c, iconX).Size(11, 11).Opacity(cross)
 	})
 	if chip.Clicked() {
 		a.exitRadio()

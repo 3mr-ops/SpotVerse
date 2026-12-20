@@ -20,6 +20,17 @@ var roundedSymbols = map[*ui.SVG]*ui.SVG{
 	iconLyrics:  fillIcon(`<path fill-rule="evenodd" d="M3 4h18a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 3 4Zm2.2 5v2.5h5.3V9zm8.3 0v2.5h5.3V9zm-8.3 4.5V16h13.6v-2.5z"/>`),
 	iconMore:    fillIcon(`<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>`),
 	iconRecent:  fillIcon(`<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Zm1 4.5a1 1 0 0 0-2 0v5.5l4 2.5a1 1 0 0 0 1-1.7l-3-1.9z"/>`),
+
+	iconDaily:      fillIcon(`<path fill-rule="evenodd" d="M6 4h1V2h2v2h6V2h2v2h1a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm0 6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1z"/>`),
+	iconSettings:   fillIcon(`<rect x="3" y="6" width="18" height="3" rx="1.5"/><circle cx="8" cy="7.5" r="3.5"/><rect x="3" y="15" width="18" height="3" rx="1.5"/><circle cx="16" cy="16.5" r="3.5"/>`),
+	iconDevice:     fillIcon(`<path fill-rule="evenodd" d="M5 4h8a3 3 0 0 1 3 3v2h3a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zm0 3v8h5v-3a3 3 0 0 1 3-3V7zm8 5v6h6v-6z"/>`),
+	iconHeart:      fillIcon(`<path fill-rule="evenodd" d="M12 21c-1.6 0-9.4-6.3-9.4-11.6a5.9 5.9 0 0 1 9.4-4.7 5.9 5.9 0 0 1 9.4 4.7C21.4 14.7 13.6 21 12 21zm0-3.4c1.7-1.2 6.7-5.3 6.7-8.2A3.1 3.1 0 0 0 13 7.7a1.2 1.2 0 0 1-2 0 3.1 3.1 0 0 0-5.7 1.7c0 2.9 5 7 6.7 8.2z"/>`),
+	iconHeartFill:  fillIcon(`<path d="M12 21.3C10 21.1 2.3 15 2.3 9.6A5.9 5.9 0 0 1 12 5a5.9 5.9 0 0 1 9.7 4.6c0 5.4-7.7 11.5-9.7 11.7z"/>`),
+	iconDesk:       fillIcon(`<path fill-rule="evenodd" d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM7 10h10v2H7zm2 4h6v2H9z"/>`),
+	iconSpectrum:   fillIcon(`<rect x="2" y="9" width="4" height="6" rx="2"/><rect x="7.5" y="5" width="4" height="14" rx="2"/><rect x="13" y="2.5" width="4" height="19" rx="2"/><rect x="18.5" y="7" width="4" height="10" rx="2"/>`),
+	iconPlus:       fillIcon(`<rect x="10" y="3" width="4" height="18" rx="2"/><rect x="3" y="10" width="18" height="4" rx="2"/>`),
+	iconMini:       fillIcon(`<path fill-rule="evenodd" d="M6 3.5h12a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4zm0 3v10.7h3v-3.8a3 3 0 0 1 3-3h7V6.5zm6 7v4h7v-4z"/>`),
+	iconFullScreen: fillIcon(`<path d="M8 2a2 2 0 0 1 0 4H6v2a2 2 0 0 1-4 0V6a4 4 0 0 1 4-4zm8 0h2a4 4 0 0 1 4 4v2a2 2 0 0 1-4 0V6h-2a2 2 0 0 1 0-4zM2 16a2 2 0 0 1 4 0v2h2a2 2 0 0 1 0 4H6a4 4 0 0 1-4-4zm16 0a2 2 0 0 1 4 0v2a4 4 0 0 1-4 4h-2a2 2 0 0 1 0-4h2z"/>`),
 }
 
 // Studio Line uses compact geometric outlines and tabular accents. The
@@ -40,6 +51,17 @@ var studioLineSymbols = map[*ui.SVG]*ui.SVG{
 	iconMute:      strokeIcon(`<path d="M4 9h3l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/>`),
 	iconLyrics:    strokeIcon(`<path d="M4 5h16v13H9l-5 3zm4 5h8m-8 4h5"/>`),
 	iconRecent:    strokeIcon(`<path d="M6 7a8 8 0 1 1-2 6M6 3v5H2m10-1v6l4 2"/>`),
+
+	iconDaily:      strokeIcon(`<path d="M4 7h16v13H4zM7 4v6m10-6v6M4 12h16m-12 4h2m4 0h2"/>`),
+	iconSettings:   strokeIcon(`<path d="M3 7h4m4 0h10M3 12h10m4 0h4M3 17h3m4 0h11"/><rect x="7" y="5" width="4" height="4"/><rect x="13" y="10" width="4" height="4"/><rect x="6" y="15" width="4" height="4"/>`),
+	iconDevice:     strokeIcon(`<path d="M3 5h12v4M3 5v11h7m-5 4h3m4-10h8v10h-8zm3 7h2"/>`),
+	iconHeart:      strokeIcon(`<path d="M12 20 4 12V7l3-3h2l3 3 3-3h2l3 3v5z"/>`),
+	iconHeartFill:  fillIcon(`<path d="M12 21 3 12V7l3-3h3l3 3 3-3h3l3 3v5z"/>`),
+	iconDesk:       strokeIcon(`<path d="M3 6h18v12H3zm0 10h18M7 10h10m-8 3h6"/>`),
+	iconSpectrum:   strokeIcon(`<path d="M3 18h18M4 12h2m1-4h2m1 5h2m1-9h2m1 6h2m1-2h2"/>`),
+	iconPlus:       strokeIcon(`<path d="M12 4v16m-8-8h16"/><rect x="10" y="10" width="4" height="4"/>`),
+	iconMini:       strokeIcon(`<path d="M3 5h18v14H3zm0 3h18m-9 4h6v4h-6z"/>`),
+	iconFullScreen: strokeIcon(`<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M7 7h1m8 0h1m-10 10h1m8 0h1"/>`),
 }
 
 func iconForPack(pack string, svg *ui.SVG) *ui.SVG {

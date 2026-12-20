@@ -265,6 +265,7 @@ func (d *desk) view(c *ui.Context) {
 	a := d.a
 	theme := *c.Theme()
 	theme.Font = appFont()
+	theme.IconPack = a.settings.IconPack
 	c.SetTheme(&theme)
 	c.Root().Background(ui.Transparent)
 	panel := ui.Hex("#121214")
@@ -922,7 +923,7 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 						return
 					}
 					ui.Box(c).Size(20, 20).Radius(999).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(11, 11).TextColor(p.muted)
+						identityIcon(c, iconNote).Size(11, 11).TextColor(p.muted)
 					})
 				})
 				for _, k := range deskColors {

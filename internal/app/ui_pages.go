@@ -134,7 +134,7 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 				ui.Box(c.Key("library-checkmark")).Absolute().Top(8).End(8).Size(24, 24).
 					Radius(12).Center().Background(ui.RGBA(12, 16, 23, 222)).
 					Border(1, ui.RGBA(255, 255, 255, 48)).Tooltip(badgeLabel).Children(func() {
-					ui.Icon(c, iconCheck).Size(15, 15).TextColor(ui.RGB(255, 255, 255))
+					identityIcon(c, iconCheck).Size(15, 15).TextColor(ui.RGB(255, 255, 255))
 				})
 			}
 		})

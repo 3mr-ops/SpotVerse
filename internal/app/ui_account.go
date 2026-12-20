@@ -549,7 +549,7 @@ func (a *app) accountRow(c *ui.Context) {
 		a.accountOpen = false
 		b.Label(l10n.T("Sign in")).Children(func() {
 			ui.Box(c).Size(26, 26).Radius(13).Background(p.press).Center().Children(func() {
-				ui.Icon(c, iconUser).Size(14, 14).TextColor(p.muted)
+				identityIcon(c, iconUser).Size(14, 14).TextColor(p.muted)
 			})
 			ui.Text(c, l10n.T("Sign in to Spotify")).FontSize(13).FontWeight(500).TextColor(p.muted)
 		})
@@ -619,7 +619,7 @@ func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.E
 		b.Background(p.press)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(p.muted)
+		identityIcon(c, icon).Size(15, 15).TextColor(p.muted)
 		ui.Text(c, label).FontSize(13).Grow(1)
 		if shortcut != "" {
 			ui.Text(c, shortcut).FontSize(12).TextColor(p.faint)

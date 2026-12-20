@@ -107,7 +107,7 @@ func (a *app) queueFindButton(c *ui.Context, q []spotify.Track, order []int, at 
 	if button.Hovered() || button.FocusVisible() || f.open {
 		button.Background(white.Alpha(.16))
 	}
-	button.Children(func() { ui.Icon(c, iconSearch).Size(13, 13).TextColor(white) })
+	button.Children(func() { identityIcon(c, iconSearch).Size(13, 13).TextColor(white) })
 	if button.Clicked() {
 		if f.open {
 			f.close()

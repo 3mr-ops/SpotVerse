@@ -97,12 +97,12 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
 		row.Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).Size(16, 16).TextColor(npGlassMuted).Shrink(0)
+				identityIcon(c, icon).Size(16, 16).TextColor(npGlassMuted).Shrink(0)
 			}
 			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(npGlassText).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			if isSub {
 				_, forward := navChevrons(c)
-				ui.Icon(c, forward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
+				identityIcon(c, forward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
 			}
 		})
 	}
@@ -148,7 +148,7 @@ func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32,
 	wrap.Children(func() {
 		m := ui.MenuBase(c.Key("np-song-menu"), &a.npSongMenuOpen)
 		styleRoundButton(m.Trigger, size, color, l10n.T("More"), m.Open()).FocusRing(false).
-			Children(func() { ui.Icon(c, iconMore).Size(size, size) })
+			Children(func() { identityIcon(c, iconMore).Size(size, size) })
 		m.Popup(func(panel ui.Element) {
 			b := newGlassMenuBuilder(c, m, tint, panel, false)
 			if _, ok := a.trackMomentTarget(tr); ok {

@@ -13,8 +13,8 @@ import (
 func TestInstrumentPanelSourceAndLookup(t *testing.T) {
 	// Verify the four primary transport states and the remaining panel inventory
 	// use independent symbols, but an unmapped destructive action stays familiar.
-	if got := len(instrumentMarks); got != 25 {
-		t.Fatalf("%d marks, want 25", got)
+	if got := len(instrumentMarks); got != 44 {
+		t.Fatalf("%d marks, want 44", got)
 	}
 	seen := map[*ui.SVG]bool{}
 	for source, mark := range instrumentMarks {
@@ -93,6 +93,27 @@ func TestInstrumentPanelTransportGeometry(t *testing.T) {
 			panel.Advance(time.Second)
 			if builds != settled {
 				t.Fatal("idle instrument transport scheduled new frames")
+			}
+		})
+	}
+}
+
+// The shared appearance pack reaches launcher/navigation, player tools,
+// window controls, the device popup, and list actions independent of theme.
+func TestPackMajorSurfaceGlyphsAreDistinct(t *testing.T) {
+	for name, glyph := range map[string]*ui.SVG{
+		"settings": iconSettings, "library-calendar": iconDaily, "devices": iconDevice,
+		"favorites": iconHeartFill, "lyrics-overlay": iconDesk, "visualizer": iconSpectrum,
+		"add-to-collection": iconPlus, "window-mini": iconMini, "window-full": iconFullScreen,
+	} {
+		t.Run(name, func(t *testing.T) {
+			seen := map[*ui.SVG]bool{glyph: true}
+			for _, pack := range []string{"instrument", "studio-line", "rounded"} {
+				variant := iconForPack(pack, glyph)
+				if variant == nil || seen[variant] {
+					t.Fatalf("%s didn't change %s independently", pack, name)
+				}
+				seen[variant] = true
 			}
 		})
 	}
