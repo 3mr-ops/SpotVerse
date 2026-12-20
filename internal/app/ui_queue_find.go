@@ -72,18 +72,18 @@ func (f *queueFinder) matches(q []spotify.Track, order []int, at int, version ui
 	}
 	f.cached, f.lastQuery = source, term
 	f.rows = f.rows[:0]
-	matches := filterTracks(q, term)
-	seen := make([]bool, len(q))
-	for _, i := range matches {
-		seen[i] = true
-	}
+	terms := foldedTrackQuery(term)
+	// Search only what can be shown, in actual playback order. History can
+	// be most of a long queue; it needs neither matching nor a result index.
 	for pos := at + 1; pos < len(order); pos++ {
 		i := order[pos]
-		if i < 0 || i >= len(q) || !seen[i] {
+		if i < 0 || i >= len(q) {
 			continue
 		}
 		tr := &q[i]
-		f.rows = append(f.rows, queueFindEntry{pos, queueCoverKey{i, tr.ID, tr.UID}})
+		if trackMatchesWords(tr, terms) {
+			f.rows = append(f.rows, queueFindEntry{pos, queueCoverKey{i, tr.ID, tr.UID}})
+		}
 	}
 	return f.rows
 }

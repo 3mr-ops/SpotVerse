@@ -1049,12 +1049,26 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 // it leaves the playlist whole, as nil; a query with no matches keeps an
 // empty but non-nil set, so the two never read as one another.
 func filterTracks(tracks []spotify.Track, query string) []int {
+	terms := foldedTrackQuery(query)
+	if len(terms) == 0 {
+		return nil
+	}
+	out := make([]int, 0)
+	for i := range tracks {
+		if trackMatchesWords(&tracks[i], terms) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func foldedTrackQuery(query string) [][]rune {
 	words := strings.Fields(query)
 	if len(words) == 0 {
 		return nil
 	}
-	// The words fold once here, and the tracks fold as their runes pass,
-	// so the filter, which runs every frame, allocates nothing per track.
+	// Fold the query once; matching folds metadata as runes pass so it
+	// does not allocate per track.
 	terms := make([][]rune, len(words))
 	for i, w := range words {
 		terms[i] = []rune(w)
@@ -1062,25 +1076,20 @@ func filterTracks(tracks []spotify.Track, query string) []int {
 			terms[i][j] = unicode.ToLower(r)
 		}
 	}
-	out := make([]int, 0)
-	for i := range tracks {
-		tr := &tracks[i]
-		matched := true
-		for _, t := range terms {
-			hit := containsFold(tr.Name, t) || containsFold(tr.Album.Name, t)
-			for j := 0; j < len(tr.Artists) && !hit; j++ {
-				hit = containsFold(tr.Artists[j].Name, t)
-			}
-			if !hit {
-				matched = false
-				break
-			}
+	return terms
+}
+
+func trackMatchesWords(tr *spotify.Track, terms [][]rune) bool {
+	for _, term := range terms {
+		hit := containsFold(tr.Name, term) || containsFold(tr.Album.Name, term)
+		for j := 0; j < len(tr.Artists) && !hit; j++ {
+			hit = containsFold(tr.Artists[j].Name, term)
 		}
-		if matched {
-			out = append(out, i)
+		if !hit {
+			return false
 		}
 	}
-	return out
+	return true
 }
 
 // containsFold reports whether term, folded, shows in s as a run, case
