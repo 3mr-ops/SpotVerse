@@ -400,6 +400,8 @@
   "Mute": "Muto",
   "Repeat": "Ripeti",
   "Queue": "Coda",
+  "Open full queue": "Apri la coda completa",
+  "No upcoming tracks.": "Non ci sono altri brani in coda.",
   "Could not rename the playlist. Please try again later.": "Impossibile rinominare la playlist. Riprova più tardi.",
   "Could not create the playlist. Please try again later.": "Impossibile creare la playlist. Riprova più tardi.",
   "Could not delete. Please try again later.": "Impossibile eliminare. Riprova più tardi.",
