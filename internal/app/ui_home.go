@@ -87,7 +87,7 @@ func (a *app) homePage(c *ui.Context) {
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
 	materialHome := a.materialTheme() && a.homeFacet == ""
-	if !a.paperHomeActive() && !midnight && !materialHome {
+	if !a.paperHomeActive() && !midnight && !materialHome && a.homeFacet != coverWallFacet {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -320,6 +320,9 @@ func (a *app) chooseFacet(id string) {
 		id = ""
 	}
 	a.homeFacet = id
+	if id == coverWallFacet {
+		a.coverWallPage = 0
+	}
 	a.pageScroll = ui.ScrollState{}
 	if id != "" && id != coverWallFacet && a.facets[id] == nil {
 		a.loadFacet(id)

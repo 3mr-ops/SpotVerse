@@ -128,8 +128,9 @@ type app struct {
 	languageGen int // ignores localized responses requested before a language change
 
 	homeShelves   map[string]*ui.ScrollState
-	homeSections  []spotify.HomeSection            // what the home page shows: Spotify's sections
-	homeShortcuts []spotify.HomeItem               // what the listener played lately, for the grid over them
+	homeSections  []spotify.HomeSection // what the home page shows: Spotify's sections
+	homeShortcuts []spotify.HomeItem    // what the listener played lately, for the grid over them
+	coverWallPage int
 	homeFacet     string                           // the chip chosen over the home page, "" for all
 	facets        map[string][]spotify.HomeSection // the home's sections with a chip chosen, by chip
 	sectionAll    map[string][]spotify.HomeItem    // all of a section's cards, by its URI
