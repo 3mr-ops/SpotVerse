@@ -141,7 +141,7 @@ func (a *app) songMenu(c *ui.Context, tr *spotify.Track, size float32, color ui.
 // Glass surface matching the Connect device popover.
 func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32, color, tint ui.Color) ui.Element {
 	// Keep Now Playing's Liquid Glass dark in light mode while preserving appFont.
-	wrap := ui.Themed(c, nowPlayingDarkTheme(c.Theme().IconPack)).Background(ui.Transparent)
+	wrap := ui.Themed(c, nowPlayingPopupTheme(c.Theme())).Background(ui.Transparent)
 	wrap.Children(func() {
 		m := ui.MenuBase(c.Key("np-song-menu"), &a.npSongMenuOpen)
 		styleRoundButton(m.Trigger, size, color, l10n.T("More"), m.Open()).FocusRing(false).

@@ -9,15 +9,73 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const carbonDisplayFamily = "SpotVerse Doto"
+const (
+	carbonDisplayFamily = "SpotVerse Doto"
+	carbonBodyFamily    = "SpotVerse Geist Sans"
+)
 
 // Original upstream Doto. See licenses/README.txt for its pinned source and OFL.
 //
 //go:embed fonts/Doto.ttf
 var carbonDisplayFont []byte
 
+// Unmodified Geist Sans from the public Vercel release, not an OEM asset.
+// See licenses/README.txt for its pinned source and OFL.
+//
+//go:embed fonts/GeistSans.ttf
+var carbonBodyFont []byte
+
+var registerCarbonBody = sync.OnceValue(func() bool {
+	if err := ui.RegisterFont(carbonBodyFont, carbonBodyFamily); err != nil {
+		log.Printf("Carbon body font: %v", err)
+		return false
+	}
+	return true
+})
+
+// Put Geist first for its Latin and Cyrillic glyphs. The text engine
+// resolves missing Arabic, CJK and mixed runs from the existing stack
+// and then the platform. Keep these full stack strings constant per locale.
+func (a *app) mainWindowTypeface() string {
+	base := appFont()
+	if !a.carbonActive() || !registerCarbonBody() {
+		return base
+	}
+	switch base {
+	case appFontSystem:
+		return carbonBodyFamily + ", " + appFontSystem
+	case appFontJapanese:
+		return carbonBodyFamily + ", " + appFontJapanese
+	case appFontArabic:
+		return carbonBodyFamily + ", " + appFontArabic
+	default:
+		return carbonBodyFamily + ", " + appFontDefault
+	}
+}
+
+// A selected visualizer or an independent player surface retains the
+// existing text theme, even when the Carbon library and dock are behind it.
+func (a *app) carbonKeepsNativePlayerFont(w float32) bool {
+	if !a.carbonActive() {
+		return false
+	}
+	mode := a.lyricsVisualizerMode()
+	return (mode != "" && mode != "album") || a.npPane == paneStage || a.theater() ||
+		(a.pl.ShowsVideo() && a.mvPage() != nil) ||
+		(a.portraitAvailable() && portraitForWidth(w, a.portraitCompact))
+}
+
+func (a *app) nowPlayingTypography(c *ui.Context, w float32) ui.Element {
+	if a.carbonKeepsNativePlayerFont(w) {
+		theme := *c.Theme()
+		theme.Font = appFont()
+		return ui.Themed(c, &theme)
+	}
+	return ui.Box(c)
+}
+
 // Match Quote Studio: keep the embedded asset local, register only on the
-// first actual use, and never replace the app's normal text family.
+// first actual use, and never replace the app's text family globally.
 var registerCarbonDisplay = sync.OnceValue(func() bool {
 	if err := ui.RegisterFont(carbonDisplayFont, carbonDisplayFamily); err != nil {
 		log.Printf("Carbon display font: %v", err)
@@ -44,7 +102,11 @@ func carbonDisplaySupported(content string) bool {
 
 func carbonDisplay(c *ui.Context, text ui.Element, content string, size float32) ui.Element {
 	if !c.Preferences().HighContrast && carbonDisplaySupported(content) && registerCarbonDisplay() {
-		return text.Font(carbonDisplayFamily + ", " + appFont()).FontSize(size).FontWeight(700).LetterSpacing(0)
+		fallback := c.Theme().Font
+		if fallback == "" {
+			fallback = appFont()
+		}
+		return text.Font(carbonDisplayFamily + ", " + fallback).FontSize(size).FontWeight(700).LetterSpacing(0)
 	}
 	return text
 }

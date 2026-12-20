@@ -77,7 +77,11 @@ func TestCarbonRealAppProof(t *testing.T) {
 			a.mine = []spotify.Playlist{list}
 			a.setCachedPlaylist(uri, &list)
 			a.route = route{page: pageSettings}
-			v := ui.NewTester(a.view, w, h)
+			var windowFont string
+			v := ui.NewTester(func(c *ui.Context) {
+				a.view(c)
+				windowFont = c.Theme().Font
+			}, w, h)
 			v.SetTitleBar(ui.TitleBar{Height: 40, Right: 132})
 			v.SetPreferences(ui.Preferences{ReduceMotion: true})
 			if rtl {
@@ -97,6 +101,9 @@ func TestCarbonRealAppProof(t *testing.T) {
 			stable()
 			click(t, v, l10n.T("Carbon"))
 			stable()
+			if windowFont != a.mainWindowTypeface() || windowFont == appFont() {
+				t.Fatalf("selecting Carbon did not reflow the actual settings into the distinct interface face: %q", windowFont)
+			}
 			if !a.carbonActive() || a.settings.IconPack != "" || a.settings.LyricsVisualizer != "album" {
 				t.Fatal("choosing Carbon changed a separate visualizer or icon setting")
 			}
@@ -117,6 +124,9 @@ func TestCarbonRealAppProof(t *testing.T) {
 			carbon := matrixProofImage(v)
 			a.settings.AppTheme = dotMatrixTheme
 			stable()
+			if windowFont != appFont() {
+				t.Fatalf("switching to Dot Matrix inherited Carbon typography: %q", windowFont)
+			}
 			matrix := matrixProofImage(v)
 			if slices.Equal(carbon.Pix, matrix.Pix) {
 				t.Fatal("Carbon and Matrix rendered the same grayscale surface")
@@ -180,7 +190,7 @@ func TestCarbonRealAppProof(t *testing.T) {
 			a.nowPlaying, a.npPane = true, paneLyrics
 			v.Move(w*.49, 80)
 			stable()
-			if !a.carbonPlayerActive(w, h) {
+			if !a.carbonPlayerActive(w, h) || a.carbonKeepsNativePlayerFont(w) {
 				t.Fatal("the default player did not follow Carbon")
 			}
 			must(ui.RoleButton, l10n.T("Play/Pause"))
@@ -224,7 +234,7 @@ func TestCarbonRealAppProof(t *testing.T) {
 			saveTestFrame(t, v, "carbon-queue-"+lang+".png")
 			a.settings.LyricsVisualizer = materialDeckMode
 			stable()
-			if a.carbonPlayerActive(w, h) || !a.materialPlayerActive(w, h) || a.settings.AppTheme != carbonThemeID {
+			if a.carbonPlayerActive(w, h) || !a.materialPlayerActive(w, h) || a.settings.AppTheme != carbonThemeID || !a.carbonKeepsNativePlayerFont(w) {
 				t.Fatal("the standalone visualizer lost priority or changed theme")
 			}
 			a.settings.LyricsVisualizer = "album"
@@ -234,7 +244,7 @@ func TestCarbonRealAppProof(t *testing.T) {
 			click(t, v, lyricsName(a.pl.Current()))
 			v.SetSize(560, 740)
 			stable()
-			if a.carbonPlayerActive(560, 740) || !a.portraitShowing {
+			if a.carbonPlayerActive(560, 740) || !a.portraitShowing || !a.carbonKeepsNativePlayerFont(560) {
 				t.Fatal("Carbon displaced automatic Vertical Player")
 			}
 		})

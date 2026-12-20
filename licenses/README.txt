@@ -53,3 +53,13 @@ The Doto Project Authors — Doto, unmodified variable TrueType; Doto-OFL.txt
   Source: https://github.com/oliverlalan/Doto/tree/1c587f2eed62cb257055540ac2a15f356070414f
   Path: fonts/variable/Doto[ROND,wght].ttf (bundled as internal/app/fonts/Doto.ttf)
   SHA-256 6f4fe7d37853b91df3698daa84cde2dbe1c9695d88c986e6510134910337d426
+
+Carbon body typeface (SIL Open Font License 1.1)
+----------------------------------------------
+The Geist Project Authors — Geist Sans, unmodified variable TrueType; Geist-OFL.txt
+  Used for Carbon interface text. Latin/Latin Extended and Cyrillic; the app
+  and platform provide fallback for Arabic, CJK and other uncovered scripts.
+  Source: https://github.com/vercel/geist-font/releases/tag/v1.10.0
+  Archive entry geist-font/Geist/variable/Geist[wght].ttf (bundled as internal/app/fonts/GeistSans.ttf)
+  Embedded typeface version 1.900; variable wght 100–900.
+  SHA-256 7f57c0a648bad24a125960ce59b4e646c9ee9ebcdaf4b36f4eeca32eb54d847a

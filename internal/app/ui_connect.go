@@ -275,7 +275,7 @@ func (a *app) connectButton(c *ui.Context) {
 // slider in Now Playing, wearing a dark Liquid Glass popover surface.
 func (a *app) nowPlayingConnectButton(c *ui.Context, tint ui.Color) {
 	// Keep Now Playing's Liquid Glass dark in light mode while preserving appFont.
-	ui.Themed(c.Key("connect-np-theme"), nowPlayingDarkTheme(c.Theme().IconPack)).Background(ui.Transparent).Children(func() {
+	ui.Themed(c.Key("connect-np-theme"), nowPlayingPopupTheme(c.Theme())).Background(ui.Transparent).Children(func() {
 		a.renderConnectButton(c, "np", connectSurfaceForNowPlaying(tint), a.nowPlaying)
 	})
 }

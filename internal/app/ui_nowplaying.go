@@ -43,6 +43,14 @@ func nowPlayingDarkTheme(iconPack string) *ui.Theme {
 	return &theme
 }
 
+func nowPlayingPopupTheme(host *ui.Theme) *ui.Theme {
+	theme := nowPlayingDarkTheme(host.IconPack)
+	if host.Font != "" {
+		theme.Font = host.Font
+	}
+	return theme
+}
+
 var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.08}}
 
 // npSettle is how long Now Playing takes to come or go, its spring at rest.
@@ -168,7 +176,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		tint, shown = coverTint, coverArt
 	}
 
-	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+	root := a.nowPlayingTypography(c.Key("now-playing"), w).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(background).TextColor(white)
 	// The pointer is over the view whenever it is in the window.
 	pointerIn := root.Hovered()

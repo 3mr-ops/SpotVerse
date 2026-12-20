@@ -19,16 +19,23 @@ import (
 
 const sidebarWidth = 232
 
+const (
+	appFontSystem   = "system-ui"
+	appFontJapanese = "Inter, IBM Plex Sans Arabic, Yu Gothic UI, Meiryo UI, system-ui"
+	appFontArabic   = "IBM Plex Sans Arabic, Inter, system-ui"
+	appFontDefault  = "Inter, IBM Plex Sans Arabic, system-ui"
+)
+
 func appFont() string {
 	switch {
 	case runtime.GOOS == "darwin":
-		return "system-ui"
+		return appFontSystem
 	case l10n.Language() == l10n.LangJA:
-		return "Inter, IBM Plex Sans Arabic, Yu Gothic UI, Meiryo UI, system-ui"
+		return appFontJapanese
 	case l10n.Language() == l10n.LangAR:
-		return "IBM Plex Sans Arabic, Inter, system-ui"
+		return appFontArabic
 	}
-	return "Inter, IBM Plex Sans Arabic, system-ui"
+	return appFontDefault
 }
 
 func (a *app) view(c *ui.Context) {
@@ -65,7 +72,7 @@ func (a *app) view(c *ui.Context) {
 	p := a.pal
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
-	t.Font = appFont()
+	t.Font = a.mainWindowTypeface()
 	t.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&t)
 
