@@ -39,6 +39,9 @@ func appFont() string {
 }
 
 func (a *app) view(c *ui.Context) {
+	if v := &a.friends.listen; v.account != "" && !a.friendListenCurrent(v.friend) {
+		a.resetFriendListenView()
+	}
 	a.refreshAlbumVisualizer()
 	w, h := c.Size()
 	materialExpanded := a.materialExpandedActive(w, h)
@@ -96,7 +99,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.friendListenOwnsSpace(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -369,6 +372,9 @@ type pageSpot struct {
 // leave keeps where the page is scrolled, for going back to it, and has the
 // next start at its top.
 func (a *app) leave() {
+	if a.route.page == pageFriends {
+		a.resetFriendListenView()
+	}
 	if a.route.page == pageStats {
 		a.statsView.receipt = listeningReceiptView{}
 	}

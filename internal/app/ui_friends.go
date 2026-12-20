@@ -26,6 +26,7 @@ type friendsPanel struct {
 	notice                         string
 	query                          string
 	shared                         friendPicksPanel
+	listen                         friendListenView
 }
 
 var openFriendExternal = mygo.Shell.OpenExternal
@@ -130,8 +131,11 @@ func (a *app) updateFriend(id, alias string, remove bool) {
 	}
 	if a.applyFriends(next) {
 		a.friends.editID, a.friends.editAlias = "", ""
-		if remove && a.friends.shared.friend == id {
-			a.friends.shared = friendPicksPanel{}
+		if remove {
+			a.removeFriendListenSetting(id)
+			if a.friends.shared.friend == id {
+				a.friends.shared = friendPicksPanel{}
+			}
 		}
 	}
 }
@@ -233,6 +237,7 @@ func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
 		ui.Row(c.Key("friend-detail-navigation")).FillWidth().AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			if back := motionButton(c.Key("back"), l10n.T("Back to Friends")).FocusRing(true); back.Clicked() {
 				a.friends.returnFriend = saved.ID
+				a.resetFriendListenView()
 				a.friends.shared = friendPicksPanel{}
 				a.pageScroll = ui.ScrollState{}
 				a.redraw()
@@ -248,6 +253,7 @@ func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
 		if a.friends.notice != "" {
 			ui.Text(c.Key("detail-notice"), l10n.T(a.friends.notice)).TextColor(a.pal.muted).FontSize(13)
 		}
+		a.friendListenSummary(c.Key("friend-listen-summary"), saved.ID)
 		a.friendPicksView(c.Key("friend-detail-links"), saved.ID)
 	})
 }
