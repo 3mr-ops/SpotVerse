@@ -34,13 +34,15 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			}
 			click(t, v, l10n.T("Compare themes"))
 			v.Frame()
-			for _, name := range []string{"Material 3 Dark", "Material 3 Light", "Midnight", "Signal"} {
+			for _, name := range []string{"Material 3", "Midnight", "Signal"} {
 				if !v.HasText(l10n.T(name)) {
 					t.Fatalf("%s sample missing", name)
 				}
 			}
-			if v.HasText(l10n.T("Studio Paper")) || v.HasText(l10n.T("Editorial Home")) {
-				t.Fatal("retired Studio Paper still has a layout preview")
+			for _, retired := range []string{"Studio Paper", "Editorial Home", "Material 3 Light", "Material 3 Dark", "Porcelain Radio", "Record Sleeve", "Fern Glass"} {
+				if v.HasText(l10n.T(retired)) {
+					t.Fatalf("comparison still shows %q", retired)
+				}
 			}
 			for _, label := range themeSketchLabels {
 				if !v.HasText(l10n.T(label)) {
@@ -77,13 +79,15 @@ func TestThemeComparisonNarrow(t *testing.T) {
 			}, 150, 1400)
 			v.SetDirection(tc.direction)
 			v.Frame()
-			for _, theme := range selectableAppThemes {
+			for _, theme := range appearanceThemeOptions {
 				if !v.HasText(l10n.T(theme.name)) {
 					t.Fatalf("narrow comparison lost %q", theme.name)
 				}
 			}
-			if v.HasText(l10n.T("Studio Paper")) || v.HasText(l10n.T("Editorial Home")) {
-				t.Fatal("retired Studio Paper still has a layout preview")
+			for _, retired := range []string{"Studio Paper", "Editorial Home", "Material 3 Light", "Material 3 Dark", "Porcelain Radio", "Record Sleeve", "Fern Glass"} {
+				if v.HasText(l10n.T(retired)) {
+					t.Fatalf("comparison still shows %q", retired)
+				}
 			}
 			for _, label := range themeSketchLabels {
 				if tc.lang == "ar" && l10n.T(label) == label {

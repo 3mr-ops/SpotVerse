@@ -42,7 +42,7 @@ func (a *app) themeComparison(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(6).Padding(6, 12, 12, 12).Children(func() {
 		ui.Text(c.Key("legend"), l10n.T("Layout sketches for wide windows")).TextColor(a.pal.muted).FontSize(11)
 		ui.Row(c.Key("samples")).FillWidth().Wrap().Gap(8).Children(func() {
-			for _, t := range selectableAppThemes {
+			for _, t := range appearanceThemeOptions {
 				a.themeSample(c.Key(t.id), t)
 			}
 		})
@@ -51,7 +51,12 @@ func (a *app) themeComparison(c *ui.Context) {
 
 func (a *app) themeSample(c *ui.Context, t appColorTheme) {
 	sketch, label := themeSketchFor(t.id)
-	p := a.themePalette(t.id, t.dark)
+	id, dark := t.id, t.dark
+	if t.id == materialLightAppID {
+		id = a.settings.preferredMaterialVariant()
+		dark = id == materialDarkAppID
+	}
+	p := a.themePalette(id, dark)
 	rtl := c.Direction() == ui.RightToLeft
 	ui.Column(c).Basis(128).MinWidth(0).Grow(1).Gap(5).Padding(7).Radius(8).Border(1, a.pal.hairline).Children(func() {
 		ui.Text(c.Key("name"), l10n.T(t.name)).TextColor(a.pal.text).FontSize(11).FontWeight(650).MinWidth(0)

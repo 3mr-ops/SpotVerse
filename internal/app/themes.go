@@ -56,14 +56,37 @@ var appThemes = []appColorTheme{
 	{"porcelain-radio", "Porcelain Radio", false, "#F1F4F4", "#DDE9E9", "#193438", "#20616D", "#FFFFFF"},
 }
 
-// The registry keeps retired renderers and palette IDs for rollback; only
-// these options are available to pick or preview in the app.
+// Keep the Mini player's independent selector exactly as it was.
 var selectableAppThemes = func() []appColorTheme {
 	themes := make([]appColorTheme, 0, len(appThemes)-1)
 	for _, theme := range appThemes {
 		if theme.id != studioPaperTheme {
 			themes = append(themes, theme)
 		}
+	}
+	return themes
+}()
+
+func hiddenAppPalette(id string) bool {
+	switch id {
+	case "porcelain-radio", "record-sleeve", "fern-glass":
+		return true
+	}
+	return false
+}
+
+// Only the app-level choices and static comparison are simplified. Existing
+// renderer IDs, including hidden saved palettes, are still understood.
+var appearanceThemeOptions = func() []appColorTheme {
+	themes := make([]appColorTheme, 0, len(selectableAppThemes))
+	for _, theme := range selectableAppThemes {
+		if hiddenAppPalette(theme.id) || theme.id == materialDarkAppID {
+			continue
+		}
+		if theme.id == materialLightAppID {
+			theme.name = "Material 3"
+		}
+		themes = append(themes, theme)
 	}
 	return themes
 }()

@@ -441,38 +441,29 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
-				row(l10n.T("App theme"), "", func() {
-					standard := l10n.T("Standard colors")
-					names := []string{standard}
-					chosen := standard
-					for _, theme := range selectableAppThemes {
-						name := l10n.T(theme.name)
-						names = append(names, name)
-						if s.AppTheme == theme.id {
-							chosen = name
+				themeColorControls := func() {
+					colorsLabel := l10n.T("Theme colors")
+					row(colorsLabel, "", func() {
+						label := l10n.T("Edit")
+						if a.settingsColorOpen {
+							label = l10n.T("Done")
 						}
-					}
-					ui.Column(c.Key("theme-options")).Gap(4).AlignItems(ui.End).Children(func() {
-						if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
-							a.themeColorPicker.open = false
-							s.AppTheme = ""
-							for _, theme := range selectableAppThemes {
-								if chosen == l10n.T(theme.name) {
-									s.AppTheme = theme.id
-									break
-								}
+						if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
+							a.settingsColorOpen = !a.settingsColorOpen
+							if !a.settingsColorOpen {
+								a.themeColorPicker.open = false
 							}
-							a.changed()
-						}
-						previewLabel := l10n.T("Compare themes")
-						if a.settingsThemePreviewOpen {
-							previewLabel = l10n.T("Hide theme previews")
-						}
-						if motionButton(c.Key("compare-themes"), previewLabel).Clicked() {
-							a.settingsThemePreviewOpen = !a.settingsThemePreviewOpen
 						}
 					})
-				})
+					if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(colorsLabel), query)) {
+						matches++
+						a.themeColorEditor(c)
+					}
+				}
+				row(l10n.T("App theme"), a.savedAppThemeNotice(), func() { a.appThemeSelector(c) })
+				if a.materialTheme() {
+					themeColorControls()
+				}
 				if a.settingsThemePreviewOpen && (query == "" || strings.Contains(strings.ToLower(l10n.T("App theme")), query)) {
 					a.themeComparison(c.Key("theme-comparison"))
 				}
@@ -523,22 +514,8 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
-				colorsLabel := l10n.T("Theme colors")
-				row(colorsLabel, "", func() {
-					label := l10n.T("Edit")
-					if a.settingsColorOpen {
-						label = l10n.T("Done")
-					}
-					if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
-						a.settingsColorOpen = !a.settingsColorOpen
-						if !a.settingsColorOpen {
-							a.themeColorPicker.open = false
-						}
-					}
-				})
-				if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(colorsLabel), query)) {
-					matches++
-					a.themeColorEditor(c)
+				if !a.materialTheme() {
+					themeColorControls()
 				}
 				if p.identity == nil {
 					row(l10n.T("Cover art colors [2]"), l10n.T("Tint album pages with their cover art. Turn off to keep your theme colors on every album page."), func() {
