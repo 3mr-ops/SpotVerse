@@ -399,6 +399,8 @@
   "Mute": "消音",
   "Repeat": "リピート",
   "Queue": "再生キュー",
+  "Open full queue": "再生キュー全体を開く",
+  "No upcoming tracks.": "次に再生する曲はありません。",
   "Could not rename the playlist. Please try again later.": "名前を変更できませんでした。しばらくしてからもう一度お試しください",
   "Could not create the playlist. Please try again later.": "プレイリストを作成できませんでした。しばらくしてからもう一度お試しください",
   "Could not delete. Please try again later.": "削除できませんでした。しばらくしてからもう一度お試しください",

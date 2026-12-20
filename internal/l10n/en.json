@@ -400,6 +400,8 @@
   "Mute": "Mute",
   "Repeat": "Repeat",
   "Queue": "Queue",
+  "Open full queue": "Open full queue",
+  "No upcoming tracks.": "No upcoming tracks.",
   "Could not rename the playlist. Please try again later.": "Could not rename the playlist. Please try again later.",
   "Could not create the playlist. Please try again later.": "Could not create the playlist. Please try again later.",
   "Could not delete. Please try again later.": "Could not delete. Please try again later.",
