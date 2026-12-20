@@ -77,7 +77,7 @@ func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color,
 	glow := b.AnimateTo("active-icon-glow", target, ui.Snappy)
 	b.Children(func() {
 		if glow > 0.01 {
-			identityIcon(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
+			ui.Icon(c.Key("glow"), iconForPack(c.Theme().IconPack, icon)).Absolute().Top(8).Left(8).Size(size, size).
 				TextColor(color.Alpha(0.75 * glow)).Blur(3).PassThrough()
 		}
 		identityIcon(c.Key("icon"), icon).Size(size, size)

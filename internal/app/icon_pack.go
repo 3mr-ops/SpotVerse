@@ -89,5 +89,8 @@ func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
 }
 
 func identityIcon(c *ui.Context, svg *ui.SVG) ui.Element {
+	if photo := photographicIcon(c, svg); photo != nil {
+		return ui.Image(c, photo).Fit(ui.Contain).PassThrough().AccessHidden(true)
+	}
 	return ui.Icon(c, iconForPack(c.Theme().IconPack, svg))
 }
