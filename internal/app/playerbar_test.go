@@ -159,3 +159,56 @@ func TestPlayerBarNarrowVolumeAndSeek(t *testing.T) {
 		t.Fatalf("released at 75%%, seeked to %v", pos)
 	}
 }
+
+// A narrow RTL footer must reserve the real controls before the idle
+// metadata. A wrapped idle label used to paint across Next and the times.
+func TestEmptyPlayerBarKeepsTimelineClearInArabic(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.Language = "ar"
+	a.settings.GlassIntensity = 0
+	a.homeSections = testSections(1)
+	a.settings.HideHomeShortcuts = true
+	const height = 850
+	v := ui.NewTesterWith(a.view, 680, height, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true, HighContrast: true},
+		Now:         time.Unix(1_700_000_000, 0),
+	})
+	v.SetDirection(ui.RightToLeft)
+	overlap := func(x, y ui.Rect) bool {
+		return x.X < y.X+y.W && y.X < x.X+x.W && x.Y < y.Y+y.H && y.Y < x.Y+x.H
+	}
+	for _, width := range []int{680, 760} {
+		v.SetSize(width, height)
+		v.Frame()
+		right := float32(width) - a.sidebarSize()
+		labels := []string{l10n.T("Play/Pause"), l10n.T("Next"), l10n.T("Volume"), l10n.T("Playback position"), "0:00"}
+		occupied := make([]ui.Rect, 0, len(labels))
+		for _, label := range labels {
+			r, found := v.Find(label)
+			if !found || r.X < -0.5 || r.X+r.W > right+.5 || r.Y < height-playerBarHeight || r.W <= 0 {
+				t.Fatalf("width %d: control %q clipped or outside the footer: %+v", width, label, r)
+			}
+			occupied = append(occupied, r)
+		}
+		if occupied[3].W < 40 || occupied[4].X+occupied[4].W > occupied[3].X {
+			t.Fatalf("width %d: elapsed time lost its space before the seek rail: %+v", width, occupied[3:])
+		}
+		if idle, found := v.Find(l10n.T("Not playing")); found {
+			if idle.H > 21 || idle.X+idle.W > right+.5 {
+				t.Fatalf("width %d: idle caption wrapped or crossed the sidebar: %+v", width, idle)
+			}
+			for i, r := range occupied {
+				if overlap(idle, r) {
+					t.Fatalf("width %d: idle caption %+v overlaps %q %+v", width, idle, labels[i], r)
+				}
+			}
+		} else if width == 760 {
+			t.Fatal("idle caption disappeared despite having room for an ellipsis")
+		}
+		if width == 680 {
+			saveTestFrame(t, v, "empty-player-footer-ar.png")
+		}
+	}
+}

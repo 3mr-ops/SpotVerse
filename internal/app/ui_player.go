@@ -510,7 +510,14 @@ func (a *app) playerBar(c *ui.Context) {
 	if compact {
 		gap = 12
 	}
-	const padding, minTransport, preferredTitle = 20, 198, 250
+	const minTransport, preferredTitle = 198, 250
+	padding := float32(20)
+	// At an unusually narrow width, spend the outer spacing on the
+	// transport and tools first. Don't let a zero-width title overflow.
+	if space := max(0, available-controls-minTransport); space < 2*(padding+gap) {
+		padding = min(padding, space/3)
+		gap = min(gap, max(0, space-2*padding)/2)
+	}
 	usable := available - 2*padding - 2*gap
 	room := usable - preferredTitle - minTransport - controls
 	mvWidth := float32(42)
@@ -524,6 +531,7 @@ func (a *app) playerBar(c *ui.Context) {
 	}
 	rightWidth := controls + videoSpace
 	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
+	titleRoom := max(0, usable-rightWidth-transportWidth)
 	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
 		// What plays.
 		titleArea := ui.Row(c).Grow(1).Basis(0).MinWidth(0)
@@ -532,11 +540,18 @@ func (a *app) playerBar(c *ui.Context) {
 		}
 		titleArea.Children(func() {
 			if tr == nil {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						identityIcon(c, iconNote).Size(18, 18).TextColor(p.faint)
-					})
-					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted)
+				// Skip a caption that has no room even for an ellipsis.
+				// Give its one line priority over the decorative thumbnail.
+				if compact && titleRoom < 24 {
+					return
+				}
+				ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Clip().Children(func() {
+					if !compact || titleRoom >= 104 {
+						ui.Box(c).Size(48, 48).Shrink(0).Radius(8).Background(p.hover).Center().Children(func() {
+							identityIcon(c, iconNote).Size(18, 18).TextColor(p.faint)
+						})
+					}
+					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted).SingleLine().MinWidth(0).Shrink(1)
 				})
 				return
 			}
