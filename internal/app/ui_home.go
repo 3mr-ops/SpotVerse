@@ -692,14 +692,27 @@ func (a *app) shelf(c *ui.Context, s *spotify.HomeSection) {
 			})
 		}
 	})
-	ui.ScrollHorizontal(c.Key("shelf:"+key)).TrackScroll(state).Height(cardWidth+80).Margin(0, -12, 0, -12).AlignItems(ui.Start).Children(func() {
+	row := ui.ScrollHorizontal(c.Key("shelf:"+key)).TrackScroll(state).
+		Height(cardWidth+80).Margin(0, -12, 0, -12).AlignItems(ui.Start)
+	// Keep every shelf's geometry, actions and keyboard targets. Only
+	// ask for thumbnail work around the visible part of the outer page,
+	// so earlier offscreen shelves can't monopolize the common loaders.
+	bounds := row.Bounds()
+	_, height := c.Size()
+	const artOverscan = 72
+	wantArt := bounds.H > 0 && bounds.Y < height+artOverscan && bounds.Y+bounds.H > -artOverscan
+	if bounds.H <= 0 && height > 0 {
+		// TrackScroll reports the real scrolled bounds after layout.
+		c.AnimationFrame()
+	}
+	row.Children(func() {
 		start, end := homeShelfRange(len(items), state.X, viewport, cardWidth)
 		if start > 0 {
 			ui.Box(c.Key("shelf-before")).Width(float32(start) * cardWidth).Height(1).Shrink(0).PassThrough()
 		}
 		for i := start; i < end; i++ {
 			ui.Column(c.Key(items[i].ID())).Width(cardWidth).Shrink(0).Children(func() {
-				a.homeCard(c.Key("card"), &items[i])
+				a.homeCardWithArt(c.Key("card"), &items[i], wantArt)
 			})
 		}
 		if end < len(items) {
@@ -801,6 +814,10 @@ func (a *app) sectionPage(c *ui.Context) {
 // artist, its name and a line or two about it; pointed at, its background
 // lightens and a green play button rises over the cover.
 func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
+	a.homeCardWithArt(c, it, true)
+}
+
+func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool) {
 	p := a.pal
 	name := itemName(it)
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
@@ -830,7 +847,7 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 			radius = 999
 		}
 		ui.Box(c).AspectRatio(1).Radius(radius).Margin(0, 0, 6, 0).Shadow(0, 8, 22, -8, p.cardShade).Children(func() {
-			a.itemArt(c, it, 400, radius)
+			a.itemArtWithDemand(c, it, 400, radius, wantArt)
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Absolute().Bottom(8).Right(8), it, 46, hovered)
 		})
 		a.homeCardTitle(c, it, name)
@@ -856,12 +873,16 @@ func (a *app) homeCardTitle(c *ui.Context, it *spotify.HomeItem, name string) {
 // itemArt fills its parent with the cover of it, and returns the cover's
 // color once it has loaded.
 func (a *app) itemArt(c *ui.Context, it *spotify.HomeItem, px int, radius float32) ui.Color {
+	return a.itemArtWithDemand(c, it, px, radius, true)
+}
+
+func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, radius float32, wantArt bool) ui.Color {
 	if it.List != nil && it.List.Liked() {
 		likedArt(c, radius, float32(px)/6)
 		return ui.Hex("#5038a0")
 	}
 	url := itemCover(it)
-	if art := a.coverFill(c, url, px, radius); art != nil && !art.failed {
+	if art := a.coverFillWithDemand(c, url, px, radius, wantArt); art != nil && !art.failed {
 		return art.tint
 	}
 	return ui.Color{}

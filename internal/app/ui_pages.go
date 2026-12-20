@@ -156,7 +156,15 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
 func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) *artwork {
+	return a.coverFillWithDemand(c, url, px, radius, true)
+}
+
+func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius float32, wantArt bool) *artwork {
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
+	if !wantArt {
+		box.Background(a.pal.hover)
+		return nil
+	}
 	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
 		px = artPixels(max(size.W, size.H), c.PixelScale())
 	} else if url != "" {
