@@ -41,8 +41,9 @@ func TestMaterialCommandShell(t *testing.T) {
 			a.mine, a.playlists[id] = []spotify.Playlist{pl}, &pl
 			a.profile.Nickname = "Listener"
 			makeView := func(width int) *ui.Tester {
-				v := ui.NewTester(a.view, width, h)
-				v.SetPreferences(ui.Preferences{ReduceMotion: true})
+				v := ui.NewTesterWith(a.view, width, h, ui.TesterOptions{
+					Preferences: ui.Preferences{ReduceMotion: true},
+				})
 				v.SetTitleBar(ui.TitleBar{Height: 40, Right: 142})
 				if rtl {
 					v.SetDirection(ui.RightToLeft)
@@ -137,8 +138,9 @@ func TestMaterialDesktopDockSpansRail(t *testing.T) {
 					a.pl.Cue([]spotify.Track{{ID: "desktop-dock", Name: themeGeometryTitle, Duration: 180000}})
 					output := &findTestOutput{position: 25 * time.Second}
 					a.pl.AttachFixtureOutput(output)
-					v := ui.NewTester(a.view, w, h)
-					v.SetPreferences(ui.Preferences{ReduceMotion: true})
+					v := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{
+						Preferences: ui.Preferences{ReduceMotion: true},
+					})
 					v.SetScale(1.5)
 					if rtl {
 						v.SetDirection(ui.RightToLeft)

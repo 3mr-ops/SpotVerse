@@ -92,10 +92,26 @@ func TestMaterialExpressiveApp(t *testing.T) {
 				}
 				return el
 			}
+			bodyButton := func(name string, width int) ui.AccessInfo {
+				t.Helper()
+				for _, node := range v.AccessAll() {
+					r := node.Bounds
+					inside := r.X >= a.sidebarSize()-1
+					if rtl {
+						inside = r.X+r.W <= float32(width)-a.sidebarSize()+1
+					}
+					if node.Role == ui.RoleButton && node.Name == name && inside && !node.Offscreen &&
+						node.Focusable && r.W > 2 && r.H > 2 {
+						return node
+					}
+				}
+				t.Fatalf("no focusable %q in the main Material page", name)
+				return ui.AccessInfo{}
+			}
 			stable()
 			home := must(ui.RoleButton, l10n.T("Made for you"))
-			hero := must(ui.RoleButton, lead)
-			secondary := must(ui.RoleButton, names[0])
+			hero := bodyButton(lead, w)
+			secondary := bodyButton(names[0], w)
 			if home.Current != ui.CurrentPage || !home.Focusable || hero.Bounds.H < secondary.Bounds.H+30 ||
 				(hero.Bounds.X < secondary.Bounds.X) != !rtl {
 				t.Fatalf("lost current destination or mirrored hierarchy: %+v / %+v / %+v", home.Bounds, hero.Bounds, secondary.Bounds)
@@ -147,12 +163,14 @@ func TestMaterialExpressiveApp(t *testing.T) {
 			}
 			a.route = route{page: pageHome}
 			stable()
-			compactHero := must(ui.RoleButton, lead)
+			compactHero := bodyButton(lead, 850)
 			if compactHero.Bounds.H >= hero.Bounds.H || compactHero.Bounds.X < 0 || compactHero.Bounds.X+compactHero.Bounds.W > 851 {
 				t.Fatalf("the lead did not fall back to the original compact shortcut: %+v", compactHero)
 			}
 			saveTestFrame(t, v, "material-expressive-home-compact-"+lang+".png")
-			click(t, v, lead)
+			r := compactHero.Bounds
+			v.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			v.Frame()
 			if a.route.playlist != id {
 				t.Fatal("narrow shortcut lost its existing action")
 			}
