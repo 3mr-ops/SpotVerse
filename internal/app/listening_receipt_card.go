@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 
@@ -16,13 +17,13 @@ import (
 const receiptWidth, receiptHeight = 360, 432
 
 var (
-	receiptBed    = ui.Hex("#193534")
-	receiptPaper  = ui.Hex("#FCF5E9")
-	receiptBottom = ui.Hex("#F1E5D2")
-	receiptInk    = ui.Hex("#2D251F")
-	receiptSoft   = ui.Hex("#4D4035")
-	receiptAccent = ui.Hex("#124743")
-	receiptRule   = ui.Hex("#987F6A")
+	receiptBed    = ui.Hex("#241A23")
+	receiptPaper  = ui.Hex("#F9F4EC")
+	receiptBottom = ui.Hex("#F0E7DF")
+	receiptInk    = ui.Hex("#271E26")
+	receiptSoft   = ui.Hex("#50444D")
+	receiptAccent = ui.Hex("#651D3C")
+	receiptRule   = ui.Hex("#A58994")
 )
 
 // The renderer cannot receive a profile, Spotify entity, art or history row.
@@ -84,74 +85,169 @@ func listeningReceiptPNG(r listeningReceipt) ([]byte, error) {
 	return data.Bytes(), err
 }
 
+type receiptTextLayout uint8
+
+const (
+	receiptSingleLine receiptTextLayout = iota
+	receiptWrapped
+	receiptTiming
+	receiptDates
+)
+
+func receiptDisplayText(content string, layout receiptTextLayout) string {
+	switch layout {
+	case receiptTiming:
+		runes := []rune(content)
+		for i := 1; i+1 < len(runes); i++ {
+			// Number and localized unit belong to one line in either
+			// direction. Leave digit groups and the data string untouched.
+			if runes[i] == ' ' && unicode.IsDigit(runes[i-1]) && unicode.IsLetter(runes[i+1]) {
+				runes[i] = '\u00a0'
+			}
+		}
+		return string(runes)
+	case receiptDates:
+		return receiptDateText(content, false)
+	}
+	return content
+}
+
+func receiptDateText(content string, twoLines bool) string {
+	dash := "\u2013" // statsDateCaption's published range separator
+	first, next, ok := strings.Cut(content, " "+dash+" ")
+	if !ok {
+		dash = "-"
+		first, next, ok = strings.Cut(content, " "+dash+" ")
+	}
+	if !ok {
+		return content
+	}
+	noBreak := func(s string) string { return strings.ReplaceAll(s, " ", "\u00a0") }
+	gap := " "
+	if twoLines {
+		gap = "\n"
+	}
+	return noBreak(first) + gap + dash + "\u00a0" + noBreak(next)
+}
+
+// receiptText uses the same native measurement and bidi shaping for the
+// preview and exported PNG. Large totals wrap instead of losing precision.
+func receiptText(c *ui.Context, content string, dir ui.Direction, width, size, minSize float32, weight int, ink ui.Color, layout receiptTextLayout) {
+	display := receiptDisplayText(content, layout)
+	wrap := layout != receiptSingleLine
+	font := quoteFontFor(content, quoteFont)
+	if layout == receiptDates {
+		full, _ := c.MeasureText(0, ui.Span{Text: display, Font: font, Weight: weight, Size: size})
+		if full > width-2 {
+			display = receiptDateText(content, true)
+		}
+	}
+	dateFirst, dateLast, splitDates := strings.Cut(display, "\n")
+	for ; size > minSize; size-- {
+		span := ui.Span{Text: display, Font: font, Weight: weight, Size: size}
+		if splitDates {
+			// The range break is intentional. Keep the two dates whole
+			// rather than allowing emergency wraps in a date endpoint.
+			span.Text = dateFirst
+			first, _ := c.MeasureText(0, span)
+			span.Text = dateLast
+			last, _ := c.MeasureText(0, span)
+			if max(first, last) <= width-2 {
+				break
+			}
+			continue
+		}
+		full, one := c.MeasureText(0, span)
+		if !wrap {
+			if full <= width-2 {
+				break
+			}
+			continue
+		}
+		used, h := c.MeasureText(width-2, span)
+		if used <= width && h <= min(122, one*2+.5) {
+			break
+		}
+	}
+	textDir, align := lyricDirection(content), quoteTextAlign(content, ui.Start, dir)
+	if strings.IndexFunc(content, unicode.IsLetter) < 0 {
+		textDir, align = dir, ui.Start
+	}
+	text := ui.Text(c, display).Label(content).Direction(textDir).TextAlign(align).
+		FillWidth().Font(font).FontSize(size).FontWeight(weight).TextColor(ink)
+	if wrap {
+		text.MaxLines(2)
+	} else {
+		text.SingleLine()
+	}
+}
+
 func drawListeningReceipt(c *ui.Context, r listeningReceipt) {
 	dir := ui.LeftToRight
 	if r.rtl {
 		dir = ui.RightToLeft
 	}
 	c.Root().Background(receiptBed)
-	const pad, measureWidth = 24, 276
-	put := func(c *ui.Context, content, font string, size, width float32, weight int, ink ui.Color) {
-		font = quoteFontFor(content, font)
-		// Native measurement prevents an ellipsis in long dates or totals.
-		for ; size > 10; size-- {
-			w, _ := c.MeasureText(0, ui.Span{Text: content, Font: font, Weight: weight, Size: size})
-			if w <= width-2 {
-				break
-			}
-		}
-		ui.Text(c, content).Direction(lyricDirection(content)).TextAlign(quoteTextAlign(content, ui.Start, dir)).
-			FillWidth().SingleLine().Font(font).FontSize(size).FontWeight(weight).TextColor(ink)
-	}
-	ui.Column(c.Key("receipt-paper")).Direction(dir).Absolute().Top(17).Left(18).Right(18).Bottom(17).
-		Padding(21, pad).Radius(7).Border(1, receiptRule.Alpha(.72)).Gradient(receiptPaper, receiptBottom, 167).
-		Children(func() {
-			ui.Row(c.Key("masthead")).FillWidth().AlignItems(ui.Center).Gap(9).Children(func() {
-				ui.Box(c).Size(23, 23).Shrink(0).Radius(5).Center().Background(receiptAccent).Children(func() {
-					ui.Icon(c, iconNote).Size(14, 14).TextColor(receiptPaper)
-				})
-				title := ui.Column(c).Grow(1).Basis(0).MinWidth(0)
-				title.Children(func() { put(c.Key("brand"), "SpotVerse", quoteFont, 16, 200, 730, receiptAccent) })
-				ui.Box(c).Width(44).Height(15).Shrink(0).Draw(func(p *ui.Painter, b ui.Rect) {
-					for i, w := range []float32{1, 2, 1, 4, 2, 1, 4, 1} {
-						p.Fill(ui.Rect{X: b.X + float32(i)*5, Y: b.Y, W: w, H: b.H}, receiptRule, 0)
-					}
-				})
-			})
-			ui.Box(c).Height(12)
-			put(c.Key("headline"), r.title, quoteFont, 33, measureWidth, 760, receiptInk)
-			ui.Box(c).Height(12)
-			ui.Column(c.Key("date-window")).FillWidth().Padding(6, 9).Gap(3).Radius(4).
-				Border(1, receiptRule.Alpha(.54)).Background(receiptPaper.Alpha(.72)).Children(func() {
-				put(c.Key("range-label"), r.datesLabel, quoteFont, 12, measureWidth-18, 660, receiptSoft)
-				put(c.Key("range"), r.dates, quoteFont, 17, measureWidth-18, 630, receiptInk)
-			})
-			ui.Box(c).Height(14)
-			receiptPerforation(c.Key("perforation-one"))
-			ui.Box(c).Height(12)
-			put(c.Key("duration-label"), r.timeLabel, quoteFont, 14, measureWidth, 620, receiptSoft)
-			put(c.Key("duration-value"), r.heard, quoteFont, 38, measureWidth, 720, receiptAccent)
-			ui.Box(c).Height(8)
-			ui.Row(c.Key("plays")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-					put(c.Key("plays-label"), r.playsLabel, quoteFont, 15, 162, 660, receiptSoft)
-				})
-				ui.Column(c).Width(117).Shrink(0).MinWidth(0).Children(func() {
-					put(c.Key("plays-number"), r.plays, quoteMono, 27, 117, 700, receiptInk)
-				})
-			})
-			ui.Box(c).MinHeight(12).Grow(1)
-			receiptPerforation(c.Key("perforation-two"))
-			ui.Box(c).Height(8)
-			put(c.Key("scope"), r.scope, quoteFont, 12, measureWidth, 600, receiptSoft)
+	const pad, measureWidth = 26, 268
+	const seamY = 239
+	ticket := ui.Column(c.Key("receipt-paper")).Direction(dir).Absolute().Top(18).Left(20).Right(20).Bottom(18).
+		Radius(8).Background(receiptPaper)
+	ticket.Draw(func(p *ui.Painter, b ui.Rect) {
+		p.Clip(b, 8, func() {
+			p.Fill(ui.Rect{X: b.X, Y: b.Y + seamY, W: b.W, H: b.H - seamY}, receiptBottom, 0)
 		})
-}
-
-func receiptPerforation(c *ui.Context) {
-	ui.Box(c).Height(3).FillWidth().Draw(func(p *ui.Painter, b ui.Rect) {
-		// Fixed press marks, not a histogram or another data series.
-		for x := b.X; x+4 <= b.X+b.W; x += 8 {
-			p.Fill(ui.Rect{X: x, Y: b.Y + 1, W: 4, H: 1}, receiptRule, 0)
+	}).DrawOver(func(p *ui.Painter, b ui.Rect) {
+		y := b.Y + seamY
+		// A single press line with symmetric cut-outs, not a barcode or a
+		// visual encoding of the listener's private data.
+		for x := b.X + 13; x+3 <= b.X+b.W-13; x += 7 {
+			p.Fill(ui.Rect{X: x, Y: y, W: 3, H: .9}, receiptRule, 0)
 		}
+		for _, x := range [...]float32{b.X, b.X + b.W} {
+			p.Fill(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, receiptBed, 5)
+		}
+	})
+	ticket.Children(func() {
+		placement := func(key string, top, height float32) ui.Element {
+			return ui.Column(c.Key(key)).Absolute().Top(top).Start(pad).End(pad).Height(height)
+		}
+		placement("receipt-heading", 24, 27).Justify(ui.Center).Children(func() {
+			receiptText(c.Key("title"), r.title, dir, measureWidth, 18, 12, 700, receiptInk, receiptSingleLine)
+		})
+		placement("receipt-hero", 68, 153).Gap(8).Justify(ui.Center).Children(func() {
+			receiptText(c.Key("time-label"), r.timeLabel, dir, measureWidth, 14, 11, 620, receiptSoft, receiptSingleLine)
+			receiptText(c.Key("time-value"), r.heard, dir, measureWidth, 54, 29, 780, receiptAccent, receiptTiming)
+		})
+		fact := func(key, label, value string, top, h, valueSize float32, layout receiptTextLayout) {
+			placement(key, top, h).Children(func() {
+				const labelWidth, gap = 81, 13
+				const valueWidth = measureWidth - labelWidth - gap
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(gap).Children(func() {
+					ui.Column(c.Key("label")).Width(labelWidth).Shrink(0).Children(func() {
+						receiptText(c, label, dir, labelWidth, 12, 9.5, 610, receiptSoft, receiptWrapped)
+					})
+					ui.Column(c.Key("value")).Grow(1).Basis(0).MinWidth(0).Children(func() {
+						receiptText(c, value, dir, valueWidth, valueSize, 10, 670, receiptInk, layout)
+					})
+				})
+			})
+		}
+		fact("receipt-period", r.datesLabel, r.dates, 258, 43, 16, receiptDates)
+		fact("receipt-plays", r.playsLabel, r.plays, 308, 32, 24, receiptSingleLine)
+		ui.Row(c.Key("receipt-signoff")).Absolute().Start(pad).End(pad).Bottom(20).Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Column(c.Key("scope")).Grow(1).Basis(0).MinWidth(0).Children(func() {
+				receiptText(c, r.scope, dir, 173, 11, 9.5, 570, receiptSoft, receiptSingleLine)
+			})
+			ui.Column(c.Key("credit")).Width(78).Shrink(0).Children(func() {
+				// The existing attribution is quieter than the listener's totals.
+				creditDir := ui.LeftToRight
+				align := ui.End
+				if dir != creditDir {
+					align = ui.Start
+				}
+				ui.Text(c, "SpotVerse").Direction(creditDir).TextAlign(align).FillWidth().
+					SingleLine().Font(quoteFont).FontSize(11).FontWeight(700).TextColor(receiptAccent)
+			})
+		})
 	})
 }
