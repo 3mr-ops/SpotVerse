@@ -905,5 +905,13 @@
   "Cover Strip": "Striscia delle copertine",
   "Show queue list": "Mostra la coda",
   "Track title unavailable": "Titolo del brano non disponibile",
-  "No tracks up next": "Nessun brano in coda"
+  "No tracks up next": "Nessun brano in coda",
+  "Listening receipt": "Ricevuta di ascolto",
+  "Listening on this device": "Ascolti su questo dispositivo",
+  "Close receipt": "Chiudi",
+  "Only dates, listening time and play count are included.": "Include solo date, tempo di ascolto e numero di riproduzioni.",
+  "Listening receipt preview": "Anteprima della ricevuta di ascolto",
+  "Save receipt PNG": "Salva la ricevuta in PNG",
+  "Could not save receipt. Choose a new PNG filename.": "Impossibile salvare la ricevuta. Scegli un nuovo nome per il file PNG.",
+  "Listening receipt saved": "Ricevuta di ascolto salvata"
 }

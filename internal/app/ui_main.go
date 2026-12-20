@@ -314,6 +314,9 @@ type pageSpot struct {
 // leave keeps where the page is scrolled, for going back to it, and has the
 // next start at its top.
 func (a *app) leave() {
+	if a.route.page == pageStats {
+		a.statsView.receipt = listeningReceiptView{}
+	}
 	// A hotkey left waiting for its keys will not see its button lose the
 	// focus again: the page it sat on is not built once left. Leaving a
 	// page gives the recording up, and the global shortcuts, unregistered

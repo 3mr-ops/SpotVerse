@@ -904,5 +904,13 @@
   "Cover Strip": "カバー一覧",
   "Show queue list": "キューのリストを表示",
   "Track title unavailable": "曲名を取得できません",
-  "No tracks up next": "次の曲はありません"
+  "No tracks up next": "次の曲はありません",
+  "Listening receipt": "リスニングレシート",
+  "Listening on this device": "このデバイスでの再生",
+  "Close receipt": "閉じる",
+  "Only dates, listening time and play count are included.": "日付、再生時間、再生回数のみが含まれます。",
+  "Listening receipt preview": "リスニングレシートのプレビュー",
+  "Save receipt PNG": "レシートをPNGで保存",
+  "Could not save receipt. Choose a new PNG filename.": "レシートを保存できませんでした。新しいPNGファイル名を選んでください。",
+  "Listening receipt saved": "リスニングレシートを保存しました"
 }

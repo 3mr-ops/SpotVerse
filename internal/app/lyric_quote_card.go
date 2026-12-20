@@ -5,8 +5,6 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -323,50 +321,25 @@ func (a *app) exportLyricQuote(card lyricQuoteCard, save bool) {
 	}
 	a.quoteExporting = true
 	card.cover = snapshotQuoteCover(card.cover)
-	win := a.win
+	win, title := a.win, l10n.T("Save quote PNG")
 	go func() {
-		path := ""
-		var err error
+		var msg string
 		if save {
-			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{
-				Parent: win, Title: l10n.T("Save quote PNG"), DefaultPath: "SpotVerse-lyric-quote.png",
-				Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}},
+			saved, err := saveLocalPNG(win, title, "SpotVerse-lyric-quote.png", func() ([]byte, error) {
+				return lyricQuotePNG(card)
 			})
-		}
-		msg := ""
-		if err == nil && (!save || path != "") {
-			var data []byte
-			data, err = lyricQuotePNG(card)
-			if err == nil && save {
-				if filepath.Ext(path) == "" {
-					path += ".png"
-				}
-				if strings.EqualFold(filepath.Ext(path), ".png") {
-					// Never overwrite, even after an extension was added.
-					var f *os.File
-					f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-					if err == nil {
-						_, err = f.Write(data)
-						if closeErr := f.Close(); err == nil {
-							err = closeErr
-						}
-						if err != nil {
-							_ = os.Remove(path)
-						}
-					}
-				} else {
-					err = errors.New("not a PNG path")
-				}
-				msg = "Quote saved"
-			} else if err == nil {
-				err = mygo.Clipboard.WriteImage(data)
-				msg = "Quote image copied"
-			}
-		}
-		if err != nil {
-			if save {
+			if err != nil {
 				msg = "Could not save quote. Choose a new PNG filename."
-			} else {
+			} else if saved {
+				msg = "Quote saved"
+			}
+		} else {
+			data, err := lyricQuotePNG(card)
+			if err == nil {
+				err = mygo.Clipboard.WriteImage(data)
+			}
+			msg = "Quote image copied"
+			if err != nil {
 				msg = "Could not copy quote image"
 			}
 		}

@@ -743,5 +743,13 @@
   "Cover Strip": "شريط الأغلفة",
   "Show queue list": "عرض قائمة الانتظار",
   "Track title unavailable": "عنوان المقطع غير متاح",
-  "No tracks up next": "لا توجد مقاطع تالية"
+  "No tracks up next": "لا توجد مقاطع تالية",
+  "Listening receipt": "إيصال الاستماع",
+  "Listening on this device": "الاستماع على هذا الجهاز",
+  "Close receipt": "إغلاق",
+  "Only dates, listening time and play count are included.": "يتضمّن تاريخ الفترة ومدّة الاستماع وعدد مرات التشغيل فقط.",
+  "Listening receipt preview": "معاينة إيصال الاستماع",
+  "Save receipt PNG": "حفظ الإيصال بصيغة PNG",
+  "Could not save receipt. Choose a new PNG filename.": "تعذّر حفظ الإيصال. اختر اسم ملف PNG جديدًا.",
+  "Listening receipt saved": "تم حفظ إيصال الاستماع"
 }

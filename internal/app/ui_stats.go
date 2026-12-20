@@ -57,6 +57,8 @@ type listeningStatsView struct {
 	capsuleOpen                    bool
 	capsule                        capsuleCache
 	trackingStartPending           bool
+	receipt                        listeningReceiptView
+	receiptSaving                  bool
 	period, sort, tab              int
 	anchor, customStart, customEnd time.Time
 	history                        *listeningHistory
@@ -118,6 +120,7 @@ func (v *listeningStatsView) calculate(r statsDateRange) {
 
 func (a *app) loadStats() {
 	v := &a.statsView
+	v.receipt = listeningReceiptView{}
 	v.readGeneration++
 	generation := v.readGeneration
 	path := a.playsFile
@@ -162,6 +165,7 @@ func (a *app) forgetPlays() {
 				a.toast = l10n.T("Could not clear them. Please try again later.")
 				return
 			}
+			a.statsView.receipt = listeningReceiptView{}
 			a.statsView.readGeneration++
 			a.statsView.history = &listeningHistory{}
 			a.statsView.failed = false
@@ -341,9 +345,12 @@ func (a *app) statsPage(c *ui.Context) {
 				}
 				dates, valid := statsPeriod(v.period, v.anchor, v.customStart, v.customEnd)
 				if valid && !v.failed && v.history != nil {
+					v.calculate(dates)
+					if motionButton(c.Key("open-listening-receipt"), l10n.T("Listening receipt")).Clicked() {
+						a.openListeningReceipt(c, dates, v.cache.ranked.heard, v.cache.ranked.plays)
+					}
 					label := l10n.T("Copy summary")
 					if motionButton(c.Key("copy-stats-summary"), label).Label(label).Clicked() {
-						v.calculate(dates)
 						if err := copyText(statsPlainSummary(dates, v.cache.ranked, v.cache.albumTotal)); err != nil {
 							a.toast = l10n.T("Could not copy summary")
 						} else {
@@ -404,6 +411,7 @@ func (a *app) statsPage(c *ui.Context) {
 				a.statsAlbumFootnote(c, v)
 			}
 		})
+	a.listeningReceiptDialog(c)
 }
 
 func statsPlainSummary(dates statsDateRange, s stats, albumTotal int) string {

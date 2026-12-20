@@ -913,5 +913,13 @@
   "Cover Strip": "Cover Strip",
   "Show queue list": "Show queue list",
   "Track title unavailable": "Track title unavailable",
-  "No tracks up next": "No tracks up next"
+  "No tracks up next": "No tracks up next",
+  "Listening receipt": "Listening receipt",
+  "Listening on this device": "Listening on this device",
+  "Close receipt": "Close",
+  "Only dates, listening time and play count are included.": "Only dates, listening time and play count are included.",
+  "Listening receipt preview": "Listening receipt preview",
+  "Save receipt PNG": "Save receipt PNG",
+  "Could not save receipt. Choose a new PNG filename.": "Could not save receipt. Choose a new PNG filename.",
+  "Listening receipt saved": "Listening receipt saved"
 }
