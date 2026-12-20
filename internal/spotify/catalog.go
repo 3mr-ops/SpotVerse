@@ -1045,6 +1045,10 @@ func album(uri string) (*Playlist, error) {
 		var res struct {
 			AlbumUnion struct {
 				gqlEntity
+				Type string `json:"type"`
+				Date struct {
+					Year int `json:"year"`
+				} `json:"date"`
 				TracksV2 struct {
 					TotalCount int `json:"totalCount"`
 					Items      []struct {
@@ -1065,6 +1069,7 @@ func album(uri string) (*Playlist, error) {
 			a.Typename = "Album"
 			p, _ := a.gqlEntity.playlist()
 			p.TrackCount = a.TracksV2.TotalCount
+			p.Note = releaseNote(a.Date.Year, a.Type)
 			pl = &p
 		}
 		al := Album{ID: uri, Name: pl.Name, PicURL: pl.CoverURL}

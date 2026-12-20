@@ -278,20 +278,15 @@ func (a *app) playlistPage(c *ui.Context) {
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
+	if w, _ := c.Size(); a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pl.ID, "spotify:album:") {
+		if inner := w - a.sidebarSize() - 2*(pagePad-12); inner >= 704 {
+			a.studioPaperRelease(c, pl, orig, inner)
+			return
+		}
+	}
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		if pl.Liked() || pl.Cover() == "" || a.art == nil {
-			ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-				a.listArt(c, pl, 600, 14)
-			})
-		} else {
-			cover := ui.ButtonBase(c.Key("preview-cover")).Size(212, 212).Radius(14).
-				Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
-			cover.Children(func() { a.listArt(c, pl, 600, 14) })
-			if cover.Clicked() {
-				a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
-			}
-		}
+		a.playlistHeaderArt(c, pl, 212, 14)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			kind, countKey := l10n.T("Playlist"), "songCount"
 			switch {
@@ -343,106 +338,131 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
-			// It wraps where the window is too narrow for the filter's field
-			// beside the pills, which the field covered.
-			ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				// The pills play the playlist or just the matches of a filter.
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
-					if playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent).Clicked() {
-						if active {
-							a.pl.TogglePlay()
-						} else {
-							list := pl.Tracks
-							if orig != nil {
-								list = tracksAt(pl.Tracks, orig)
+			a.playlistActions(c, pl, orig)
+		})
+	})
+}
+
+// playlistHeaderArt is also used by the Studio Paper album spread. Both
+// surfaces use the same thumbnail and open the same full cover preview.
+func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radius float32) {
+	p := a.pal
+	if pl.Liked() || pl.Cover() == "" || a.art == nil {
+		ui.Box(c).Size(side, side).Radius(radius).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+			a.listArt(c, pl, 600, radius)
+		})
+	} else {
+		cover := ui.ButtonBase(c.Key("preview-cover")).Size(side, side).Radius(radius).
+			Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
+		cover.Children(func() { a.listArt(c, pl, 600, radius) })
+		if cover.Clicked() {
+			a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
+		}
+	}
+}
+
+// playlistActions preserves the same playback, library, menu and filter
+// behavior in the editorial and standard headers.
+func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
+	p := a.pal
+	// It wraps where the window is too narrow for the filter's field
+	// beside the pills, which the field covered.
+	ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		// The pills play the playlist or just the matches of a filter.
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
+			if playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent).Clicked() {
+				if active {
+					a.pl.TogglePlay()
+				} else {
+					list := pl.Tracks
+					if orig != nil {
+						list = tracksAt(pl.Tracks, orig)
+					}
+					a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
+				}
+			}
+			a.shuffleSwitch(c)
+			if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
+				icon, label := iconPlus, l10n.T("Save")
+				if a.isSaved(pl.ID) {
+					icon, label = iconCheck, l10n.T("Saved")
+				}
+				if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+					a.toggleSaved(pl)
+				}
+			}
+			mine, shareURL := a.editable(pl.ID), pl.URL()
+			if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
+				more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
+				more.Menu(func(m *ui.Menu) {
+					if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(menuIcon(iconSearch)).Chosen() {
+						a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
+					}
+					if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
+						copyText(shareURL)
+					}
+					if strings.HasPrefix(pl.ID, "spotify:playlist:") {
+						a.playlistContributorsMenu(m, pl)
+						if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
+							if a.settings.HidePlaylistDates == nil {
+								a.settings.HidePlaylistDates = make(map[string]bool)
 							}
-							a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
+							if a.settings.HidePlaylistDates[pl.ID] {
+								delete(a.settings.HidePlaylistDates, pl.ID)
+							} else {
+								a.settings.HidePlaylistDates[pl.ID] = true
+							}
+							a.settings.save()
 						}
 					}
-					a.shuffleSwitch(c)
-					if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
-						icon, label := iconPlus, l10n.T("Save")
-						if a.isSaved(pl.ID) {
-							icon, label = iconCheck, l10n.T("Saved")
+					if mine != nil {
+						if shareURL != "" {
+							m.Separator()
 						}
-						if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-							a.toggleSaved(pl)
+						if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
+							a.startRename(mine)
 						}
-					}
-					mine, shareURL := a.editable(pl.ID), pl.URL()
-					if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
-						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
-						more.Menu(func(m *ui.Menu) {
-							if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(menuIcon(iconSearch)).Chosen() {
-								a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
-							}
-							if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
-								copyText(shareURL)
-							}
-							if strings.HasPrefix(pl.ID, "spotify:playlist:") {
-								a.playlistContributorsMenu(m, pl)
-								if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
-									if a.settings.HidePlaylistDates == nil {
-										a.settings.HidePlaylistDates = make(map[string]bool)
-									}
-									if a.settings.HidePlaylistDates[pl.ID] {
-										delete(a.settings.HidePlaylistDates, pl.ID)
-									} else {
-										a.settings.HidePlaylistDates[pl.ID] = true
-									}
-									a.settings.save()
-								}
-							}
-							if mine != nil {
-								if shareURL != "" {
-									m.Separator()
-								}
-								if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
-									a.startRename(mine)
-								}
-								m.Separator()
-								if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
-									a.confirmDelete(mine)
-								}
-							}
-						})
-					}
-				})
-				// The sort and the filter are the row's last: quiet icons as
-				// high as the pills beside it.
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if pl.Liked() && len(pl.Tracks) > 0 {
-						a.likedBrowserToggle(c.Key("browse-artists-albums"))
-					}
-					a.sortButton(c, pl)
-					// The filter is the row's last: a quiet icon as high as the
-					// pills beside it, which opens its field in place. Left
-					// empty, the field closes as the focus leaves it, the row
-					// going back to its icon.
-					if a.filterable(pl) {
-						if a.filterOpen {
-							if c.FocusWithin(a.filterBox) {
-								a.filterHadFocus = true
-							} else if a.filterHadFocus && a.plFilter == "" {
-								a.filterOpen, a.filterHadFocus = false, false
-							}
-						}
-						if !a.filterOpen {
-							if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("Filter")).Clicked() {
-								a.filterOpen = true
-								a.filterBox.Focus(c)
-							}
-						} else {
-							ui.SearchField(c.Key("filterbox"), &a.plFilter).
-								Label(l10n.T("Filter")).
-								Placeholder(l10n.T("Filter")).Bind(&a.filterBox).
-								Radius(999).Height(32).Padding(6, 14, 6, 14).
-								Width(200).Shrink(1).MinWidth(86)
+						m.Separator()
+						if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
+							a.confirmDelete(mine)
 						}
 					}
 				})
-			})
+			}
+		})
+		// The sort and the filter are the row's last: quiet icons as
+		// high as the pills beside it.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if pl.Liked() && len(pl.Tracks) > 0 {
+				a.likedBrowserToggle(c.Key("browse-artists-albums"))
+			}
+			a.sortButton(c, pl)
+			// The filter is the row's last: a quiet icon as high as the
+			// pills beside it, which opens its field in place. Left
+			// empty, the field closes as the focus leaves it, the row
+			// going back to its icon.
+			if a.filterable(pl) {
+				if a.filterOpen {
+					if c.FocusWithin(a.filterBox) {
+						a.filterHadFocus = true
+					} else if a.filterHadFocus && a.plFilter == "" {
+						a.filterOpen, a.filterHadFocus = false, false
+					}
+				}
+				if !a.filterOpen {
+					if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("Filter")).Clicked() {
+						a.filterOpen = true
+						a.filterBox.Focus(c)
+					}
+				} else {
+					ui.SearchField(c.Key("filterbox"), &a.plFilter).
+						Label(l10n.T("Filter")).
+						Placeholder(l10n.T("Filter")).Bind(&a.filterBox).
+						Radius(999).Height(32).Padding(6, 14, 6, 14).
+						Width(200).Shrink(1).MinWidth(86)
+				}
+			}
 		})
 	})
 }

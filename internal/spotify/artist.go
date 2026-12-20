@@ -126,16 +126,20 @@ type gqlRelease struct {
 func (r gqlRelease) playlist(artist []Artist) Playlist {
 	pl := Playlist{ID: r.URI, Name: r.Name, CoverURL: r.CoverArt.best(), Artists: artist}
 	pl.Creator.Nickname = Track{Artists: artist}.ArtistNamesOf()
-	kind := map[string]string{"ALBUM": "Album", "SINGLE": "Single", "EP": "EP", "COMPILATION": "Compilation"}[r.Type]
-	switch {
-	case r.Date.Year > 0 && kind != "":
-		pl.Note = strconv.Itoa(r.Date.Year) + " · " + kind
-	case r.Date.Year > 0:
-		pl.Note = strconv.Itoa(r.Date.Year)
-	default:
-		pl.Note = kind
-	}
+	pl.Note = releaseNote(r.Date.Year, r.Type)
 	return pl
+}
+
+func releaseNote(year int, typ string) string {
+	kind := map[string]string{"ALBUM": "Album", "SINGLE": "Single", "EP": "EP", "COMPILATION": "Compilation"}[typ]
+	switch {
+	case year > 0 && kind != "":
+		return strconv.Itoa(year) + " · " + kind
+	case year > 0:
+		return strconv.Itoa(year)
+	default:
+		return kind
+	}
 }
 
 // gqlReleaseGroups are a discography's releases of a kind: each item holds
