@@ -3,84 +3,63 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
-// studioPaperArtist is a magazine masthead, not a tinted banner: the
-// artist's name occupies the lead column, the press photo sits on the
-// other page edge, and the same actions run in a separate band below.
-func (a *app) studioPaperArtist(c *ui.Context, pg *spotify.ArtistPage, stats []string, kind func(ui.Color)) {
+// The artist portrait supports the name, metadata, and primary actions,
+// rather than turning into a banner before the music on the same page.
+func (a *app) studioPaperArtist(c *ui.Context, pg *spotify.ArtistPage, stats []string) {
 	p := a.pal
 	w, _ := c.Size()
 	width := max(0, w-a.sidebarSize()-2*(pagePad-12))
 	wide := width >= 724
-	paper, mat, rule := ui.Hex("#fff6e8"), ui.Hex("#fffaf3"), ui.Hex("#b7a08a")
-	ink, quiet, accent := studioPaperInk, studioPaperMuted, p.accent
+	mat, rule := ui.Hex("#fffaf3"), p.hairline
+	ink, quiet := studioPaperInk, studioPaperMuted
 	if c.Preferences().HighContrast {
-		paper, mat, rule, ink, quiet, accent = p.bg, p.bg, p.text, p.text, p.text, p.text
+		mat, rule, ink, quiet = p.bg, p.text, p.text, p.text
 	}
 	photo := pg.Banner != "" || pg.Avatar != ""
-	titleSize := min(66, max(34, width*.07))
-	if !wide {
-		titleSize = min(44, titleSize)
+	titleSize := min(49, max(32, width*.052))
+	if pg.Verified {
+		stats = append([]string{l10n.T("Verified")}, stats...)
 	}
+	actions := func() { a.artistHeaderActions(c, pg, true) }
 	words := func() {
-		kind(accent)
-		title := metadataText(c, pg.Name).FontSize(titleSize).FontWeight(700).LineHeight(1.13).TextColor(ink).
-			Role(ui.RoleHeading).Level(1)
-		if c.Direction() != ui.RightToLeft && lyricDirection(pg.Name) != ui.RightToLeft {
-			title.Font("Georgia, Times New Roman, " + appFont()).LetterSpacing(-.65)
-		}
-		if len(stats) > 0 {
-			ui.Row(c.Key("paper-artist-audience")).FillWidth().Wrap().Gap(8).Children(func() {
-				for _, stat := range stats {
-					ui.Box(c).Padding(3, 8).Radius(4).Background(mat).Border(.7, rule).Children(func() {
-						ui.Text(c, stat).Direction(lyricDirection(stat)).FontSize(12).TextColor(quiet).FontFeatures("tnum")
-					})
-				}
-			})
+		studioPaperPageTitle(c, pg.Name, titleSize, ink)
+		studioPaperPageFacts(c, stats, quiet)
+		if wide {
+			actions()
 		}
 	}
-	picture := func(imageWidth, imageHeight float32) {
-		ui.Box(c.Key("paper-artist-mat")).Size(imageWidth+16, imageHeight+16).Shrink(0).Padding(8).
+	picture := func(w, h float32) {
+		ui.Box(c.Key("paper-artist-mat")).Size(w+10, h+10).Shrink(0).Padding(5).
 			Radius(4).Background(mat).Border(1, rule).Children(func() {
-			a.studioPaperArtistPhoto(c, pg, width, imageWidth, imageHeight)
+			a.studioPaperArtistPhoto(c, pg, width, w, h)
 		})
 	}
-	inset := float32(19)
-	if wide {
-		inset = 24
-	}
-	ui.Column(c.Key("paper-artist-profile")).FillWidth().Margin(0, 0, 20, 0).Gap(12).
-		Radius(7).Background(paper).Border(1, rule).Children(func() {
-		// This quiet colored rule and the split are static; no blur, shader
-		// layer, texture, animation, or new assets are needed.
-		ui.Column(c).FillWidth().Padding(1, inset, 0, inset).PassThrough().Children(func() {
-			ui.Box(c).FillWidth().Height(3).Background(accent)
-		})
+	ui.Column(c.Key("paper-artist-profile")).FillWidth().Padding(3, 0, 0, 0).Gap(8).
+		Margin(0, 0, 4, 0).Children(func() {
 		if photo && width >= 392 {
-			pw, ph := float32(116), float32(116)
+			pw, ph := float32(108), float32(108)
 			if wide {
-				pw = min(306, width*.33)
-				ph = min(214, pw*.77)
+				pw = min(242, width*.30)
+				ph = min(175, pw*.77)
 			}
-			ui.Row(c.Key("paper-artist-spread")).FillWidth().Padding(2, inset, 4, inset).Gap(inset).
-				AlignItems(ui.Center).Children(func() {
-				ui.Column(c.Key("paper-artist-name")).Grow(1).Basis(0).MinWidth(0).Gap(9).Children(words)
+			ui.Row(c.Key("paper-artist-spread")).FillWidth().Gap(20).AlignItems(ui.Center).Children(func() {
+				ui.Column(c.Key("paper-artist-name")).Grow(1).Basis(0).MinWidth(0).Gap(5).Children(words)
 				picture(pw, ph)
 			})
 		} else {
-			ui.Column(c.Key("paper-artist-compact")).FillWidth().Padding(2, inset, 4, inset).Gap(9).Children(func() {
-				words()
-				if photo {
-					picture(min(160, max(72, width-2*inset-16)), 108)
-				}
-			})
+			ui.Column(c.Key("paper-artist-compact")).FillWidth().Gap(5).Children(words)
+			if photo {
+				picture(min(140, max(72, width-16)), 102)
+			}
 		}
-		ui.Column(c.Key("paper-artist-actions")).FillWidth().Padding(0, inset, 13, inset).Gap(10).Children(func() {
-			ui.Box(c).FillWidth().Height(1).Background(rule).PassThrough()
-			a.artistHeaderActions(c, pg, true)
-		})
+		if !wide {
+			actions()
+		}
+		ui.Box(c.Key("paper-artist-rule")).FillWidth().Height(1).Background(rule).PassThrough()
 	})
 }
 

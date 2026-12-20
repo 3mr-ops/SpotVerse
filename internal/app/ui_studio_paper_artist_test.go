@@ -64,15 +64,15 @@ func TestStudioPaperArtistRoute(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
-			saveTestFrame(t, tt, "studio-paper-artist-"+tc.lang+".png")
+			saveTestFrame(t, tt, "studio-paper-artist-refined-"+tc.lang+".png")
 			title, ok := tt.AccessByRole(ui.RoleHeading, pg.Name)
 			if title.Level != 1 {
 				t.Fatal("the complete artist name is not exposed as the page heading")
 			}
 			heading := title.Bounds
 			top, topOK := tt.Find(pg.TopTracks[0].Name)
-			if !ok || !topOK || heading.W < 110 || heading.H < 40 || heading.Y < 0 || heading.X < 0 || heading.X+heading.W > float32(tc.width) || heading.Y+heading.H >= top.Y {
-				t.Fatalf("masthead did not fit above the first track: %+v %+v", heading, top)
+			if !ok || !topOK || heading.W < 110 || heading.H < 30 || heading.Y < 0 || heading.X < 0 || heading.X+heading.W > float32(tc.width) || heading.Y+heading.H >= top.Y || top.Y > 390 {
+				t.Fatalf("artist header pushed the first track below the useful area: %+v %+v", heading, top)
 			}
 			follow := l10n.T("Follow")
 			for i := 0; i < 30 && !tt.Focused(follow); i++ {

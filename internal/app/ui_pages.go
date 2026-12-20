@@ -279,7 +279,7 @@ func (a *app) playlistPage(c *ui.Context) {
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 	if w, _ := c.Size(); a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pl.ID, "spotify:album:") {
-		if inner := w - a.sidebarSize() - 2*(pagePad-12); inner >= 704 {
+		if inner := w - a.sidebarSize() - 2*(pagePad-12); inner >= 470 {
 			a.studioPaperRelease(c, pl, orig, inner)
 			return
 		}
@@ -789,6 +789,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 	}
 	isShow := strings.HasPrefix(pid, "spotify:show:")
 	isPlaylist := strings.HasPrefix(pid, "spotify:playlist:")
+	paperAlbum := a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pid, "spotify:album:")
 	showContributor := isPlaylist && slices.ContainsFunc(tracks, func(tr spotify.Track) bool { return tr.AddedBy != nil })
 	showDate := isPlaylist && !a.settings.HidePlaylistDates[pid] && slices.ContainsFunc(tracks, hasPlaylistDate)
 	wide = wide || (showContributor || showDate) && w-a.sidebarSize() > 610
@@ -808,6 +809,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		timeWidth = 148
 	} else if isPlaylist || pid == spotify.LikedURI {
 		timeWidth = 75
+	}
+	if paperAlbum {
+		countWidth, countGap, timeWidth = 88, 0, 62
 	}
 	// The header, footer and end mark follow the rows the filter leaves.
 	rows := len(tracks)
@@ -837,6 +841,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			ui.Column(c).Children(func() {
 				a.startMark(c)
 				header(c)
+				if paperAlbum && rows > 0 {
+					a.studioPaperTrackHeader(c, covers, countWidth, timeWidth)
+				}
 				if isPlaylist || pid == spotify.LikedURI {
 					ui.Row(c).PaddingX(12).Gap(14).Height(30).AlignItems(ui.Center).Children(func() {
 						label := func(s string) ui.Element {
@@ -911,6 +918,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		chosen := a.chosen.Has(key)
 		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			PopoverMenu(a.rowItems(tracks, pid, at, key), a.frostedContextMenu())
+		if paperAlbum {
+			row.Radius(4).FocusRing(true).BorderWidth(0, 0, .7, 0).BorderColor(p.hairline.Alpha(.45))
+		}
 		hovered := row.Hovered()
 		bg := ui.Transparent
 		switch {
@@ -944,7 +954,11 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				if playing {
 					name = p.accent
 				}
-				ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+				if paperAlbum {
+					metadataText(c, tr.Name).FontWeight(650).TextColor(name).FontSize(14.5).SingleLine().MinWidth(0)
+				} else {
+					ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if !tr.Playable() {
 						ui.Text(c, l10n.T("Unavailable")).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
@@ -955,7 +969,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				})
 			})
 			album, count := a.trackRowMetadata(tr)
-			if wide {
+			if wide && !paperAlbum {
 				ui.Row(c).Grow(2).Basis(0).MinWidth(0).Children(func() {
 					if album.ID == "" {
 						ui.Text(c, album.Name).FontSize(12.5).TextColor(p.muted).SingleLine()
@@ -1009,7 +1023,11 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 						ui.Text(c, "·").FontSize(12.5).TextColor(p.accent)
 					}
 				}
-				ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint)
+				ink := p.faint
+				if paperAlbum {
+					ink = p.muted
+				}
+				ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(ink)
 			})
 		})
 		if row.Clicked() && a.pick(row.ClickModifiers(), key, keys) && tr.Playable() {

@@ -50,6 +50,10 @@ func TestStudioPaperReleaseRoute(t *testing.T) {
 				pl.Name = "غرف صغيرة لليل"
 				pl.Artists[0].Name = "أطلس النور"
 			}
+			for i := range pl.Tracks {
+				pl.Tracks[i].Album = spotify.Album{ID: pl.ID, Name: pl.Name, PicURL: art.source}
+				pl.Tracks[i].Artists = pl.Artists
+			}
 			for _, px := range []int{48, 64, 96, 128, 192, 256, 320, 400, 480, 600, 640} {
 				a.art.art[regularCoverRequest(pl.CoverURL, px)] = art.cover
 			}
@@ -78,12 +82,21 @@ func TestStudioPaperReleaseRoute(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
-			saveTestFrame(t, tt, "studio-paper-release-"+lang+".png")
+			saveTestFrame(t, tt, "studio-paper-release-refined-"+lang+".png")
 			cover, ok := tt.Find(l10n.T("Enlarge cover art"))
-			name, titleOK := tt.Find(pl.Name)
+			title, titleOK := tt.AccessByRole(ui.RoleHeading, pl.Name)
+			name := title.Bounds
 			if !ok || !titleOK || cover.W < 210 || cover.H < 210 || name.H < 40 ||
 				(!rtl && cover.X+cover.W > name.X) || (rtl && name.X+name.W > cover.X+1) {
 				t.Fatalf("art/title geometry: %+v %+v", cover, name)
+			}
+			if tt.HasText(l10n.T("Streams")) {
+				t.Fatal("optional stream figures should not leave a blank labeled column")
+			}
+			header, ok := tt.AccessByRole(ui.RoleColumnHeader, l10n.T("Duration"))
+			first, _ := tt.Find(pl.Tracks[0].Name)
+			if !ok || first.Y <= header.Bounds.Y || first.Y > 375 {
+				t.Fatalf("tracks were hidden behind the header: %+v %+v", header.Bounds, first)
 			}
 			if !tt.HasText("2023") || !tt.HasText(listened(293*time.Second)) {
 				t.Fatal("known release facts missing")
@@ -123,8 +136,14 @@ func TestStudioPaperReleaseRoute(t *testing.T) {
 			tt.SetSize(850, 805)
 			tt.Frame()
 			tracksInOrder()
+			if !tt.HasText("2023") {
+				t.Fatal("compact header lost release metadata")
+			}
+			saveTestFrame(t, tt, "studio-paper-release-compact-"+lang+".png")
+			tt.SetSize(700, 805)
+			tt.Frame()
 			if tt.HasText("2023") {
-				t.Fatal("large header did not fall back at a narrow width")
+				t.Fatal("wide cover header did not fall back below its usable width")
 			}
 			click(t, tt, l10n.T("Play"))
 			if !a.pl.Playing() || a.activeCollectionURI() != album {

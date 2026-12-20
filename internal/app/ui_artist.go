@@ -220,7 +220,7 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 		})
 	}
 	if a.settings.AppTheme == "studio-paper" {
-		a.studioPaperArtist(c, pg, stats, kind)
+		a.studioPaperArtist(c, pg, stats)
 	} else {
 		a.standardArtistMasthead(c, pg, stats, kind)
 		a.artistHeaderActions(c, pg, false)

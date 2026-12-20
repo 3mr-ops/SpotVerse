@@ -12,53 +12,59 @@ import (
 	"vinyl/internal/spotify"
 )
 
-// studioPaperRelease reads like a sleeve: an unaltered cover in a small
-// mat, a dominant title, linked artist credits, then the release facts.
-// Keep artwork requests and the playback/library toolbar shared.
+// The cover and recording identity are the page introduction. In narrow
+// windows the same actions move below them, rather than crowding the title.
 func (a *app) studioPaperRelease(c *ui.Context, pl *spotify.Playlist, orig []int, width float32) {
 	p := a.pal
-	surface, mat, rule := ui.Hex("#fff6e8"), ui.Hex("#fffaf3"), ui.Hex("#b7a08a")
+	mat, rule := ui.Hex("#fffaf3"), p.hairline
 	ink, muted := studioPaperInk, studioPaperMuted
 	if c.Preferences().HighContrast {
-		surface, mat, rule, ink, muted = p.bg, p.bg, p.text, p.text, p.text
+		mat, rule, ink, muted = p.bg, p.text, p.text, p.text
 	}
-	const cover = 212 // match the standard header's request tier at every DPI
+	const cover = 212 // keep the existing thumbnail tier at every DPI
+	wide := width >= 705
 	kind, facts := studioPaperReleaseFacts(pl)
-	ui.Row(c.Key("paper-release")).FillWidth().AlignItems(ui.Center).Gap(27).
-		Margin(0, 0, 22, 0).Padding(18, 21, 18, 18).Radius(7).Background(surface).Border(1, rule).Children(func() {
-		ui.Box(c.Key("paper-mat")).Size(cover+16, cover+16).Shrink(0).Padding(8).
-			Radius(4).Background(mat).Border(1, rule).Children(func() { a.playlistHeaderArt(c, pl, cover, 2) })
-		ui.Column(c.Key("paper-credits")).Grow(1).Basis(0).MinWidth(0).Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Box(c).Width(20).Height(2).Shrink(0).Background(p.accent).PassThrough()
-				ui.Text(c, kind).FontSize(12).FontWeight(700).TextColor(p.accent)
+	actions := func() { a.playlistActions(c, pl, orig) }
+	ui.Column(c.Key("paper-release")).FillWidth().Gap(10).Margin(0, 0, 10, 0).Children(func() {
+		ui.Row(c.Key("paper-release-meta")).FillWidth().AlignItems(ui.Center).Gap(20).Padding(3, 0, 0, 0).Children(func() {
+			ui.Box(c.Key("paper-mat")).Size(cover+10, cover+10).Shrink(0).Padding(5).
+				Radius(4).Background(mat).Border(1, rule).Children(func() { a.playlistHeaderArt(c, pl, cover, 2) })
+			ui.Column(c.Key("paper-credits")).Grow(1).Basis(0).MinWidth(0).Gap(5).Children(func() {
+				studioPaperPageTitle(c, pl.DisplayName(), min(45, max(32, width*.047)), ink)
+				if len(pl.Artists) > 0 {
+					a.artistLinks(c.Key("by"), pl.Artists, 15, ink, p.accent)
+				} else if pl.Creator.Nickname != "" {
+					metadataText(c, pl.Creator.Nickname).FontSize(15).FontWeight(600).TextColor(ink)
+				}
+				studioPaperPageFacts(c, append([]string{kind}, facts...), muted)
+				if d := strings.TrimSpace(pl.Description); d != "" {
+					metadataText(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(muted).MaxLines(2).LineHeight(1.4)
+				}
+				if wide {
+					actions()
+				}
 			})
-			title := metadataText(c, pl.DisplayName()).FontSize(min(53, max(36, width*.056))).FontWeight(700).
-				MaxLines(2).LineHeight(1.11).TextColor(ink)
-			if c.Direction() != ui.RightToLeft && lyricDirection(pl.DisplayName()) != ui.RightToLeft {
-				title.Font("Georgia, Times New Roman, " + appFont()).LetterSpacing(-.65)
-			}
-			if len(pl.Artists) > 0 {
-				a.artistLinks(c.Key("by"), pl.Artists, 17, ink, p.accent)
-			} else if pl.Creator.Nickname != "" {
-				metadataText(c, pl.Creator.Nickname).FontSize(17).FontWeight(600).TextColor(ink).MaxLines(1)
-			}
-			if len(facts) > 0 {
-				ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-					for _, f := range facts {
-						ui.Box(c).Padding(3, 8).Radius(4).Background(mat).Border(.7, rule).Children(func() {
-							ui.Text(c, f).Direction(lyricDirection(f)).FontSize(12).FontFeatures("tnum").TextColor(muted)
-						})
-					}
-				})
-			}
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				metadataText(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(muted).MaxLines(2).LineHeight(1.4)
-			}
-			ui.Box(c).FillWidth().Height(1).Margin(4, 0, 0, 0).Background(rule).PassThrough()
-			a.playlistActions(c, pl, orig)
 		})
+		if !wide {
+			actions()
+		}
 	})
+}
+
+func studioPaperPageTitle(c *ui.Context, name string, size float32, ink ui.Color) ui.Element {
+	title := metadataText(c, name).FontSize(size).FontWeight(700).LineHeight(1.13).TextColor(ink).
+		Role(ui.RoleHeading).Level(1)
+	if c.Direction() != ui.RightToLeft && lyricDirection(name) != ui.RightToLeft {
+		title.Font("Georgia, Times New Roman, " + appFont()).LetterSpacing(-.45)
+	}
+	return title
+}
+
+func studioPaperPageFacts(c *ui.Context, facts []string, ink ui.Color) {
+	if len(facts) == 0 {
+		return
+	}
+	metadataText(c, strings.Join(facts, " · ")).FontSize(12.5).LineHeight(1.4).FontFeatures("tnum").TextColor(ink)
 }
 
 // Edition metadata comes directly from the album. Never call a partial
