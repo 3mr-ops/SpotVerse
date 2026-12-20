@@ -33,6 +33,13 @@ func appFont() string {
 
 func (a *app) view(c *ui.Context) {
 	a.refreshAlbumVisualizer()
+	w, h := c.Size()
+	materialExpanded := a.materialExpandedActive(w, h)
+	if a.npPane == paneMaterialCover && !materialExpanded {
+		// Resizing to Vertical Player or choosing a different visualizer
+		// restores that player's familiar lyrics pane.
+		a.npPane = paneLyrics
+	}
 	a.keepSleepTimer()
 	if (a.queueFinder.open || a.queueFinder.highlight) && (!a.nowPlaying || a.npPane != paneQueue) {
 		a.queueFinder.clear()
@@ -40,11 +47,11 @@ func (a *app) view(c *ui.Context) {
 	if !a.nowPlaying {
 		a.sleepTimer.popup = false
 	}
-	a.sidebarViewport, _ = c.Size()
+	a.sidebarViewport = w
+	a.syncMaterialCompanion(w)
 	materialShell := a.materialShell()
 	sidebarAnimating := false
 	if !materialShell {
-		a.materialLibraryOpen = false
 		sidebarAnimating = a.animateSidebar(c)
 	}
 	t := *c.Theme()
@@ -82,7 +89,7 @@ func (a *app) view(c *ui.Context) {
 	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c, materialShell) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
+	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -102,6 +109,11 @@ func (a *app) view(c *ui.Context) {
 	a.syncFullScreen(npOpen)
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
+		if materialExpanded && npOpen {
+			// The page is still painted under the rising player, not read
+			// or clicked through that player.
+			page.IgnoreInput(true).AccessHidden(true)
+		}
 		if a.coverPreview.open {
 			page.Blur(5 * a.coverPreview.transition(c.Now(), c.Preferences().ReduceMotion))
 		}
@@ -124,7 +136,9 @@ func (a *app) view(c *ui.Context) {
 				// trackList), so it shows again as it was.
 				return
 			}
-			if !materialShell {
+			if materialShell {
+				a.materialDesktopRail(c)
+			} else {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
 				if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
@@ -155,6 +169,9 @@ func (a *app) view(c *ui.Context) {
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
+			if a.materialCompanion.width > 0 {
+				main.MinWidth(0)
+			}
 			if p.identity != nil {
 				main.BorderWidth(0, 0, 0, 0).Radius(p.identity.panelRadius).Clip()
 			}
@@ -183,16 +200,25 @@ func (a *app) view(c *ui.Context) {
 				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
-				if materialShell {
-					a.materialCommandBar(c)
-				} else {
+				if !materialShell {
 					a.pageTop(c)
 				}
-				a.playerBar(c)
+				if !a.materialTheme() {
+					a.playerBar(c)
+				}
 				if !materialShell {
 					a.sidebarResizer(c)
 				}
 			})
+			if a.materialCompanion.width > 0 {
+				a.materialCompanionRail(c)
+			}
+			if materialShell {
+				a.materialCommandBar(c)
+			}
+			if a.materialTheme() {
+				a.playerBar(c)
+			}
 		})
 		a.nowPlayingLayer(c, npOpen, npSettled)
 		a.playlistNameDialog(c)
@@ -312,7 +338,6 @@ func (a *app) filterable(pl *spotify.Playlist) bool {
 // go opens a page, remembering the one before for the back button. The
 // page open already is shown too, from under Now Playing.
 func (a *app) open(r route) {
-	a.materialLibraryOpen = false
 	a.nowPlaying = false
 	if r == a.route {
 		return
@@ -459,7 +484,12 @@ func (a *app) sidebar(c *ui.Context) {
 	if collapsed {
 		padding = 8
 	}
-	column := ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
+	bottom := float32(14)
+	if a.materialTheme() {
+		// In the compact desktop shell, the footer also runs below the rail.
+		bottom += playerBarHeight
+	}
+	column := ui.Column(c).Fill().Padding(top, padding, bottom, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
 	if collapsed {
 		column.Bind(&a.sidebarRailBox)
 	}
@@ -584,13 +614,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	if a.matrixActive() {
 		a.matrixNavRow(c, b, selected)
 	}
-	if wide {
-		// Share spare space after setting aside the actual label width.
-		// Equal-width tabs truncate the important longer destinations.
-		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: 12, Weight: 500})
-		b.Grow(1).Shrink(1).Basis(max(66, labelW+38)).MinWidth(0).Height(38).PaddingX(7).Gap(6).Justify(ui.Center).
-			Tooltip(label)
-	} else if a.settings.SidebarCollapsed {
+	if !wide && a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
 	}
 	if a.materialTheme() {
@@ -668,9 +692,6 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 					text.FontWeight(740)
 				}
 			}
-			if wide {
-				text.FontSize(12).SingleLine().MinWidth(0)
-			}
 		}
 	})
 	if b.Clicked() {
@@ -691,9 +712,6 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
 		top += topEdgePad
-	}
-	if a.materialShell() {
-		top += materialNavigationHeight
 	}
 	return top, playerBarHeight
 }

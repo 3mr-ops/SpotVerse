@@ -418,7 +418,14 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 	}
 	ui.Row(c).Direction(ui.LeftToRight).Gap(spacing).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
-			a.rateButton(c.Key("rate"), dim, on, size)
+			if materialDock {
+				// Reserve the same width as Repeat even when speed is a label.
+				ui.Box(c).Width(materialDockToggleWidth).Shrink(0).Center().Children(func() {
+					a.rateButton(c.Key("rate"), dim, on, size)
+				})
+			} else {
+				a.rateButton(c.Key("rate"), dim, on, size)
+			}
 		} else {
 			shuffle := dim
 			if pl.Shuffle() {
@@ -428,8 +435,13 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 			if pl.SmartShuffleActive() || a.smartShuffling {
 				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
-			if toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle()).
-				PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
+			var button ui.Element
+			if materialDock {
+				button = a.materialDockToggle(c.Key("shuffle"), icon, label, pl.Shuffle())
+			} else {
+				button = toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle())
+			}
+			if button.PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 				pl.ToggleShuffle()
 			}
 		}
@@ -455,7 +467,14 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 		case player.RepeatOne:
 			repeat, ricon = on, iconRepeat1
 		}
-		if toggleIconButton(c.Key("repeat"), ricon, size*0.62, repeat, l10n.T("Repeat"), pl.Repeat() != 0).Clicked() {
+		label, active := l10n.T("Repeat"), pl.Repeat() != 0
+		var button ui.Element
+		if materialDock {
+			button = a.materialDockToggle(c.Key("repeat"), ricon, label, active)
+		} else {
+			button = toggleIconButton(c.Key("repeat"), ricon, size*0.62, repeat, label, active)
+		}
+		if button.Clicked() {
 			pl.CycleRepeat()
 		}
 	})
@@ -550,6 +569,10 @@ func (a *app) playerBar(c *ui.Context) {
 	}
 	w, _ := c.Size()
 	available := w - a.sidebarSize() - 1
+	if materialDock {
+		// The dock is a sibling of the rail and main page in the Material shell.
+		available = w
+	}
 	compact := available < 1060
 	gap := float32(20)
 	if compact {
@@ -577,10 +600,20 @@ func (a *app) playerBar(c *ui.Context) {
 	rightWidth := controls + videoSpace
 	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
 	titleRoom := max(0, usable-rightWidth-transportWidth)
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
+	centeredDock := false
+	if materialDock && usable >= minTransport+2*rightWidth {
+		// Equal wings, independently of long titles or optional utilities.
+		prefWing := max(rightWidth, min(225, (usable-minTransport)/2))
+		transportWidth = min(390, max(minTransport, usable-2*prefWing))
+		titleRoom = (usable - transportWidth) / 2
+		centeredDock = true
+	}
+	ui.Row(c.Key("player-dock-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
 		// What plays.
 		titleArea := ui.Row(c).Grow(1).Basis(0).MinWidth(0)
-		if !compact {
+		if centeredDock {
+			titleArea.Grow(0).Basis(titleRoom).Width(titleRoom).Shrink(0).Clip()
+		} else if !compact {
 			titleArea.MinWidth(preferredTitle)
 		}
 		titleArea.Children(func() {
@@ -635,7 +668,7 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 			})
 			if info.Clicked() {
-				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+				a.nowPlaying, a.npPane = true, a.defaultNowPlayingPane()
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
@@ -666,7 +699,9 @@ func (a *app) playerBar(c *ui.Context) {
 
 		// Keep enough room for every control actually shown.
 		right := ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4)
-		if !compact {
+		if centeredDock {
+			right.Basis(titleRoom).Width(titleRoom)
+		} else if !compact {
 			right.Grow(1).Basis(0)
 		}
 		right.Children(func() {
@@ -674,10 +709,11 @@ func (a *app) playerBar(c *ui.Context) {
 				a.barMVButton(c)
 			}
 			lyr := p.muted
-			if a.nowPlaying {
+			lyricsOpen := a.nowPlaying && a.npPane != paneQueue && a.npPane != paneMaterialCover
+			if lyricsOpen {
 				lyr = p.accent
 			}
-			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), a.nowPlaying && a.npPane != paneQueue).Clicked() && tr != nil {
+			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), lyricsOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			if deskHere {

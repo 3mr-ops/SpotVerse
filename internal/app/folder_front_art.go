@@ -68,7 +68,7 @@ func (a *app) folderFrontInView(c *ui.Context, f playlistFolder) bool {
 
 func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolder, front folderStackFront, pl *spotify.Playlist) *ui.Bitmap {
 	base := bitmap(front.art)
-	if a.homeLayout.preview {
+	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		if base != nil && a.art != nil && pl != nil && pl.ID == front.uri {
 			for _, tier := range [...]int{320, 256, 160} {
 				if key, ok := spotify.FolderCoverUpgrade(pl.CoverURL, tier); ok {
@@ -90,10 +90,7 @@ func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolde
 	width, height := c.Size()
 	top, bottom := a.insets(c)
 	if face.W <= 0 {
-		contentW := width - 2*pagePad
-		if !a.materialShell() {
-			contentW -= a.sidebarSize()
-		}
+		contentW := width - a.sidebarSize() - 2*pagePad
 		// Bounds become available on the next layout; this doesn't schedule
 		// requests at speculative positions or for a sufficiently sharp tile.
 		if contentW >= 84 && height > top+bottom+36 {

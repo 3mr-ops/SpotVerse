@@ -54,6 +54,8 @@ const npSettle = 600 * time.Millisecond
 func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
+	w, h := c.Size()
+	instant := c.Preferences().ReduceMotion && a.materialExpandedActive(w, h)
 	if open != a.npOpen {
 		a.npFrom = a.genieAmount(now)
 		a.npOpen, a.npChangedAt = open, now
@@ -63,7 +65,9 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 		a.npSongMenuOpen = false
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
-		c.After(npSettle)
+		if !instant {
+			c.After(npSettle)
+		}
 		// The window buttons light over its dark backdrop, and as the
 		// theme over the pages (Windows).
 		if a.win != nil {
@@ -74,11 +78,12 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 			a.win.SetWindowButtonsTheme(buttons)
 		}
 	}
-	return open, now.Sub(a.npChangedAt) >= npSettle
+	return open, instant || now.Sub(a.npChangedAt) >= npSettle
 }
 
-// nowPlayingLayer holds Now Playing over the whole window, pouring out of
-// the player's cover as it opens and back in as it closes (npGenie). A web
+// nowPlayingLayer holds Now Playing over the whole window. The implicit
+// Material panel comes from the full-width dock; other views default to
+// pouring out of the cover (npGenie). A web
 // view does not show through an effect: with a video it rises and sinks
 // instead. The layer moves itself, staying on top all the way, rather than
 // leaving as an exit transition would, under the rest of the window: that
@@ -87,12 +92,20 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 // nothing.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	genie := !a.pl.VideoOn()
-	pose := ui.Pose{Y: 60, Fade: 1}
+	w, h := c.Size()
+	materialExpanded := a.materialExpandedActive(w, h)
+	genie := !a.pl.VideoOn() && !materialExpanded
+	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
+	if materialExpanded {
+		// Pose the same node closed, even before a track opens it. A
+		// retargeting spring takes a reversal from its currently painted
+		// position, without distorting or reallocating a full-screen image.
+		pose, motion = ui.Pose{YPercent: 100}, materialExpandedMotion
+	}
 	if open || genie {
 		pose = ui.Pose{}
 	}
-	layer.AnimatePose(pose, npSpring)
+	layer.AnimatePose(pose, motion)
 	if !open && settled || a.pl.Current() == nil {
 		a.releaseNowPlayingOriginal()
 		// Closed: nothing to paint or click. Only let the backdrop's
@@ -108,6 +121,9 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	if !open {
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
+		if materialExpanded {
+			layer.IgnoreInput(true).AccessHidden(true)
+		}
 	}
 	if genie && !settled {
 		layer.Effect(npGenie{a: a, rtl: c.Direction() == ui.RightToLeft})
@@ -184,6 +200,11 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
+			return
+		}
+		if a.materialExpandedActive(w, h) {
+			a.backdropCache = backdropCache{}
+			a.materialExpandedView(c, tr, art, coverTint, w, h)
 			return
 		}
 		if a.materialPlayerActive(w, h) {
@@ -593,6 +614,7 @@ const (
 	paneLyrics = iota
 	paneQueue
 	paneStage
+	paneMaterialCover
 )
 
 func (a *app) npTabWidth(c *ui.Context) float32 {

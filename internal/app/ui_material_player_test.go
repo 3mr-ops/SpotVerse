@@ -20,6 +20,7 @@ func TestMaterialAlbumPlayerActions(t *testing.T) {
 			rtl := tc.lang == "ar"
 			a := portraitTestApp(rtl)
 			a.settings.AppTheme = tc.theme
+			a.settings.LyricsVisualizer = materialDeckMode
 			a.settings.Fog = false
 			a.settings.Smoke = false
 			a.settings.LyricsTheme = "dark"

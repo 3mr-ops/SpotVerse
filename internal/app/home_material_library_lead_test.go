@@ -53,15 +53,18 @@ func TestMaterialHomeFollowsFirstLibraryOpen(t *testing.T) {
 			}
 			openPlaylist := func(pl spotify.Playlist) {
 				t.Helper()
-				if a.materialShell() {
-					click(t, v, l10n.T("Your Library"))
-				}
 				// "Shuffle" also names a transport button. Click the
-				// actual Library row, away from the bottom transport.
+				// real in-rail row, not a shortcut in the center or the
+				// transport button in the shell-wide footer.
 				var row ui.Rect
 				findRow := func() bool {
 					for _, node := range v.AccessAll() {
-						if node.Role == ui.RoleButton && node.Name == pl.Name && !node.Offscreen &&
+						midX := node.Bounds.X + node.Bounds.W/2
+						inRail := midX < a.sidebarSize()
+						if lang == "ar" {
+							inRail = midX > float32(w)-a.sidebarSize()
+						}
+						if node.Role == ui.RoleButton && node.Name == pl.Name && !node.Offscreen && inRail &&
 							node.Bounds.Y+node.Bounds.H/2 < height-88 {
 							row = node.Bounds
 							return true
@@ -69,8 +72,12 @@ func TestMaterialHomeFollowsFirstLibraryOpen(t *testing.T) {
 					}
 					return false
 				}
-				if !findRow() && !a.materialShell() {
-					v.Scroll(float32(w-90), height*.6, 0, 500)
+				if !findRow() {
+					x := float32(90)
+					if lang == "ar" {
+						x = float32(w) - x
+					}
+					v.Scroll(x, height*.6, 0, 500)
 					v.Frame()
 					findRow()
 				}
@@ -79,7 +86,7 @@ func TestMaterialHomeFollowsFirstLibraryOpen(t *testing.T) {
 				}
 				v.ClickAt(row.X+row.W/2, row.Y+row.H/2)
 				v.Frame()
-				if a.route.page != pagePlaylist || a.route.playlist != pl.ID || a.materialLibraryOpen {
+				if a.route.page != pagePlaylist || a.route.playlist != pl.ID {
 					t.Fatalf("the first Library click went to %+v, want %s", a.route, pl.ID)
 				}
 			}

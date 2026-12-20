@@ -189,7 +189,7 @@ func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
 	pixels := artPixels(size, c.PixelScale())
 	var art *artwork
-	if a.homeLayout.preview {
+	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		art = a.homePreviewCover(url, pixels)
 	} else {
 		art = a.art.getCover(url, pixels, false)

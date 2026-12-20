@@ -95,6 +95,15 @@ func (g npGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, ins
 	if g.rtl {
 		coverX = box.W - a.sidebarSize() - 20 - genieCoverSize
 	}
+	// The Material footer's cover is no longer inset by the library rail.
+	// Keep the current transition landing on the real cover until the
+	// separate expanded-player presentation is redesigned.
+	if a.materialTheme() {
+		coverX = 20
+		if g.rtl {
+			coverX = box.W - 20 - genieCoverSize
+		}
+	}
 	amount := a.genieAmount(now)
 	if p.Accelerated() || genieOnCPU {
 		genieDraw(p, box, content, inset, amount, coverX)

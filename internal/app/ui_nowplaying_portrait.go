@@ -33,7 +33,7 @@ func portraitForWidth(w float32, was bool) bool {
 
 func (a *app) portraitAvailable() bool {
 	tr := a.pl.Current()
-	return tr != nil && !tr.Episode && a.npPane == paneLyrics && !a.theater() &&
+	return tr != nil && !tr.Episode && (a.npPane == paneLyrics || a.npPane == paneMaterialCover) && !a.theater() &&
 		!(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 

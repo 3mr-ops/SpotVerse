@@ -121,23 +121,24 @@ func testMaterialThemeGeometry(t *testing.T, screen themeGeometryFrame, rtl bool
 	stats := themeGeometryBounds(t, v, screen, l10n.T("Listening stats"))
 	settings := themeGeometryBounds(t, v, screen, l10n.T("Settings"))
 	if a.materialShell() != (screen.name == "wide") {
-		t.Fatalf("top navigation did not follow the supported window size")
+		t.Fatal("Material desktop breakpoint did not follow the supported window size")
+	}
+	if home.Y+home.H > stats.Y {
+		t.Fatalf("sidebar destinations overlap: home=%+v stats=%+v", home, stats)
 	}
 	if a.materialShell() {
-		library := themeGeometryBounds(t, v, screen, l10n.T("Your Library"))
+		search := themeGeometryBounds(t, v, screen, l10n.T("Search"))
 		searchResults := themeGeometryBounds(t, v, screen, l10n.T("Search results"))
-		if home.Y != stats.Y || home.Y != library.Y || home.Y != searchResults.Y || (home.X < stats.X) != !rtl {
-			t.Fatalf("top navigation is not one ordered row: home=%+v stats=%+v library=%+v search=%+v", home, stats, library, searchResults)
+		play := themeGeometryBounds(t, v, screen, l10n.T("Play/Pause"))
+		if (rtl && settings.X < 142) || (!rtl && settings.X+settings.W > float32(screen.w)-142) ||
+			search.Y+search.H > home.Y || searchResults.Y < stats.Y+stats.H ||
+			(rtl && home.X < float32(screen.w)-a.sidebarSize()) || (!rtl && home.X+home.W > a.sidebarSize()) {
+			t.Fatalf("Material rail and caption-safe title row overlap or fail to mirror: home=%+v search=%+v settings=%+v", home, search, settings)
 		}
-		if (rtl && settings.X < 142) || (!rtl && settings.X+settings.W > float32(screen.w)-142) {
-			t.Fatalf("settings hit target overlaps native window buttons: %+v", settings)
+		center := play.X + play.W/2 - float32(screen.w)/2
+		if center < -1 || center > 1 {
+			t.Fatalf("transport does not center on the full frame at fractional scale: %+v", play)
 		}
-		t.Logf("material top nav home=%+v search=%+v library=%+v settings=%+v", home, searchResults, library, settings)
-	} else {
-		if home.Y+home.H > stats.Y {
-			t.Fatalf("sidebar destinations overlap: home=%+v stats=%+v", home, stats)
-		}
-		t.Logf("material sidebar home=%+v stats=%+v settings=%+v", home, stats, settings)
 	}
 }
 

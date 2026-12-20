@@ -126,6 +126,9 @@ func (a *app) setMenu() {
 			{Label: l10n.T("Now Playing"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
+				if a.nowPlaying && a.materialExpandedDefault() {
+					a.npPane = a.defaultNowPlayingPane()
+				}
 			})},
 			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.toggleDesk() })},
 		}},

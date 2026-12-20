@@ -57,9 +57,7 @@ func (a *app) coverWall(c *ui.Context) {
 		return
 	}
 	w, _ := c.Size()
-	if !a.materialShell() {
-		w -= a.sidebarSize()
-	}
+	w -= a.sidebarSize()
 	inner := max(0, w-2*pagePad)
 	a.coverWallFeature(c.Key("cover-wall-opening"), &items[0], inner)
 	a.coverWallBrowse(c.Key("cover-wall-browse"), items[1:], inner)

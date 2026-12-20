@@ -213,7 +213,7 @@ type app struct {
 	npOpen          bool      // Now Playing as it last showed: open or not
 	npChangedAt     time.Time // when it last opened or closed
 	npFrom          float32   // how far into the cover it was then (genieAmount)
-	npPane          int       // paneLyrics, paneQueue or paneStage
+	npPane          int       // paneLyrics, paneQueue, paneStage or paneMaterialCover
 	npPaneTop       float32   // how far the cover beside the pane starts below its top
 	portraitMinimum bool
 	portraitCompact bool
@@ -229,6 +229,9 @@ type app struct {
 	sleepTimer      sleepTimerState
 	trackMoments    trackMomentsState
 	albumVisualizer albumVisualizerState
+
+	materialCompanion materialCompanionState
+
 	lyricAt         int
 	lyricTrack      string
 	lyricRows       lyricRows
@@ -273,7 +276,6 @@ type app struct {
 	taskbarPausedAt       time.Time
 	taskbarTab            int
 	taskbarSettingsGroup  string
-	materialLibraryOpen   bool
 	materialLibraryLead   materialLibraryLeadState
 	sidebarViewport       float32
 	sidebarWidthRendered  float32
