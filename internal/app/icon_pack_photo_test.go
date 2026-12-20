@@ -64,15 +64,17 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			marks := [...]*ui.SVG{iconPlay, iconQueue, iconLyrics, folderIcon, iconSearch, iconHome, iconDevice, iconSettings, iconListen}
-			const gap, w, h = 2, 9 * 25, 87
+			extraMarks := [...]*ui.SVG{iconStop, iconMoveUp, iconSort, iconExitFullScreen}
+			const gap, cell, w, h = 2, 25, 9 * 25, 115
+			const extraTop = 30 + gap + 52 + gap
 			pack, contrast := photographicIconPack, false
-			converted, bypassed := 0, 0
+			converted, supplemental, bypassed := 0, 0, 0
 			makePanel := func() *ui.Tester {
 				return ui.NewTesterWith(func(c *ui.Context) {
 					theme := *host
 					theme.IconPack = pack
 					c.SetTheme(&theme)
-					converted, bypassed = 0, 0
+					converted, supplemental, bypassed = 0, 0, 0
 					ui.Column(c).Size(w, h).Background(bg).Gap(gap).Children(func() {
 						ui.Row(c).Direction(ui.LeftToRight).Width(w).Height(30).AlignItems(ui.Center).Children(func() {
 							for n, mark := range marks {
@@ -88,10 +90,17 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 							for _, mark := range []*ui.SVG{iconPlay, iconQueue, iconListen} {
 								identityIcon(c, mark).Size(40, 40).TextColor(ink)
 							}
-							for _, mark := range []*ui.SVG{iconStop, iconMoveUp, iconSort} {
-								if photographicIcon(c, mark) == nil {
+						})
+						ui.Row(c.Key("supplement-and-fallback")).Direction(ui.LeftToRight).Width(w).Height(26).AlignItems(ui.Center).Children(func() {
+							for n, mark := range extraMarks {
+								if photographicIcon(c, mark) != nil {
+									supplemental++
+								} else if mark == iconExitFullScreen {
 									bypassed++
 								}
+								ui.Box(c.Key(n)).Size(cell, 26).Center().Children(func() {
+									identityIconAt(c, mark, 17).TextColor(ink)
+								})
 							}
 						})
 					})
@@ -100,14 +109,28 @@ func TestPhotographicNativeAt17And40DIPs(t *testing.T) {
 				})
 			}
 			panel := makePanel()
-			if converted != len(marks) || bypassed != 3 {
-				t.Fatal("photo cells or accessible transport fallback weren't selected")
+			if converted != len(marks) || supplemental != 3 || bypassed != 1 {
+				t.Fatalf("wrong Photo cell or Exit fallback selection: %d originals, %d supplements, %d bypasses", converted, supplemental, bypassed)
 			}
-			photographed := bytes.Clone(panel.Image().Pix)
+			photo := panel.Image()
+			photographed := bytes.Clone(photo.Pix)
 			saveTestFrame(t, panel, "photographic-native-"+name+".png")
-			contrast = true
+			pack = ""
+			standard := makePanel().Image()
+			for i, mark := range extraMarks {
+				rect := image.Rect(i*cell, extraTop, (i+1)*cell, extraTop+26)
+				changed := iconRouteChangedPixels(photo, standard, rect)
+				if mark == iconExitFullScreen && changed != 0 {
+					t.Fatalf("Exit Full Screen should use the unchanged standard pixels: %d changed", changed)
+				}
+				if mark != iconExitFullScreen && changed < 4 {
+					id, _ := iconIDForSVG(mark)
+					t.Fatalf("%s did not get visibly different Photo pixels: %d changed", id, changed)
+				}
+			}
+			pack, contrast = photographicIconPack, true
 			hc := makePanel()
-			if converted != 0 || bytes.Equal(photographed, hc.Image().Pix) {
+			if converted != 0 || supplemental != 0 || bypassed != 1 || bytes.Equal(photographed, hc.Image().Pix) {
 				t.Fatal("High Contrast did not return to native contrast icons")
 			}
 			fallback := bytes.Clone(hc.Image().Pix)
