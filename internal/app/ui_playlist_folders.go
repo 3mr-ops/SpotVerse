@@ -21,6 +21,7 @@ type playlistFolderView struct {
 	loadFailed, loaded            bool
 	current, pickerPage           int
 	pinToggle                     ui.Handle
+	members                       folderMemberBrowser
 	homePage                      int
 	returnCard                    int
 	name, rename, query           string
@@ -110,6 +111,9 @@ func (a *app) selectPlaylistFolder(id int) {
 	v.returnCard = 0
 	if id == 0 && v.store.folder(v.current) != nil {
 		v.returnCard = v.current
+	}
+	if v.current != id {
+		v.members = folderMemberBrowser{}
 	}
 	v.current, v.pickerPage = id, 0
 	if id == 0 && a.route.page == pagePlaylistFolders {
@@ -222,23 +226,13 @@ func (a *app) cachedFolderCover(url string) *ui.Bitmap {
 	return nil
 }
 
-func (a *app) folderArtTile(c *ui.Context, art *ui.Bitmap, matte, ink ui.Color, box ui.Element) {
-	border := a.pal.hairline
-	if c.Preferences().HighContrast {
-		border = ink
-	}
-	box.Radius(8).Clip().Center().Background(matte).Border(1, border).Children(func() {
-		if art != nil {
-			ui.Image(c, art).Fill().Fit(ui.Cover).PassThrough()
-		} else {
-			ui.Icon(c, folderIcon).Size(17, 17).TextColor(ink)
-		}
-	})
-}
-
 func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	v, p := &a.folders, a.pal
-	if motionButton(c.Key("back"), l10n.T("Back to folders")).AutoFocus().Clicked() {
+	back := motionButton(c.Key("back"), l10n.T("Back to folders"))
+	if v.members.focusURI == "" && !v.members.focusAdd {
+		back.AutoFocus()
+	}
+	if back.Clicked() {
 		a.selectPlaylistFolder(0)
 		return
 	}
@@ -276,6 +270,10 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 		}
 		if !v.picker && !v.editing && !v.removing {
 			btn := motionPrimaryButton(c.Key("picker-open"), l10n.T("Add playlists")).Disabled(len(f.Playlists) >= maxFolderPlaylists)
+			if v.members.focusAdd {
+				btn.Focus(ui.FocusOptions{})
+				v.members.focusAdd = false
+			}
 			if btn.Clicked() {
 				v.picker, v.query, v.pickerPage = true, "", 0
 			}
@@ -302,6 +300,7 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	}
 	if len(f.Playlists) == 0 {
 		ui.Text(c.Key("empty"), l10n.T("No playlists in this folder.")).FontSize(13).TextColor(p.muted)
+		return
 	}
 	preferred := v.covers[f.ID]
 	preferredCover := a.folderCoverBitmap(known[preferred])
@@ -309,73 +308,7 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 		ui.Text(c.Key("folder-cover-fallback"), l10n.T("Using an automatic cover until the selected artwork is available.")).
 			FontSize(12).TextColor(p.muted).Margin(0, 0, 8, 0)
 	}
-	nameFor := func(e folderEntry) string {
-		if pl := known[e.URI]; pl != nil && pl.DisplayName() != "" {
-			return pl.DisplayName()
-		}
-		if e.Name != "" {
-			return e.Name
-		}
-		return l10n.T("Playlist")
-	}
-	memberNames := make(map[string]int, len(f.Playlists))
-	for _, e := range f.Playlists {
-		memberNames[strings.ToLower(nameFor(e))]++
-	}
-	for _, entry := range f.Playlists {
-		name := nameFor(entry)
-		selected := preferred == entry.URI
-		image := preferredCover
-		if !selected {
-			image = a.folderCoverBitmap(known[entry.URI])
-		}
-		ref, label := "", name
-		if memberNames[strings.ToLower(name)] > 1 {
-			ref = strings.TrimPrefix(entry.URI, "spotify:playlist:")
-			label += " · " + ref
-		}
-		ui.Row(c.Key(entry.URI)).FillWidth().Gap(6).AlignItems(ui.Center).Padding(2, 0).Children(func() {
-			btn := ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(9).
-				Padding(5, 6).Radius(8).FocusRing(true).Label(l10n.T("Open playlist") + ": " + label)
-			if btn.Hovered() {
-				btn.Background(p.hover)
-			}
-			btn.Children(func() {
-				a.folderArtTile(c.Key("cover-paint"), image, p.sidebar, p.muted, ui.Box(c.Key("cover")).Size(32, 32).Shrink(0))
-				metadataText(c.Key("playlist"), name).Grow(1).MinWidth(0).SingleLine().Tooltip(name)
-				if ref != "" {
-					ui.Text(c.Key("uri"), ref).Direction(ui.LeftToRight).FontSize(11).TextColor(p.muted).SingleLine()
-				}
-			})
-			if btn.Clicked() {
-				a.open(route{page: pagePlaylist, playlist: entry.URI})
-			}
-			if len(f.Playlists) > 1 || selected {
-				action, ink := l10n.T("Set as folder cover"), p.muted
-				if selected {
-					action, ink = l10n.T("Use automatic folder cover"), p.accent
-					if c.Preferences().HighContrast {
-						ink = p.text
-					}
-				}
-				if iconButton(c.Key("folder-cover-entry"), iconCoverMode, 16, ink, action+": "+label).
-					FocusRing(true).Tooltip(action).Clicked() {
-					a.setPlaylistFolderCover(f.ID, entry.URI)
-				}
-			}
-			if iconButton(c.Key("remove-entry"), iconTrash, 16, p.muted, l10n.T("Remove from folder")+": "+label).
-				FocusRing(true).Clicked() {
-				a.editPlaylistFolder(f.ID, func(next *playlistFolder) error {
-					idx := slices.IndexFunc(next.Playlists, func(item folderEntry) bool { return item.URI == entry.URI })
-					if idx < 0 {
-						return errFolderData
-					}
-					next.Playlists = slices.Delete(next.Playlists, idx, idx+1)
-					return nil
-				})
-			}
-		})
-	}
+	a.folderMembers(c.Key("members"), f, known)
 }
 func folderAdds(f playlistFolder, known map[string]*spotify.Playlist, query string) ([]string, map[string]int) {
 	query = strings.ToLower(strings.TrimSpace(query))

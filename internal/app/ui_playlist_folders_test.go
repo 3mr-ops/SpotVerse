@@ -121,7 +121,11 @@ func TestPlaylistFoldersKeyboardRTLAndExactIDs(t *testing.T) {
 			if len(a.folders.store.folder(a.folders.current).Playlists) != 2 {
 				t.Fatal("back lost folder membership")
 			}
-			click(t, v, l10n.T("Remove from folder")+": Twin playlist · synthFolderB")
+			click(t, v, l10n.T("More")+": Twin playlist · synthFolderB")
+			if err := v.ChooseMenuItem(l10n.T("Remove from folder")); err != nil {
+				t.Fatal(err)
+			}
+			v.Frame()
 			if f := a.folders.store.folder(a.folders.current); len(f.Playlists) != 1 || f.Playlists[0].URI != one {
 				t.Fatalf("remove did not affect just selected URI: %+v", f)
 			}

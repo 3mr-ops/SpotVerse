@@ -765,6 +765,7 @@
   "Delete only this folder? Your playlists are kept.": "تحذف هالمجلد بس؟ قوائم التشغيل رح تضلّ موجودة.",
   "Confirm folder deletion": "تأكيد حذف المجلد",
   "No playlists in this folder.": "ما في قوائم تشغيل بهالمجلد.",
+  "Folder cover": "غلاف المجلد",
   "Set as folder cover": "تعيين كغلاف للمجلد",
   "Use automatic folder cover": "استخدام الغلاف التلقائي للمجلد",
   "Using an automatic cover until the selected artwork is available.": "يُعرض الغلاف التلقائي إلى أن تتوفر صورة الغلاف المختارة.",

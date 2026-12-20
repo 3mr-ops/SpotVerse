@@ -88,35 +88,37 @@ func TestFolderCoverCustomizationRendersAndPersists(t *testing.T) {
 			wantFront(orange)
 			a.selectPlaylistFolder(1)
 			view.Frame()
-			set := l10n.T("Set as folder cover") + ": Other playlist"
-			auto := l10n.T("Use automatic folder cover") + ": Other playlist"
-			other, found := view.AccessByRole(ui.RoleButton, set)
+			set := l10n.T("Set as folder cover")
+			auto := l10n.T("Use automatic folder cover")
+			moreLabel := l10n.T("More") + ": Other playlist"
+			more, found := view.AccessByRole(ui.RoleMenuButton, moreLabel)
 			open, openOK := view.AccessByRole(ui.RoleButton, l10n.T("Open playlist")+": Other playlist")
-			remove, removeOK := view.AccessByRole(ui.RoleButton, l10n.T("Remove from folder")+": Other playlist")
-			coverButton, openButton, removeButton := other.Bounds, open.Bounds, remove.Bounds
-			if !found || !openOK || !removeOK || coverButton.W != 32 || coverButton.H != 32 ||
-				coverButton.X < 0 || coverButton.X+coverButton.W > width || coverButton.Y < 0 || coverButton.Y+coverButton.H > height {
-				t.Fatalf("compact folder cover action not laid out inside the visible row: %+v", coverButton)
+			first, firstOK := view.AccessByRole(ui.RoleButton, l10n.T("Open playlist")+": Front original")
+			if !found || !openOK || !firstOK || open.Bounds.W < 154 || open.Bounds.W > folderMemberMax ||
+				open.Bounds.W != open.Bounds.H || more.Bounds.Y < open.Bounds.Y+open.Bounds.H ||
+				more.Bounds.X < open.Bounds.X || more.Bounds.X+more.Bounds.W > open.Bounds.X+open.Bounds.W+.5 ||
+				more.Bounds.Y+more.Bounds.H > height {
+				t.Fatalf("expected a full square cover and separate visible More: %v %v", open.Bounds, more.Bounds)
 			}
-			if lang == "ar" {
-				if removeButton.X+removeButton.W > coverButton.X || coverButton.X+coverButton.W > openButton.X {
-					t.Fatalf("Arabic actions were not a clear mirrored row: %v %v %v", openButton, coverButton, removeButton)
-				}
-			} else if openButton.X+openButton.W > coverButton.X || coverButton.X+coverButton.W > removeButton.X {
-				t.Fatalf("English actions overlapped: %v %v %v", openButton, coverButton, removeButton)
+			if (first.Bounds.X > open.Bounds.X) != (lang == "ar") {
+				t.Fatalf("playlist visual order was not mirrored: %v %v", first.Bounds, open.Bounds)
 			}
-			for i := 0; i < 24 && !view.Focused(set); i++ {
+			for i := 0; i < 24 && !view.Focused(moreLabel); i++ {
 				view.Key(0, ui.KeyTab)
 				view.Frame()
 			}
-			if !view.Focused(set) {
-				t.Fatal("cover action is not reachable with Tab")
+			if !view.Focused(moreLabel) {
+				t.Fatal("playlist menu is not reachable with Tab")
 			}
 			view.Key(0, ui.KeyEnter)
-			view.Frame()
-			if !view.Focused(auto) || a.folders.covers[1] != coverFixtureTwo {
-				t.Fatal("Enter did not choose the exact row and keep focus for reverting")
+			if err := view.ChooseMenuItem(set); err != nil {
+				t.Fatalf("keyboard did not open folder-cover menu: %v", err)
 			}
+			view.Frame()
+			if a.folders.covers[1] != coverFixtureTwo || !view.HasText(l10n.T("Folder cover")) {
+				t.Fatal("menu did not choose the exact playlist with a visible cover badge")
+			}
+			saveTestFrame(t, view, "folder-members-choice-"+lang+".png")
 			if after, err := os.ReadFile(originalPath); err != nil || !bytes.Equal(initial, after) {
 				t.Fatal("cover choice rewrote the original folder file or order", err)
 			}
@@ -142,7 +144,8 @@ func TestFolderCoverCustomizationRendersAndPersists(t *testing.T) {
 			a.show(route{page: pagePlaylistFolders})
 			a.selectPlaylistFolder(1)
 			view.Frame()
-			if err := view.Click(auto); err != nil {
+			click(t, view, moreLabel)
+			if err := view.ChooseMenuItem(auto); err != nil {
 				t.Fatal(err)
 			}
 			view.Frame()
