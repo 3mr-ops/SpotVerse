@@ -64,6 +64,7 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 		width := min(830, max(0, w-28))
 		panel.Direction(c.Direction()).Width(width).MaxHeight(max(0, h-26)).Padding(15).Radius(19).Gap(8).
 			Background(p.bg).Border(1, p.hairline).Label(l10n.T("Lyric Quote Studio"))
+		a.liquidDialogSurface(panel)
 		ui.Row(c.Key("head")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, l10n.T("Lyric Quote Studio")).Grow(1).MinWidth(0).FontSize(20).FontWeight(750)
 			if motionButton(c.Key("close"), l10n.T("Close quote studio")).AutoFocus().Clicked() {

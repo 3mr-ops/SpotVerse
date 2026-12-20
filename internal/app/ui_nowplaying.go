@@ -206,13 +206,13 @@ func (a *app) nowPlayingView(c *ui.Context) {
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
-		switch {
-		case a.npPane != paneLyrics && a.npPane != paneStage:
-			a.backdrop(c, shown, tint)
-		case a.settings.LyricsTheme == "dark":
-			// Use the root's dark background.
-		default:
-			a.backdrop(c, shown, tint)
+		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics {
+			if a.pal.liquidGlassSelected() && !a.settings.Fog {
+				a.backdropCache = backdropCache{}
+				deepGlassBackdrop(c, coverArt, coverTint)
+			} else {
+				a.backdrop(c, shown, tint)
+			}
 		}
 		if a.pal.identity == nil && a.settings.GlassIntensity > 0 {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
@@ -313,7 +313,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			a.sleepTimerButton(c)
 			a.trackMomentsButton(c)
 		}
-		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
+		chrome := ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow()
+		if a.pal.liquidGlassSelected() {
+			a.liquidSurface(chrome, a.pal.sidebar, 18, liquidChrome)
+		}
+		chrome.Children(func() {
 			back := ui.Row(c.Key("close-reveal")).Absolute().Top(0).Start(left).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(back, pointerIn).Children(func() {
 				if iconButton(c.Key("close"), backIcon, 18, white.Alpha(0.7), l10n.T("Close Now Playing")).Clicked() {
@@ -483,14 +487,19 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
 					if a.npPane == paneLyrics {
 						lyricsView := ui.Column(c.Key("lyric-window")).Grow(1).MinHeight(0)
-						if immersive {
+						if a.pal.liquidGlassSelected() {
+							a.liquidSurface(lyricsView.Clip(), a.pal.sidebar, 23, liquidTile)
+							if immersive {
+								lyricsView.Padding(18, 20, 0, 20)
+							}
+						} else if immersive {
 							lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
 								Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
 						}
 						lyricsView.Children(func() {
 							a.lyricsPane(c, tr, h)
 							lines, _ := a.pl.Lyrics()
-							if len(lines) > 0 && !c.Preferences().HighContrast {
+							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() {
 								drawLyricEdge(c, min(104, h*0.16), true)
 								drawLyricEdge(c, min(166, h*0.25), false)
 							}

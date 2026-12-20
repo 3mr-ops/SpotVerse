@@ -26,6 +26,16 @@ func (a *app) liquidGlass(tint ui.Color) glass.Glass {
 }
 
 func (a *app) glassHighlight(el ui.Element, fill ui.Color) {
+	if a.pal.liquidGlassSelected() && fill.A > 0 {
+		// Selected navigation uses a light fill and paired dark text.
+		// Keep that contrast instead of shading it like a dark card.
+		if fill.A > 165 && (int(fill.R)+int(fill.G)+int(fill.B))/3 > 145 {
+			el.Background(fill)
+			return
+		}
+		el.Material(liquidSurface{bed: a.pal.identity.raised.Mix(fill, float32(fill.A)/255*.40), role: liquidTile})
+		return
+	}
 	if a.pal.identity != nil || a.settings.GlassIntensity <= 0 || fill.A == 0 {
 		el.Background(fill)
 		return
@@ -173,7 +183,9 @@ func (a *app) miniView(c *ui.Context) {
 	}})
 	root.Children(func() {
 		panel := ui.Column(c).Fill().Padding(10, 14).Gap(5)
-		if pal.identity == nil && a.settings.GlassIntensity > 0 {
+		if pal.liquidGlassSelected() {
+			a.liquidSurface(panel, pal.sidebar, 19, liquidChrome)
+		} else if pal.identity == nil && a.settings.GlassIntensity > 0 {
 			material := a.liquidGlass(tint)
 			material.Tint = tint.Mix(base, 0.65).Alpha(0.36)
 			panel.Radius(16).Material(material)

@@ -37,6 +37,7 @@ func (a *app) listeningConsoleView(c *ui.Context) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .42))
 		panel.Width(min(435, max(0, w-32))).MaxHeight(max(0, h-24)).Direction(c.Direction()).
 			Padding(16).Radius(19).Gap(8).Background(p.bg).Border(1, p.hairline)
+		a.liquidDialogSurface(panel)
 		title := l10n.T("Listening Console")
 		ui.Row(c.Key("head")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, title).FontSize(18).FontWeight(750)

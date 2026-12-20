@@ -65,6 +65,7 @@ func (a *app) creditsDialogView(c *ui.Context) {
 		panel.Width(440).MaxHeight(max(240, min(h-96, 640))).Padding(22, 0, 22, 0).Radius(18).Gap(16).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		a.liquidDialogSurface(panel)
 		tr := &d.track
 		ui.Row(c).PaddingX(24).Gap(12).AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {

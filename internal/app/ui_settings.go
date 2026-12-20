@@ -226,7 +226,13 @@ func (a *app) settingsPage(c *ui.Context) {
 					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
 					ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
 				})
-				ui.Column(c.Key("settings-rows-"+title)).Radius(groupRadius).Background(groupBg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+				sheet := ui.Column(c.Key("settings-rows-"+title)).Dividers(1, p.hairline)
+				if p.liquidGlassSelected() {
+					a.liquidSurface(sheet, groupBg, groupRadius, liquidTile)
+				} else {
+					sheet.Radius(groupRadius).Background(groupBg).Border(1, p.hairline)
+				}
+				sheet.Children(rows)
 			}
 			sectionGroup := func(section settingsSection, title string, rows func()) {
 				if a.settingsSection == section || query != "" {

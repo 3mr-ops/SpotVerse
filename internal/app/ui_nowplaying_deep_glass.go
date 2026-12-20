@@ -19,8 +19,8 @@ func (a *app) deepGlassActive(w, h float32) bool {
 // Use the active artwork's existing blurred companion. Nothing is sampled
 // behind the window or re-blurred at UI size; no second cache lives here.
 func deepGlassBackdrop(c *ui.Context, art *artwork, tint ui.Color) {
-	base := ui.Hex("#0b1019")
-	if c.Preferences().HighContrast {
+	base := ui.Hex("#07111D")
+	if prefs := c.Preferences(); prefs.HighContrast || prefs.ReduceTransparency {
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(base).PassThrough()
 		return
 	}
@@ -28,54 +28,46 @@ func deepGlassBackdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		Background(base).PassThrough().Children(func() {
 		if art != nil && art.backdrop != nil {
 			ui.Image(c, art.backdrop).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).
-				Opacity(.49).PassThrough()
+				Opacity(.77).PassThrough()
 		}
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
-			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: base.Alpha(.70), At: 0}, {Color: tint.Mix(base, .70).Alpha(.16), At: .37},
-				{Color: base.Alpha(.42), At: .66}, {Color: base.Alpha(.96), At: 1},
+			LinearGradient(ui.LinearGradient{Angle: 142, Stops: []ui.GradientStop{
+				{Color: base.Mix(tint, .36).Alpha(.55), At: 0},
+				{Color: tint.Mix(ui.Hex("#AFE5FB"), .16).Alpha(.17), At: .30},
+				{Color: base.Mix(tint, .23).Alpha(.27), At: .63},
+				{Color: base.Alpha(.90), At: 1},
 			}})
 	})
 }
 
-func deepGlassSheet(c *ui.Context, e ui.Element, tint ui.Color, radius float32, clear bool) ui.Element {
-	base := ui.Hex("#101722")
-	edge := white.Alpha(.24)
-	if c.Preferences().HighContrast {
-		return e.Radius(radius).Background(base).Border(1.5, white.Alpha(.82))
+func (a *app) deepGlassSheet(c *ui.Context, e ui.Element, tint ui.Color, radius float32, role liquidRole) ui.Element {
+	bed := ui.Hex("#112843").Mix(tint, .33)
+	if prefs := c.Preferences(); !prefs.HighContrast && !prefs.ReduceTransparency && (role == liquidLens || role == liquidChrome) {
+		e.Shadow(0, 9, 17, -8, ui.Hex("#020713").Alpha(.66))
 	}
-	ink := tint.Mix(base, .80)
-	stop := float32(.86)
-	if clear {
-		stop = .63
-	}
-	return e.Radius(radius).Border(1, edge).
-		LinearGradient(ui.LinearGradient{Angle: 156, Stops: []ui.GradientStop{
-			{Color: ink.Mix(white, .18).Alpha(.78), At: 0}, {Color: ink.Alpha(stop), At: .24},
-			{Color: base.Alpha(max(stop, .86)), At: .83}, {Color: ink.Alpha(.96), At: 1},
-		}}).
-		Shadow(0, 10, 25, -10, base.Alpha(.76))
+	return a.liquidSurface(e, bed, radius, role)
 }
 
 func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, w, h float32) {
 	inset := min(54, w*.041)
 	artW := min(425, w*.36)
 	artSize := min(artW-86, h-314)
-	high := c.Preferences().HighContrast
+	prefs := c.Preferences()
+	high := prefs.HighContrast || prefs.ReduceTransparency
 	ui.Row(c.Key("deep-glass-main")).Grow(1).MinHeight(0).Padding(12, inset, 18, inset).Gap(20).
 		AlignItems(ui.Stretch).Children(func() {
 		ui.Box(c.Key("deep-glass-art-stack")).Width(artW).MinHeight(0).Children(func() {
 			if !high {
 				// Glass slabs overlap only the art well: content is never
 				// behind the decorative bevel or the reflected edge.
-				deepGlassSheet(c, ui.Box(c.Key("glass-back")).Absolute().Top(12).Bottom(0).
-					Start(34).End(0).PassThrough(), tint, 26, true)
-				deepGlassSheet(c, ui.Box(c.Key("glass-mid")).Absolute().Top(6).Bottom(8).
-					Start(16).End(16).PassThrough(), tint, 24, true)
+				a.deepGlassSheet(c, ui.Box(c.Key("glass-back")).Absolute().Top(12).Bottom(0).
+					Start(34).End(0).PassThrough(), tint, 26, liquidPlate)
+				a.deepGlassSheet(c, ui.Box(c.Key("glass-mid")).Absolute().Top(6).Bottom(8).
+					Start(16).End(16).PassThrough(), tint.Mix(white, .09), 24, liquidPlate)
 			}
 			front := ui.Column(c.Key("glass-front")).Absolute().Top(0).Bottom(18).Start(0).End(33).
 				Padding(16).Gap(10)
-			deepGlassSheet(c, front, tint, 22, true).Children(func() {
+			a.deepGlassSheet(c, front, tint, 22, liquidLens).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconDeepGlassMode).Size(15, 15).TextColor(accent)
 					ui.Text(c, l10n.T("Deep Glass")).FontSize(12).FontWeight(700).TextColor(white.Alpha(.87)).SingleLine()
@@ -91,7 +83,7 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		})
 		readout := ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).
 			Padding(14, 17, 0, 17).Clip()
-		deepGlassSheet(c, readout, tint, 22, false).Children(func() {
+		a.deepGlassSheet(c, readout, tint, 22, liquidTile).Children(func() {
 			label := l10n.T("Up next")
 			if a.npPane == paneLyrics {
 				label = lyricsName(tr)
@@ -110,5 +102,5 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		})
 	})
 	pod := ui.Column(c.Key("deep-glass-dock")).Shrink(0).Margin(0, inset, 17, inset).Padding(10, 0, 0, 0)
-	deepGlassSheet(c, pod, tint, 17, false).Children(func() { a.playbackDeck(c, tr, art, tint, accent, true) })
+	a.deepGlassSheet(c, pod, tint, 19, liquidChrome).Children(func() { a.playbackDeck(c, tr, art, tint, accent, true) })
 }

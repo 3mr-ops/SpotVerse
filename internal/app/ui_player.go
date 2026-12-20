@@ -474,7 +474,9 @@ func (a *app) playerBar(c *ui.Context) {
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
-	if m := p.identity; m != nil {
+	if p.liquidGlassSelected() {
+		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
+	} else if m := p.identity; m != nil {
 		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
 	} else if a.settings.GlassIntensity > 0 {
 		material := a.liquidGlass(p.sidebar)

@@ -106,7 +106,9 @@ func (a *app) view(c *ui.Context) {
 		}
 		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
 		glassOn := glassStrength > 0 && p.identity == nil
-		if glassOn {
+		if p.liquidGlassSelected() {
+			liquidGlassShell(c, page, p)
+		} else if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
 				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
 				{Color: p.bg, At: 0.55},
@@ -123,7 +125,9 @@ func (a *app) view(c *ui.Context) {
 			}
 			if !materialShell {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
-				if glassOn && !sidebarAnimating {
+				if p.liquidGlassSelected() {
+					a.liquidSurface(side, p.sidebar, 23, liquidTile)
+				} else if glassOn && !sidebarAnimating {
 					material := a.liquidGlass(p.sidebar)
 					material.Tint = p.sidebar.Alpha(0.46)
 					side.Material(material)
@@ -147,7 +151,9 @@ func (a *app) view(c *ui.Context) {
 			if p.identity != nil {
 				main.BorderWidth(0, 0, 0, 0).Radius(p.identity.panelRadius).Clip()
 			}
-			if glassOn {
+			if p.liquidGlassSelected() && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+				main.Background(p.bg.Alpha(.42))
+			} else if glassOn {
 				// This surface only sits over the static app background. Keep
 				// the refraction on the bars where scrolling content passes beneath.
 				main.Background(p.bg.Alpha(0.66))
@@ -686,7 +692,9 @@ func edgeShown(el ui.Element, under bool) float32 {
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
-	if m := a.pal.identity; m != nil {
+	if a.pal.liquidGlassSelected() {
+		a.liquidSurface(edge, a.pal.sidebar, 18, liquidChrome)
+	} else if m := a.pal.identity; m != nil {
 		edge.Background(m.raised)
 	} else if a.settings.GlassIntensity > 0 {
 		edge.Radius(14).Material(a.liquidGlass(a.pal.sidebar))

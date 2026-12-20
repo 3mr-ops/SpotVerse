@@ -65,6 +65,7 @@ func (a *app) quickActionsView(c *ui.Context) {
 		panel.Width(min(450, max(0, w-32))).Direction(c.Direction()).Padding(18).Radius(16).Gap(8).
 			Background(p.bg).Border(1, p.hairline)
 		a.materialDialogPanel(c, panel)
+		a.liquidDialogSurface(panel)
 		title := l10n.T("Quick actions")
 		ui.Text(c, title).FontSize(18).FontWeight(700)
 		placeholder := l10n.T("Find an action")
