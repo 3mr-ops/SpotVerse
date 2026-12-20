@@ -93,20 +93,35 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 	}
 }
 
-// Never substitute a different playlist's art, generate fake covers, or
-// start a loader. The first six entries give recent cache misses a few
-// chances but bound the brush work for every folder.
+func (a *app) folderCoverBitmap(pl *spotify.Playlist) *ui.Bitmap {
+	if pl == nil {
+		return nil
+	}
+	return a.cachedFolderCover(pl.CoverURL)
+}
+
+// The selected member leads when its real art is available. The visible
+// stack otherwise uses the same bounded automatic choice as before. Both
+// the gallery and pinned Home use this helper; neither starts a loader.
 func (a *app) folderGalleryImages(f playlistFolder, known map[string]*spotify.Playlist) ([3]*ui.Bitmap, int) {
 	var covers [3]*ui.Bitmap
 	n := 0
+	preferred := a.folders.covers[f.ID]
+	if folderHasMember(&f, preferred) {
+		if bmp := a.folderCoverBitmap(known[preferred]); bmp != nil {
+			covers[n] = bmp
+			n++
+		}
+	}
 	for _, entry := range f.Playlists[:min(len(f.Playlists), 6)] {
-		if pl := known[entry.URI]; pl != nil {
-			if bmp := a.cachedFolderCover(pl.CoverURL); bmp != nil && !slices.Contains(covers[:n], bmp) {
-				covers[n] = bmp
-				n++
-				if n == len(covers) {
-					break
-				}
+		if entry.URI == preferred {
+			continue
+		}
+		if bmp := a.folderCoverBitmap(known[entry.URI]); bmp != nil && !slices.Contains(covers[:n], bmp) {
+			covers[n] = bmp
+			n++
+			if n == len(covers) {
+				break
 			}
 		}
 	}

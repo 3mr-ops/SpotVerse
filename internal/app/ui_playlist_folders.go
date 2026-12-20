@@ -16,6 +16,7 @@ var folderIcon = strokeIcon("<path d='M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7
 type playlistFolderView struct {
 	account, path                 string
 	store                         playlistFolderStore
+	covers                        map[int]string
 	index                         folderPlaylistIndex
 	loadFailed, loaded            bool
 	current, pickerPage           int
@@ -49,6 +50,7 @@ func (a *app) loadPlaylistFolders() {
 		*v = playlistFolderView{account: account}
 	}
 	v.loaded, v.loadFailed, v.path = true, false, ""
+	v.covers = nil
 	if account == "" {
 		return
 	}
@@ -58,6 +60,10 @@ func (a *app) loadPlaylistFolders() {
 		store, err = readPlaylistFolderStore(path)
 		if err == nil {
 			v.store, v.path = store, path
+			if choices, coverErr := readFolderCoverChoices(path); coverErr == nil {
+				pruneFolderCoverChoices(choices, &v.store)
+				v.covers = choices
+			}
 			if v.current != 0 && v.store.folder(v.current) == nil {
 				v.current = 0
 			}
@@ -72,7 +78,10 @@ func (a *app) changePlaylistFolders(mutate func(*playlistFolderStore) error) boo
 	if v.account == "" || v.account != a.playlistFolderAccount() || v.path == "" || v.loadFailed {
 		return false
 	}
-	s, err := changePlaylistFolderStore(v.path, mutate)
+	s, covers, pruned, err := changeFoldersAndPruneCovers(v.path, mutate)
+	if pruned || err == nil {
+		v.covers = covers
+	}
 	if err != nil {
 		v.notice = "Could not save your local folders."
 		if err == errFolderFull {
@@ -294,6 +303,12 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	if len(f.Playlists) == 0 {
 		ui.Text(c.Key("empty"), l10n.T("No playlists in this folder.")).FontSize(13).TextColor(p.muted)
 	}
+	preferred := v.covers[f.ID]
+	preferredCover := a.folderCoverBitmap(known[preferred])
+	if preferred != "" && preferredCover == nil {
+		ui.Text(c.Key("folder-cover-fallback"), l10n.T("Using an automatic cover until the selected artwork is available.")).
+			FontSize(12).TextColor(p.muted).Margin(0, 0, 8, 0)
+	}
 	nameFor := func(e folderEntry) string {
 		if pl := known[e.URI]; pl != nil && pl.DisplayName() != "" {
 			return pl.DisplayName()
@@ -308,9 +323,11 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 		memberNames[strings.ToLower(nameFor(e))]++
 	}
 	for _, entry := range f.Playlists {
-		name, image := nameFor(entry), (*ui.Bitmap)(nil)
-		if pl := known[entry.URI]; pl != nil {
-			image = a.cachedFolderCover(pl.CoverURL)
+		name := nameFor(entry)
+		selected := preferred == entry.URI
+		image := preferredCover
+		if !selected {
+			image = a.folderCoverBitmap(known[entry.URI])
 		}
 		ref, label := "", name
 		if memberNames[strings.ToLower(name)] > 1 {
@@ -332,6 +349,19 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 			})
 			if btn.Clicked() {
 				a.open(route{page: pagePlaylist, playlist: entry.URI})
+			}
+			if len(f.Playlists) > 1 || selected {
+				action, ink := l10n.T("Set as folder cover"), p.muted
+				if selected {
+					action, ink = l10n.T("Use automatic folder cover"), p.accent
+					if c.Preferences().HighContrast {
+						ink = p.text
+					}
+				}
+				if iconButton(c.Key("folder-cover-entry"), iconCoverMode, 16, ink, action+": "+label).
+					FocusRing(true).Tooltip(action).Clicked() {
+					a.setPlaylistFolderCover(f.ID, entry.URI)
+				}
 			}
 			if iconButton(c.Key("remove-entry"), iconTrash, 16, p.muted, l10n.T("Remove from folder")+": "+label).
 				FocusRing(true).Clicked() {
