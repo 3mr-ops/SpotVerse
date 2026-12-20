@@ -108,7 +108,7 @@ func (a *app) view(c *ui.Context) {
 		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
 		glassOn := glassStrength > 0 && p.identity == nil
 		if p.liquidGlassSelected() {
-			a.liquidGlassShell(c, page, p, npOpen && npSettled)
+			a.frostedAppShell(c, page, p, npOpen && npSettled)
 		} else if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
 				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
@@ -133,7 +133,7 @@ func (a *app) view(c *ui.Context) {
 				} else if a.pixelThemeActive() {
 					a.pixelSidebar(c, side)
 				} else if p.liquidGlassSelected() {
-					a.liquidSurface(side, p.sidebar, 23, liquidTile)
+					a.frostedAppPane(side, p.sidebar, 23, frostedAppSidebar)
 				} else if glassOn && !sidebarAnimating {
 					material := a.liquidGlass(p.sidebar)
 					material.Tint = p.sidebar.Alpha(0.46)
@@ -158,8 +158,8 @@ func (a *app) view(c *ui.Context) {
 			if p.identity != nil {
 				main.BorderWidth(0, 0, 0, 0).Radius(p.identity.panelRadius).Clip()
 			}
-			if p.liquidGlassSelected() && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
-				main.Background(p.bg.Alpha(.42))
+			if p.liquidGlassSelected() && glassStrength > 0 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+				main.Background(p.bg.Alpha(1 - .68*glassStrength))
 			} else if glassOn {
 				// This surface only sits over the static app background. Keep
 				// the refraction on the bars where scrolling content passes beneath.
@@ -626,6 +626,11 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		if selected {
 			b.Current(ui.CurrentPage)
 		}
+	} else if p.liquidGlassSelected() {
+		if selected {
+			b.Current(ui.CurrentPage)
+		}
+		a.frostedAppChoice(b, p, bg, selected)
 	} else if a.matrixActive() || a.carbonActive() {
 		// Switch the fill and its contrasting ink together.
 		b.Background(bg)
@@ -640,7 +645,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	color, labelInk := p.text, p.text
 	if selected {
 		color = p.accent
-		if p.identity != nil && !carbonAccent {
+		if p.identity != nil && !carbonAccent && !p.liquidGlassSelected() {
 			color, labelInk = p.identity.onSelected, p.identity.onSelected
 		}
 	}
@@ -754,7 +759,7 @@ func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
 	if a.pal.liquidGlassSelected() {
-		a.liquidSurface(edge, a.pal.sidebar, 18, liquidChrome)
+		a.frostedAppPane(edge, a.pal.sidebar, 18, frostedAppChrome)
 	} else if a.matrixActive() {
 		a.matrixPageEdge(c, edge, top)
 	} else if a.pixelThemeActive() {

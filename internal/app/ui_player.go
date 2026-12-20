@@ -520,7 +520,7 @@ func (a *app) playerBar(c *ui.Context) {
 	} else if pixelDock {
 		a.pixelPageDock(c, edge)
 	} else if p.liquidGlassSelected() {
-		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
+		a.frostedAppPane(edge, p.sidebar, 23, frostedAppDock)
 	} else if m := p.identity; m != nil {
 		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
 		if m.instrument {

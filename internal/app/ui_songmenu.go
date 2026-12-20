@@ -21,7 +21,11 @@ func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 	return ui.PopoverMenuOptions{
 		Panel: func(panel ui.Element) {
 			if a.pal.liquidGlassSelected() {
-				a.liquidSurface(panel.Padding(5), a.pal.sidebar, 17, liquidDialog)
+				if a.npOpen {
+					a.liquidSurface(panel.Padding(5), a.pal.sidebar, 17, liquidDialog)
+				} else {
+					a.frostedAppPane(panel.Padding(5), a.pal.sidebar, 17, frostedAppDialog)
+				}
 				return
 			}
 			tint := a.pal.accent.Mix(a.pal.bg, 0.88)

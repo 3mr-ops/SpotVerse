@@ -129,37 +129,12 @@ func (a *app) liquidSurface(el ui.Element, bed ui.Color, radius float32, role li
 
 func (a *app) liquidDialogSurface(panel ui.Element) {
 	if a.pal.liquidGlassSelected() {
-		a.liquidSurface(panel.Border(0, ui.Transparent), a.pal.sidebar, 23, liquidDialog)
+		if a.npOpen {
+			a.liquidSurface(panel.Border(0, ui.Transparent), a.pal.sidebar, 23, liquidDialog)
+		} else {
+			a.frostedAppPane(panel.Border(0, ui.Transparent), a.pal.sidebar, 23, frostedAppDialog)
+		}
 	}
-}
-
-// One small, already decoded companion can lend the entire shell a slow
-// optical field. The cache and normal cover loading remain elsewhere.
-type liquidShellField struct {
-	bg, sidebar, accent ui.Color
-	cover               *ui.Bitmap
-}
-
-func (m liquidShellField) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
-	p.FillRadii(r, radii, m.bg)
-	light := m.sidebar.Mix(m.accent, .20)
-	if m.cover == nil {
-		p.FillGradient(r, ui.LinearGradient{Angle: 128, Oklab: true, Stops: []ui.GradientStop{
-			{Color: light, At: 0}, {Color: m.sidebar, At: .37},
-			{Color: m.bg.Mix(m.sidebar, .42), At: .64}, {Color: m.bg, At: 1},
-		}}, 0)
-		return
-	}
-	p.Image(m.cover, r, ui.Cover)
-	// Preserve enough of the actual light distribution to read as frosted
-	// glass, without using the cover to choose foreground/text colors.
-	p.FillGradient(r, ui.LinearGradient{Angle: 147, Oklab: true, Stops: []ui.GradientStop{
-		{Color: light.Alpha(.76), At: 0}, {Color: m.sidebar.Alpha(.79), At: .36},
-		{Color: m.bg.Alpha(.84), At: .67}, {Color: m.bg.Alpha(.96), At: 1},
-	}}, 0)
 }
 
 func liquidCachedFrost(art *artwork) *ui.Bitmap {
@@ -171,34 +146,6 @@ func liquidCachedFrost(art *artwork) *ui.Bitmap {
 		return nil
 	}
 	return art.backdrop
-}
-
-func (a *app) liquidShellCover() *ui.Bitmap {
-	if a.art == nil || a.pl == nil {
-		return nil
-	}
-	tr := a.pl.Current()
-	if tr == nil || tr.Album.PicURL == "" {
-		return nil
-	}
-	source := tr.Album.PicURL
-	if active := a.art.original; active.source == source {
-		if cover := liquidCachedFrost(active.cover); cover != nil {
-			return cover
-		}
-	}
-	// Only the matching cached Now Playing companion. A miss never loads
-	// anything, touches the full cover, or falls back to the last track.
-	return liquidCachedFrost(a.art.art[regularCoverRequest(source, 640)+"#backdrop"])
-}
-
-func (a *app) liquidGlassShell(c *ui.Context, e ui.Element, p palette, covered bool) {
-	prefs := c.Preferences()
-	if covered || c.WindowHidden() || a.settings.GlassIntensity <= 0 || prefs.HighContrast || prefs.ReduceTransparency {
-		e.Background(p.bg)
-		return
-	}
-	e.Material(liquidShellField{bg: p.bg, sidebar: p.sidebar, accent: p.accent, cover: a.liquidShellCover()})
 }
 
 func (a *app) folderGlassBed(el ui.Element, front *artwork, edge ui.Color) {

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"image"
 	"image/color"
 	"math"
@@ -9,9 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"vinyl/internal/l10n"
-	"vinyl/internal/spotify"
 )
 
 func TestLiquidGlassBoundsOpticalWork(t *testing.T) {
@@ -130,100 +126,6 @@ func liquidRasterLuma(c color.RGBA) float64 {
 		return math.Pow((v+.055)/1.055, 2.4)
 	}
 	return .2126*ch(c.R) + .7152*ch(c.G) + .0722*ch(c.B)
-}
-
-func TestLiquidGlassUsesOnlyTheActiveCachedShellCover(t *testing.T) {
-	for _, lang := range []string{"en", "ar"} {
-		t.Run(lang, func(t *testing.T) {
-			testLanguage(t, lang)
-			a := newTestApp()
-			a.settings = defaultSettings()
-			a.settings.AppTheme, a.settings.Language = liquidGlassThemeID, lang
-			a.route.page = pageSettings
-			a.settingsSection = settingsAudio
-			tr := spotify.Track{ID: "liquid-shared-fixture", Name: "Album light", Duration: 180000,
-				Album: spotify.Album{PicURL: "liquid-fixture:cover"}}
-			a.pl.Cue([]spotify.Track{tr})
-			warm, dark := liquidFrostFixture(true), liquidFrostFixture(false)
-			front := &artwork{bmp: folderStackSyntheticBitmap(0), tint: ui.Hex("#9A8B70"), backdrop: warm, used: a.art.now()}
-			for _, size := range []int{48, 64, 96, 120, 128, 192, 256, 320, 400, 480, 600, 640} {
-				a.art.art[regularCoverRequest(tr.Album.PicURL, size)] = front
-			}
-			exact := regularCoverRequest(tr.Album.PicURL, 640) + "#backdrop"
-			stale := &artwork{bmp: front.bmp, backdrop: dark}
-			a.art.original = activeOriginalArt{source: "liquid-fixture:old-cover", cover: stale, finished: true}
-			if got := a.liquidShellCover(); got != nil {
-				t.Fatal("shell took a stale or bare cover instead of the exact small companion")
-			}
-			a.art.art[exact] = front
-			if got := a.liquidShellCover(); got != warm {
-				t.Fatal("shell did not reuse the existing exact cached bitmap")
-			}
-			a.art.original = activeOriginalArt{source: tr.Album.PicURL, cover: stale, finished: true}
-			if got := a.liquidShellCover(); got != dark {
-				t.Fatal("shell did not use an already-ready active master companion")
-			}
-			a.art.original.source = "liquid-fixture:old-cover"
-
-			const width, height = 1060, 710
-			builds := 0
-			v := ui.NewTesterWith(func(c *ui.Context) {
-				builds++
-				a.view(c)
-			}, width, height, ui.TesterOptions{
-				Dark: true, Preferences: ui.Preferences{ReduceMotion: true}, Now: time.Unix(1_700_000_000, 0),
-			})
-			if lang == "ar" {
-				v.SetDirection(ui.RightToLeft)
-				v.SetTitleBar(ui.TitleBar{Left: 130})
-			} else {
-				v.SetTitleBar(ui.TitleBar{Right: 130})
-			}
-			v.Frame()
-			v.Advance(300 * time.Millisecond)
-			screen := bytes.Clone(v.Image().Pix)
-			saveTestFrame(t, v, "liquid-frost-shell-"+lang+"-light.png")
-			front.backdrop = dark
-			v.Frame()
-			if bytes.Equal(screen, v.Image().Pix) || a.liquidShellCover() != dark {
-				t.Fatal("actual shell did not transmit cached cover light")
-			}
-			saveTestFrame(t, v, "liquid-frost-shell-"+lang+"-dark.png")
-			variant := a.pal.text
-			for _, pt := range [...]image.Point{{X: width / 2, Y: 15}, {X: width / 2, Y: height - 15}} {
-				body := v.Image().RGBAAt(pt.X, pt.Y)
-				if ratio := (liquidRasterLuma(color.RGBA{R: variant.R, G: variant.G, B: variant.B, A: 255}) + .05) /
-					(liquidRasterLuma(body) + .05); ratio < 7 {
-					t.Fatalf("app chrome does not preserve white label contrast at %+v: %.2f", pt, ratio)
-				}
-			}
-			before := builds
-			v.Advance(2 * time.Second)
-			if builds != before || v.FramePending() || len(a.art.busy) != 0 {
-				t.Fatalf("resting frost did extra work: builds %d, requests %d", builds-before, len(a.art.busy))
-			}
-			for _, prefs := range []ui.Preferences{
-				{ReduceMotion: true, HighContrast: true},
-				{ReduceMotion: true, ReduceTransparency: true},
-			} {
-				v.SetPreferences(prefs)
-				v.Frame()
-				v.Advance(100 * time.Millisecond)
-				static := bytes.Clone(v.Image().Pix)
-				front.backdrop = warm
-				v.Frame()
-				if !bytes.Equal(static, v.Image().Pix) {
-					t.Fatalf("accessibility mode sampled the cover: %+v", prefs)
-				}
-				front.backdrop = dark
-			}
-			v.Key(quickActionsMods, ui.KeyK)
-			v.Frame()
-			if !a.quickActions.open || !v.Focused(l10n.T("Find an action")) {
-				t.Fatal("glass stole normal keyboard focus")
-			}
-		})
-	}
 }
 
 func TestFolderFrostUsesCachedFrontWithoutTouchingTheStack(t *testing.T) {

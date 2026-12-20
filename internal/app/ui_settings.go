@@ -112,6 +112,8 @@ func (a *app) settingsPage(c *ui.Context) {
 					} else if matrix {
 						b.Radius(0).MinHeight(35).FocusRing(true).BorderWidth(0, 0, 1, 0).BorderColor(a.matrixRule(c)).
 							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
+					} else if p.liquidGlassSelected() {
+						b.Role(ui.RoleTab).AccessSelected(a.settingsSection == section).FocusRing(true)
 					}
 					bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
 					if a.settingsSection == section {
@@ -141,8 +143,10 @@ func (a *app) settingsPage(c *ui.Context) {
 					} else if pixel {
 						a.pixelNavPlate(c, b, bg, a.settingsSection == section)
 					} else if p.liquidGlassSelected() {
-						// Switch selected fill and ink together for readable glass tabs.
-						a.glassHighlight(b, bg)
+						if a.settingsSection == section {
+							ink = p.text
+						}
+						a.frostedAppChoice(b, p, bg, a.settingsSection == section)
 					} else {
 						a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
 					}
@@ -275,7 +279,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				if matrix {
 					a.matrixSettingsGroup(c, sheet)
 				} else if p.liquidGlassSelected() {
-					a.liquidSurface(sheet, groupBg, groupRadius, liquidTile)
+					a.frostedAppPane(sheet, groupBg, groupRadius, frostedAppPanel)
 				} else if material {
 					a.materialSettingsSheet(c, sheet)
 				} else if carbon {
