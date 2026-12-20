@@ -195,6 +195,22 @@ func drawPixelSeek(p *ui.Painter, r ui.Rect, frac float32, track, fill ui.Color,
 	}
 }
 
+const pixelStandardPanelInset = 14
+
+func pixelStandardCoverSize(side, height float32) float32 {
+	// Leave room for a wrapped title and the actual controls even on the
+	// shortest desktop. A tall window does not turn the art into a poster.
+	return max(48, min(side-2*pixelStandardPanelInset-2, height*.35, height-440, 360))
+}
+
+func pixelStandardVolumeWidth(side float32, connect bool) float32 {
+	controls := float32(38) // mute target plus its gap
+	if connect {
+		controls += 38 // device target plus its gap
+	}
+	return min(230, max(70, side-2*pixelStandardPanelInset-2-controls))
+}
+
 func (a *app) pixelStandardPlayer() bool {
 	if !a.pixelThemeActive() {
 		return false

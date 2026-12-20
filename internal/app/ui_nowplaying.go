@@ -450,30 +450,47 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		}
 		// The cover leaves room below it for the song's details and controls.
 		coverSize := max(48, min(side, h-404))
+		metadataTop, metadataBottom := float32(36), float32(18)
+		transportTop, transportBottom := float32(14), float32(18)
+		if pixel {
+			coverSize = pixelStandardCoverSize(side, h)
+			metadataTop, metadataBottom = 14, 11
+			transportTop, transportBottom = 9, 10
+		}
 		ui.Row(c).Grow(1).Padding(0, inset, 44, inset).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			controls := ui.Column(c).Width(side).Justify(ui.Center).Gap(0)
 			if pixel {
-				a.pixelFrame(c, controls, a.pal.sidebar, true).Padding(0, 9)
+				// The listening hardware is one compact faceplate, not a fill
+				// stretched to the height of the lyrics reader beside it.
+				controls.Justify(ui.Start).PaddingTop(min(42, max(10, h*.035)))
 			}
 			if immersive {
 				controls.Justify(ui.End).Padding(0, 4, 18, 4)
 			}
-			controls.Children(func() {
+			drawControls := func() {
 				coverTop = ui.Box(c.Key("cover-top")).Height(0).LayoutBounds().Y
 				if pl.ShowsVideo() && a.mvPage() != nil {
 					a.npVideo(c, side, coverSize)
 				} else if !immersive {
-					a.npCover(c, tr, art, coverSize)
+					if pixel {
+						a.npCoverTreatment(c, tr, art, coverSize, true)
+					} else {
+						a.npCover(c, tr, art, coverSize)
+					}
 				}
 
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(36, 0, 18, 0).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(metadataTop, 0, metadataBottom, 0).Children(func() {
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 						if r := pl.Radio(); r != "" {
 							a.radioChip(c, r)
 						}
 						albumID := tr.Album.ID
 						titleText := func() {
+							if pixel {
+								metadataText(c, tr.Name).FontSize(22).FontWeight(700).MaxLines(2)
+								return
+							}
 							ui.Text(c, tr.Name).FontSize(22).FontWeight(700).LetterSpacing(-0.3).SingleLine()
 						}
 						if a.npPane == paneLyrics && albumID != "" {
@@ -498,7 +515,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						a.mvButton(c)
 					}
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
-					a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint).Margin(0, -8, 0, 0)
+					more := a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint)
+					if !pixel {
+						more.Margin(0, -8, 0, 0)
+					}
 				})
 				progress := a.trackAccent(tr, accent).Mix(white, 0.28)
 				ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
@@ -513,7 +533,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					}
 					ui.Text(c, status).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
-				ui.Box(c).Margin(14, 0, 18, 0).Children(func() {
+				ui.Box(c).Margin(transportTop, 0, transportBottom, 0).Children(func() {
 					a.transportRow(c, white, white.Alpha(0.45), a.pal.accent, 28, false, pixel)
 				})
 				ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -521,11 +541,23 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					if a.connect != nil {
 						sliderW = min(180, max(100, side-88))
 					}
+					if pixel {
+						sliderW = pixelStandardVolumeWidth(side, a.connect != nil)
+					}
 					a.volumeSlider(c, white.Alpha(0.7), white.Alpha(0.18), sliderW)
 					if a.connect != nil {
 						a.nowPlayingConnectButton(c, tint)
 					}
 				})
+			}
+			controls.Children(func() {
+				if pixel {
+					card := ui.Column(c.Key("pixel-standard-faceplate")).FillWidth().Shrink(0).
+						Padding(pixelStandardPanelInset).Role(ui.RoleGroup).Label(l10n.T("Now Playing"))
+					a.pixelFrame(c, card, a.pal.sidebar, true).Children(drawControls)
+				} else {
+					drawControls()
+				}
 			})
 
 			pane := ui.Column(c.Key("pane")).Grow(1).Basis(0).MinWidth(0)

@@ -90,6 +90,12 @@ const swipeRest = 140 * time.Millisecond
 // npCover shows the cover of tr, size across, which the pointer tilts,
 // drags and flings.
 func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float32) {
+	a.npCoverTreatment(c, tr, art, size, false)
+}
+
+// The Pixel standard faceplate frames its complete flat artwork, without
+// changing the shared cover gestures or explicit record/deck treatments.
+func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, size float32, containFlat bool) {
 	cs, pl := &a.npCoverState, a.pl
 	far := size * 1.5 // where a cover flies off to
 	fling := func(dir int) {
@@ -221,7 +227,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 
 		ry = wrap.AnimateTo("ry", tx*7+swing, tilt)
 		rx = wrap.AnimateTo("rx", -ty*7, tilt)
-		if flat {
+		if flat && !containFlat {
 			shine = wrap.AnimateTo("shine", b2f(pointerOver), ui.Animation{Duration: 300 * time.Millisecond})
 			gx = wrap.AnimateTo("gx", px, tilt)
 			gy = wrap.AnimateTo("gy", py, tilt)
@@ -239,14 +245,16 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		// The cover breathes: smaller while paused, a little nearer under
 		// the pointer.
 		scale := float32(1)
-		if !pl.Playing() {
+		if !pl.Playing() && !(containFlat && flat) {
 			scale = 0.88
 		}
 		if over && !c.Preferences().ReduceMotion {
 			scale *= 1.02
 		}
 		box := ui.Box(c).Fill()
-		if flat {
+		if flat && containFlat {
+			box.Radius(8).Shadow(0, 8, 18, -6, ui.RGBA(0, 0, 0, 0.4))
+		} else if flat {
 			box.Radius(16).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
 		} else if style == "vinyl" || style == "disc" {
 			box.Radius(size/2).Shadow(0, 8, 24, -5, ui.RGBA(0, 0, 0, 0.31))
@@ -265,6 +273,11 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 				nowPlayingPrism(c, art, size, in)
 			} else if style == sleeveMode {
 				nowPlayingSleeve(c, art, size, in, tr.Album.Name)
+			} else if flat && containFlat {
+				if bmp := bitmap(art); bmp != nil && in > 0 {
+					ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+						Fit(ui.Contain).Radius(8).Opacity(in).PassThrough().AccessHidden(true)
+				}
 			} else {
 				a.styledCover(c, style, bitmap(art), size, in, true)
 			}
