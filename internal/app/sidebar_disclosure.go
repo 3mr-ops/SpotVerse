@@ -42,9 +42,10 @@ func (a *app) sidebarDisclosure(c *ui.Context) ui.Element {
 }
 
 // Only the focused rail or its entry controls claim Space. Keep the existing
-// play/pause shortcut everywhere else, including the wide Material toolbar.
-func (a *app) sidebarOwnsSpace(c *ui.Context, materialShell bool) bool {
-	return c.Focused(a.librarySearchBox) || c.FocusWithin(a.sidebarRecentFocus) || !materialShell && (c.Focused(a.sidebarToggleBox) || c.FocusWithin(a.sidebarRailBox))
+// play/pause shortcut everywhere else, including the Material title row.
+func (a *app) sidebarOwnsSpace(c *ui.Context) bool {
+	return c.Focused(a.librarySearchBox) || c.FocusWithin(a.sidebarRecentFocus) ||
+		c.Focused(a.sidebarToggleBox) || c.FocusWithin(a.sidebarRailBox)
 }
 
 func (a *app) sidebarHasLibrary() bool {

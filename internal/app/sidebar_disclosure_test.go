@@ -117,9 +117,9 @@ func TestSidebarRailLeavesWideMaterialCommandsAlone(t *testing.T) {
 			folders++
 		case "Settings":
 			settings++
-		case "Your Library":
+		case "Search your library":
 			library++
-		case "Expand sidebar", "Collapse sidebar", "Search your library":
+		case "Expand sidebar", "Collapse sidebar":
 			t.Fatalf("duplicate rail command in wide Material: %+v", n)
 		}
 	}
@@ -129,9 +129,12 @@ func TestSidebarRailLeavesWideMaterialCommandsAlone(t *testing.T) {
 	if !a.materialShell() || !a.settings.SidebarCollapsed {
 		t.Fatal("Material changed an existing rail preference")
 	}
-	click(t, tt, "Your Library")
-	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Moon Deck"); !ok {
-		t.Fatal("Material drawer lost the existing library")
+		t.Fatal("Material desktop rail lost the existing library")
+	}
+	click(t, tt, "Search your library")
+	tt.Frame()
+	if !a.librarySearchOpen || !tt.Focused("Search your library") {
+		t.Fatal("the persistent library filter could not take keyboard focus")
 	}
 }

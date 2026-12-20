@@ -26,9 +26,7 @@ type folderMemberBrowser struct {
 
 func (a *app) folderMemberColumns(c *ui.Context, total int) (int, float32) {
 	w, _ := c.Size()
-	if !a.materialShell() {
-		w -= a.sidebarSize()
-	}
+	w -= a.sidebarSize()
 	w = max(1, w-2*pagePad)
 	cols := max(1, min(total, 4, int((w+folderMemberGap)/(folderMemberMin+folderMemberGap))))
 	return cols, min(w, float32(cols*folderMemberMax+(cols-1)*folderMemberGap))

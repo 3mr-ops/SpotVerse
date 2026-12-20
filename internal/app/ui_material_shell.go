@@ -2,19 +2,22 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
+
 	"vinyl/internal/l10n"
 )
 
 const materialShellMinWidth = 1150
-const materialNavigationHeight = 56
 
 func (a *app) materialShell() bool {
-	if a.sidebarViewport < materialShellMinWidth {
-		return false
-	}
-	return a.materialTheme()
+	return a.sidebarViewport >= materialShellMinWidth && a.materialTheme()
 }
 
+func materialRailWidth(w float32) float32 {
+	return min(236, max(202, w*.19))
+}
+
+// The wide shell keeps navigation in the leading rail. Only the single
+// window/search/account row shares space with the native caption controls.
 func (a *app) materialCommandBar(c *ui.Context) {
 	p := a.pal
 	top, _ := a.insets(c)
@@ -23,14 +26,11 @@ func (a *app) materialCommandBar(c *ui.Context) {
 	if c.Direction() == ui.RightToLeft {
 		start, end = end, start
 	}
-	// The native caption keeps its space and the blank top band still
-	// drags the window. Only Material has these stacked tonal shelves.
 	chrome := ui.Column(c.Key("material-command-bar")).Absolute().Top(0).Left(0).Right(0).
 		Height(top).DragWindow()
 	a.materialContainer(c, chrome, a.materialTone(materialRail), 0).Children(func() {
-		row := ui.Row(c).Absolute().Top(0).Bottom(materialNavigationHeight).Start(start + 16).End(end + 16).
-			AlignItems(ui.Center).Gap(8).DragWindow()
-		row.Children(func() {
+		ui.Row(c).Absolute().Top(0).Bottom(0).Start(start + 16).End(end + 16).
+			AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
 			backIcon, forwardIcon := navChevrons(c)
 			if len(a.history) > 0 && iconButton(c.Key("back"), backIcon, 17, p.muted, l10n.T("Back")).FocusRing(true).Clicked() {
 				a.back()
@@ -58,66 +58,26 @@ func (a *app) materialCommandBar(c *ui.Context) {
 				a.openSettings()
 			}
 		})
-		ui.Row(c.Key("material-navigation")).Absolute().Bottom(0).Start(0).End(0).
-			Height(materialNavigationHeight).PaddingX(16).Gap(9).AlignItems(ui.Center).Children(func() {
-			group := ui.Row(c.Key("material-destinations")).Height(44).Grow(1).MinWidth(0).
-				Gap(4).Padding(3, 5).AlignItems(ui.Center).Role(ui.RoleNavigation)
-			a.materialContainer(c, group, a.materialTone(materialContainerLow), 22).Children(func() {
-				a.browseDestinations(c)
-			})
-			a.materialLibrary(c)
-		})
 	})
-	if c.Preferences().HighContrast {
-		ui.Divider(c).Absolute().Top(top - 1).Start(0).End(0).Background(p.text)
-	}
 }
 
-func (a *app) materialLibrary(c *ui.Context) {
-	p := a.pal
-	label := l10n.T("Your Library")
-	// Match the wide navigation buttons' vertical hit bounds.
-	trigger := ui.ButtonBase(c.Key("material-library")).Height(38).PaddingX(14).Gap(7).
-		AlignItems(ui.Center).Radius(19).Label(label).Expanded(a.materialLibraryOpen)
-	fill, ink := a.materialTone(materialControl), p.text
-	if a.materialLibraryOpen {
-		fill, ink = p.identity.selected, p.identity.onSelected
-	} else if trigger.Hovered() || trigger.FocusVisible() {
-		fill = fill.Mix(ink, .09)
-	}
-	trigger.Background(fill).FocusRing(true)
-	if c.Preferences().HighContrast {
-		trigger.Border(1, ink)
-	}
-	trigger.Children(func() {
-		identityIcon(c, iconQueue).Size(17, 17).TextColor(ink)
-		ui.Text(c, label).SingleLine().FontSize(12).FontWeight(680).TextColor(ink)
-	})
-	if trigger.Clicked() {
-		a.accountOpen = false
-		a.materialLibraryOpen = !a.materialLibraryOpen
-	}
-	trigger.PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
-	ui.PopoverBase(c.Key("material-library-drawer"), trigger, &a.materialLibraryOpen, func(panel ui.Element) {
-		_, height := c.Size()
-		panel.AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(7, 0, 0, 0).
-			Width(362).Height(max(130, min(520, height-220))).Padding(12).Gap(8).Label(label)
-		if !c.Preferences().HighContrast {
-			panel.Shadow(0, 10, 28, -5, p.bg.Alpha(.48))
-		}
-		a.materialContainer(c, panel, a.materialTone(materialContainerHigh), 28)
-		ui.Row(c.Key("material-library-title")).MinHeight(26).AlignItems(ui.Center).Gap(8).PaddingX(5).Children(func() {
-			identityIcon(c, iconQueue).Size(18, 18).TextColor(p.accent).Shrink(0)
-			ui.Text(c, label).FontSize(19).FontWeight(720).TextColor(p.text).Role(ui.RoleHeading).Level(2)
-		})
-		if len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0 {
-			tools := ui.Column(c.Key("material-library-tools")).FillWidth().Padding(2, 4)
-			a.materialContainer(c, tools, a.materialTone(materialContainerLow), 16).Children(func() {
-				a.sidebarLibraryControls(c)
+// Real route and library controls remain mounted while the center changes
+// route. A narrow window falls back to the existing collapsible sidebar.
+func (a *app) materialDesktopRail(c *ui.Context) {
+	top, bottom := a.insets(c)
+	ui.Box(c.Key("material-desktop-rail")).Width(a.sidebarSize()).Shrink(0).Children(func() {
+		panel := ui.Column(c.Key("material-rail-surface")).Absolute().Top(top+6).Bottom(bottom+4).
+			Start(8).End(2).Padding(8, 8, 8, 8).Clip().Bind(&a.sidebarRailBox).PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
+		a.materialContainer(c, panel, a.materialTone(materialRail), 19).Children(func() {
+			ui.Scroll(c.Key("nav")).Grow(1).MinHeight(0).TrackScroll(&a.navScroll).Gap(4).Children(func() {
+				ui.Column(c.Key("material-rail-navigation")).FillWidth().Gap(2).Role(ui.RoleNavigation).Children(func() {
+					a.browseDestinations(c)
+				})
+				if a.sidebarHasLibrary() {
+					a.sidebarLibraryControls(c)
+				}
+				a.libraryGroups(c)
 			})
-		}
-		ui.Scroll(c.Key("material-library-scroll")).Grow(1).MinHeight(0).TrackScroll(&a.navScroll).Gap(4).Children(func() {
-			a.libraryGroups(c)
 		})
 	})
 }

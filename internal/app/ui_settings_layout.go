@@ -13,13 +13,8 @@ func (a *app) settingsContentWidth(c *ui.Context) float32 {
 	if a.matrixSettingsStack(c) || a.carbonSettingsStack(c) {
 		return w - a.sidebarSize() - 2*pagePad
 	}
-	if a.materialTheme() {
-		if a.materialShell() {
-			return w - 154 - 16 - 2*pagePad
-		}
-		if a.materialSettingsStack(c) {
-			return w - a.sidebarSize() - 2*pagePad
-		}
+	if a.materialSettingsStack(c) {
+		return w - a.sidebarSize() - 2*pagePad
 	}
 	return w - a.sidebarSize() - 154 - 16 - 2*pagePad
 }

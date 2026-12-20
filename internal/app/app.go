@@ -273,7 +273,6 @@ type app struct {
 	taskbarPausedAt       time.Time
 	taskbarTab            int
 	taskbarSettingsGroup  string
-	materialLibraryOpen   bool
 	materialLibraryLead   materialLibraryLeadState
 	sidebarViewport       float32
 	sidebarWidthRendered  float32

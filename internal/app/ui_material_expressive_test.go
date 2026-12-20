@@ -81,6 +81,7 @@ func TestMaterialExpressiveApp(t *testing.T) {
 			v.SetTitleBar(ui.TitleBar{Height: 40, Right: 142})
 			if rtl {
 				v.SetDirection(ui.RightToLeft)
+				v.SetTitleBar(ui.TitleBar{Height: 40, Left: 142})
 			}
 			stable := func() { v.Frame(); v.Advance(time.Second); v.Frame() }
 			must := func(role ui.Role, name string) ui.AccessInfo {
@@ -125,13 +126,9 @@ func TestMaterialExpressiveApp(t *testing.T) {
 			if n := framesAt(a, v, 30*time.Second); n != 0 {
 				t.Fatalf("the paused Material page requested %d/60 extra frames", n)
 			}
-			click(t, v, l10n.T("Your Library"))
-			if !a.materialLibraryOpen {
-				t.Fatal("the wide library is unreachable")
-			}
+			clickMaterialRailButton(t, v, lead, w, a.sidebarSize(), rtl)
 			saveTestFrame(t, v, "material-expressive-library-"+lang+".png")
-			click(t, v, lead)
-			if a.route.page != pagePlaylist || a.route.playlist != id || a.materialLibraryOpen {
+			if a.route.page != pagePlaylist || a.route.playlist != id {
 				t.Fatal("opening the library collection changed its route")
 			}
 			click(t, v, l10n.T("Settings"))

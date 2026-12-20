@@ -46,9 +46,7 @@ func (a *app) homeFolderShelf(c *ui.Context, folders []playlistFolder) {
 	}
 	const gap float32 = 12
 	w, _ := c.Size()
-	if !a.materialShell() {
-		w -= a.sidebarSize()
-	}
+	w -= a.sidebarSize()
 	w = max(0, w-2*pagePad)
 	slots := min(4, max(1, int((w+gap)/178)))
 	pages := (len(folders) + slots - 1) / slots

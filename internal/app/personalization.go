@@ -12,6 +12,9 @@ import (
 )
 
 func (a *app) sidebarSize() float32 {
+	if a.materialShell() {
+		return materialRailWidth(a.sidebarViewport)
+	}
 	if a.sidebarWidthRendered > 0 {
 		return a.sidebarWidthRendered
 	}
@@ -83,7 +86,7 @@ func (a *app) sidebarResizer(c *ui.Context) {
 }
 
 func (a *app) sidebarMenu(m *ui.Menu) {
-	// The wide Material app has a library drawer, not a resizable sidebar.
+	// Wide Material has a fixed desktop rail; retain the compact sidebar preference.
 	if !a.materialShell() {
 		label := l10n.T("Collapse sidebar")
 		if a.settings.SidebarCollapsed {

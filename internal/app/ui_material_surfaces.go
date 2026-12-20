@@ -47,7 +47,7 @@ func (a *app) materialContainer(c *ui.Context, e ui.Element, fill ui.Color, radi
 
 func (a *app) materialDestination(c *ui.Context, b ui.Element, selected, wide bool) {
 	if wide {
-		b.Height(38).PaddingX(8).Gap(5)
+		b.Height(32).PaddingX(12).Radius(16)
 	} else if a.settings.SidebarCollapsed {
 		b.Height(37).Radius(18)
 	} else {
@@ -56,7 +56,7 @@ func (a *app) materialDestination(c *ui.Context, b ui.Element, selected, wide bo
 	if selected {
 		b.Current(ui.CurrentPage)
 	}
-	// A pressed tab squares slightly without shifting anything around it.
+	// A pressed destination squares slightly without shifting anything around it.
 	if b.Pressed() && !c.Preferences().ReduceMotion {
 		b.Radius(12)
 	}

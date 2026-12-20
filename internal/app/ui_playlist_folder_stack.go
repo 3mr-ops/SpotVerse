@@ -18,9 +18,7 @@ const folderGalleryMaximum = 236
 // as generic library cards. Leave the last short row at the leading edge.
 func (a *app) playlistFolderGallery(c *ui.Context, folders []playlistFolder, known map[string]*spotify.Playlist) {
 	w, _ := c.Size()
-	if !a.materialShell() {
-		w -= a.sidebarSize()
-	}
+	w -= a.sidebarSize()
 	w = max(0, w-2*pagePad)
 	columns := max(1, min(len(folders), 4, int((w+folderGalleryGap)/(folderGalleryMinimum+folderGalleryGap))))
 	galleryWidth := min(w, float32(columns*folderGalleryMaximum+(columns-1)*folderGalleryGap))

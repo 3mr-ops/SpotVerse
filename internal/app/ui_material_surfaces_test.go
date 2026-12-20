@@ -62,18 +62,14 @@ func TestMaterialSurfacesRoutes(t *testing.T) {
 				t.Fatal("the grouped home controls are not exposed as a section")
 			}
 			saveTestFrame(t, tt, "material-surfaces-home-"+tc.lang+".png")
-			click(t, tt, libraryName)
+			if a.materialShell() {
+				clickMaterialRailButton(t, tt, libraryName, tc.width, a.sidebarSize(), rtl)
+				saveTestFrame(t, tt, "material-surfaces-library-"+tc.lang+".png")
+			} else {
+				click(t, tt, libraryName)
+			}
 			if a.route.page != pagePlaylist || a.route.playlist != id {
 				t.Fatal("collection shortcut changed its action")
-			}
-			if !rtl {
-				click(t, tt, l10n.T("Your Library"))
-				if !a.materialLibraryOpen {
-					t.Fatal("wide drawer did not open")
-				}
-				saveTestFrame(t, tt, "material-surfaces-library-"+tc.lang+".png")
-				tt.Key(0, ui.KeyEscape)
-				tt.Frame()
 			}
 			tt.Key(quickActionsMods, ui.KeyK)
 			tt.Frame()

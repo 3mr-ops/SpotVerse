@@ -90,10 +90,7 @@ func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolde
 	width, height := c.Size()
 	top, bottom := a.insets(c)
 	if face.W <= 0 {
-		contentW := width - 2*pagePad
-		if !a.materialShell() {
-			contentW -= a.sidebarSize()
-		}
+		contentW := width - a.sidebarSize() - 2*pagePad
 		// Bounds become available on the next layout; this doesn't schedule
 		// requests at speculative positions or for a sufficiently sharp tile.
 		if contentW >= 84 && height > top+bottom+36 {
