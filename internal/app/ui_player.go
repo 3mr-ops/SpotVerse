@@ -409,10 +409,14 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 }
 
 func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool) {
+	a.transportRowWithMaterialGaps(c, color, dim, on, size, materialDock, pixelDock, 5, 5)
+}
+
+func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool, outerGap, coreGap float32) {
 	pl := a.pl
 	spacing := size * .5
 	if materialDock {
-		spacing = 5
+		spacing = outerGap
 	} else if pixelDock {
 		spacing = 4
 	}
@@ -446,7 +450,7 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 			}
 		}
 		if materialDock {
-			a.materialPageTransportCore(c)
+			a.materialPageTransportCore(c, coreGap)
 		} else if pixelDock {
 			a.pixelTransportCore(c, size)
 		} else {
@@ -604,7 +608,7 @@ func (a *app) playerBar(c *ui.Context) {
 	if materialDock && usable >= minTransport+2*rightWidth {
 		// Equal wings, independently of long titles or optional utilities.
 		prefWing := max(rightWidth, min(225, (usable-minTransport)/2))
-		transportWidth = min(390, max(minTransport, usable-2*prefWing))
+		transportWidth = min(materialMainDockTransportLimit(available), max(minTransport, usable-2*prefWing))
 		titleRoom = (usable - transportWidth) / 2
 		centeredDock = true
 	}
@@ -677,29 +681,43 @@ func (a *app) playerBar(c *ui.Context) {
 		const seekOverlap = 4
 		seekTop := float32(-seekOverlap)
 		transport := ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch)
-		if pixelDock && compact {
-			// Compact Pixel keys have visible edges. Drop the rail overlap,
-			// and offset the extra height so the keys stay centered in place.
+		if materialDock {
+			seekTop = 2
+		} else if pixelDock && compact {
 			seekTop = 0
-			transport.MarginTop(seekOverlap)
+		}
+		if seekTop >= 0 {
+			// Framed keys need separation from their rail. Offset the added
+			// height so the real transport targets stay centered in place.
+			transport.MarginTop(seekOverlap + seekTop)
 		}
 		transport.Children(func() {
-			a.transportRow(c, p.text, p.muted, p.accent, 18, materialDock, pixelDock)
 			labelInk, rail := p.faint, p.press
+			counterWidth := float32(34)
 			if materialDock {
+				outerGap, coreGap := materialMainDockTransportGaps(transportWidth)
+				a.transportRowWithMaterialGaps(c, p.text, p.muted, p.accent, 18, true, false, outerGap, coreGap)
 				labelInk, rail = p.muted, a.materialTone(materialControl).Mix(p.text, .22)
-			} else if pixelDock {
+				if pl.Duration() >= 100*time.Minute {
+					// Keep long minutes:seconds readouts whole without shifting
+					// the rail's horizontal center, including in Arabic.
+					counterWidth = 46
+				}
+			} else {
+				a.transportRow(c, p.text, p.muted, p.accent, 18, false, pixelDock)
+			}
+			if pixelDock {
 				labelInk, rail = p.muted, p.hairline
 			}
 			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).MarginTop(seekTop).Children(func() {
-				elapsed := ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34).TextAlign(ui.End)
+				elapsed := ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(counterWidth).TextAlign(ui.End)
 				if pixelDock {
 					pixelCounter(c, elapsed)
 				}
 				accent := a.trackAccent(tr, p.accent)
 				wave := materialDock && tr != nil && !c.Preferences().HighContrast
 				a.drawSeek(c.Key("bar-scrub"), &a.barScrub, rail, accent.Mix(p.text, 0.30), 14, accent, wave, pixelDock).Grow(1)
-				total := ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34)
+				total := ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(counterWidth)
 				if pixelDock {
 					pixelCounter(c, total)
 				}

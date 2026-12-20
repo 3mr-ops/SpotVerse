@@ -8,6 +8,18 @@ import (
 
 const materialDockToggleWidth = 36
 
+// This is an upper bound only. The footer still reserves equal safe wings
+// for metadata and every visible utility before allocating the actual rail.
+func materialMainDockTransportLimit(windowWidth float32) float32 {
+	wide := min(1, max(0, (windowWidth-1060)/540))
+	return 390 + 330*wide
+}
+
+func materialMainDockTransportGaps(centerWidth float32) (outer, core float32) {
+	room := min(1, max(0, (centerWidth-300)/420))
+	return 5 + 13*room, 5 + 7*room
+}
+
 func (a *app) materialPageDock(c *ui.Context, edge ui.Element) {
 	edge.Background(a.pal.bg).Children(func() {
 		panel := ui.Box(c.Key("material-page-dock")).Absolute().Start(7).End(7).Top(3).Bottom(5).PassThrough()
@@ -45,10 +57,10 @@ func (a *app) materialDockToggle(c *ui.Context, icon *ui.SVG, label string, acti
 
 // Five independent targets sit around a dedicated center play control.
 // The transport retains its physical ordering when the shell mirrors.
-func (a *app) materialPageTransportCore(c *ui.Context) {
+func (a *app) materialPageTransportCore(c *ui.Context, gap float32) {
 	p, pl := a.pal, a.pl
 	low := a.materialTone(materialContainerHigh)
-	ui.Row(c.Key("material-transport-core")).Direction(ui.LeftToRight).Gap(5).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("material-transport-core")).Direction(ui.LeftToRight).Gap(gap).AlignItems(ui.Center).Children(func() {
 		previous := materialDockButton(c.Key("prev"), l10n.T("Previous"), low, p.text, 33, 33, 16)
 		previous.Children(func() { identityIcon(c, iconPrev).Size(16, 16) })
 		if previous.Clicked() {
