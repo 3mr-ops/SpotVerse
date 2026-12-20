@@ -38,6 +38,7 @@ type appColorTheme struct {
 }
 
 var appThemes = []appColorTheme{
+	liquidGlassTheme,
 	{"signal", "Signal", true, "#171221", "#251932", "#FAF3FF", "#F8D271", "#21172A"},
 	{"studio-paper", "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
 	{"midnight", "Midnight", true, "#080B11", "#101622", "#EDF4FF", "#76E2CC", "#062622"},
@@ -70,6 +71,8 @@ func (s *appColorTheme) colors() palette {
 	p.muted, p.faint = p.text.Alpha(0.70), p.text.Alpha(0.46)
 	p.hairline, p.hover, p.press = p.text.Alpha(0.11), p.text.Alpha(0.08), p.text.Alpha(0.15)
 	switch s.id {
+	case liquidGlassThemeID:
+		p.identity = &liquidGlassIdentity
 	case "material-light":
 		p.identity = &lightMaterialIdentity
 	case "material-dark":
