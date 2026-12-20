@@ -96,7 +96,7 @@ func (a *app) toggleLike(tr *spotify.Track) {
 			}
 			l.took = time.Now()
 			// The liked songs' playlist changed: load it anew when shown.
-			delete(a.playlists, spotify.LikedURI)
+			a.deleteCachedPlaylist(spotify.LikedURI)
 			if a.route.page == pagePlaylist && a.route.playlist == spotify.LikedURI {
 				a.loadPlaylist(spotify.LikedURI, false)
 			}

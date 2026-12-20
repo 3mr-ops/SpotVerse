@@ -376,7 +376,7 @@ func (a *app) signedIn(prof *spotify.Profile) {
 	a.artists = map[string]*spotify.ArtistPage{}
 	a.arErr = map[string]string{}
 	// Who listens changed: load the lists again.
-	a.playlists = map[string]*spotify.Playlist{}
+	a.resetCachedPlaylists()
 	a.plErr = map[string]string{}
 	if prof == nil {
 		a.signin.cookies = ""

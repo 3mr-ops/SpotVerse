@@ -16,6 +16,7 @@ var folderIcon = strokeIcon("<path d='M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7
 type playlistFolderView struct {
 	account, path                 string
 	store                         playlistFolderStore
+	index                         folderPlaylistIndex
 	loadFailed, loaded            bool
 	current, pickerPage           int
 	pinToggle                     ui.Handle
@@ -110,26 +111,6 @@ func (a *app) selectPlaylistFolder(id int) {
 	v.editing, v.removing, v.picker = false, false, false
 	a.pageScroll = ui.ScrollState{}
 	a.redraw()
-}
-
-func (a *app) knownFolderPlaylists() map[string]*spotify.Playlist {
-	known := make(map[string]*spotify.Playlist)
-	add := func(pl *spotify.Playlist) {
-		if pl != nil && validFolderPlaylist(pl.ID) {
-			known[pl.ID] = pl
-		}
-	}
-	for i := range a.mine {
-		add(&a.mine[i])
-	}
-	for i := range a.saved {
-		add(&a.saved[i])
-	}
-	// Prefer the loaded playlist page when it has more usable metadata.
-	for _, pl := range a.playlists {
-		add(pl)
-	}
-	return known
 }
 
 func (a *app) playlistFoldersPage(c *ui.Context) {

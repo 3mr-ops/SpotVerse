@@ -14,11 +14,13 @@ type libraryMembership struct {
 func (a *app) setLibraryMine(mine []spotify.Playlist) {
 	a.mine = mine
 	a.libraryMembership = libraryMembership{}
+	a.invalidateFolderPlaylistIndex()
 }
 
 func (a *app) setLibrarySaved(saved []spotify.Playlist) {
 	a.saved = saved
 	a.libraryMembership = libraryMembership{}
+	a.invalidateFolderPlaylistIndex()
 }
 
 func (a *app) resetLibraryCollections() {

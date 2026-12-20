@@ -904,7 +904,7 @@ func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPl
 		a.plErr[id] = l10n.T("Could not load the playlist")
 		return
 	}
-	a.playlists[id] = pl
+	a.setCachedPlaylist(id, pl)
 	// The playlist may have been looked up for an active Connect context.
 	// An unrelated result or an old context must not replace its shortcut.
 	if a.pl.Playing() && a.pl.Ready() && a.observedCollectionURI() == id {

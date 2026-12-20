@@ -55,7 +55,7 @@ func (a *app) editable(id string) *spotify.Playlist {
 // playlistChanged forgets what was loaded of playlist id, which Spotify
 // changed: loaded anew if shown, and the sidebar's covers with it.
 func (a *app) playlistChanged(id string) {
-	delete(a.playlists, id)
+	a.deleteCachedPlaylist(id)
 	if a.route.page == pagePlaylist && a.route.playlist == id {
 		a.loadPlaylist(id, false)
 	}
@@ -129,7 +129,7 @@ func (a *app) submitName() {
 			}
 			a.setLibraryMine(slices.Insert(a.mine, at, *pl))
 			pl.Tracks = nil
-			a.playlists[pl.ID] = pl
+			a.setCachedPlaylist(pl.ID, pl)
 			a.open(route{page: pagePlaylist, playlist: pl.ID})
 			if len(add) > 0 {
 				a.addTo(pl.ID, add)
@@ -177,7 +177,7 @@ func (a *app) deleteChosen() {
 				a.toast = l10n.T("Could not delete. Please try again later.")
 				return
 			}
-			delete(a.playlists, id)
+			a.deleteCachedPlaylist(id)
 			a.toast = l10n.T("Playlist deleted")
 		})
 	}()
