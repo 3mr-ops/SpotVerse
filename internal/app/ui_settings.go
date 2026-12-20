@@ -439,10 +439,15 @@ func (a *app) settingsPage(c *ui.Context) {
 						standard = l10n.T("Theme icons")
 					}
 					instrument, press := l10n.T("Instrument Panel"), l10n.T("Presscut")
+					lens, pins := l10n.T("Lens"), l10n.T("Pinpoint")
 					choice := standard
 					switch s.IconPack {
 					case "rounded":
 						choice = filled
+					case lensIconPack:
+						choice = lens
+					case pinpointIconPack:
+						choice = pins
 					case presscutIconPack:
 						choice = press
 					case "instrument":
@@ -450,10 +455,14 @@ func (a *app) settingsPage(c *ui.Context) {
 					case "studio-line":
 						choice = studio
 					}
-					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument, press}).Label(l10n.T("Icon pack")).Width(180).Changed() {
+					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument, press, lens, pins}).Label(l10n.T("Icon pack")).Width(180).Changed() {
 						switch choice {
 						case filled:
 							s.IconPack = "rounded"
+						case lens:
+							s.IconPack = lensIconPack
+						case pins:
+							s.IconPack = pinpointIconPack
 						case press:
 							s.IconPack = presscutIconPack
 						case instrument:
