@@ -79,9 +79,10 @@ func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, 
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
-	// The smoke settles away as the music pauses, and while dragging.
+	// The smoke settles when playback pauses or the user drags. With
+	// reduced motion, only the ordinary progress fill needs repainting.
 	smoking := float32(0)
-	if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !st.active {
+	if smoke.A > 0 && a.settings.Smoke && !c.Preferences().ReduceMotion && pl.Playing() && !pl.Loading() && !st.active {
 		smoking = 1
 	}
 	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
