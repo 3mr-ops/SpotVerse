@@ -21,12 +21,6 @@ var iconEtchedDeck = strokeIcon(`<path d="M2 5h20v14H2zM16 9l-3 3v3"/><circle cx
 // One navy instrument instead of an artwork filter. No glass, diffusion,
 // extra timer, translucent blur, or speculative audio readout.
 var (
-	etchedInk = ui.Hex("#9ce9f3")
-	deckBed   = ui.Hex("#070d17")
-	deckStage = ui.Hex("#0a1422")
-	deckWell  = ui.Hex("#0e1e2d")
-	deckLine  = ui.Hex("#2d5264")
-	deckQuiet = ui.Hex("#82aab9")
 	deckPlay  = fillIcon(`<path d="M6 3H9V5H12V7H15V9H18V11H21V13H18V15H15V17H12V19H9V21H6Z"/>`)
 	deckPause = fillIcon(`<path d="M5 4h5v16H5zM14 4h5v16h-5z"/>`)
 	deckNext  = fillIcon(`<path d="M4 5h3v2h3v2h3v2h3v2h-3v2h-3v2H7v2H4zM18 5h3v14h-3z"/>`)
@@ -70,20 +64,17 @@ var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
 				if r > 54 || r > 51.2 && r <= 52.3 {
 					b += 49
 				}
-				if r > 20.5 && r <= 22 {
-					b += 38
-				}
-				im.SetRGBA(x, y, color.RGBA{b, b + 12, b + 23, 255})
+				im.SetRGBA(x, y, color.RGBA{b, b, b, 255})
 			case r > 60 && r <= 61 && (x+y)%3 == 0:
-				im.SetRGBA(x, y, color.RGBA{44, 91, 112, 255})
+				im.SetRGBA(x, y, color.RGBA{116, 116, 116, 255})
 			case x > 2 && y > 3 && x%4 == 2 && y%4 == 2:
 				b := uint8(24 + y/9)
-				im.SetRGBA(x, y, color.RGBA{b / 2, b, b + 10, 255})
+				im.SetRGBA(x, y, color.RGBA{b, b, b, 255})
 			}
 		}
 	}
-	// Square hardware stamped into the same bitmap: pivot, polished
-	// gooseneck arm, cartridge, and registration ticks.
+	// Square hardware stamped into the same bitmap: pivot and polished
+	// gooseneck arm with cartridge.
 	plot := func(x, y, size int, ink color.RGBA) {
 		for yy := y; yy < y+size; yy++ {
 			for xx := x; xx < x+size; xx++ {
@@ -91,17 +82,11 @@ var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
 			}
 		}
 	}
-	metal := color.RGBA{155, 190, 202, 255}
-	dim := color.RGBA{57, 91, 113, 255}
-	for _, mark := range [][2]int{{3, 5}, {126, 6}, {4, 126}, {126, 126}} {
-		for p := range 7 {
-			plot(mark[0]+p, mark[1], 1, dim)
-			plot(mark[0], mark[1]+p, 1, dim)
-		}
-	}
+	metal := color.RGBA{207, 207, 207, 255}
+	dim := color.RGBA{112, 112, 112, 255}
 	plot(111, 16, 16, dim)
 	plot(113, 18, 12, metal)
-	plot(115, 20, 8, color.RGBA{36, 61, 80, 255})
+	plot(115, 20, 8, color.RGBA{71, 71, 71, 255})
 	for x := 85; x < 120; x++ {
 		y := 25 + (119-x)*43/34
 		plot(x, y+1, 4, dim)
@@ -113,46 +98,28 @@ var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
 	return ui.NewBitmap(im).Pixelated()
 })
 
-// Pixel Deck accent contrast is high independently of the rest of the app.
-// High Contrast removes the soft colored foreground distinctions as well.
-func deckColors(highContrast bool) (ink, secondary, line ui.Color) {
-	if highContrast {
-		return white, white, white
-	}
-	return etchedInk, deckQuiet, deckLine
-}
-
 func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	inset := min(34, w*.023)
 	width := min(1312, w-2*inset)
 	left := width * .59
 	plate := max(120, min(left-56, h-285, 600))
-	ink, dim, line := deckColors(c.Preferences().HighContrast)
+	palette := pixelDeckColors(a.settings.PixelDeckColor, tint, c.Preferences().HighContrast)
+	ink, dim, line := palette.ink, palette.dim, palette.line
 	ui.Column(c.Key("pixel-instrument")).AlignSelf(ui.Center).Grow(1).MinHeight(0).Width(width).Margin(4, 0, 14, 0).
-		Background(deckBed).TextColor(ink).Border(1, line).Clip().Children(func() {
-		ui.Row(c.Key("pixel-top")).Height(29).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingX(13).Background(deckWell).Children(func() {
-			ui.Box(c).Size(6, 6).Background(ink)
-			ui.Text(c, l10n.T("Pixel Deck")).FontSize(11).FontWeight(750).TextColor(ink)
-			ui.Box(c).Grow(1).Height(1).Background(line)
-			state := l10n.T("Paused")
-			if a.pl.Playing() {
-				state = l10n.T("Playing")
-			}
-			if a.pl.Loading() {
-				state = l10n.T("Buffering.")
-			}
-			ui.Text(c, state).FontSize(11).FontWeight(650).TextColor(dim)
-		})
-		ui.Row(c.Key("pixel-bay")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(deckStage).Children(func() {
+		Background(palette.bed).TextColor(ink).Border(1, line).Clip().Children(func() {
+		ui.Row(c.Key("pixel-bay")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(palette.stage).Children(func() {
 			ui.Column(c.Key("pixel-engraving")).Width(left).MinHeight(0).Center().Children(func() {
 				ui.Box(c.Key("pixel-platter")).Size(plate, plate).Children(func() {
-					ui.Image(c, etchedPlate()).Absolute().Top(0).Bottom(0).Left(0).Right(0).Fit(ui.Contain).PassThrough().AccessHidden(true)
+					ui.Box(c.Key("pixel-print")).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().
+						AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.ImageRegion(etchedPlate(), ui.Rect{}, r, ui.ImageOptions{Tint: palette.plate})
+					})
 					label := plate * .294
 					ui.Box(c.Key("pixel-label")).Label(l10n.T("Album cover")).Absolute().
 						Left(plate*deckDiscX/deckGrid-label/2).Top(plate*deckDiscY/deckGrid-label/2).
-						Size(label, label).Radius(label/2).Background(deckWell).Border(1, dim).Clip().Center().Children(func() {
+						Size(label, label).Radius(label / 2).Background(ui.Hex("#20252c")).Clip().Center().Children(func() {
 						if cover := bitmap(art); cover != nil {
-							ui.Image(c, cover).Size(label, label).Fit(ui.Cover).PassThrough().AccessHidden(true)
+							recordCenterImage(c, cover, 1)
 						} else {
 							ui.Box(c).Size(9, 9).Background(dim).PassThrough()
 						}
@@ -160,14 +127,14 @@ func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui
 				})
 			})
 			ui.Box(c.Key("pixel-divider")).Width(1).Background(line)
-			ui.Column(c.Key("pixel-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Padding(8, 16, 0, 16).Children(func() {
+			ui.Column(c.Key("pixel-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Padding(10, 16, 0, 16).Font(quoteMono).Children(func() {
 				title := lyricsName(tr)
 				if a.npPane == paneQueue {
 					title = l10n.T("Up next")
 				}
 				ui.Row(c).Shrink(0).Height(23).Gap(7).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(9).Height(2).Background(ink)
-					ui.Text(c, title).FontSize(12).FontWeight(750).TextColor(dim)
+					ui.Text(c, title).Font(quoteFontFor(title, quoteMono)).FontSize(12).FontWeight(750).TextColor(dim)
 				})
 				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Children(func() {
 					if a.npPane == paneQueue {
@@ -179,27 +146,30 @@ func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui
 			})
 		})
 		ui.Box(c.Key("pixel-seam")).FillWidth().Height(1).Background(line)
-		a.pixelDeckControls(c, tr, tint, ink, dim, line, left)
+		a.pixelDeckControls(c, tr, tint, palette, left)
 	})
 }
 
-func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint, ink, dim, line ui.Color, left float32) {
+func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint ui.Color, palette pixelDeckPalette, left float32) {
+	ink, dim, line := palette.ink, palette.dim, palette.line
 	pos, dur := a.pl.Position(), a.pl.Duration()
 	percent := "-"
 	if f, ok := deckFraction(pos, dur); ok {
 		percent = strconv.Itoa(int(math.Round(f*100))) + "%"
 	}
 	ui.Column(c.Key("pixel-control-bank")).Shrink(0).FillWidth().Padding(7, 12, 9, 12).Gap(5).
-		Background(deckWell).Children(func() {
+		Background(palette.well).Children(func() {
 		ui.Row(c.Key("pixel-metadata")).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Column(c.Key("pixel-credits")).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				title := func() { metadataText(c, tr.Name).MaxLines(1).FontSize(19).FontWeight(750).TextColor(ink) }
+				title := func() {
+					metadataText(c, tr.Name).MaxLines(1).Font(quoteFontFor(tr.Name, quoteMono)).FontSize(19).FontWeight(750).TextColor(ink)
+				}
 				if tr.Album.ID == "" {
 					title()
 				} else {
 					link := ui.ButtonBase(c.Key("pixel-album-link")).AlignSelf(ui.Start).MaxWidthPercent(100).FocusRing(true).Label(tr.Name)
 					if link.Hovered() || link.FocusVisible() {
-						link.Background(deckStage)
+						link.Background(palette.stage)
 					}
 					link.Children(title)
 					if link.Clicked() {
@@ -219,7 +189,7 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint, ink, dim
 			deckNumber(c, clock(pos), ink)
 			a.drawScrubber(c.Key("position"), &a.npScrub, line, ink, 19, ui.Transparent, false).Grow(1).FocusRing(true)
 			deckNumber(c, clock(dur), dim)
-			ui.Box(c).Width(41).Height(19).Center().Background(deckStage).Border(1, line).Children(func() {
+			ui.Box(c).Width(41).Height(19).Center().Background(palette.stage).Border(1, line).Children(func() {
 				deckNumber(c, percent, ink)
 			})
 		})
@@ -232,32 +202,34 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint, ink, dim
 					if a.pl.SmartShuffleActive() || a.smartShuffling {
 						icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 					}
-					if deckKey(c.Key("shuffle"), icon, nil, label, 40, ink, line, a.pl.Shuffle()).
+					if deckKey(c.Key("shuffle"), icon, nil, label, 40, palette, a.pl.Shuffle()).
 						PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 						a.pl.ToggleShuffle()
 					}
 				}
-				if deckKey(c.Key("previous"), iconPrev, deckPrev, l10n.T("Previous"), 50, ink, line, false).Clicked() {
+				if deckKey(c.Key("previous"), iconPrev, deckPrev, l10n.T("Previous"), 50, palette, false).Clicked() {
 					a.pl.Prev()
 				}
 				icon, pixelIcon, label := iconPlay, deckPlay, l10n.T("Play")
 				if a.pl.Playing() {
 					icon, pixelIcon, label = iconPause, deckPause, l10n.T("Pause")
 				}
-				if deckKey(c.Key("play"), icon, pixelIcon, label, 64, ink, line, true).Clicked() {
+				if deckKey(c.Key("play"), icon, pixelIcon, label, 64, palette, true).Clicked() {
 					a.pl.TogglePlay()
 				}
-				if deckKey(c.Key("next"), iconNext, deckNext, l10n.T("Next"), 50, ink, line, false).Clicked() {
+				if deckKey(c.Key("next"), iconNext, deckNext, l10n.T("Next"), 50, palette, false).Clicked() {
 					a.pl.Next()
 				}
 				repeat := iconRepeat
 				if a.pl.Repeat() == player.RepeatOne {
 					repeat = iconRepeat1
 				}
-				if deckKey(c.Key("repeat"), repeat, nil, l10n.T("Repeat"), 40, ink, line, a.pl.Repeat() != 0).Clicked() {
+				if deckKey(c.Key("repeat"), repeat, nil, l10n.T("Repeat"), 40, palette, a.pl.Repeat() != 0).Clicked() {
 					a.pl.CycleRepeat()
 				}
 			})
+			ui.Spacer(c)
+			a.pixelDeckColorPicker(c, palette)
 			ui.Spacer(c)
 			a.pixelDeckVolume(c, ink, line, min(112, left*.2))
 			if a.connect != nil {
@@ -268,16 +240,17 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint, ink, dim
 }
 
 func deckNumber(c *ui.Context, value string, ink ui.Color) {
-	ui.Text(c, value).SingleLine().FontFeatures("tnum").FontSize(12).FontWeight(650).TextColor(ink)
+	ui.Text(c, value).SingleLine().Font(quoteMono).FontFeatures("tnum").FontSize(12).FontWeight(650).TextColor(ink)
 }
 
-func deckKey(c *ui.Context, icon, variant *ui.SVG, label string, width float32, ink, line ui.Color, selected bool) ui.Element {
+func deckKey(c *ui.Context, icon, variant *ui.SVG, label string, width float32, palette pixelDeckPalette, selected bool) ui.Element {
+	ink, line := palette.ink, palette.line
 	b := ui.ButtonBase(c).Size(width, 33).Shrink(0).Center().FocusRing(true).Label(label).Border(1, line)
-	fg, bg := ink, deckStage
+	fg, bg := ink, palette.stage
 	if selected {
-		fg, bg = deckBed, ink
+		fg, bg = palette.bed, ink
 	} else if b.Hovered() || b.FocusVisible() {
-		bg = deckStage.Mix(ink, .16)
+		bg = palette.stage.Mix(ink, .16)
 	}
 	if b.Pressed() {
 		bg = bg.Mix(fg, .2)

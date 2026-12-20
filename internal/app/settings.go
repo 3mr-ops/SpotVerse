@@ -75,6 +75,7 @@ type settings struct {
 	HomeShortcutHeight    float32          `json:"homeShortcutHeight,omitempty"`
 	CoverStyle            string           `json:"coverStyle,omitempty"`
 	LyricsVisualizer      string           `json:"lyricsVisualizer,omitempty"`
+	PixelDeckColor        string           `json:"pixelDeckColor,omitempty"`
 	MiniVisible           bool             `json:"miniVisible,omitempty"`
 	MiniTop               bool             `json:"miniTop,omitempty"`
 	MiniTaskbar           bool             `json:"miniTaskbar,omitempty"`

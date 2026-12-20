@@ -279,6 +279,20 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	})
 }
 
+// recordCenterImage assumes a circular clip on its parent. The cover is
+// cropped once by that clip; a second rounded mask at a fractional scale
+// creates two antialiased edges and a visible pale seam.
+func recordCenterImage(c *ui.Context, cover *ui.Bitmap, opacity float32) {
+	if cover == nil || opacity <= 0 {
+		return
+	}
+	img := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+		Fit(ui.Cover).PassThrough().AccessHidden(true)
+	if opacity < 1 {
+		img.Opacity(opacity)
+	}
+}
+
 // styledCover keeps the album art and playback interactions in each presentation.
 func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in float32, track bool) {
 	switch style {
@@ -311,13 +325,15 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 		// Cache the label, grooves, and reflections together. Spin and hover
 		// transform the cached disc without rebuilding those layers each frame.
 		record := ui.Box(c.Key(style)).Fill().Center().Clip().Cache().Rotate(angle)
-		hub := size * 0.038
-		paintFace := func(record ui.Element, hub float32) {
-			record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
-				{Color: ui.Transparent, At: hub/size - 0.002},
-				{Color: white, At: hub/size + 0.002},
-				{Color: white, At: 1},
-			}})
+		paintFace := func(record ui.Element) {
+			if disc {
+				hub := size * .125
+				record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
+					{Color: ui.Transparent, At: hub/size - 0.002},
+					{Color: white, At: hub/size + 0.002},
+					{Color: white, At: 1},
+				}})
+			}
 			record.Draw(func(p *ui.Painter, r ui.Rect) {
 				outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
 				if disc {
@@ -347,22 +363,33 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 					label = size * 0.63
 				}
 				ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
-					Children(func() { artImage(c, art, label/2, in) })
+					Children(func() {
+						if disc {
+							artImage(c, art, label/2, in)
+						} else {
+							recordCenterImage(c, art, in)
+						}
+					})
 				if disc {
 					ring := size * 0.23
 					ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
 						Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
+				} else {
+					// The dark spindle impression doesn't sample the backdrop.
+					// It stays circular and ring-free as the face turns.
+					hole := size * .023
+					ui.Box(c.Key("vinyl-center")).Absolute().Left((size-hole)/2).Top((size-hole)/2).
+						Size(hole, hole).Radius(hole / 2).Background(ui.Hex("#17191d")).PassThrough().AccessHidden(true)
 				}
 			})
 		}
 		if disc {
-			hub = size * 0.125
 			// Cache the spindle cutout with the CD face. On the rotating
 			// element the mask clips the cached image again on every frame.
-			record.Children(func() { paintFace(ui.Box(c.Key("disc-face")).Fill().Center(), hub) })
+			record.Children(func() { paintFace(ui.Box(c.Key("disc-face")).Fill().Center()) })
 			return
 		}
-		paintFace(record, hub)
+		paintFace(record)
 	default:
 		artImage(c, art, 16, in)
 	}

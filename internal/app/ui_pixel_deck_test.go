@@ -133,10 +133,34 @@ func TestEtchedDeckRealSurface(t *testing.T) {
 			if err := tt.Click(lyricsName(a.pl.Current())); err != nil {
 				t.Fatal(err)
 			}
+			// Choose via the actual picker, which persists independently of the visualizer.
+			picker := l10n.T("Pixel Deck color")
+			if err := tt.Click(picker); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click(l10n.T("Acid Lime")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if a.settings.PixelDeckColor != "acid" || a.settings.LyricsVisualizer != etchedDeckMode {
+				t.Fatal("palette picker didn't persist the independently selected color")
+			}
+			saveTestFrame(t, tt, "astra-pixel-acid-"+lang+".png")
+			if err := tt.Click(picker); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click(l10n.T("Redline")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if a.settings.PixelDeckColor != "redline" {
+				t.Fatal("redline wasn't selected")
+			}
+			saveTestFrame(t, tt, "astra-pixel-redline-"+lang+".png")
 			tt.SetPreferences(ui.Preferences{HighContrast: true, ReduceMotion: true})
 			tt.Frame()
 			tt.Advance(time.Second)
-			if _, ok := tt.Find(l10n.T("Pixel Deck")); !ok {
+			if _, ok := tt.Find(l10n.T("Pixel Deck color")); !ok {
 				t.Fatal("high contrast lost hardware")
 			}
 			tt.SetSize(860, 560)

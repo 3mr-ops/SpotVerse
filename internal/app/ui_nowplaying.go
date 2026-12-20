@@ -173,8 +173,9 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		}
 		a.portraitGlow = portraitGlowCache{}
 		if a.etchedDeckActive(w, h) {
+			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
 			a.backdropCache = backdropCache{}
-			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deckBed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, etchedInk, w, h, pointerIn) })
+			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
 			return
 		}
 		if a.materialPlayerActive(w, h) {
