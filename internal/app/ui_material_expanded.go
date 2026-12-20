@@ -41,11 +41,12 @@ func materialExpandedCoverSize(w, h float32, pane int) float32 {
 	return min(150, max(82, min(w*.15, h*.22)))
 }
 
-func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
+func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) bool {
 	prefs, pane := c.Preferences(), a.npPane
 	cover := materialExpandedCoverSize(w, h, pane)
 	edge, top := min(37, max(18, w*.027)), topBar(c)
 	tone := a.materialDeckColors(tint, prefs.HighContrast)
+	wash := tone.bed.Mix(tint, .12)
 	ink, dim := white, white.Alpha(.68)
 	if prefs.HighContrast {
 		dim = ink
@@ -58,7 +59,7 @@ func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwor
 		Background(tone.bed).TextColor(ink)
 	if !prefs.HighContrast {
 		sheet.LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-			{Color: tone.bed.Mix(tint, .12), At: 0},
+			{Color: wash, At: 0},
 			{Color: tone.bed, At: 1},
 		}})
 	}
@@ -87,6 +88,9 @@ func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwor
 			a.materialExpandedControls(c, tr, tint, tone, ink, dim, pane == paneLyrics, pane == paneQueue)
 		})
 	})
+	// Return whether the actual underpaint can cover the whole parent. A
+	// translucent artwork tint must not silently remove its undercoat.
+	return tone.bed.A == 255 && (prefs.HighContrast || wash.A == 255)
 }
 
 func (a *app) materialExpandedHeader(c *ui.Context, height float32, pane int) {

@@ -136,12 +136,18 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	if genie && !settled {
 		layer.Effect(npGenie{a: a, rtl: c.Direction() == ui.RightToLeft})
 	}
-	layer.Children(func() { a.nowPlayingView(c) })
+	// Keep the old base during motion. The coarse app timer can expire
+	// before the spring actually rests, and a fractional moving edge blends
+	// with that base even when both rectangles are nominally opaque.
+	full := ui.Rect{W: w, H: h}
+	mayOmitBase := materialExpanded && open && settled && !layer.Transitioning() &&
+		layer.LayoutBounds() == full && layer.Bounds() == full
+	layer.Children(func() { a.nowPlayingView(c, mayOmitBase) })
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
 // drift of its own colors, the controls, and lyrics that follow the song.
-func (a *app) nowPlayingView(c *ui.Context) {
+func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
@@ -212,7 +218,11 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		}
 		if a.materialExpandedActive(w, h) {
 			a.backdropCache = backdropCache{}
-			a.materialExpandedView(c, tr, art, coverTint, w, h)
+			if opaque := a.materialExpandedView(c, tr, art, coverTint, w, h); mayOmitBase && opaque {
+				// The square, unmasked child has the same four zero insets
+				// as this root, and its fill covers the whole resting client.
+				root.Background(ui.Transparent)
+			}
 			return
 		}
 		if a.materialPlayerActive(w, h) {
