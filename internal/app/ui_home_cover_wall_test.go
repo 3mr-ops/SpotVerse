@@ -39,7 +39,7 @@ func TestCoverWallBoundsAndDeduplication(t *testing.T) {
 	}
 }
 
-// Opting into the wall never loads a facet or plays music; covers open the right page.
+// The retired renderer remains independently testable for rollback.
 func TestCoverWallNavigation(t *testing.T) {
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
@@ -69,19 +69,18 @@ func TestCoverWallNavigation(t *testing.T) {
 			const width, height = 1000, 715
 			tt := ui.NewTester(func(c *ui.Context) {
 				a.pal = paletteFor(c.Theme())
-				a.homePage(c)
+				ui.Scroll(c.Key("archived-cover-wall")).Fill().Padding(pageGap, pagePad).Children(func() {
+					a.coverWall(c)
+				})
 			}, width, height)
 			if lang == "ar" {
 				tt.SetDirection(ui.RightToLeft)
 			}
 			tt.SetPreferences(ui.Preferences{ReduceMotion: lang == "ar"})
 			tt.Frame()
-			if err := tt.Click(l10n.T("Cover Wall")); err != nil {
-				t.Fatal(err)
-			}
 			tt.Advance(time.Second)
-			if a.homeFacet != coverWallFacet || a.loading["home:"+coverWallFacet] || a.next != nil || a.pl.Playing() {
-				t.Fatal("opening the wall routed, played, or requested another Home facet")
+			if a.homeFacet != "" || a.loading["home:"+coverWallFacet] || a.next != nil || a.pl.Playing() {
+				t.Fatal("archived renderer routed, played, or requested a Home facet")
 			}
 			first := a.homeSections[0].Items[0]
 			left, existLeft := tt.Find(itemName(&first))
@@ -138,12 +137,6 @@ func TestCoverWallNavigation(t *testing.T) {
 			tt.Frame()
 			if a.coverWallPage != 0 || !tt.HasText(itemName(&second)) {
 				t.Fatal("did not return to first batch")
-			}
-			if err := tt.Click(l10n.T("All")); err != nil {
-				t.Fatal(err)
-			}
-			if a.homeFacet != "" {
-				t.Fatal("could not return to the ordinary Home")
 			}
 		})
 	}

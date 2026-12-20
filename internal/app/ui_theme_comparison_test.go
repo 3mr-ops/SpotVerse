@@ -12,7 +12,6 @@ import (
 var themeSketchLabels = []string{
 	"Layout sketches for wide windows",
 	"Top navigation band",
-	"Editorial Home",
 	"Poster and lyrics",
 	"Standard layout",
 }
@@ -23,7 +22,6 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			testLanguage(t, lang)
 			a := newTestApp()
 			a.settings = defaultSettings()
-			a.settings.AppTheme = "studio-paper"
 			a.route = route{page: pageSettings}
 			v := ui.NewTester(a.view, 1200, 1700)
 			v.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -36,10 +34,13 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			}
 			click(t, v, l10n.T("Compare themes"))
 			v.Frame()
-			for _, name := range []string{"Material 3 Dark", "Material 3 Light", "Midnight", "Studio Paper", "Signal"} {
+			for _, name := range []string{"Material 3 Dark", "Material 3 Light", "Midnight", "Signal"} {
 				if !v.HasText(l10n.T(name)) {
 					t.Fatalf("%s sample missing", name)
 				}
+			}
+			if v.HasText(l10n.T("Studio Paper")) || v.HasText(l10n.T("Editorial Home")) {
+				t.Fatal("retired Studio Paper still has a layout preview")
 			}
 			for _, label := range themeSketchLabels {
 				if !v.HasText(l10n.T(label)) {
@@ -51,7 +52,7 @@ func TestThemeComparisonDisclosure(t *testing.T) {
 			}
 			saveTestFrame(t, v, "theme-comparison-"+lang+".png")
 			click(t, v, l10n.T("Hide theme previews"))
-			if v.HasText(l10n.T("Signal")) || a.settings.AppTheme != "studio-paper" {
+			if v.HasText(l10n.T("Signal")) || a.settings.AppTheme != "" {
 				t.Fatal("compare disclosure changed active theme or failed to hide")
 			}
 		})
@@ -64,7 +65,7 @@ func TestThemeComparisonNarrow(t *testing.T) {
 		direction   ui.Direction
 	}{
 		{"en", "signal", ui.LeftToRight},
-		{"ar", "studio-paper", ui.RightToLeft},
+		{"ar", "material-light", ui.RightToLeft},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			testLanguage(t, tc.lang)
@@ -76,10 +77,13 @@ func TestThemeComparisonNarrow(t *testing.T) {
 			}, 150, 1400)
 			v.SetDirection(tc.direction)
 			v.Frame()
-			for _, theme := range appThemes {
+			for _, theme := range selectableAppThemes {
 				if !v.HasText(l10n.T(theme.name)) {
 					t.Fatalf("narrow comparison lost %q", theme.name)
 				}
+			}
+			if v.HasText(l10n.T("Studio Paper")) || v.HasText(l10n.T("Editorial Home")) {
+				t.Fatal("retired Studio Paper still has a layout preview")
 			}
 			for _, label := range themeSketchLabels {
 				if tc.lang == "ar" && l10n.T(label) == label {

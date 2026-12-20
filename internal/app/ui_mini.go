@@ -389,7 +389,7 @@ func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 	ui.Scroll(c.Key("mini-options")).Grow(1).Padding(4, 0).Gap(8).Children(func() {
 		standard := l10n.T("Follow app theme")
 		names, chosen := []string{standard}, standard
-		for _, option := range appThemes {
+		for _, option := range selectableAppThemes {
 			name := l10n.T(option.name)
 			names = append(names, name)
 			if s.MiniTheme == option.id {
@@ -398,7 +398,7 @@ func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 		}
 		if ui.Select(c.Key("mini-theme"), &chosen, names).Label(l10n.T("App theme")).FillWidth().Changed() {
 			s.MiniTheme = ""
-			for _, option := range appThemes {
+			for _, option := range selectableAppThemes {
 				if chosen == l10n.T(option.name) {
 					s.MiniTheme = option.id
 				}

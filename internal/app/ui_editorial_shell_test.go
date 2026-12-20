@@ -98,29 +98,20 @@ func TestEditorialActualAppShell(t *testing.T) {
 				}
 				v.Frame()
 				v.Advance(240 * time.Millisecond)
-				if !v.HasText(l10n.T(kind)) {
-					t.Fatal("actual app did not show the requested route")
-				}
-				surface := "wall"
-				if kind == "Playlist folders" {
+				surface := "home"
+				if kind == "Cover Wall" {
+					if a.homeFacet != "" || !v.HasText(l10n.T("Music")) || !v.HasText("Fixture releases") ||
+						v.HasText(l10n.T("Cover Wall")) || v.HasText(l10n.T("Albums and playlists from Home")) ||
+						a.loading["home:"+coverWallFacet] {
+						t.Fatal("stale Cover Wall route did not fall back to ordinary Home")
+					}
+				} else {
+					if !v.HasText(l10n.T(kind)) {
+						t.Fatal("actual app did not show the playlist folders route")
+					}
 					surface = "folders"
 				}
 				saveTestFrame(t, v, "astra-"+surface+"-shell-after-"+lang+".png")
-				checkWallCredit := func(height float32) {
-					t.Helper()
-					if kind != "Cover Wall" {
-						return
-					}
-					credit := "Studio 02"
-					if lang == "ar" {
-						credit = "استوديو 02"
-					}
-					b, ok := v.Find(credit)
-					if !ok || b.Y+b.H > height-83 {
-						t.Fatalf("cover credit hidden below transport: %+v", b)
-					}
-				}
-				checkWallCredit(770)
 				if len(a.art.busy) != 0 || a.pl.Current() != nil || a.next != nil {
 					t.Fatalf("fixture unexpectedly requested art or playback: %v", a.art.busy)
 				}
@@ -141,7 +132,6 @@ func TestEditorialActualAppShell(t *testing.T) {
 				v.Frame()
 				v.Advance(80 * time.Millisecond)
 				saveTestFrame(t, v, "astra-"+surface+"-shell-compact-"+lang+".png")
-				checkWallCredit(680)
 				if kind == "Playlist folders" {
 					click(t, v, l10n.T("Create folder"))
 					if !v.Focused(l10n.T("Folder name")) {

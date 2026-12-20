@@ -60,7 +60,7 @@ func TestPaperHomeARealSpread(t *testing.T) {
 			v.Frame()
 			hero, ok := v.Find(l10n.T("Record room"))
 			shelf, shelfOK := v.Find("From the shelves")
-			if !ok || !shelfOK || shelf.Y <= hero.Y || !v.HasText(l10n.T("Cover Wall")) || !v.HasText(name) {
+			if !ok || !shelfOK || shelf.Y <= hero.Y || !v.HasText(l10n.T("Music")) || !v.HasText(name) {
 				t.Fatal("masthead, collection, navigation or shelf missing")
 			}
 			if len(a.art.busy) != 0 || a.pl.Current() != nil {

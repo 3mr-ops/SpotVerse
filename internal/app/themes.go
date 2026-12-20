@@ -37,11 +37,13 @@ type appColorTheme struct {
 	onAccent                  string
 }
 
+const studioPaperTheme = "studio-paper"
+
 var appThemes = []appColorTheme{
 	liquidGlassTheme,
 	{dotMatrixTheme, "Dot Matrix", true, "#111315", "#1D2023", "#F6F6F1", "#FF715A", "#171719"},
 	{"signal", "Signal", true, "#171221", "#251932", "#FAF3FF", "#F8D271", "#21172A"},
-	{"studio-paper", "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
+	{studioPaperTheme, "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
 	{"midnight", "Midnight", true, "#080B11", "#101622", "#EDF4FF", "#76E2CC", "#062622"},
 	{"material-light", "Material 3 Light", false, "#F9F9FF", "#EEF0FA", "#191C23", "#405F90", "#FFFFFF"},
 	{"material-dark", "Material 3 Dark", true, "#111318", "#1C2028", "#E2E2E9", "#ABC7FF", "#10305E"},
@@ -51,6 +53,18 @@ var appThemes = []appColorTheme{
 	{"record-sleeve", "Record Sleeve", false, "#FFF1DB", "#F0D8B9", "#392616", "#963A23", "#FFFFFF"},
 	{"porcelain-radio", "Porcelain Radio", false, "#F1F4F4", "#DDE9E9", "#193438", "#20616D", "#FFFFFF"},
 }
+
+// The registry keeps retired renderers and palette IDs for rollback; only
+// these options are available to pick or preview in the app.
+var selectableAppThemes = func() []appColorTheme {
+	themes := make([]appColorTheme, 0, len(appThemes)-1)
+	for _, theme := range appThemes {
+		if theme.id != studioPaperTheme {
+			themes = append(themes, theme)
+		}
+	}
+	return themes
+}()
 
 func selectedAppTheme(id string) *appColorTheme {
 	for i := range appThemes {
@@ -82,7 +96,7 @@ func (s *appColorTheme) colors() palette {
 		p.identity = &darkMaterialIdentity
 	case "midnight":
 		p.identity = &midnightIdentity
-	case "studio-paper":
+	case studioPaperTheme:
 		p.identity = &paperIdentity
 	case "signal":
 		p.identity = &signalIdentity

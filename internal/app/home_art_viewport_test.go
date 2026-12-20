@@ -130,9 +130,9 @@ func TestHomeArtPrioritizesViewportOnADenseFeed(t *testing.T) {
 			a.chooseFacet(coverWallFacet)
 			v.Frame()
 			v.Frame()
-			if !v.HasText(a.homeSections[0].Items[0].List.Name) ||
-				v.HasText(last.Name) || a.coverWallPage != 0 || len(a.art.busy) != 0 {
-				t.Fatal("Cover Wall jumped, changed order or requested unrelated shelves")
+			if a.homeFacet != "" || a.pageScroll.Y > 1 || a.loading["home:"+coverWallFacet] ||
+				!v.HasText(a.homeSections[0].Items[0].List.Name) {
+				t.Fatal("a stale Cover Wall choice did not return to the top of ordinary Home")
 			}
 		})
 	}

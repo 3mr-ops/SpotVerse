@@ -22,7 +22,7 @@ func themeSketchFor(id string) (themeSketchKind, string) {
 		return matrixThemeSketch, "Quick actions"
 	case "material-light", "material-dark":
 		return materialThemeSketch, "Top navigation band"
-	case "studio-paper":
+	case studioPaperTheme:
 		return paperThemeSketch, "Editorial Home"
 	case "signal":
 		return signalThemeSketch, "Poster and lyrics"
@@ -36,7 +36,7 @@ func (a *app) themeComparison(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(6).Padding(6, 12, 12, 12).Children(func() {
 		ui.Text(c.Key("legend"), l10n.T("Layout sketches for wide windows")).TextColor(a.pal.muted).FontSize(11)
 		ui.Row(c.Key("samples")).FillWidth().Wrap().Gap(8).Children(func() {
-			for _, t := range appThemes {
+			for _, t := range selectableAppThemes {
 				a.themeSample(c.Key(t.id), t)
 			}
 		})

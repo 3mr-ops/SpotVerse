@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -35,11 +36,24 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			v.Advance(time.Second)
 			v.Frame()
 			shortcuts, ok := v.Find(l10n.T("Your shortcuts"))
-			recent, ok2 := v.Find(l10n.T("Recently played") + " \u00b7 " + l10n.T("Songs"))
-			if !ok || !ok2 || !v.HasText("Evening side A") || !v.HasText("Synthetic shelf") || !v.HasText(l10n.T("Cover Wall")) || a.pl.Current() != nil {
+			recentHeading, ok2 := v.AccessByRole(ui.RoleHeading, l10n.T("Recently played"))
+			recent := recentHeading.Bounds
+			if !ok || !ok2 || !v.HasText("Evening side A") || !v.HasText("Synthetic shelf") || !v.HasText(l10n.T("Music")) ||
+				v.HasText(l10n.T("Recently played")+" \u00b7 "+l10n.T("Songs")) || a.pl.Current() != nil {
 				t.Fatal("desk composition, existing Home routes, or playback state missing")
 			}
+			lead, leadOK := v.AccessByRole(ui.RoleButton, "Evening side A")
+			last, lastOK := v.AccessByRole(ui.RoleButton, "Evening side B")
+			if !leadOK || !lastOK || lead.Bounds.H < 50 || lead.Bounds.H != last.Bounds.H || lead.Bounds.W != last.Bounds.W {
+				t.Fatalf("recent rows should be equally sized: first=%+v second=%+v", lead.Bounds, last.Bounds)
+			}
 			if tc.wide {
+				x := int(last.Bounds.X + last.Bounds.W/2)
+				y := int(last.Bounds.Y + last.Bounds.H + 21)
+				bg, pixel := a.pal.bg, v.Image().RGBAAt(x, y)
+				if pixel.R != bg.R || pixel.G != bg.G || pixel.B != bg.B {
+					t.Fatalf("history panel stretched below its content at (%d,%d): got %v, want the page background %v", x, y, pixel, bg)
+				}
 				if max(shortcuts.Y-recent.Y, recent.Y-shortcuts.Y) > 24 || (tc.lang == "ar" && shortcuts.X <= recent.X) || (tc.lang == "en" && recent.X <= shortcuts.X) {
 					t.Fatalf("wrong pane order: %v / %v", shortcuts, recent)
 				}
@@ -52,8 +66,75 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			saveTestFrame(t, v, "midnight-desk-"+tc.lang+map[bool]string{true: "-wide", false: "-narrow"}[tc.wide]+".png")
 			a.settings.AppTheme = ""
 			v.Frame()
-			if v.HasText(l10n.T("Your shortcuts")) || !v.HasText("Synthetic shelf") {
+			if v.HasText(l10n.T("Your shortcuts")) || !v.HasText("Synthetic shelf") ||
+				!v.HasText(l10n.T("Recently played")+" \u00b7 "+l10n.T("Songs")) {
 				t.Fatal("default composition accidentally changed")
+			}
+		})
+	}
+}
+
+// Exercise the narrow panel with a synthetic queue interceptor and a cached album.
+func TestMidnightRecentSongsActions(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.pal = selectedAppTheme("midnight").colors()
+			a.played = []spotify.Track{
+				{ID: "episode", Name: "Not a song", Episode: true},
+				statsSong("first", "First song", "one", "first"),
+				statsSong("selected", "Second song", "two", ""),
+				statsSong("third", "Third song", "three", "third"),
+				statsSong("fourth", "Fourth song", "four", "fourth"),
+				statsSong("fifth", "Outside four", "five", "fifth"),
+			}
+			a.played[2].Album = spotify.Album{}
+			album := spotify.Album{ID: "spotify:album:cached", Name: "Known album with a deliberately long title"}
+			a.streamDetails = map[string]spotify.TrackRowInfo{"selected": {Album: album, Plays: 123456789}}
+			var requested player.QueueRequest
+			a.pl.Control = func(action string, request any) bool {
+				if action != "play" {
+					t.Fatalf("unexpected player operation %q", action)
+				}
+				requested = request.(player.QueueRequest)
+				return true // intercept: no real playback and no Spotify traffic
+			}
+			v := ui.NewTester(func(c *ui.Context) {
+				a.midnightRecentSongs(c, homeRecentSongs(a.played))
+			}, 278, 420)
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				v.SetDirection(ui.RightToLeft)
+			}
+			v.Frame()
+			for _, absent := range []string{"123,456,789", album.Name, "Not a song", "Outside four"} {
+				if _, present := v.Find(absent); present {
+					t.Fatalf("unexpected visible desk text %q", absent)
+				}
+			}
+			song, songOK := v.AccessByRole(ui.RoleButton, "Second song")
+			label := l10n.T("Go to album: ") + album.Name
+			action, actionOK := v.AccessByRole(ui.RoleButton, label)
+			if !songOK || !actionOK || song.Bounds.W < 175 ||
+				(action.Bounds.X < song.Bounds.X) != (lang == "ar") {
+				t.Fatalf("compact song and album controls missing or misaligned: %+v / %+v", song, action)
+			}
+			click(t, v, label)
+			if a.next == nil || a.next.page != pagePlaylist || a.next.playlist != album.ID || len(requested.Tracks) != 0 {
+				t.Fatalf("album action changed playback or routed incorrectly: %+v / %+v", a.next, requested)
+			}
+			a.next = nil
+			for i := 0; i < 10 && !v.Focused("Second song"); i++ {
+				v.Key(0, ui.KeyTab)
+			}
+			if !v.Focused("Second song") {
+				t.Fatal("song is not keyboard reachable")
+			}
+			v.Key(0, ui.KeyEnter)
+			if a.next != nil || len(requested.Tracks) != 4 || requested.Start != 1 ||
+				requested.Tracks[requested.Start].ID != "selected" {
+				t.Fatalf("keyboard picked the wrong song or queue: %+v", requested)
 			}
 		})
 	}

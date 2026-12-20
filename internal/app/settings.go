@@ -202,6 +202,14 @@ func loadSettings() settings {
 	if s.LyricsLanguage == "zh" && !s.usesM2M() {
 		s.LyricsLanguage = "ar"
 	}
+	// Keep any Studio Paper palette on disk, but use Standard colors or
+	// Follow app theme for a retired selection.
+	if s.AppTheme == studioPaperTheme {
+		s.AppTheme = ""
+	}
+	if s.MiniTheme == studioPaperTheme {
+		s.MiniTheme = ""
+	}
 	if s.CoverStyle == "sleeve" {
 		s.CoverStyle = ""
 	}

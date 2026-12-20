@@ -22,7 +22,7 @@ import (
 
 // homeFacets are the chips over the home page: all of it, its music, its
 // podcasts.
-var homeFacets = []struct{ id, label string }{{"", "All"}, {"music-chip", "Music"}, {"podcasts-chip", "Podcasts"}, {coverWallFacet, "Cover Wall"}}
+var homeFacets = []struct{ id, label string }{{"", "All"}, {"music-chip", "Music"}, {"podcasts-chip", "Podcasts"}}
 
 // What the home page loads, which tests replace.
 var (
@@ -76,6 +76,9 @@ func (a *app) homeShelfTitle(c *ui.Context, title string) {
 }
 
 func (a *app) homePage(c *ui.Context) {
+	if a.homeFacet == coverWallFacet {
+		a.chooseFacet("")
+	}
 	// Local/saved shortcuts do not depend on Spotify's Home feed. Keep
 	// them usable when the shelves are loading, unavailable or empty.
 	var pinned []playlistFolder
@@ -84,7 +87,7 @@ func (a *app) homePage(c *ui.Context) {
 	}
 	hasShortcuts := len(a.homeSections) == 0 && a.homeFacet == "" && !a.settings.HideHomeShortcuts && len(a.gridItems()) > 0
 	matrix := a.settings.AppTheme == dotMatrixTheme && a.homeFacet == ""
-	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && a.homeFacet != coverWallFacet && !matrix {
+	if len(a.homeSections) == 0 && !a.homeLoading && !hasShortcuts && len(pinned) == 0 && !matrix {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -92,7 +95,7 @@ func (a *app) homePage(c *ui.Context) {
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
 	materialHome := a.materialTheme() && a.homeFacet == ""
-	if !a.paperHomeActive() && !midnight && !materialHome && !matrix && a.homeFacet != coverWallFacet {
+	if !a.paperHomeActive() && !midnight && !materialHome && !matrix {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -105,10 +108,6 @@ func (a *app) homePage(c *ui.Context) {
 			a.matrixHome(c.Key("matrix-home"))
 		}
 		a.homeChips(c)
-		if a.homeFacet == coverWallFacet {
-			a.coverWall(c)
-			return
-		}
 		a.homeFolderShelf(c, pinned)
 		if len(a.homeSections) == 0 {
 			if hasShortcuts {
@@ -172,13 +171,9 @@ func (a *app) homePage(c *ui.Context) {
 	})
 }
 
-func (a *app) homeRecentTracks(c *ui.Context) {
-	a.homeRecentTracksIn(c, 0)
-}
-
-func (a *app) homeRecentTracksIn(c *ui.Context, consoleWidth float32) {
+func homeRecentSongs(played []spotify.Track) []spotify.Track {
 	var tracks []spotify.Track
-	for _, tr := range a.played {
+	for _, tr := range played {
 		if !tr.Episode {
 			tracks = append(tracks, tr)
 		}
@@ -186,6 +181,11 @@ func (a *app) homeRecentTracksIn(c *ui.Context, consoleWidth float32) {
 			break
 		}
 	}
+	return tracks
+}
+
+func (a *app) homeRecentTracks(c *ui.Context) {
+	tracks := homeRecentSongs(a.played)
 	if len(tracks) == 0 {
 		return
 	}
@@ -193,42 +193,26 @@ func (a *app) homeRecentTracksIn(c *ui.Context, consoleWidth float32) {
 	w, _ := c.Size()
 	albumWidth := max(float32(100), min(float32(180), (w-a.sidebarSize())*0.23))
 	countWidth, countGap := float32(104), float32(22)
-	group := ui.Column(c.Key("home-recent-tracks")).Gap(3)
-	if consoleWidth > 0 {
-		albumWidth = max(80, min(150, consoleWidth*.27))
-		countWidth, countGap = 54, 2
-	} else {
-		group.Margin(18, 0, 12, 0)
-	}
+	group := ui.Column(c.Key("home-recent-tracks")).Gap(3).Margin(18, 0, 12, 0)
 	group.Children(func() {
 		ui.Text(c, l10n.T("Recently played")+" · "+l10n.T("Songs")).FontSize(19).FontWeight(700).Margin(0, 0, 6, 0)
 		for i := range tracks {
 			tr := &tracks[i]
-			rowHeight, coverSize, titleSize := float32(43), float32(30), float32(13)
-			lead := consoleWidth > 0 && i == 0
-			if lead {
-				rowHeight, coverSize, titleSize = 66, 45, 17
-			}
+			const rowHeight, coverSize, titleSize = 43, 30, 13
 			row := ui.Row(c.Key(tr.ID)).Height(rowHeight).PaddingX(8).Gap(8).Radius(7).
 				AlignItems(ui.Center)
-			if lead {
-				row.Background(p.sidebar).Border(1, p.hairline)
-			}
 			if row.Hovered() {
 				a.glassHighlight(row, p.hover)
 			}
 			row.Children(func() {
 				song := ui.ButtonBase(c.Key("song")).Grow(1).MinWidth(0).Gap(8).Height(rowHeight).
-					AlignItems(ui.Center).FocusRing(consoleWidth > 0).Label(tr.Name)
+					AlignItems(ui.Center).FocusRing(false).Label(tr.Name)
 				song.Children(func() {
 					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
 						a.cover(c, tr.Album.PicURL, 80, coverSize, 4)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						title := metadataText(c, tr.Name).FontSize(titleSize).SingleLine()
-						if lead {
-							title.FontWeight(700)
-						}
+						metadataText(c, tr.Name).FontSize(titleSize).SingleLine()
 						metadataText(c, tr.ArtistNames()).FontSize(11).TextColor(p.muted).SingleLine()
 					})
 				})
@@ -325,21 +309,22 @@ func (a *app) homeChips(c *ui.Context) {
 }
 
 func (a *app) chooseFacet(id string) {
-	if id == a.homeFacet {
+	if id == a.homeFacet || id == coverWallFacet {
 		id = ""
 	}
 	a.homeFacet = id
-	if id == coverWallFacet {
-		a.coverWallPage = 0
-	}
 	a.pageScroll = ui.ScrollState{}
-	if id != "" && id != coverWallFacet && a.facets[id] == nil {
+	if id != "" && a.facets[id] == nil {
 		a.loadFacet(id)
 	}
 }
 
 // loadFacet loads the home with the chip id chosen.
 func (a *app) loadFacet(id string) {
+	// A stale local Cover Wall route is not a Spotify Home feed facet.
+	if id == coverWallFacet {
+		return
+	}
 	fetch(a, "home:"+id, l10n.T("Could not load. Please try again later."), func() (*spotify.Home, error) { return homeFeed(id) }, func(h *spotify.Home) {
 		if a.facets == nil {
 			a.facets = map[string][]spotify.HomeSection{}

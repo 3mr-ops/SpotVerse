@@ -402,7 +402,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					standard := l10n.T("Standard colors")
 					names := []string{standard}
 					chosen := standard
-					for _, theme := range appThemes {
+					for _, theme := range selectableAppThemes {
 						name := l10n.T(theme.name)
 						names = append(names, name)
 						if s.AppTheme == theme.id {
@@ -413,7 +413,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
 							a.themeColorPicker.open = false
 							s.AppTheme = ""
-							for _, theme := range appThemes {
+							for _, theme := range selectableAppThemes {
 								if chosen == l10n.T(theme.name) {
 									s.AppTheme = theme.id
 									break
