@@ -129,7 +129,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	if !open {
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
-		if materialExpanded {
+		if materialExpanded || (genie && !a.pl.ShowsVideo()) {
 			layer.IgnoreInput(true).AccessHidden(true)
 		}
 	}
