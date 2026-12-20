@@ -22,6 +22,12 @@ func TestHomeFolderPinsExactAndLocal(t *testing.T) {
 			a.settings.GlassIntensity = 0
 			id := a.profile.UserID
 			const member = "spotify:playlist:actualfixture"
+			const cover = "synthetic:pinned-folder-member"
+			a.mine = []spotify.Playlist{{ID: member, Name: "Real member", CoverURL: cover}}
+			original := editorialFixtureArt(3)
+			for _, tier := range [...]int{48, 64, 96, 128, 192, 240, 256, 320, 400} {
+				a.art.art[regularCoverRequest(cover, tier)] = original
+			}
 			name := "Exact local folder"
 			if lang == "ar" {
 				name = "مجلّد محلي محدد"
@@ -62,7 +68,7 @@ func TestHomeFolderPinsExactAndLocal(t *testing.T) {
 			}
 			a.show(route{page: pageHome})
 			v.Frame()
-			v.Advance(100 * time.Millisecond)
+			v.Advance(260 * time.Millisecond)
 			if !v.HasText(l10n.T("Pinned folders")) || !v.HasText(name) {
 				t.Fatal("local pin not available before Home feed")
 			}
@@ -78,7 +84,7 @@ func TestHomeFolderPinsExactAndLocal(t *testing.T) {
 			a.profile = &spotify.Profile{UserID: "next-listener"}
 			a.show(saved)
 			v.Frame()
-			if a.folders.current != 0 || len(a.homePinnedFolders()) != 0 || v.HasText("Real member") {
+			if a.folders.current != 0 || len(a.homePinnedFolders()) != 0 || v.HasText(l10n.T("Open playlist")+": Real member") {
 				t.Fatal("old deep link resolved against new profile")
 			}
 			a.profile = &spotify.Profile{UserID: id}

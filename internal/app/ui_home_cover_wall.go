@@ -123,7 +123,7 @@ func coverWallArtworkBox(c *ui.Context, it *spotify.HomeItem, art *artwork, radi
 			return
 		}
 		if img := bitmap(art); img != nil {
-			ui.Image(c, img).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).PassThrough()
+			ui.Image(c, img).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
 		} else {
 			ui.Icon(c, iconCoverMode).Size(32, 32).TextColor(white.Alpha(.48))
 		}
@@ -132,10 +132,13 @@ func coverWallArtworkBox(c *ui.Context, it *spotify.HomeItem, art *artwork, radi
 
 func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float32) {
 	p := a.pal
-	compact := inner < 416
-	side := min(242, max(82, inner*.40))
+	compact, small := inner < 340, inner < 496
+	side := min(210, max(82, inner*.40))
+	if small {
+		side = min(side, 148)
+	}
 	if compact {
-		side = min(201, max(72, inner-28))
+		side = min(156, max(72, inner-28))
 	}
 	art := a.coverWallArtwork(c, it, side, 480)
 	color := p.accent
@@ -148,13 +151,16 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 	}
 	name, by := itemName(it), coverWallByline(it.List)
 	b := ui.ButtonBase(c.Key(it.ID())).FillWidth().AlignItems(ui.Stretch).Column().MinWidth(0).
-		Label(name).Description(by).FocusRing(true).Radius(19).Padding(15).Background(fill).Border(1, rule)
+		Label(name).Description(by).FocusRing(true).Radius(19).Padding(13).Background(fill).Border(1, rule)
 	focus := b.Hovered() || b.FocusVisible()
 	if focus {
 		b.Border(1, p.text.Alpha(.50))
 	}
 	b.Children(func() {
-		deck := ui.Row(c.Key("spread")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(22)
+		deck := ui.Row(c.Key("spread")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(21)
+		if small {
+			deck.Gap(13)
+		}
 		if compact {
 			deck.Column().AlignItems(ui.Stretch).Gap(11)
 		}
@@ -162,14 +168,17 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 			box := ui.Box(c.Key("spotlight-sleeve")).Size(side, side).AlignSelf(ui.Center).Shrink(0).
 				Background(ui.Hex("#232529")).PassThrough()
 			coverWallArtworkBox(c, it, art, 10, box)
-			ui.Column(c.Key("spotlight-notes")).Grow(1).MinWidth(0).Gap(7).AlignItems(ui.Start).
-				Padding(4, 4, 4, 5).Children(func() {
+			notes := ui.Column(c.Key("spotlight-notes")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Start).Padding(3, 4, 3, 4)
+			if small {
+				notes.Gap(4)
+			}
+			notes.Children(func() {
 				ui.Row(c.Key("spotlight-kicker")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(17).Height(1).Background(p.text.Alpha(.43))
 					ui.Text(c, l10n.T("Featured cover")).FontSize(11).FontWeight(700).TextColor(p.text.Alpha(.75)).SingleLine().MinWidth(0)
 				})
 				ts := float32(34)
-				if compact {
+				if small {
 					ts = 25
 				}
 				metadataText(c.Key("spotlight-title"), name).FontSize(ts).FontWeight(700).LetterSpacing(-.5).MaxLines(2).
@@ -214,7 +223,11 @@ func (a *app) coverWallBrowse(c *ui.Context, items []spotify.HomeItem, inner flo
 	a.coverWallPage = min(max(0, a.coverWallPage), pageCount-1)
 	begin := slots * a.coverWallPage
 	shown := items[begin:min(len(items), begin+slots)]
-	aSize := max(0, min(183, (inner-float32(slots-1)*12)/float32(slots)))
+	limit := float32(136)
+	if inner < 496 {
+		limit = 108
+	}
+	aSize := max(0, min(limit, (inner-float32(slots-1)*12)/float32(slots)))
 	ui.Column(c).FillWidth().MinWidth(0).Margin(18, 0, 0, 0).Gap(9).Children(func() {
 		ui.Row(c.Key("browse-covers-header")).FillWidth().Height(30).AlignItems(ui.Center).Gap(9).Children(func() {
 			ui.Text(c, l10n.T("Explore covers")).Grow(1).MinWidth(0).FontSize(18).FontWeight(700).TextColor(p.text).SingleLine()

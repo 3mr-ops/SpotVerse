@@ -106,6 +106,21 @@ func TestEditorialActualAppShell(t *testing.T) {
 					surface = "folders"
 				}
 				saveTestFrame(t, v, "astra-"+surface+"-shell-after-"+lang+".png")
+				checkWallCredit := func(height float32) {
+					t.Helper()
+					if kind != "Cover Wall" {
+						return
+					}
+					credit := "Studio 02"
+					if lang == "ar" {
+						credit = "استوديو 02"
+					}
+					b, ok := v.Find(credit)
+					if !ok || b.Y+b.H > height-83 {
+						t.Fatalf("cover credit hidden below transport: %+v", b)
+					}
+				}
+				checkWallCredit(770)
 				if len(a.art.busy) != 0 || a.pl.Current() != nil || a.next != nil {
 					t.Fatalf("fixture unexpectedly requested art or playback: %v", a.art.busy)
 				}
@@ -126,6 +141,7 @@ func TestEditorialActualAppShell(t *testing.T) {
 				v.Frame()
 				v.Advance(80 * time.Millisecond)
 				saveTestFrame(t, v, "astra-"+surface+"-shell-compact-"+lang+".png")
+				checkWallCredit(680)
 				if kind == "Playlist folders" {
 					click(t, v, l10n.T("Create folder"))
 					if !v.Focused(l10n.T("Folder name")) {

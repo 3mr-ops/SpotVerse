@@ -65,8 +65,10 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			// Use the real window backdrop glass, not a second, animated
 			// imitation. The thin top glaze catches light without tinting art.
 			glass := a.liquidGlass(ui.Hex("#363941"))
-			glass.Tint = ui.Hex("#303139").Alpha(.41)
-			bed.Material(glass).Gradient(top.Alpha(.33), bottom.Alpha(.58), 173)
+			glass.Tint = ui.Hex("#41434b").Alpha(.48)
+			bed.Material(glass).LinearGradient(ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
+				{Color: white.Alpha(.16), At: 0}, {Color: top.Alpha(.41), At: .37}, {Color: bottom.Alpha(.56), At: 1},
+			}})
 		}
 		if n == 0 {
 			bed.Center().Children(func() {
