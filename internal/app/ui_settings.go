@@ -453,38 +453,21 @@ func (a *app) settingsPage(c *ui.Context) {
 						a.changed()
 					}
 				})
+				colorsLabel := l10n.T("Theme colors")
+				row(colorsLabel, "", func() {
+					label := l10n.T("Edit")
+					if a.settingsColorOpen {
+						label = l10n.T("Done")
+					}
+					if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
+						a.settingsColorOpen = !a.settingsColorOpen
+					}
+				})
+				if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(colorsLabel), query)) {
+					matches++
+					a.themeColorEditor(c)
+				}
 				if p.identity == nil {
-					// Custom tints belong to the color-only themes.
-					customColorLabel := l10n.T("Custom theme color")
-					if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
-						row(customColorLabel, "", func() {
-							label := l10n.T("Edit")
-							if a.settingsColorOpen {
-								label = l10n.T("Done")
-							}
-							if motionButton(c.Key("toggle-custom-color"), label).Clicked() {
-								a.settingsColorOpen = !a.settingsColorOpen
-							}
-						})
-					}
-					if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(customColorLabel), query)) {
-						matches++
-						ui.Column(c.Key("custom-color-row")).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Start).Children(func() {
-							ui.Text(c, customColorLabel).FontSize(13.5).FontWeight(600).TextColor(p.text)
-							color, valid := customThemeColor(s.CustomThemeColor)
-							if !valid {
-								color = p.accent
-							}
-							if ui.ColorPicker(c.Key("custom-color"), &color).Label(customColorLabel).Changed() {
-								s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
-								a.changed()
-							}
-							if motionButton(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
-								s.CustomThemeColor = ""
-								a.changed()
-							}
-						})
-					}
 					row(l10n.T("Cover art colors [2]"), l10n.T("Tint album pages with their cover art. Turn off to keep your theme colors on every album page."), func() {
 						on := !s.FixedAlbumColors
 						if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {

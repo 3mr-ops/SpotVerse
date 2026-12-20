@@ -137,8 +137,8 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	coverTint, coverArt := tint, shown
 	background := ui.Hex("#0b0b0d")
 	theme := selectedAppTheme(a.settings.AppTheme)
-	if theme != nil && a.settings.LyricsTheme != "cover" {
-		p := theme.colors()
+	if (theme != nil || a.themeColorsActive()) && a.settings.LyricsTheme != "cover" {
+		p := a.pal
 		accent = p.accent.Mix(white, 0.35)
 		background = p.sidebar.Mix(ui.Hex("#09090b"), 0.75)
 		if p.identity != nil {

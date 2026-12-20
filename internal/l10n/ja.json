@@ -1,4 +1,10 @@
 {
+  "Theme colors": "テーマの色",
+  "Primary color": "プライマリカラー",
+  "Secondary color": "セカンダリカラー",
+  "Accent, controls, and active states.": "アクセント、操作、選択中の色。",
+  "Tint sidebars, panels, and player surfaces.": "サイドバー、パネル、プレーヤーの色合い。",
+  "Restore theme colors": "テーマの色を元に戻す",
   "Find in queue": "キュー内を検索",
   "Search upcoming tracks": "再生予定の曲を検索",
   "No upcoming tracks match": "一致する再生予定の曲がありません",

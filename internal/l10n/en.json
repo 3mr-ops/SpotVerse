@@ -1,4 +1,10 @@
 {
+  "Theme colors": "Theme colors",
+  "Primary color": "Primary color",
+  "Secondary color": "Secondary color",
+  "Accent, controls, and active states.": "Accent, controls, and active states.",
+  "Tint sidebars, panels, and player surfaces.": "Tint sidebars, panels, and player surfaces.",
+  "Restore theme colors": "Restore theme colors",
   "Find in queue": "Find in queue",
   "Search upcoming tracks": "Search upcoming tracks",
   "No upcoming tracks match": "No upcoming tracks match",

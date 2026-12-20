@@ -169,11 +169,12 @@ func (a *app) trackAccent(tr *spotify.Track, fallback ui.Color) ui.Color {
 
 func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	p := &a.pal
-	if p.identity != nil {
-		// Material roles form contrast pairs. Don’t replace one role with an uncontrolled tint.
+	if p.identity != nil || a.themeColorsActive() {
+		// Theme roles form contrast pairs. Don’t replace one role with an uncontrolled tint.
 		return
 	}
-	if accent, ok := customThemeColor(a.settings.CustomThemeColor); ok {
+	_, hasThemeColors := a.settings.ThemeColors[a.settings.AppTheme]
+	if accent, ok := customThemeColor(a.settings.CustomThemeColor); ok && !hasThemeColors {
 		p.bg = p.bg.Mix(accent, 0.13)
 		p.sidebar = p.sidebar.Mix(accent, 0.20)
 		p.accent = accent.Mix(p.text, 0.24)

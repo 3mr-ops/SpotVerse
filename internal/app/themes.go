@@ -92,7 +92,12 @@ func (s *appColorTheme) colors() palette {
 
 func (s *appColorTheme) apply(t *ui.Theme) palette {
 	p := s.colors()
-	t.Dark = s.dark
+	applyThemePalette(t, p)
+	return p
+}
+
+func applyThemePalette(t *ui.Theme, p palette) {
+	t.Dark = p.dark
 	t.Background, t.Surface, t.Border = p.bg, p.sidebar, p.hairline
 	t.SurfaceHover, t.SurfacePressed = p.sidebar.Mix(p.text, 0.08), p.sidebar.Mix(p.text, 0.15)
 	t.Text, t.TextMuted = p.text, p.muted
@@ -105,5 +110,4 @@ func (s *appColorTheme) apply(t *ui.Theme) palette {
 		t.SurfaceHover, t.SurfacePressed = m.raised.Mix(p.text, .08), m.raised.Mix(p.text, .13)
 		t.FocusRingOffset = 2
 	}
-	return p
 }

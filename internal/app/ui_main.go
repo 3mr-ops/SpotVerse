@@ -50,8 +50,9 @@ func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	customTheme := selectedAppTheme(a.settings.AppTheme)
-	if customTheme != nil {
-		a.pal = customTheme.apply(&t)
+	if customTheme != nil || a.themeColorsActive() {
+		a.pal = a.themePalette(a.settings.AppTheme, t.Dark)
+		applyThemePalette(&t, a.pal)
 	}
 	a.applyAlbumColors(c, &t)
 	p := a.pal

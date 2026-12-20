@@ -42,7 +42,7 @@ func (a *app) themeComparison(c *ui.Context) {
 
 func (a *app) themeSample(c *ui.Context, t appColorTheme) {
 	sketch, label := themeSketchFor(t.id)
-	p := t.colors()
+	p := a.themePalette(t.id, t.dark)
 	rtl := c.Direction() == ui.RightToLeft
 	ui.Column(c).Basis(128).MinWidth(0).Grow(1).Gap(5).Padding(7).Radius(8).Border(1, a.pal.hairline).Children(func() {
 		ui.Text(c.Key("name"), l10n.T(t.name)).TextColor(a.pal.text).FontSize(11).FontWeight(650).MinWidth(0)
