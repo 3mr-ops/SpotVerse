@@ -76,7 +76,8 @@ func (a *app) materialCommandBar(c *ui.Context) {
 func (a *app) materialLibrary(c *ui.Context) {
 	p := a.pal
 	label := l10n.T("Your Library")
-	trigger := ui.ButtonBase(c.Key("material-library")).Height(42).PaddingX(14).Gap(7).
+	// Match the wide navigation buttons' vertical hit bounds.
+	trigger := ui.ButtonBase(c.Key("material-library")).Height(38).PaddingX(14).Gap(7).
 		AlignItems(ui.Center).Radius(19).Label(label).Expanded(a.materialLibraryOpen)
 	fill, ink := a.materialTone(materialControl), p.text
 	if a.materialLibraryOpen {
