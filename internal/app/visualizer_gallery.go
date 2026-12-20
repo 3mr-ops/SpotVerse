@@ -143,6 +143,8 @@ func (a *app) chooseVisualizer(mode string) {
 	a.changed()
 }
 
+var iconMaterialDeck = strokeIcon(`<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 14h10m-9 3h1m2 0h2m2 0h1"/><rect x="8" y="6" width="8" height="5" rx="1"/>`)
+
 func visualizerSwatch(c *ui.Context, mode string, icon *ui.SVG) {
 	ink, background := ui.Hex("#9AA9EB"), ui.Hex("#25304E")
 	switch mode {
@@ -158,6 +160,8 @@ func visualizerSwatch(c *ui.Context, mode string, icon *ui.SVG) {
 		ink, background = ui.Hex("#CDA8F1"), ui.Hex("#49335F")
 	case artworkGlowMode:
 		ink, background = ui.Hex("#F3AED2"), ui.Hex("#542F4B")
+	case materialDeckMode:
+		ink, background = ui.Hex("#CCE0FF"), ui.Hex("#354D79")
 	}
 	ui.Box(c.Key("swatch")).Size(40, 34).Shrink(0).Radius(6).
 		LinearGradient(ui.LinearGradient{Angle: 145, Stops: []ui.GradientStop{

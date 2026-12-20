@@ -7,22 +7,40 @@ import (
 	"vinyl/internal/spotify"
 )
 
+const materialDeckMode = "material-3"
+
 type tonalDeck struct{ surface, ink, muted, secondary, primary, onPrimary, bed ui.Color }
 
-// This is the album player, not a replacement for the user's chosen
-// visualizer, the compact Vertical Player, a music video, or the Stage.
+func (a *app) materialTheme() bool {
+	return a.settings.AppTheme == "material-light" || a.settings.AppTheme == "material-dark"
+}
+
+// Material is an explicit choice on any theme, and the original implicit
+// album player on Material themes. Stage, a video and Vertical Player
+// keep precedence where those views take over the main window.
 func (a *app) materialPlayerActive(w, h float32) bool {
-	if w < 860 || h < 600 || a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+	if a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
-	if a.settings.AppTheme != "material-light" && a.settings.AppTheme != "material-dark" {
-		return false
+	mode := a.lyricsVisualizerMode()
+	if mode == materialDeckMode {
+		return w >= portraitExitWidth && h >= 550
 	}
-	return a.npPane == paneQueue || a.lyricsVisualizerMode() == "" || a.lyricsVisualizerMode() == "album"
+	return w >= 860 && h >= 600 && a.materialTheme() &&
+		(a.npPane == paneQueue || mode == "" || mode == "album")
 }
 
 func (a *app) materialDeckColors(t ui.Color, high bool) tonalDeck {
 	p := a.pal
+	if !a.materialTheme() {
+		// Tone belongs to the visualizer, not the sidebar. Honor light/dark
+		// appearance without switching the surrounding app's theme.
+		id := "material-light"
+		if p.dark {
+			id = "material-dark"
+		}
+		p = selectedAppTheme(id).colors()
+	}
 	if high {
 		return tonalDeck{p.bg, p.text, p.text, p.sidebar, p.accent, p.onAccent, ui.Hex("#101114")}
 	}
