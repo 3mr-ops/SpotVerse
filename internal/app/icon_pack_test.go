@@ -18,9 +18,12 @@ func TestStudioLineIconPackKeepsControlsStable(t *testing.T) {
 			t.Fatal("covered glyph is not drawn independently")
 		}
 	}
+	if rounded := iconForPack("rounded", iconTrash); rounded == nil || rounded == iconTrash || rounded != roundedExtraGlyphs[iconIDTrash] {
+		t.Fatal("Rounded did not use its authored Trash role")
+	}
 	for _, pack := range []string{"", "rounded", "studio-line", "invalid"} {
-		if iconForPack(pack, iconTrash) != iconTrash {
-			t.Fatalf("%q changed an unsupported glyph", pack)
+		if iconForPack(pack, artistInstagramIcon) != artistInstagramIcon {
+			t.Fatalf("%q changed a fixed external brand mark", pack)
 		}
 	}
 	for _, locale := range []string{"en", "ar"} {
