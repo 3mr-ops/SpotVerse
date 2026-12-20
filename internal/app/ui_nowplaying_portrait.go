@@ -239,6 +239,9 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 			column.Transition(ui.ElementTransition{Duration: 320 * time.Millisecond, Enter: &ui.Motion{Y: 10}})
 		}
 		column.Children(func() {
+			// Match reading and keyboard order. The toolbar still paints and
+			// receives hits above the album art and its window-drag surface.
+			a.portraitTitleBar(c, bed, true)
 			if !contrast {
 				// The same atmosphere passes behind both the bottom of the
 				// cover and the lyrics. No second blur, border, or background.
@@ -295,7 +298,6 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				p.AnimatePose(ui.Pose{Y: portraitVisibilityOffset(show), Fade: portraitVisibilityFade(show)}, portraitMove).
 					Children(func() { a.portraitTransport(c, tr, tint, glow, side) })
 			})
-			a.portraitTitleBar(c, bed, true)
 		})
 	})
 }
@@ -323,7 +325,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 		s, e = e, s
 	}
 	bar := ui.Row(c.Key("portrait-toolbar")).Absolute().Top(0).Start(max(10, s+6)).End(max(10, e+6)).
-		Height(max(42, topBar(c))).AlignItems(ui.Center).Gap(6).PassThrough()
+		Height(max(42, topBar(c))).AlignItems(ui.Center).Gap(6).PassThrough().ZIndex(1)
 	bar.Children(func() {
 		group := ui.Row(c.Key("portrait-buttons")).Radius(999).PaddingX(3).AlignItems(ui.Center).
 			Border(.6, white.Alpha(.22))

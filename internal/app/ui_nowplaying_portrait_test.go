@@ -3,6 +3,7 @@ package app
 import (
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -179,5 +180,116 @@ func TestArtworkGlowNativeWindowRequest(t *testing.T) {
 	s.sync(&w, false)
 	if !w.maximized || w.rect != original || s.before.Width != 0 {
 		t.Fatalf("expected restored bounds and maximized state: %+v", w)
+	}
+}
+
+// A visually first toolbar must not follow every lyric in the keyboard order.
+func TestVerticalPlayerQuoteKeyboardOrder(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := portraitTestApp(lang == "ar")
+			a.settings.Language = lang
+			a.settings.GlassIntensity = 0
+			a.settings.LyricsTheme = "dark"
+			a.npPane = paneLyrics
+			tr := a.pl.Current()
+			tr.Artists = []spotify.Artist{{Name: "The Lantern Ensemble"}}
+			excerpt := "Lanterns hang over the empty platform"
+			lines := numberedLines(180)
+			if lang == "ar" {
+				tr.Name = "\u0627\u0644\u0645\u062d\u0637\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u2013 Side B"
+				tr.Artists[0].Name = "\u0641\u0631\u0642\u0629 \u0627\u0644\u0641\u0648\u0627\u0646\u064a\u0633"
+				excerpt = "\u062a\u062a\u062f\u0644\u0649 \u0627\u0644\u0641\u0648\u0627\u0646\u064a\u0633 \u0641\u0648\u0642 \u0627\u0644\u0631\u0635\u064a\u0641 \u0627\u0644\u0641\u0627\u0631\u063a"
+			}
+			for i := range lines {
+				lines[i].At, lines[i].End = time.Duration(i)*time.Second, time.Duration(i+1)*time.Second
+				if i == 0 {
+					lines[i].Text = excerpt
+				}
+				lines[i].Words = lyrics.SpreadWords(lines[i].Text, lines[i].At, lines[i].End)
+			}
+			a.pl.SetLyrics(lines)
+			a.pl.Seek(2 * time.Second)
+			const w, h, caption = 360, 540, 130
+			view := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{
+				Dark: true, Preferences: ui.Preferences{ReduceMotion: true, HighContrast: true},
+				Now: time.Unix(1_700_000_000, 0),
+			})
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+				view.SetTitleBar(ui.TitleBar{Left: caption})
+			} else {
+				view.SetTitleBar(ui.TitleBar{Right: caption})
+			}
+			view.Frame()
+			view.Advance(time.Second)
+			view.Frame()
+			if !a.portraitShowing || a.npPane != paneLyrics {
+				t.Fatal("fixture did not open the main Vertical Player")
+			}
+			saveTestFrame(t, view, "vertical-quote-toolbar-"+lang+".png")
+			quote := l10n.T("Lyric Quote Studio")
+			quoteAt, ok := view.Find(quote)
+			if !ok || quoteAt.W == 0 || quoteAt.H == 0 || quoteAt.X < 0 || quoteAt.Y < 0 ||
+				(lang == "ar" && quoteAt.X < caption) || (lang == "en" && quoteAt.X+quoteAt.W > w-caption) {
+				t.Fatalf("quote tool conflicts with native caption bounds: %+v", quoteAt)
+			}
+			focusNext := func(name string) {
+				t.Helper()
+				view.Key(0, ui.KeyTab)
+				view.Frame()
+				if !view.Focused(name) {
+					t.Fatalf("expected next tab to focus %q", name)
+				}
+			}
+			focusNext(l10n.T("Close Now Playing"))
+			focusNext(l10n.T("Visualizer"))
+			focusNext(quote)
+			view.Key(0, ui.KeyEnter)
+			view.Frame()
+			if !a.lyricQuote.open || !view.Focused(l10n.T("Close quote studio")) {
+				t.Fatal("Quote did not open and focus its dialog")
+			}
+			title, titleOK := view.Access(tr.Name)
+			cover, coverOK := view.Access(l10n.T("Album cover"))
+			if !titleOK || !coverOK || title.Bounds.W <= 0 || cover.Bounds.W <= 0 || !view.HasText(tr.ArtistNames()) ||
+				(lang == "ar") != (cover.Bounds.X > title.Bounds.X) {
+				t.Fatalf("lost or misoriented the compact track identity: title=%+v cover=%+v", title, cover)
+			}
+			focusNext(excerpt)
+			before, playing := a.pl.Position(), a.pl.Playing()
+			view.Key(0, ui.KeySpace)
+			view.Frame()
+			if !slices.Equal(a.lyricQuote.selected, []int{0}) || a.pl.Position() != before || a.pl.Playing() != playing {
+				t.Fatal("Space must select an excerpt without changing playback")
+			}
+			save := l10n.T("Save quote PNG")
+			for i := 0; i < 28 && !view.Focused(save); i++ {
+				view.Key(0, ui.KeyTab)
+				view.Frame()
+			}
+			at, ok := view.AccessByRole(ui.RoleButton, save)
+			b := at.Bounds
+			if !ok || !view.Focused(save) || at.Disabled || b.W <= 0 || b.H <= 0 ||
+				b.X < 0 || b.Y < 0 || b.X+b.W > w || b.Y+b.H > h {
+				t.Fatalf("Save unavailable in the narrow dialog: %+v", at)
+			}
+			saveTestFrame(t, view, "vertical-quote-keyboard-"+lang+".png")
+			view.Key(0, ui.KeyEscape)
+			view.Frame()
+			if a.lyricQuote.open || !a.nowPlaying || a.npPane != paneLyrics || !view.Focused(quote) {
+				t.Fatal("Escape did not return to Quote in the Lyrics view")
+			}
+			// The lyrics still receive keyboard focus, and the same toolbar is
+			// clickable above the artwork's drag surface with its original box.
+			focusNext(l10n.T("Sleep timer"))
+			focusNext(excerpt)
+			view.ClickAt(quoteAt.X+quoteAt.W/2, quoteAt.Y+quoteAt.H/2)
+			view.Frame()
+			if !a.lyricQuote.open {
+				t.Fatal("pointer could not reopen Quote through the portrait artwork layer")
+			}
+		})
 	}
 }
