@@ -204,7 +204,6 @@ func (a *app) artistPage(c *ui.Context) {
 // one, with their name over it, or else their picture beside it; then
 // what they can be played or followed with.
 func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
-	p := a.pal
 	var stats []string
 	if pg.MonthlyListeners > 0 {
 		stats = append(stats, plays(float64(pg.MonthlyListeners))+l10n.T(" monthly listeners"))
@@ -220,6 +219,19 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 			}
 		})
 	}
+	if a.settings.AppTheme == "studio-paper" {
+		a.studioPaperArtist(c, pg, stats, kind)
+	} else {
+		a.standardArtistMasthead(c, pg, stats, kind)
+		a.artistHeaderActions(c, pg, false)
+	}
+	if len(pg.TopTracks) > 0 {
+		a.section(c, l10n.T("Popular"))
+	}
+}
+
+func (a *app) standardArtistMasthead(c *ui.Context, pg *spotify.ArtistPage, stats []string, kind func(ui.Color)) {
+	p := a.pal
 	if pg.Banner != "" {
 		ui.Box(c).Height(300).Radius(16).Margin(0, 0, 22, 0).Shadow(0, 18, 40, -14, p.cardShade).Children(func() {
 			a.coverFill(c, pg.Banner, 1600, 16)
@@ -248,7 +260,16 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 			})
 		})
 	}
-	ui.Row(c).Gap(10).Children(func() {
+}
+
+// Keep the same playback, radio and follow behavior in both layouts.
+func (a *app) artistHeaderActions(c *ui.Context, pg *spotify.ArtistPage, wrap bool) {
+	p := a.pal
+	row := ui.Row(c).Gap(10)
+	if wrap {
+		row.Wrap().AlignItems(ui.Center)
+	}
+	row.Children(func() {
 		if len(pg.TopTracks) > 0 {
 			if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
 				a.playFrom(spotify.HomeItem{Artist: &pg.ArtistCard}, pg.TopTracks, a.playStart(pg.TopTracks))
@@ -270,9 +291,6 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 			a.toggleFollow(pg)
 		}
 	})
-	if len(pg.TopTracks) > 0 {
-		a.section(c, l10n.T("Popular"))
-	}
 }
 
 // artistFooter follows an artist's top tracks: their releases, artists
