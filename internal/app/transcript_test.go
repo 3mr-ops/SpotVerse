@@ -25,12 +25,19 @@ func numberedLines(n int) []lyrics.Line {
 	return lines
 }
 
-// settle lets the lyrics glide to the line said.
+// settle publishes the fixture's seek and lets the normal frame scheduler
+// run the glide. Do not repeatedly repaint at the same virtual instant.
 func settle(tt *ui.Tester) {
-	for range 40 {
-		tt.Advance(time.Second / 25)
-		tt.Frame()
-	}
+	tt.Frame()
+	tt.Advance(1600 * time.Millisecond)
+}
+
+// transcriptLayoutTester keeps the real app and scroll animation, without
+// software-rendering unrelated glass and lyrics-edge blur hundreds of times.
+func transcriptLayoutTester(a *app) *ui.Tester {
+	a.settings.GlassIntensity = 0
+	a.settings.LyricsTheme = "dark"
+	return ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}, Now: time.Unix(1_700_000_000, 0)})
 }
 
 // An episode's transcript, thousands of lines, builds only those about
@@ -44,7 +51,7 @@ func TestLongLyricsBuildOnlyWhatShows(t *testing.T) {
 	a.pl.SetLyrics(numberedLines(3000))
 	a.pl.Hold(1500*3*time.Second + 100*time.Millisecond)
 	a.nowPlaying, a.npPane = true, paneLyrics
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := transcriptLayoutTester(a)
 	settle(tt)
 	said := func(i int) ui.Rect {
 		t.Helper()
@@ -97,7 +104,7 @@ func TestLongLyricsRetargetsWhenMeasuredHeightDiffers(t *testing.T) {
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(150*3*time.Second + 100*time.Millisecond)
 	a.nowPlaying, a.npPane = true, paneLyrics
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := transcriptLayoutTester(a)
 	settle(tt)
 	said := func(i int) ui.Rect {
 		t.Helper()
