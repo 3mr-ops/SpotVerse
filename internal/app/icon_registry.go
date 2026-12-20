@@ -104,13 +104,15 @@ const (
 	iconIDMaterialDeck      IconID = "materialDeck"
 	iconIDPlayingIndicator  IconID = "playingIndicator"
 	iconIDResizeGrip        IconID = "resizeGrip"
+	iconIDReorderGrip       IconID = "reorderGrip"
 )
 
 var (
-	// These two app-painted affordances have stable IDs too. The default
-	// resize nib matches the current horizontal line; side hosts rotate it.
+	// App-painted affordances have stable IDs too. The resize nib keeps
+	// its prior horizontal silhouette; reorder has six tactile dots.
 	iconPlayingIndicator = fillIcon(`<path d="M3 9h3v6H3zM8 5h3v14H8zM13 2h3v20h-3zM18 7h3v10h-3z"/>`)
 	iconResizeGrip       = fillIcon(`<rect x="2" y="10" width="20" height="4" rx="2"/>`)
+	iconReorderGrip      = strokeIcon(`<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3" stroke-linecap="round"/>`)
 )
 
 // Order is intentional: it supplies a deterministic all-icons contact
@@ -214,6 +216,7 @@ var iconRegistry = [...]iconDefinition{
 	{iconIDMaterialDeck, iconMaterialDeck},
 	{iconIDPlayingIndicator, iconPlayingIndicator},
 	{iconIDResizeGrip, iconResizeGrip},
+	{iconIDReorderGrip, iconReorderGrip},
 }
 
 var (

@@ -12,7 +12,7 @@ import (
 )
 
 func TestAppIconRegistryFrozenIDsAndAliases(t *testing.T) {
-	if len(iconRegistry) != 92 || len(iconDefaultsByID) != len(iconRegistry) {
+	if len(iconRegistry) != 93 || len(iconDefaultsByID) != len(iconRegistry) {
 		t.Fatalf("app-owned icon denominator changed: %d / %d", len(iconRegistry), len(iconDefaultsByID))
 	}
 	seen := map[*ui.SVG]bool{}
@@ -33,6 +33,16 @@ func TestAppIconRegistryFrozenIDsAndAliases(t *testing.T) {
 		if got, ok := iconIDForSVG(mark); !ok || got != want {
 			t.Fatalf("default alias changed from %q to %q", want, got)
 		}
+	}
+	stockGrip := resolveAppIcon("", iconIDReorderGrip, iconUse{})
+	instrumentGrip := resolveAppIcon("instrument", iconIDReorderGrip, iconUse{})
+	instrumentResize := resolveAppIcon("instrument", iconIDResizeGrip, iconUse{})
+	contrastGrip := resolveAppIcon(photographicIconPack, iconIDReorderGrip, iconUse{highContrast: true})
+	if iconIDReorderGrip != "reorderGrip" || stockGrip.svg != iconReorderGrip || stockGrip.fallback != iconFallbackDefault ||
+		instrumentGrip.fallback != iconNoFallback || instrumentGrip.svg == iconReorderGrip ||
+		instrumentGrip.svg == instrumentResize.svg || contrastGrip.svg != iconReorderGrip ||
+		contrastGrip.fallback != iconFallbackContrast {
+		t.Fatal("the reorder grip lost its dedicated mark or a safe fallback")
 	}
 	for _, mark := range []*ui.SVG{artistInstagramIcon, artistXIcon, artistFacebookIcon, artistWikipediaIcon} {
 		if _, ok := iconIDForSVG(mark); ok || iconForPack("instrument", mark) != mark {

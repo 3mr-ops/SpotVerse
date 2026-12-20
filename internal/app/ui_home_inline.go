@@ -23,8 +23,6 @@ type inlineHomeEdit struct {
 	titles       map[string]string
 }
 
-var homeEditGrip = strokeIcon("<path d='M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01' stroke-width='3' stroke-linecap='round'/>")
-
 // A draft uses an already-decoded rendition, never the download/disk
 // loader. The nearest regular rendition preserves the normal cover tint.
 func (a *app) homePreviewCover(url string, pixels int) *artwork {
@@ -158,7 +156,7 @@ func (d *inlineHomeEdit) controls(c *ui.Context, id string, showTitle bool) {
 			grip := ui.Box(c.Key("grip")).Size(29, 27).Shrink(0).Center().
 				Label(label).Tooltip(label).AccessHidden(true).Cursor(ui.CursorGrab).
 				Drag(homeSectionDrag{d.v.session, id})
-			grip.Children(func() { ui.Icon(c, homeEditGrip).Size(16, 16).TextColor(p.text).PassThrough() })
+			grip.Children(func() { identityIcon(c, iconReorderGrip).Size(16, 16).TextColor(p.text).PassThrough() })
 		}
 		label := l10n.T("Section options") + ": " + title
 		menu := iconButton(c.Key("section-menu"), iconMore, 16, p.text, label).

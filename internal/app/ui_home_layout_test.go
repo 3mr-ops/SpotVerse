@@ -108,6 +108,7 @@ func TestHomeLayoutEditorActualHomeENAR(t *testing.T) {
 			width := 1050
 			if lang == "ar" {
 				width = 760
+				a.settings.IconPack = "instrument"
 			}
 			view := ui.NewTester(a.view, width, 1050)
 			// The production EN path uses ordinary motion. For the compact
