@@ -85,11 +85,18 @@ func TestSidebarRecentSubsectionRemovedENAR(t *testing.T) {
 			for _, surface := range []struct {
 				name, theme string
 				w, h        int
-			}{{"sidebar", "", 760, 940}, {"material-drawer", "material-dark", 1360, 850}} {
+				desktop     bool
+				compact     bool
+			}{
+				{"sidebar", "", 760, 940, false, false},
+				{"material-rail", "material-dark", 1360, 850, true, false},
+				{"material-compact", "material-dark", 920, 850, false, true},
+			} {
 				t.Run(surface.name, func(t *testing.T) {
 					a := sidebarTestFixture(lang)
 					a.settings.AppTheme = surface.theme
 					a.settings.SidebarWidth = 180
+					a.settings.SidebarCollapsed = surface.compact
 					a.route = route{page: pageFriends}
 					a.recentLoading = true // make this fixture independent of Spotify
 					item := sidebarRecentItem("spotify:album:unsaved", "Fixture night album")
@@ -107,10 +114,16 @@ func TestSidebarRecentSubsectionRemovedENAR(t *testing.T) {
 					}
 					v.SetPreferences(ui.Preferences{ReduceMotion: true})
 					v.Frame()
-					drawer := surface.theme != ""
-					if drawer {
-						click(t, v, l10n.T("Your Library"))
+					if a.materialShell() != surface.desktop {
+						t.Fatal("fixture did not enter the expected desktop or compact shell")
+					}
+					if surface.compact {
+						railControls(t, v, "Expand sidebar")
+						click(t, v, l10n.T("Expand sidebar"))
 						v.Frame()
+						if a.settings.SidebarCollapsed {
+							t.Fatal("the actual compact Library did not open")
+						}
 					}
 					railControls(t, v, "Library layout")
 					railControls(t, v, "Search your library")
@@ -124,16 +137,13 @@ func TestSidebarRecentSubsectionRemovedENAR(t *testing.T) {
 						t.Fatal("the removed disclosure remains keyboard-accessible")
 					}
 					saveTestFrame(t, v, "no-recent-collections-"+surface.name+"-"+lang+".png")
-					if drawer {
-						click(t, v, l10n.T("Your Library"))
-						v.Frame()
-					}
 					railControls(t, v, "Recently played")
 					click(t, v, l10n.T("Recently played"))
 					v.Frame()
 					if a.route.page != pageRecent || !v.HasText(played.Name) {
 						t.Fatal("the Recent page or listening history disappeared")
 					}
+					railControls(t, v, "Library layout")
 					if len(a.sidebarRecent.entries) != 1 || a.sidebarRecent.entries[0].uri != item.ID() ||
 						len(a.playedFrom) != 1 || a.pl.Playing() || a.pl.Current() == nil || a.pl.Current().ID != "keep" {
 						t.Fatal("the presentation-only change altered local history or playback")
