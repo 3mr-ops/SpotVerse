@@ -133,6 +133,8 @@ func (a *app) view(c *ui.Context) {
 					a.matrixSidebarFrame(c, side)
 				} else if a.carbonActive() {
 					a.carbonSidebar(c, side)
+				} else if a.pixelThemeActive() {
+					a.pixelSidebar(c, side)
 				} else if p.liquidGlassSelected() {
 					a.liquidSurface(side, p.sidebar, 23, liquidTile)
 				} else if glassOn && !sidebarAnimating {
@@ -490,6 +492,11 @@ func (a *app) sidebar(c *ui.Context) {
 						rule = p.text
 					}
 					field.Radius(0).Background(p.bg).Border(1, rule)
+				} else if a.pixelThemeActive() {
+					a.pixelFrame(c, field, p.bg, false)
+					if focused {
+						field.Border(1, p.accent)
+					}
 				} else if focused {
 					field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 				} else {
@@ -620,7 +627,12 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 			bg = p.identity.raised
 		}
 	}
-	if a.matrixActive() || a.carbonActive() {
+	if a.pixelThemeActive() {
+		a.pixelNavPlate(c, b, bg, selected)
+		if selected {
+			b.Current(ui.CurrentPage)
+		}
+	} else if a.matrixActive() || a.carbonActive() {
 		// Switch the fill and its contrasting ink together.
 		b.Background(bg)
 	} else {
@@ -645,7 +657,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
-			if a.materialTheme() || a.carbonActive() {
+			if a.materialTheme() || a.carbonActive() || a.pixelThemeActive() {
 				text.SingleLine().MinWidth(0)
 				if selected {
 					text.FontWeight(650)
@@ -751,6 +763,8 @@ func (a *app) pageTop(c *ui.Context) {
 		a.liquidSurface(edge, a.pal.sidebar, 18, liquidChrome)
 	} else if a.matrixActive() {
 		a.matrixPageEdge(c, edge, top)
+	} else if a.pixelThemeActive() {
+		a.pixelFrame(c, edge, a.pal.sidebar, false)
 	} else if m := a.pal.identity; m != nil {
 		edge.Background(m.raised)
 	} else if a.settings.GlassIntensity > 0 {

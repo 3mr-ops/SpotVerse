@@ -309,7 +309,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		}
 		ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
 		text := ui.Text
-		if kind == l10n.T("Album") || a.matrixActive() || a.carbonActive() {
+		if kind == l10n.T("Album") || a.matrixActive() || a.carbonActive() || a.pixelThemeActive() {
 			text = metadataText
 		}
 		title := text(c, pl.DisplayName()).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
@@ -318,6 +318,8 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		} else if a.carbonActive() {
 			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
 			carbonDisplay(c, title, pl.DisplayName(), 34)
+		} else if a.pixelThemeActive() {
+			title.FontSize(28).FontWeight(760).Role(ui.RoleHeading).Level(1)
 		} else {
 			title.LetterSpacing(-0.6)
 		}
@@ -367,6 +369,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		a.carbonCollectionHeader(c, pl, orig, details)
 		return
 	}
+	if a.pixelThemeActive() {
+		a.pixelCollectionHeader(c, pl, orig, details)
+		return
+	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		a.playlistHeaderArt(c, pl, 212, 14)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
@@ -404,7 +410,11 @@ func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		// The pills play the playlist or just the matches of a filter.
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
-			if playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent).Clicked() {
+			play := playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent)
+			if a.pixelThemeActive() {
+				play.Radius(1).FocusRing(true)
+			}
+			if play.Clicked() {
 				if active {
 					a.pl.TogglePlay()
 				} else {

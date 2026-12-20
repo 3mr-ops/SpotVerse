@@ -229,6 +229,8 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			if a.pal.liquidGlassSelected() && !a.settings.Fog {
 				a.backdropCache = backdropCache{}
 				deepGlassBackdrop(c, coverArt, coverTint)
+			} else if a.pixelStandardPlayer() && !a.settings.Fog && a.settings.LyricsTheme != "cover" {
+				a.backdropCache = backdropCache{}
 			} else {
 				a.backdrop(c, shown, tint)
 			}
@@ -411,7 +413,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
-		immersive := a.immersiveArtwork(art)
+		immersive, pixel := a.immersiveArtwork(art), a.pixelStandardPlayer()
 		side := min(w*0.36, 440)
 		inset, gap := float32(72), float32(72)
 		if immersive {
@@ -422,6 +424,9 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		ui.Row(c).Grow(1).Padding(0, inset, 44, inset).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			controls := ui.Column(c).Width(side).Justify(ui.Center).Gap(0)
+			if pixel {
+				a.pixelFrame(c, controls, a.pal.sidebar, true).Padding(0, 9)
+			}
 			if immersive {
 				controls.Justify(ui.End).Padding(0, 4, 18, 4)
 			}
@@ -468,7 +473,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				})
 				progress := a.trackAccent(tr, accent).Mix(white, 0.28)
 				ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
-					a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress).Grow(1)
+					a.drawSeek(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress, false, pixel).Grow(1)
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
@@ -480,7 +485,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					ui.Text(c, status).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
 				ui.Box(c).Margin(14, 0, 18, 0).Children(func() {
-					a.transport(c, white, white.Alpha(0.45), a.pal.accent, 28)
+					a.transportRow(c, white, white.Alpha(0.45), a.pal.accent, 28, false, pixel)
 				})
 				ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
 					sliderW := float32(180)
@@ -521,6 +526,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 							if immersive {
 								lyricsView.Padding(18, 20, 0, 20)
 							}
+						} else if pixel {
+							a.pixelFrame(c, lyricsView, a.pal.identity.nowPlaying, true).Clip()
 						} else if immersive {
 							lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
 								Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
@@ -528,11 +535,14 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						lyricsView.Children(func() {
 							a.lyricsPane(c, tr, h)
 							lines, _ := a.pl.Lyrics()
-							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() {
+							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() && !pixel {
 								drawLyricEdge(c, min(104, h*0.16), true)
 								drawLyricEdge(c, min(166, h*0.25), false)
 							}
 						})
+					} else if pixel {
+						a.pixelFrame(c, ui.Column(c.Key("pixel-queue-readout")).Grow(1).MinHeight(0), a.pal.identity.nowPlaying, true).
+							Children(func() { a.queuePane(c) })
 					} else {
 						a.queuePane(c)
 					}

@@ -37,14 +37,18 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	return a.drawScrubber(c, st, track, fill, height, smoke, false)
 }
 
-// Both treatments use the same keyboard, drag, seek, smoke and idle timing.
 func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave bool) ui.Element {
+	return a.drawSeek(c, st, track, fill, height, smoke, wave, false)
+}
+
+// All visual treatments retain the same keyboard, drag, seek and idle timing.
+func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave, pixel bool) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
 	}
-	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(wave).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
+	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(wave || pixel).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
 	// The press and its release come to the bar wherever the pointer is,
 	// and go on to the slider, which follows the pointer.
 	s.HandleInput(func(ev ui.InputEvent) bool {
@@ -97,7 +101,10 @@ func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, 
 		}
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
-		if wave {
+		pixelMarks := pixel && smoking <= 0.01
+		if pixelMarks {
+			drawPixelSeek(p, r, frac, track, fill, thick)
+		} else if wave {
 			drawMaterialSeek(p, r, frac, track, fill, thick)
 		} else {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
@@ -118,13 +125,18 @@ func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, 
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
 			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
-		} else if !wave {
+		} else if !wave && !pixelMarks {
 			p.Fill(played, fill, thick/2)
 		}
 		if knob > 0.01 {
 			k := 12 * knob
-			p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))
-			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
+			size := ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}
+			if pixel {
+				p.Fill(size, fill, 0)
+			} else {
+				p.Shadow(size, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))
+				p.Fill(size, fill, k/2)
+			}
 		}
 		switch {
 		case smoking > 0.01 && (pl.Playing() || smoking < 1):
@@ -393,14 +405,16 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 // An episode playing here has its speed where shuffle goes, as podcasts
 // are listened to in order.
 func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
-	a.transportRow(c, color, dim, on, size, false)
+	a.transportRow(c, color, dim, on, size, false, false)
 }
 
-func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32, materialDock bool) {
+func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool) {
 	pl := a.pl
 	spacing := size * .5
 	if materialDock {
 		spacing = 5
+	} else if pixelDock {
+		spacing = 4
 	}
 	ui.Row(c).Direction(ui.LeftToRight).Gap(spacing).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
@@ -421,6 +435,8 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 		}
 		if materialDock {
 			a.materialPageTransportCore(c)
+		} else if pixelDock {
+			a.pixelTransportCore(c, size)
 		} else {
 			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
 				pl.Prev()
@@ -496,11 +512,13 @@ func (a *app) playerBar(c *ui.Context) {
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
 	materialDock := a.materialTheme() && p.identity != nil
-	carbonDock := a.carbonActive()
+	carbonDock, pixelDock := a.carbonActive(), a.pixelThemeActive()
 	if materialDock {
 		a.materialPageDock(c, edge)
 	} else if carbonDock {
 		a.carbonPageDock(c, edge)
+	} else if pixelDock {
+		a.pixelPageDock(c, edge)
 	} else if p.liquidGlassSelected() {
 		a.liquidSurface(edge, p.sidebar, 23, liquidChrome)
 	} else if m := p.identity; m != nil {
@@ -585,15 +603,24 @@ func (a *app) playerBar(c *ui.Context) {
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
 			if materialDock || carbonDock {
 				info.Radius(12).FocusRing(true)
+			} else if pixelDock {
+				info.FocusRing(true)
+				if titleRoom >= 32 {
+					a.pixelFrame(c, info, p.identity.nowPlaying, false)
+				}
 			}
-			if carbonDock {
+			if carbonDock || pixelDock {
 				info.Grow(1).Basis(0).Clip()
 			}
 			info.Children(func() {
 				// Don't let the decorative thumbnail displace the song
 				// name or its separate Like control on a tight Carbon dock.
-				if !carbonDock || !compact || titleRoom >= 144 {
-					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
+				if !(carbonDock || pixelDock) || !compact || titleRoom >= 144 {
+					radius := float32(8)
+					if pixelDock {
+						radius = 1
+					}
+					a.cover(c, tr.Album.PicURL, 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
 				}
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
@@ -615,17 +642,25 @@ func (a *app) playerBar(c *ui.Context) {
 
 		// Controls over the progress.
 		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transportRow(c, p.text, p.muted, p.accent, 18, materialDock)
+			a.transportRow(c, p.text, p.muted, p.accent, 18, materialDock, pixelDock)
 			labelInk, rail := p.faint, p.press
 			if materialDock {
 				labelInk, rail = p.muted, a.materialTone(materialControl).Mix(p.text, .22)
+			} else if pixelDock {
+				labelInk, rail = p.muted, p.hairline
 			}
 			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34).TextAlign(ui.End)
+				elapsed := ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34).TextAlign(ui.End)
+				if pixelDock {
+					pixelCounter(c, elapsed)
+				}
 				accent := a.trackAccent(tr, p.accent)
 				wave := materialDock && tr != nil && !c.Preferences().HighContrast
-				a.drawScrubber(c.Key("bar-scrub"), &a.barScrub, rail, accent.Mix(p.text, 0.30), 14, accent, wave).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34)
+				a.drawSeek(c.Key("bar-scrub"), &a.barScrub, rail, accent.Mix(p.text, 0.30), 14, accent, wave, pixelDock).Grow(1)
+				total := ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(34)
+				if pixelDock {
+					pixelCounter(c, total)
+				}
 			})
 		})
 

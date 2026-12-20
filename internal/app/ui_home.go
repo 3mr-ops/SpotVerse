@@ -843,22 +843,41 @@ func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool)
 			bg = m.raised.Mix(p.text, .08)
 		}
 	}
-	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
+	pixel := a.pixelThemeActive()
+	if pixel {
+		a.pixelFrame(c, card, bg, false)
+	} else {
+		a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
+	}
 	card.Children(func() {
 		radius := float32(6)
 		if p.identity != nil {
 			radius = p.identity.artRadius
 		}
-		if it.Artist != nil {
+		if it.Artist != nil && !pixel {
 			radius = 999
 		}
-		ui.Box(c).AspectRatio(1).Radius(radius).Margin(0, 0, 6, 0).Shadow(0, 8, 22, -8, p.cardShade).Children(func() {
+		artBay := ui.Box(c).AspectRatio(1).Radius(radius).Margin(0, 0, 6, 0)
+		if pixel {
+			artBay.Background(p.identity.nowPlaying).Border(1, p.hairline)
+		} else {
+			artBay.Shadow(0, 8, 22, -8, p.cardShade)
+		}
+		artBay.Children(func() {
 			a.itemArtWithDemand(c, it, 400, radius, wantArt)
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Absolute().Bottom(8).Right(8), it, 46, hovered)
 		})
-		a.homeCardTitle(c, it, name)
-		if note := a.itemNote(it, c.Now()); note != "" {
-			ui.Text(c, note).FontSize(13).TextColor(p.muted).MaxLines(2).LineHeight(1.35)
+		information := func() {
+			a.homeCardTitle(c, it, name)
+			if note := a.itemNote(it, c.Now()); note != "" {
+				ui.Text(c, note).FontSize(13).TextColor(p.muted).MaxLines(2).LineHeight(1.35)
+			}
+		}
+		if pixel {
+			lcd := ui.Column(c.Key("pixel-card-information")).FillWidth().Gap(3).Padding(5, 6).MinWidth(0)
+			a.pixelFrame(c, lcd, p.identity.nowPlaying, false).Children(information)
+		} else {
+			information()
 		}
 	})
 	if card.Clicked() {
@@ -917,6 +936,13 @@ func (a *app) greenPlay(c *ui.Context, b ui.Element, it *spotify.HomeItem, size 
 		if b.Hovered() {
 			fill, pose.Scale = spotifyGreenHover, 1.05
 		}
+	}
+	if a.pixelThemeActive() {
+		fill = a.pal.identity.selected
+		if b.Pressed() || b.Hovered() {
+			fill = fill.Mix(a.pal.text, .25)
+		}
+		b.Radius(1).TextColor(a.pal.identity.onSelected)
 	}
 	b.Background(fill)
 	b.AnimatePose(pose, ui.Snappy)
