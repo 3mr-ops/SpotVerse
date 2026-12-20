@@ -73,6 +73,8 @@ func iconForPack(pack string, svg *ui.SVG) *ui.SVG {
 		symbols = matrixGlyphs
 	case "instrument":
 		symbols = instrumentMarks
+	case presscutIconPack:
+		symbols = presscutGlyphs
 	case "studio-line":
 		symbols = studioLineSymbols
 	}

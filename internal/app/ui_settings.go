@@ -438,20 +438,24 @@ func (a *app) settingsPage(c *ui.Context) {
 					if s.AppTheme == dotMatrixTheme {
 						standard = l10n.T("Theme icons")
 					}
-					instrument := l10n.T("Instrument Panel")
+					instrument, press := l10n.T("Instrument Panel"), l10n.T("Presscut")
 					choice := standard
 					switch s.IconPack {
 					case "rounded":
 						choice = filled
+					case presscutIconPack:
+						choice = press
 					case "instrument":
 						choice = instrument
 					case "studio-line":
 						choice = studio
 					}
-					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument}).Label(l10n.T("Icon pack")).Width(180).Changed() {
+					if ui.Select(c.Key("icon-pack"), &choice, []string{standard, filled, studio, instrument, press}).Label(l10n.T("Icon pack")).Width(180).Changed() {
 						switch choice {
 						case filled:
 							s.IconPack = "rounded"
+						case press:
+							s.IconPack = presscutIconPack
 						case instrument:
 							s.IconPack = "instrument"
 						case studio:
