@@ -56,6 +56,9 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 			if a.settings.LyricsVisualizer != deepGlassMode || a.npArt != original || original.backdrop != atmosphere {
 				t.Fatal("glass selection didn't reuse the original active art and its preblurred companion")
 			}
+			if tt.HasText(l10n.T("Deep Glass")) {
+				t.Fatal("the visualizer name belongs in its picker, not over the album art")
+			}
 			w, h := atmosphere.Size()
 			if w != 48 || h != 48 {
 				t.Fatalf("cached source grew to %dx%d", w, h)

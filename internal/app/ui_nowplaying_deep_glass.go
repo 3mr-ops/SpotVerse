@@ -66,16 +66,8 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 					Start(16).End(16).PassThrough(), tint.Mix(white, .09), 24, liquidPlate)
 			}
 			front := ui.Column(c.Key("glass-front")).Absolute().Top(0).Bottom(18).Start(0).End(33).
-				Padding(16).Gap(10)
+				Padding(16)
 			a.deepGlassSheet(c, front, tint, 22, liquidLens).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconDeepGlassMode).Size(15, 15).TextColor(accent)
-					ui.Text(c, l10n.T("Deep Glass")).FontSize(12).FontWeight(700).TextColor(white.Alpha(.87)).SingleLine()
-				})
-				if !high {
-					ui.Box(c).FillWidth().Height(1).
-						Gradient(white.Alpha(.69), white.Alpha(.03), 90)
-				}
 				ui.Column(c).Grow(1).MinHeight(0).Center().Children(func() {
 					a.npCover(c, tr, art, artSize)
 				})

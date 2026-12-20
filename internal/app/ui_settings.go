@@ -115,7 +115,12 @@ func (a *app) settingsPage(c *ui.Context) {
 					} else if b.Hovered() {
 						bg = p.hover
 					}
-					a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
+					if p.liquidGlassSelected() {
+						// Switch selected fill and ink together for readable glass tabs.
+						a.glassHighlight(b, bg)
+					} else {
+						a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
+					}
 					b.Children(func() {
 						if !material {
 							ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
