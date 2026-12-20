@@ -55,8 +55,8 @@ func TestListeningConsoleKeyboardAndArabic(t *testing.T) {
 			v.Frame()
 			v.Key(0, ui.KeyRight)
 			v.Frame()
-			if (lang == "en" && (a.volume < .509 || a.volume > .511)) || (lang == "ar" && (a.volume < .489 || a.volume > .491)) {
-				t.Fatalf("volume did not move one percent: %v", a.volume)
+			if (lang == "en" && (a.volume < .549 || a.volume > .551)) || (lang == "ar" && (a.volume < .449 || a.volume > .451)) {
+				t.Fatalf("volume did not move five percentage points in the correct direction: %v", a.volume)
 			}
 			v.Key(0, ui.KeyEscape)
 			v.Frame()

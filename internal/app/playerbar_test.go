@@ -139,7 +139,7 @@ func TestPlayerBarNarrowVolumeAndSeek(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyDown)
-	if math.Abs(a.volume-0.49) > 0.001 || math.Abs(a.pl.Volume()-0.49) > 0.001 {
+	if math.Abs(a.volume-0.45) > 0.001 || math.Abs(a.pl.Volume()-0.45) > 0.001 {
 		t.Fatalf("volume control did not reach the player: app %v, player %v", a.volume, a.pl.Volume())
 	}
 	tt.Key(0, ui.KeyEscape)

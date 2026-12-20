@@ -270,7 +270,7 @@ func (a *app) pixelDeckVolume(c *ui.Context, ink, line ui.Color, width float32) 
 		a.muteButton(c, ink)
 		v := ui.SliderBase(c.Key("level"), &a.volume, 0, 1).Direction(ui.LeftToRight).Width(width).Height(29).
 			FocusRing(true).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
-		v.HandleInput(a.scrollVolume)
+		a.volumeSliderInput(v)
 		if v.Changed() {
 			a.setVolume(a.volume)
 		}

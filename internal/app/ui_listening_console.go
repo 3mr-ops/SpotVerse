@@ -75,7 +75,7 @@ func (a *app) listeningConsoleView(c *ui.Context) {
 				ui.Row(c.Key("volume")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, label).FontSize(13)
 					slider := ui.Slider(c.Key("level"), &volume, 0, 1).Grow(1).MinWidth(0).Step(.01).Label(label)
-					slider.HandleInput(a.scrollVolume)
+					a.volumeSliderInput(slider)
 					if slider.Changed() {
 						a.setVolume(volume)
 					}

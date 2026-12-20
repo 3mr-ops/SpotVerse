@@ -354,7 +354,8 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 		volume := a.volume
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, volumeIcon(volume)).Size(16, 16).TextColor(p.muted)
-			if ui.Slider(c.Key("taskbar-volume-level"), &volume, 0, 1).Step(0.01).Label(l10n.T("Volume")).Grow(1).Changed() {
+			slider := ui.Slider(c.Key("taskbar-volume-level"), &volume, 0, 1).Step(0.01).Label(l10n.T("Volume")).Grow(1)
+			if a.volumeSliderInput(slider).Changed() {
 				a.setVolume(volume)
 			}
 			ui.Textf(c, "%d%%", int(volume*100+0.5)).FontSize(12).FontFeatures("tnum").Width(38)

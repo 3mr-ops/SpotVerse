@@ -270,10 +270,10 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	const knob, track = 20, 4
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
 		Step(0.01).AutoFocus().FocusRing(false).Label(l10n.T("Volume"))
+	a.volumeSliderInput(s)
 	if s.Changed() {
 		a.setVolume(a.volume)
 	}
-	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pressed := s.Pressed()
 	v := float32(a.volume)
 	accent := a.pal.accent
@@ -295,8 +295,16 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	})
 }
 
+const volumeStepPoints = 5
+
+// volumeSliderInput keeps arrow and wheel steps consistent without changing
+// the slider's fine pointer positioning (or the widget's Home/End/Page keys).
+func (a *app) volumeSliderInput(slider ui.Element) ui.Element {
+	return ui.SliderArrowStep(slider, volumeStepPoints/100.0).HandleInput(a.scrollVolume)
+}
+
 // scrollVolume turns the volume up as the wheel or the fingers scroll up:
-// the fingers by how far they go, a wheel by one percentage point per notch. A notch is as far
+// fingers by how far they go, a wheel by five percentage points per notch. A notch is as far
 // as the system scrolls a page for it, on Windows 33 a line of its "lines
 // to scroll", which at 9 turned the volume 74% a notch (#42).
 func (a *app) scrollVolume(ev ui.InputEvent) bool {
@@ -306,7 +314,7 @@ func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	v := a.volume - float64(ev.DY)/400
 	if !ev.Precise {
 		// To the percent shown, so that turning down comes to 0, silent.
-		v = (math.Round(a.volume*100) - float64(cmp.Compare(ev.DY, 0))) / 100
+		v = (math.Round(a.volume*100) - float64(volumeStepPoints*cmp.Compare(ev.DY, 0))) / 100
 	}
 	a.setVolume(min(1, max(0, v)))
 	return true
@@ -349,7 +357,7 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 	ui.Row(c).Direction(ui.LeftToRight).Gap(6).AlignItems(ui.Center).Children(func() {
 		a.muteButton(c, color)
 		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Direction(ui.LeftToRight).Width(width).Height(16).FocusRing(false).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
-		s.HandleInput(a.scrollVolume)
+		a.volumeSliderInput(s)
 		if s.Changed() {
 			a.setVolume(a.volume)
 		}
