@@ -163,7 +163,7 @@ func TestMaterialExpressiveApp(t *testing.T) {
 			}
 			a.route = route{page: pageHome}
 			stable()
-			compactHero := bodyButton(lead, 850)
+			compactHero := bodyButton(l10n.T("Jump back in")+" · "+lead, 850)
 			if compactHero.Bounds.H >= hero.Bounds.H || compactHero.Bounds.X < 0 || compactHero.Bounds.X+compactHero.Bounds.W > 851 {
 				t.Fatalf("the lead did not fall back to the original compact shortcut: %+v", compactHero)
 			}
@@ -171,8 +171,8 @@ func TestMaterialExpressiveApp(t *testing.T) {
 			r := compactHero.Bounds
 			v.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 			v.Frame()
-			if a.route.playlist != id {
-				t.Fatal("narrow shortcut lost its existing action")
+			if a.route.page != pagePlaylist || a.route.playlist != id || a.pl.Playing() {
+				t.Fatal("narrow resume shortcut did not open its collection without playing")
 			}
 		})
 	}
