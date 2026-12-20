@@ -94,7 +94,21 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	if mode == libraryCovers {
 		b.Tooltip(name)
 	}
-	if selected {
+	p := a.pal
+	noteColor := p.muted
+	if a.materialTheme() && p.identity != nil {
+		m := p.identity
+		fill, ink := m.raised, p.text
+		if selected {
+			fill, ink, noteColor = m.selected, m.onSelected, m.onSelected
+		} else if b.Hovered() || b.FocusVisible() {
+			fill = fill.Mix(ink, .08)
+		}
+		b.Radius(m.cardRadius).Background(fill).TextColor(ink).FocusRing(true)
+		if !grid && !collapsed && mode != libraryText {
+			b.PaddingX(8)
+		}
+	} else if selected {
 		a.glassHighlight(b, a.pal.press)
 	} else if b.Hovered() {
 		a.glassHighlight(b, a.pal.hover)
@@ -106,7 +120,7 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 		}
 		if mode == libraryText {
 			ui.Text(c, name).FontSize(13).SingleLine().MinWidth(0).Shrink(1)
-			ui.Text(c, "· "+note).FontSize(11).TextColor(a.pal.muted).SingleLine().MinWidth(0).Shrink(1)
+			ui.Text(c, "· "+note).FontSize(11).TextColor(noteColor).SingleLine().MinWidth(0).Shrink(1)
 			return
 		}
 		if grid {
@@ -119,7 +133,7 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, name).FontSize(13).FontWeight(600).SingleLine()
-			ui.Text(c, note).FontSize(11).TextColor(a.pal.muted).SingleLine()
+			ui.Text(c, note).FontSize(11).TextColor(noteColor).SingleLine()
 		})
 	})
 	return b

@@ -541,7 +541,11 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 	wide := a.materialShell()
 	if wide {
-		b.Grow(1).MinWidth(0).Height(38).PaddingX(7).Gap(6).Justify(ui.Center)
+		// Share spare space after setting aside the actual label width.
+		// Equal-width tabs truncate the important longer destinations.
+		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: 12, Weight: 500})
+		b.Grow(1).Shrink(1).Basis(max(66, labelW+38)).MinWidth(0).Height(38).PaddingX(7).Gap(6).Justify(ui.Center).
+			Tooltip(label)
 	} else if a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
 	}

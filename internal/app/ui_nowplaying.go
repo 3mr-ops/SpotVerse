@@ -1130,7 +1130,17 @@ func (a *app) queuePane(c *ui.Context) {
 	if at < 0 || at+1 >= len(order) {
 		f.clear()
 	}
-	a.queueCoverToggle(c, q, order, at)
+	materialQueue := a.materialTheme() || a.lyricsVisualizerMode() == materialDeckMode
+	queueTile, activeTile := white.Alpha(.05), white.Alpha(.12)
+	if materialQueue {
+		deck := a.materialDeckColors(ui.Hex("#33446A"), c.Preferences().HighContrast)
+		activeTile = deck.primary.Mix(deck.bed, .69)
+		queueTile = activeTile.Alpha(.27)
+		ui.Column(c.Key("material-queue-tools")).FillWidth().Padding(3, 8).Radius(19).Background(queueTile).
+			Children(func() { a.queueCoverToggle(c, q, order, at) })
+	} else {
+		a.queueCoverToggle(c, q, order, at)
+	}
 	if a.queueCovers.open {
 		if spotifyQueue {
 			drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(.75))
@@ -1199,13 +1209,20 @@ func (a *app) queuePane(c *ui.Context) {
 					}
 					a.songItems(tr, "")(m)
 				}, a.frostedContextMenu())
+			if materialQueue {
+				row.Radius(18).FocusRing(true).Background(queueTile)
+			}
 			switch {
 			case playing:
-				row.Background(white.Alpha(0.12))
+				row.Background(activeTile)
 			case f.highlight && f.located.row == r:
-				row.Background(white.Alpha(.12)).Border(1, white.Alpha(.52))
+				row.Background(activeTile).Border(1, white.Alpha(.52))
 			case row.Hovered():
-				row.Background(white.Alpha(0.08))
+				if materialQueue {
+					row.Background(queueTile.Mix(white.Alpha(.32), .25))
+				} else {
+					row.Background(white.Alpha(0.08))
+				}
 			}
 			if !tr.Playable() {
 				row.Opacity(0.4)

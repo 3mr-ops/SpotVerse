@@ -23,11 +23,13 @@ func (a *app) materialPlayerActive(w, h float32) bool {
 		return false
 	}
 	mode := a.lyricsVisualizerMode()
-	if mode == materialDeckMode {
+	// A Material Queue uses the compact tonal deck as well as the wide one.
+	// Keep the original implicit album-cover cutoff and other layouts.
+	if mode == materialDeckMode || (a.materialTheme() && a.npPane == paneQueue) {
 		return w >= portraitExitWidth && h >= 550
 	}
 	return w >= 860 && h >= 600 && a.materialTheme() &&
-		(a.npPane == paneQueue || mode == "" || mode == "album")
+		(mode == "" || mode == "album")
 }
 
 func (a *app) materialDeckColors(t ui.Color, high bool) tonalDeck {

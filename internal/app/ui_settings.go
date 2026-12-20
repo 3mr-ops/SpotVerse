@@ -69,8 +69,22 @@ func (a *app) settingsPage(c *ui.Context) {
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
-	ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16).Children(func() {
-		ui.Column(c.Key("settings-sections")).Width(154).Shrink(0).Padding(3, 0).Gap(5).Children(func() {
+	material, stack := a.materialTheme() && p.identity != nil, a.materialSettingsStack(c)
+	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
+	if stack {
+		shell.Column().Gap(10)
+	}
+	shell.Children(func() {
+		navigation := ui.Column(c.Key("settings-sections")).Shrink(0).Padding(3, 0).Gap(5)
+		if !stack {
+			navigation.Width(154)
+		} else {
+			navigation.FillWidth()
+		}
+		if material {
+			a.materialContainer(c, navigation, p.sidebar, p.identity.panelRadius).AlignSelf(ui.Start).Padding(9)
+		}
+		navigation.Children(func() {
 			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
 			icons := []*ui.SVG{iconBrowse, iconLyrics, iconVolume, iconUser}
 			sections := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
@@ -78,38 +92,55 @@ func (a *app) settingsPage(c *ui.Context) {
 				sections = append(sections, "Taskbar player")
 				icons = append(icons, iconTaskbarPlayer)
 			}
-			for i, title := range sections {
-				section := settingsSection(i)
-				label := l10n.T(title)
-				b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
-					AlignItems(ui.Center).Justify(ui.Start).Gap(7)
-				bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
-				if a.settingsSection == section {
-					bg, ink, mark = p.press, p.accent, p.accent
-					if p.identity != nil {
-						bg, ink, mark = p.identity.selected, p.identity.onSelected, ui.Transparent
-						b.Radius(p.identity.navRadius).FocusRing(true)
-					} else if a.settings.GlassIntensity > 0 {
-						mark = ui.Transparent
-						bg = p.press.Alpha(0.35)
+			sectionButtons := func() {
+				for i, title := range sections {
+					section := settingsSection(i)
+					label := l10n.T(title)
+					b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
+						AlignItems(ui.Center).Justify(ui.Start).Gap(7)
+					if material {
+						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
+							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
 					}
-				} else if b.Hovered() {
-					bg = p.hover
+					bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
+					if a.settingsSection == section {
+						bg, ink, mark = p.press, p.accent, p.accent
+						if p.identity != nil {
+							bg, ink, mark = p.identity.selected, p.identity.onSelected, ui.Transparent
+							b.Radius(p.identity.navRadius).FocusRing(true)
+						} else if a.settings.GlassIntensity > 0 {
+							mark = ui.Transparent
+							bg = p.press.Alpha(0.35)
+						}
+					} else if b.Hovered() {
+						bg = p.hover
+					}
+					a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
+					b.Children(func() {
+						if !material {
+							ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
+						}
+						identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
+						ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
+					})
+					if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
+						a.settingsSection = section
+						a.settingsGroup = ""
+						a.settingsColorOpen = false
+						a.settingsQuery = ""
+						a.settingsTabMoved = true
+						a.pageScroll = ui.ScrollState{}
+					}
 				}
-				a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
-				b.Children(func() {
-					ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
-					identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
-					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
-				})
-				if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
-					a.settingsSection = section
-					a.settingsGroup = ""
-					a.settingsColorOpen = false
-					a.settingsQuery = ""
-					a.settingsTabMoved = true
-					a.pageScroll = ui.ScrollState{}
-				}
+			}
+			if stack {
+				ui.Row(c.Key("material-settings-tabs")).FillWidth().Wrap().Gap(4).Role(ui.RoleTabList).
+					FocusGroup(ui.Horizontal | ui.Vertical).Children(sectionButtons)
+			} else if material {
+				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
+					FocusGroup(ui.Vertical).Children(sectionButtons)
+			} else {
+				sectionButtons()
 			}
 		})
 		pane := ui.Scroll(c.Key(a.settingsSection)).TrackScroll(&a.pageScroll).Grow(1).

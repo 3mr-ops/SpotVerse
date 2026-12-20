@@ -10,6 +10,14 @@ type settingsCard struct {
 
 func (a *app) settingsContentWidth(c *ui.Context) float32 {
 	w, _ := c.Size()
+	if a.materialTheme() {
+		if a.materialShell() {
+			return w - 154 - 16 - 2*pagePad
+		}
+		if a.materialSettingsStack(c) {
+			return w - a.sidebarSize() - 2*pagePad
+		}
+	}
 	return w - a.sidebarSize() - 154 - 16 - 2*pagePad
 }
 

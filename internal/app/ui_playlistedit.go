@@ -455,6 +455,7 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(16).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		a.materialDialogPanel(c, panel)
 		title, action := l10n.T("New Playlist"), l10n.T("Create")
 		if d.rename != "" {
 			title, action = l10n.T("Rename Playlist"), l10n.T("Save [2]")
@@ -491,6 +492,7 @@ func (a *app) deletePlaylistDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(8).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		a.materialDialogPanel(c, panel)
 		ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
 		ui.Text(c, l10n.T("Delete playlist “")+d.name+l10n.T("”? It will be removed from your library.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {

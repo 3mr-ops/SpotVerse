@@ -86,7 +86,8 @@ func (a *app) homePage(c *ui.Context) {
 	top, bottom := a.insets(c)
 	page := ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	midnight := a.settings.AppTheme == "midnight" && a.homeFacet == ""
-	if !a.paperHomeActive() && !midnight {
+	materialHome := a.materialTheme() && a.homeFacet == ""
+	if !a.paperHomeActive() && !midnight && !materialHome {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -105,7 +106,11 @@ func (a *app) homePage(c *ui.Context) {
 				if midnight {
 					a.midnightDesk(c.Key("midnight-desk"))
 				} else {
-					a.shortcutGrid(c)
+					if materialHome {
+						a.materialHomeStart(c)
+					} else {
+						a.shortcutGrid(c)
+					}
 					a.homeRecentTracks(c)
 				}
 			}
@@ -140,6 +145,8 @@ func (a *app) homePage(c *ui.Context) {
 		} else if !a.settings.HideHomeShortcuts {
 			if midnight {
 				a.midnightDesk(c.Key("midnight-desk"))
+			} else if materialHome {
+				a.materialHomeStart(c)
 			} else {
 				a.shortcutGrid(c)
 			}
@@ -465,10 +472,20 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 		radius = p.identity.artRadius
 	}
 	b := ui.ButtonBase(c).Height(height).Radius(radius).Gap(12).PaddingEnd(10).AlignItems(ui.Center).FocusRing(false).Label(label)
+	cover := height
+	material := a.materialTheme() && p.identity != nil
+	if material {
+		b.Radius(p.identity.cardRadius).PaddingStart(6).Gap(9)
+		cover, radius = max(30, height-12), p.identity.artRadius
+	}
 	hovered := b.Hovered()
 	var tint ui.Color
 	b.Children(func() {
-		ui.Box(c).Size(height, height).Shrink(0).Radius(radius).Shadow(0, 4, 12, -4, a.pal.cardShade).Children(func() {
+		art := ui.Box(c).Size(cover, cover).Shrink(0).Radius(radius)
+		if !material {
+			art.Shadow(0, 4, 12, -4, a.pal.cardShade)
+		}
+		art.Children(func() {
 			tint = a.itemArt(c, it, 120, radius)
 		})
 		if jumpBack {
@@ -493,8 +510,11 @@ func (a *app) homeShortcutTile(c *ui.Context, it *spotify.HomeItem, height float
 	if m := p.identity; m != nil {
 		b.FocusRing(true)
 		bg = m.raised
+		if material && (playing || jumpBack) {
+			bg = m.selected
+		}
 		if hovered {
-			bg = m.raised.Mix(p.text, .08)
+			bg = bg.Mix(p.text, .08)
 		}
 	}
 	b.Background(b.AnimateColor("bg", bg, anim))

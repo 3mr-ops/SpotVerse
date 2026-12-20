@@ -12,7 +12,7 @@ func (a *app) materialShell() bool {
 	if a.sidebarViewport < materialShellMinWidth {
 		return false
 	}
-	return a.settings.AppTheme == "material-light" || a.settings.AppTheme == "material-dark"
+	return a.materialTheme()
 }
 
 func (a *app) materialCommandBar(c *ui.Context) {
@@ -58,7 +58,10 @@ func (a *app) materialCommandBar(c *ui.Context) {
 		})
 		ui.Row(c.Key("material-navigation")).Absolute().Bottom(0).Start(0).End(0).
 			Height(materialNavigationHeight).PaddingX(16).Gap(5).AlignItems(ui.Center).Children(func() {
-			a.browseDestinations(c)
+			group := ui.Row(c.Key("material-destinations")).Height(44).Grow(1).MinWidth(0).Gap(4).Padding(3, 5).AlignItems(ui.Center)
+			a.materialContainer(c, group, p.bg, 21).Children(func() {
+				a.browseDestinations(c)
+			})
 			a.materialLibrary(c)
 		})
 	})
@@ -70,12 +73,16 @@ func (a *app) materialLibrary(c *ui.Context) {
 	label := l10n.T("Your Library")
 	trigger := ui.ButtonBase(c.Key("material-library")).Height(38).PaddingX(12).Gap(7).
 		AlignItems(ui.Center).Radius(p.identity.navRadius).Label(label).Expanded(a.materialLibraryOpen)
-	if trigger.Hovered() || a.materialLibraryOpen {
-		trigger.Background(p.press)
+	fill, ink := p.sidebar, p.text
+	if a.materialLibraryOpen {
+		fill, ink = p.identity.selected, p.identity.onSelected
+	} else if trigger.Hovered() || trigger.FocusVisible() {
+		fill = p.hover.Over(p.sidebar)
 	}
+	trigger.Background(fill).FocusRing(true)
 	trigger.Children(func() {
-		identityIcon(c, iconQueue).Size(16, 16).TextColor(p.text)
-		ui.Text(c, label).SingleLine().FontSize(12).FontWeight(600).TextColor(p.text)
+		identityIcon(c, iconQueue).Size(16, 16).TextColor(ink)
+		ui.Text(c, label).SingleLine().FontSize(12).FontWeight(600).TextColor(ink)
 	})
 	if trigger.Clicked() {
 		a.accountOpen = false
@@ -85,9 +92,9 @@ func (a *app) materialLibrary(c *ui.Context) {
 	ui.PopoverBase(c.Key("material-library-drawer"), trigger, &a.materialLibraryOpen, func(panel ui.Element) {
 		_, height := c.Size()
 		panel.AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(7, 0, 0, 0).
-			Width(316).Height(max(130, min(520, height-220))).Padding(12).Gap(8).Radius(19).
-			Background(p.identity.raised).Border(1, p.hairline).
+			Width(338).Height(max(130, min(520, height-220))).Padding(13).Gap(8).
 			Shadow(0, 10, 28, -5, p.bg.Alpha(.48)).Label(label)
+		a.materialContainer(c, panel, p.sidebar, max(26, p.identity.panelRadius))
 		if len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0 {
 			a.sidebarLibraryControls(c)
 		}
