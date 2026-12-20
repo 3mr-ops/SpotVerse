@@ -219,27 +219,27 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 		}
 	}
 	s.activeLine = at
+	// List supplies the one accessible list item for each virtual row.
+	s.lyrics.Label = func(i int) string { return lines[i].Text }
 	ui.List(c.Key("material-companion-lyrics"), &s.lyrics, len(lines), func(i int) {
 		line := lines[i]
 		fill := a.materialTone(materialRail)
 		ink := p.muted
-		row := ui.Column(c.Key(i)).Padding(6, 8).Gap(3).MinWidth(0).Role(ui.RoleListItem).
-			Label(line.Text)
-		if line.Translation != "" {
-			row.Description(line.Translation)
-		}
+		row := ui.Column(c.Key(i)).Padding(6, 8).Gap(3).MinWidth(0)
 		if i == at {
-			row.Current(ui.CurrentItem)
 			fill, ink = p.identity.selected, p.identity.onSelected
 		} else if c.Preferences().HighContrast {
 			ink = p.text
 		}
 		row.Radius(12).Background(fill).Children(func() {
-			ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
-				FontSize(16).FontWeight(680).TextColor(ink)
+			original := ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
+				FontSize(16).FontWeight(680).TextColor(ink).Description(line.Translation)
+			if i == at {
+				original.Current(ui.CurrentItem)
+			}
 			if line.Translation != "" {
 				ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().
-					TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(12).TextColor(ink)
+					TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(12).TextColor(ink).AccessHidden(true)
 			}
 		})
 	}).Grow(1).MinHeight(0).Gap(5).Padding(0, 3)
@@ -259,6 +259,7 @@ func (a *app) materialCompanionQueueList(c *ui.Context) {
 		drawUpNextSection(c, l10n.T("Spotify Connect queue"), p.text)
 	}
 	s.queue.Key = func(i int) any { return order[first+i] }
+	s.queue.Label = func(i int) string { return tracks[order[first+i]].Name }
 	ui.List(c.Key("material-companion-queue"), &s.queue, len(order)-first, func(i int) {
 		rowAt := first + i
 		tr := &tracks[order[rowAt]]
@@ -268,14 +269,15 @@ func (a *app) materialCompanionQueueList(c *ui.Context) {
 		}
 		upNextRow(c.Key(order[rowAt]), group, p.muted, func() {
 			fill, ink := a.materialTone(materialContainerHigh), p.text
-			row := ui.Row(c.Key("song")).MinHeight(39).Gap(6).Padding(4, 8).Radius(9).
-				AlignItems(ui.Center).Role(ui.RoleListItem).Label(tr.Name)
+			row := ui.Row(c.Key("song")).MinHeight(39).Gap(6).Padding(4, 8).Radius(9).AlignItems(ui.Center)
 			if rowAt == at {
-				row.Current(ui.CurrentItem)
 				fill, ink = p.identity.selected, p.identity.onSelected
 			}
 			row.Background(fill).Children(func() {
-				metadataText(c, tr.Name).FontSize(13).TextColor(ink).Grow(1).MinWidth(0).SingleLine()
+				title := metadataText(c, tr.Name).FontSize(13).TextColor(ink).Grow(1).MinWidth(0).SingleLine()
+				if rowAt == at {
+					title.Current(ui.CurrentItem)
+				}
 				if duration := tr.Length(); duration > 0 {
 					ui.Text(c, clock(duration)).Direction(ui.LeftToRight).FontFeatures("tnum").
 						FontSize(11).TextColor(ink).Shrink(0)

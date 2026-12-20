@@ -127,10 +127,12 @@ func TestMaterialCompanionReadsHomePlaybackWithoutChangingIt(t *testing.T) {
 			stable()
 			lines, _ := a.pl.Lyrics()
 			line := bounds(ui.RoleListItem, lines[1].Text)
-			active, _ := v.AccessByRole(ui.RoleListItem, lines[1].Text)
+			active, found := v.AccessByRole(ui.RoleText, lines[1].Text)
 			if line.X < info.X-1 || line.X+line.W > info.X+info.W+1 || a.npPane != paneLyrics ||
-				active.Current != ui.CurrentItem || active.Description != lines[1].Translation {
-				t.Fatalf("actual current lyric did not remain scoped to the companion: %+v", line)
+				!found || active.Current != ui.CurrentItem || active.Description != lines[1].Translation ||
+				a.materialCompanion.activeLine != 1 {
+				t.Fatalf("wrong scoped lyric semantics: row=%+v panel=%+v active=%+v index=%d translated=%q",
+					line, info, active, a.materialCompanion.activeLine, lines[1].Translation)
 			}
 			saveTestFrame(t, v, "material-companion-lyrics-"+lang+".png")
 			checkUntouched()
