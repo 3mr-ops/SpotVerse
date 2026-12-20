@@ -1039,6 +1039,15 @@ func dash(r scene.Rect, w [4]float32, px, py float32) float32 {
 	return clamp01(0.5 - edge)
 }
 
+// An opaque two-stop sRGB gradient with identical endpoint x coordinates
+// has no x term in at. Other paint kinds, opacity and angles keep their
+// existing sampling and blending paths.
+func (p *painter) opaqueVerticalStops() bool {
+	return p.paint == scene.PaintLinearStops &&
+		p.g[0] == p.g[2] && p.g[1] != p.g[3] && len(p.stops) == 2 &&
+		p.stops[0].c[3] == 1 && p.stops[1].c[3] == 1
+}
+
 func (r *renderer) fill(op *scene.Op) {
 	if op.Rect.Empty() {
 		return
@@ -1061,6 +1070,7 @@ func (r *renderer) fill(op *scene.Op) {
 		inner = newShape(scene.InnerRadii(op.Rect, radii, bw))
 	}
 	hasFill, solid := pt.visible(), pt.solid()
+	vertical := !hasBorder && pt.opaqueVerticalStops() && !hasRadii(radii)
 	x0, y0, x1, y1 := r.pixelBounds(op.Rect)
 	for y := y0; y < y1; y++ {
 		row := r.dst.Pix[y*r.dst.Stride:]
@@ -1077,12 +1087,19 @@ func (r *renderer) fill(op *scene.Op) {
 		// The middle run, inside the clips, the shape and its border, is
 		// plain fill.
 		sl, sh := max(il, cl, x0), min(ih, ch, x1)
-		if sl < sh && hasFill && solid {
-			blendSpan(row, sl, sh, pt.c1, 1)
+		ink, rowSolid := pt.c1, solid
+		if vertical && sl < sh {
+			ink = pt.at(float32(sl)+0.5, py)
+			// At full coverage and exact opacity, blend's destination
+			// multiplier is zero. blendSpan copies the same to8 bytes.
+			rowSolid = ink[3] == 1
+		}
+		if sl < sh && hasFill && rowSolid {
+			blendSpan(row, sl, sh, ink, 1)
 		}
 		for x := x0; x < x1; x++ {
 			if x >= sl && x < sh {
-				if !hasFill || solid {
+				if !hasFill || rowSolid {
 					x = sh - 1 // past the run, which is done
 					continue
 				}
