@@ -107,6 +107,9 @@ func TestPlaylistFoldersKeyboardRTLAndExactIDs(t *testing.T) {
 			}
 			click(t, v, l10n.T("Back to folders"))
 			v.Advance(time.Second)
+			if !v.Focused(name + " 2") {
+				t.Fatal("returning to gallery did not restore the folder focus")
+			}
 			saveTestFrame(t, v, "local-playlist-folders-"+lang+".png")
 			click(t, v, name+" 2")
 			click(t, v, l10n.T("Open playlist")+": Twin playlist · synthFolderB")

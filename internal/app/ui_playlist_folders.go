@@ -18,6 +18,7 @@ type playlistFolderView struct {
 	store               playlistFolderStore
 	loadFailed, loaded  bool
 	current, pickerPage int
+	returnCard          int
 	name, rename, query string
 	notice              string
 	editing, removing   bool
@@ -94,6 +95,10 @@ func (a *app) editPlaylistFolder(id int, mutate func(*playlistFolder) error) boo
 
 func (a *app) selectPlaylistFolder(id int) {
 	v := &a.folders
+	v.returnCard = 0
+	if id == 0 && v.store.folder(v.current) != nil {
+		v.returnCard = v.current
+	}
 	v.current, v.pickerPage = id, 0
 	v.rename, v.query, v.notice = "", "", ""
 	v.editing, v.removing, v.picker = false, false, false
@@ -168,14 +173,7 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 			ui.Text(c, l10n.T("No folders yet.")).TextColor(p.muted).FontSize(13)
 			return
 		}
-		w, _ := c.Size()
-		columns := max(1, min(6, int((w-a.sidebarSize()-2*pagePad)/150)))
-		known := a.knownFolderPlaylists()
-		ui.Grid(c.Key("folder-cards")).FillWidth().Columns(columns).Gap(12).Children(func() {
-			for _, f := range v.store.Folders {
-				a.playlistFolderCard(c.Key(f.ID), f, known)
-			}
-		})
+		a.playlistFolderGallery(c, v.store.Folders, a.knownFolderPlaylists())
 	})
 }
 
@@ -184,42 +182,6 @@ func (a *app) folderNotice(c *ui.Context) {
 		ui.Text(c.Key("folder-notice"), l10n.T(a.folders.notice)).TextColor(a.pal.text).FontSize(13).Margin(4, 0, 10, 0)
 	}
 }
-func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist) {
-	p := a.pal
-	card := ui.ButtonBase(c).Column().FocusRing(true).Label(f.Name).Radius(12).MinWidth(0).
-		Padding(7).Gap(6).Border(1, p.hairline).Background(p.sidebar)
-	if card.Hovered() {
-		card.Background(p.hover.Over(p.sidebar))
-	}
-	card.Children(func() {
-		ui.Box(c.Key("stack-bed")).FillWidth().Height(114).Center().Radius(8).
-			Background(p.bg.Mix(p.accent, .055)).Children(func() {
-			ui.Box(c.Key("stack")).Size(112, 98).Shrink(0).Children(func() {
-				for i := 2; i >= 0; i-- {
-					x, y := float32(6+i*12), float32(19-i*7)
-					if c.Direction() == ui.RightToLeft {
-						x = 112 - 72 - x
-					}
-					var bitmap *ui.Bitmap
-					if i < len(f.Playlists) {
-						if pl := known[f.Playlists[i].URI]; pl != nil {
-							bitmap = a.cachedFolderCover(pl.CoverURL)
-						}
-					}
-					mat := p.sidebar.Mix(p.accent, .11+float32(i)*.08)
-					a.folderArtTile(c.Key(i), bitmap, mat, p.muted,
-						ui.Box(c.Key(10+i)).Absolute().Top(y).Left(x).Size(72, 72).PassThrough())
-				}
-			})
-		})
-		metadataText(c.Key("name"), f.Name).FontWeight(700).SingleLine().MinWidth(0).Tooltip(f.Name)
-		ui.Text(c.Key("count"), fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).FontSize(11).TextColor(p.muted)
-	})
-	if card.Clicked() {
-		a.selectPlaylistFolder(f.ID)
-	}
-}
-
 func (a *app) cachedFolderCover(url string) *ui.Bitmap {
 	if url == "" || a.art == nil {
 		return nil
@@ -251,7 +213,7 @@ func (a *app) folderArtTile(c *ui.Context, art *ui.Bitmap, matte, ink ui.Color, 
 
 func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	v, p := &a.folders, a.pal
-	if motionButton(c.Key("back"), l10n.T("Back to folders")).Clicked() {
+	if motionButton(c.Key("back"), l10n.T("Back to folders")).AutoFocus().Clicked() {
 		a.selectPlaylistFolder(0)
 		return
 	}
