@@ -131,7 +131,7 @@ func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int
 
 func (a *app) drawQueueCoverStrip(c *ui.Context, queue []spotify.Track, order []int, at int) {
 	items, n := queueCoverItems(queue, order, at)
-	ui.Scroll(c.Key("cover-strip")).Grow(1).MinHeight(0).Padding(3, 10, 12, 10).Children(func() {
+	ui.Scroll(c.Key("cover-strip")).Bind(&a.queueCovers.cards).Grow(1).MinHeight(0).Padding(3, 10, 12, 10).Children(func() {
 		if n == 0 {
 			ui.Text(c, l10n.T("No tracks up next")).TextColor(white.Alpha(.7)).FontSize(13).Padding(12, 2)
 			return
@@ -144,70 +144,92 @@ func (a *app) drawQueueCoverStrip(c *ui.Context, queue []spotify.Track, order []
 			}
 		}
 		accent := a.pal.accent.Mix(white, .42)
-		ui.Column(c).Gap(10).FillWidth().Children(func() {
-			ui.Row(c.Key("cover-strip-cards")).FillWidth().Gap(6).AlignItems(ui.Stretch).
-				Role(ui.RoleListBox).Label(l10n.T("Cover Strip")).Bind(&a.queueCovers.cards).FocusGroup(ui.Horizontal).Children(func() {
+		high := c.Preferences().HighContrast
+		ui.Column(c).Gap(9).FillWidth().Children(func() {
+			ui.Column(c.Key("cover-strip-cards")).FillWidth().Gap(4).Role(ui.RoleListBox).Label(l10n.T("Cover Strip")).
+				FocusGroup(ui.Vertical).Children(func() {
 				for i, item := range items[:n] {
 					name := item.name()
-					ordinal := strconv.Itoa(item.number)
-					b := ui.ButtonBase(c.Key(item.key)).Direction(c.Direction()).Column().Shrink(1).Grow(1).Basis(0).MinWidth(0).
-						Label(fmt.Sprintf("%d. %s", item.number, name)).PositionInSet(i+1, n).Role(ui.RoleOption).AccessSelected(selected == i).
-						Padding(5).Gap(5).Radius(9).AlignItems(ui.Start)
-					edge := white.Alpha(.14)
-					bg := white.Alpha(.06)
+					artist := item.track.ArtistNames()
+					label := fmt.Sprintf("%d. %s", item.number, name)
+					b := ui.ButtonBase(c.Key(item.key)).Direction(c.Direction()).FillWidth().MinHeight(64).
+						PositionInSet(i+1, n).Role(ui.RoleOption).AccessSelected(selected == i).Label(label).Description(artist).
+						Padding(6, 9, 6, 9).Gap(10).Radius(7).AlignItems(ui.Center).FocusRing(true)
 					if selected == i {
-						bg, edge = accent.Alpha(.14), accent.Alpha(.82)
-					} else if b.Hovered() || b.FocusVisible() {
-						bg = white.Alpha(.11)
-					}
-					if c.Preferences().HighContrast {
-						edge = white.Alpha(.65)
-						if selected == i {
-							edge = white
-							bg = white.Alpha(.23)
+						bg := accent.Alpha(.12)
+						if high {
+							bg = white.Alpha(.24)
 						}
+						b.Background(bg)
+					} else if b.Hovered() || b.FocusVisible() {
+						b.Background(white.Alpha(.075))
 					}
-					b.Background(bg).Border(1, edge).Children(func() {
-						ui.Box(c.Key("card-art")).FillWidth().AspectRatio(1).MaxWidth(145).AlignSelf(ui.Center).Center().
-							Background(ui.Hex("#252629")).Radius(5).Clip().AccessHidden(true).Children(func() {
-							if bmp := a.queueCovers.lookups[i].bitmap(a.art, item.track.Album.PicURL); bmp != nil {
-								ui.Image(c, bmp).Absolute().Top(0).Bottom(0).Left(0).Right(0).Fit(ui.Cover).PassThrough()
+					b.Children(func() {
+						ui.Text(c, strconv.Itoa(item.number)).Width(18).Shrink(0).FontSize(11).FontWeight(650).
+							FontFeatures("tnum").TextColor(white.Alpha(.68)).AccessHidden(true)
+						ui.Box(c.Key("row-art")).Size(50, 50).Shrink(0).Radius(5).Clip().Center().AccessHidden(true).
+							Background(ui.Hex("#252629")).Children(func() {
+							if art := a.queueCovers.lookups[i].bitmap(a.art, item.track.Album.PicURL); art != nil {
+								ui.Image(c, art).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
 							} else {
-								ui.Icon(c, iconNote).Size(22, 22).TextColor(white.Alpha(.46))
+								ui.Icon(c, iconNote).Size(17, 17).TextColor(white.Alpha(.45))
 							}
-							ui.Box(c.Key("position-marker")).Absolute().Start(3).Top(3).MinWidth(18).Height(17).Center().PaddingX(3).
-								Radius(4).Background(ui.Hex("#17191c")).Children(func() {
-								ui.Text(c, ordinal).FontSize(10).FontWeight(750).TextColor(white).FontFeatures("tnum")
-							})
 						})
-						metadataText(c, name).FontSize(11).FontWeight(700).SingleLine().MinWidth(0).TextColor(white).AccessHidden(true)
+						ui.Column(c.Key("track-credit")).Grow(1).MinWidth(0).Gap(4).Children(func() {
+							metadataText(c.Key("track-name"), name).FontSize(14).FontWeight(680).SingleLine().MinWidth(0).
+								TextColor(white).AccessHidden(true)
+							if artist != "" {
+								metadataText(c.Key("track-credit"), artist).FontSize(12).SingleLine().MinWidth(0).
+									TextColor(white.Alpha(.72)).AccessHidden(true)
+							}
+						})
 					})
 					if b.Clicked() {
 						a.queueCovers.selected = item.key
 						selected = i
 					}
 				}
-				// On a short queue, keep the same card size instead of stretching
-				// a single cover to the entire pane.
-				for i := n; i < queueCoverLimit; i++ {
-					ui.Box(c.Key(i)).Grow(1).Basis(0).MinWidth(0)
-				}
 			})
 			item := items[selected]
-			tr := item.track
-			ui.Column(c.Key("cover-strip-details")).FillWidth().MinWidth(0).Padding(9, 11).Gap(4).Radius(8).
-				Background(white.Alpha(.06)).Border(1, white.Alpha(.14)).Children(func() {
-				if trackDuration := tr.Length(); trackDuration > 0 {
-					ui.Text(c, clock(trackDuration)).TextColor(accent).FontSize(11).FontFeatures("tnum")
+			label := l10n.T("Show track in queue")
+			ui.Row(c.Key("cover-strip-actions")).FillWidth().Justify(ui.End).Children(func() {
+				b := ui.ButtonBase(c.Key(item.key)).Label(label).FocusRing(true).Padding(5, 8).Gap(6).
+					AlignItems(ui.Center).Radius(7)
+				if b.Hovered() || b.FocusVisible() {
+					b.Background(white.Alpha(.09))
 				}
-				metadataText(c, item.name()).FontSize(16).FontWeight(750).MaxLines(2).TextColor(white)
-				if names := tr.ArtistNames(); names != "" {
-					metadataText(c, names).SingleLine().FontSize(12).TextColor(white.Alpha(.79))
-				}
-				if tr.Album.Name != "" {
-					metadataText(c, tr.Album.Name).SingleLine().FontSize(11).TextColor(white.Alpha(.64))
+				b.Children(func() {
+					ui.Icon(c, iconQueue).Size(14, 14).TextColor(accent)
+					ui.Text(c, label).FontSize(12).FontWeight(700).TextColor(white)
+				})
+				if b.Clicked() {
+					a.revealQueueCoverRow(queue, order, at, item)
 				}
 			})
 		})
 	})
+}
+
+// Expand the real queue at this exact occurrence. No row is played or
+// moved, and serial queue indexes are not mistaken for title or track IDs.
+func (a *app) revealQueueCoverRow(queue []spotify.Track, order []int, at int, item queueCoverItem) {
+	row := at + item.number
+	if at < 0 || row <= at || row >= len(order) {
+		return
+	}
+	index := order[row]
+	if index < 0 || index >= len(queue) {
+		return
+	}
+	tr := queue[index]
+	if item.key != (queueCoverKey{index, tr.ID, tr.UID}) {
+		return
+	}
+	a.queueCovers.open = false
+	a.queueCovers.selected = queueCoverKey{}
+	a.queueCovers.lookups = [queueCoverLimit]queueCoverLookup{}
+	// The default active-row auto-scroll must not overwrite this request.
+	a.queueAt = at
+	a.queueList.ScrollTo(row, ui.Center)
+	a.redraw()
 }

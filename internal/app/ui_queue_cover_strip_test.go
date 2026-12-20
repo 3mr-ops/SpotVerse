@@ -49,7 +49,7 @@ func TestQueueCoverStripUI(t *testing.T) {
 			tracks := []spotify.Track{
 				{ID: "current", Name: "Now playing fixture"},
 				{ID: "first", UID: "first", Name: "First track", Album: spotify.Album{Name: "First release", PicURL: "fixture:cover-one"}, Artists: []spotify.Artist{{Name: "Paper Harbor"}}, Duration: 215000},
-				{ID: "second", UID: "second", Name: "Second track", Album: spotify.Album{Name: "Second release", PicURL: "fixture:cover-two"}, Duration: 136000},
+				{ID: "second", UID: "second", Name: "Second track", Album: spotify.Album{Name: "Second release", PicURL: "fixture:cover-two"}, Artists: []spotify.Artist{{Name: "Second artist"}}, Duration: 136000},
 				{ID: "third", UID: "third", Name: "Third track", Album: spotify.Album{Name: "Third release", PicURL: "fixture:cover-three"}, Artists: []spotify.Artist{{Name: "Night Arcade"}}, Duration: 125000},
 				{ID: "fourth", Name: "Fourth track"}, {ID: "never", Name: "Beyond the cover limit"},
 			}
@@ -65,7 +65,7 @@ func TestQueueCoverStripUI(t *testing.T) {
 			a.pl.Cue(tracks)
 			before, _ := a.pl.PlayOrder()
 			before = append([]int(nil), before...)
-			const w, h = 417, 380
+			const w, h = 417, 414
 			globalSpace := 0
 			v := ui.NewTester(func(c *ui.Context) {
 				c.Root().Background(ui.Hex("#15131d")).TextColor(white)
@@ -93,19 +93,22 @@ func TestQueueCoverStripUI(t *testing.T) {
 			thirdLabel := "3. Third track"
 			first, fok := v.Find(firstLabel)
 			last, lok := v.Find("4. Fourth track")
-			if !fok || !lok || first.X < 0 || last.X+last.W > w || (first.X < last.X) != (lang == "en") || v.HasText("Beyond the cover limit") {
+			if !fok || !lok || first.X < 0 || last.X+last.W > w || first.Y >= last.Y || v.HasText("Beyond the cover limit") {
 				t.Fatalf("strip bounds/order/cap: %+v %+v", first, last)
 			}
-			if !v.HasText(tracks[1].Album.Name) || !v.HasText("Paper Harbor") || !v.HasText("3:35") {
+			if !v.HasText("Paper Harbor") || !v.HasText("Second artist") || !v.HasText("Night Arcade") {
 				t.Fatal("missing real track details")
 			}
 			acc, ok := v.AccessByRole(ui.RoleOption, firstLabel)
-			if !ok || !acc.Selected {
+			if !ok || !acc.Selected || acc.Description != "Paper Harbor" {
 				t.Fatal("first item does not expose selected state")
 			}
 			b := v.Image().Bounds()
 			img := v.Image()
-			x, y := int(first.X+first.W*.5), int(first.Y+first.W*.42)
+			x, y := int(first.X+62), int(first.Y+first.H*.5)
+			if lang == "ar" {
+				x = int(first.X + first.W - 62)
+			}
 			if !image.Pt(x, y).In(b) {
 				t.Fatalf("fixture cover was outside frame")
 			}
@@ -115,21 +118,19 @@ func TestQueueCoverStripUI(t *testing.T) {
 			}
 			saveTestFrame(t, v, "astra-queue-cover-strip-"+lang+".png")
 			click(t, v, secondLabel)
-			if !v.HasText("Second release") || v.HasText("First release") || a.pl.Current().ID != "current" {
+			secondChoice, ok := v.AccessByRole(ui.RoleOption, secondLabel)
+			if !ok || !secondChoice.Selected || a.pl.Current().ID != "current" {
 				t.Fatal("inspect changed actual player or showed stale metadata")
 			}
-			arrow := ui.KeyRight
-			if lang == "ar" {
-				arrow = ui.KeyLeft
-			}
-			v.Key(0, arrow)
+			v.Key(0, ui.KeyDown)
 			v.Frame()
 			if !v.Focused(thirdLabel) {
 				t.Fatal("keyboard didn't follow the queue in reading order")
 			}
 			v.Key(0, ui.KeySpace)
 			v.Frame()
-			if !v.HasText("Night Arcade") || !v.HasText("Third release") || a.pl.Current().ID != "current" || a.pl.Playing() || globalSpace != 0 {
+			thirdChoice, ok := v.AccessByRole(ui.RoleOption, thirdLabel)
+			if !ok || !thirdChoice.Selected || thirdChoice.Description != "Night Arcade" || a.pl.Current().ID != "current" || a.pl.Playing() || globalSpace != 0 {
 				t.Fatal("keyboard inspection played or failed to select")
 			}
 			v.Advance(300 * time.Millisecond)
@@ -145,7 +146,7 @@ func TestQueueCoverStripUI(t *testing.T) {
 			first, _ = v.Find(firstLabel)
 			last, _ = v.Find("4. Fourth track")
 			if first.W < 38 || last.W < 38 || first.X+first.W > 305 || last.X+last.W > 305 {
-				t.Fatalf("narrow chips clip: %+v %+v", first, last)
+				t.Fatalf("narrow rows clip: %+v %+v", first, last)
 			}
 			// An actual queue change is reflected without a timer or action.
 			a.pl.Cue([]spotify.Track{tracks[0], tracks[4]})
@@ -162,6 +163,20 @@ func TestQueueCoverStripUI(t *testing.T) {
 			v.Frame()
 			// Returning to the real list doesn't reuse the visual strip as a new editor.
 			a.art.art[regularCoverRequest(tracks[2].Album.PicURL, 64)] = art
+			click(t, v, thirdLabel)
+			click(t, v, l10n.T("Show track in queue"))
+			if a.queueCovers.open || a.queueAt != 0 || a.pl.Playing() || a.pl.Current().ID != "current" {
+				t.Fatal("show in queue opened playback instead of the real List")
+			}
+			v.SetSize(305, 166)
+			v.Frame()
+			visible, ok := v.AccessByRole(ui.RoleButton, "Third track")
+			if !ok || visible.Bounds.H <= 0 || visible.Bounds.Y >= 166 {
+				t.Fatalf("exact requested track was not revealed: %+v", visible)
+			}
+			v.SetSize(305, 325)
+			v.Frame()
+			click(t, v, l10n.T("Cover Strip"))
 			click(t, v, l10n.T("Show queue list"))
 			if a.queueCovers.open || a.queueList.Reorder == nil || !v.HasText("Now playing fixture") {
 				t.Fatal("did not return to original queue controls")
