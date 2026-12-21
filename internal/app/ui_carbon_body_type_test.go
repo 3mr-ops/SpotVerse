@@ -138,3 +138,16 @@ func TestCarbonTypographyKeepsExplicitPlayerAndPopoverScope(t *testing.T) {
 	view.SetSize(1260, 750)
 	expect(appFont())
 }
+
+func TestCarbonLyricLocalHeadlineStack(t *testing.T) {
+	fallback := "Native Test"
+	plain := quotePlexMonoFamily + ", " + fallback
+	for _, line := range []string{"\u041d\u043e\u0447\u044c", "\u0644\u064a\u0644", "\u591c", "Latin \u05e2", "123"} {
+		if got := carbonLyricFamily(line, fallback); got != plain {
+			t.Fatalf("non-Latin lyrics changed fallback: %q = %s", line, got)
+		}
+	}
+	if got := carbonLyricFamily("A quiet evening", fallback); got != carbonLocalHeadlineFamilies+", "+plain {
+		t.Fatalf("Latin lyrics do not try the system headline first: %s", got)
+	}
+}

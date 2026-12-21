@@ -145,5 +145,26 @@ func carbonLyricTypeface(c *ui.Context, e ui.Element, content string) ui.Element
 	if registerQuoteTypefaces() != nil {
 		return e
 	}
-	return e.Font(quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
+	return e.Font(carbonLyricFamily(content, appFont())).FontWeight(500)
+}
+
+// This is an optional system face, not an app asset. Preserve the existing
+// Plex and native script fallbacks without installing or fetching anything.
+const carbonLocalHeadlineFamilies = "NType 82 Headline, NType82 Headline, NType82-Headline"
+
+func carbonLyricFamily(content, fallback string) string {
+	stack := quotePlexMonoFamily + ", " + fallback
+	latin := false
+	for _, r := range content {
+		if unicode.IsLetter(r) {
+			if !unicode.Is(unicode.Latin, r) {
+				return stack
+			}
+			latin = true
+		}
+	}
+	if latin {
+		return carbonLocalHeadlineFamilies + ", " + stack
+	}
+	return stack
 }
