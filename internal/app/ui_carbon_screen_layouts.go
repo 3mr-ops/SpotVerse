@@ -151,9 +151,9 @@ func (a *app) carbonScreenStage(c *ui.Context, tr *spotify.Track, art *artwork, 
 				ui.Box(c.Key("grille-art")).Absolute().Top(0).Bottom(0).End(0).Width(inner * .50).Clip().PassThrough().Children(func() { paint(c.Key("grille"), true) })
 			}
 			ui.Column(c.Key("grille-reader")).ZIndex(2).Width(readW).FillHeight().MinHeight(0).Gap(5).Children(func() {
-				if split {
-					carbonTitle(c, "Blackout", min(47, w*.054), p.text).Role(ui.RoleHeading).Level(2)
-					carbonTitle(c, tr.Name, 14, p.muted).SingleLine()
+				carbonTitle(c, tr.Name, min(40, max(19, w*.045)), p.text).SingleLine().Role(ui.RoleHeading).Level(2)
+				if artist := tr.ArtistNames(); artist != "" {
+					metadataText(c.Key("grille-artist"), artist).FontSize(13).TextColor(p.muted).SingleLine()
 				}
 				reader(c.Key("reader"), readW)
 			})

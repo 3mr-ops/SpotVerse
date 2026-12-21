@@ -84,6 +84,16 @@ func TestCarbonSelectedFullscreenLayoutsRetainPlayback(t *testing.T) {
 		if a.settings.CarbonFullscreen != opt.id || a.carbonScreenArtwork.bitmap == nil {
 			t.Fatalf("layout not selected or drawn: %s", opt.name)
 		}
+		_, hasVolume := v.AccessByRole(ui.RoleSlider, l10n.T("Volume"))
+		if hasVolume != (opt.id == carbonBlackoutGrille || opt.id == carbonWidgetDeck) {
+			t.Fatalf("unexpected volume slider for %s", opt.name)
+		}
+		if opt.id == carbonBlackoutGrille {
+			_, generic := v.AccessByRole(ui.RoleHeading, "Blackout")
+			if _, ok := v.AccessByRole(ui.RoleHeading, a.pl.Current().Name); !ok || generic {
+				t.Fatal("Blackout still uses a generic heading instead of the song title")
+			}
+		}
 		cached := a.carbonScreenArtwork.bitmap
 		a.pl.Seek(8 * time.Second)
 		v.Frame()
@@ -130,6 +140,9 @@ func TestCarbonWidgetDeckCompactHeader(t *testing.T) {
 			for _, w := range []int{1440, 600} {
 				r.SetSize(w, 850)
 				r.Frame()
+				if _, ok := r.AccessByRole(ui.RoleSlider, l10n.T("Volume")); !ok {
+					t.Fatalf("missing Widget Deck volume slider at width %d", w)
+				}
 				header, ok := r.AccessByRole(ui.RoleHeading, tr.Name)
 				trackLine := "We follow where the colors go"
 				reader, shown := r.AccessByRole(ui.RoleButton, trackLine)

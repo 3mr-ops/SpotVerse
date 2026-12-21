@@ -12,11 +12,11 @@ const chromeThemeID = "metallic-chrome"
 
 var chromeTheme = appColorTheme{
 	id: chromeThemeID, name: "Metallic Chrome", dark: true,
-	bg: "#0C0D10", sidebar: "#15171C", text: "#F1F2F5", accent: "#A7CEFF", onAccent: "#10131A",
+	bg: "#0C0D10", sidebar: "#15171C", text: "#F1F2F5", accent: "#D5D5D5", onAccent: "#10131A",
 }
 var chromeIdentity = surfaceIdentity{
-	raised: ui.Hex("#1B1D24"), selected: ui.Hex("#CDD4E1"), onSelected: ui.Hex("#11141C"),
-	variant: ui.Hex("#C1C7D2"), outline: ui.Hex("#626B81"), nowPlaying: ui.Hex("#0C0D10"),
+	raised: ui.Hex("#1B1D24"), selected: ui.Hex("#D4D4D4"), onSelected: ui.Hex("#11141C"),
+	variant: ui.Hex("#C7C7C7"), outline: ui.Hex("#626B81"), nowPlaying: ui.Hex("#0C0D10"),
 	controlRadius: 20, panelRadius: 17, navRadius: 14, cardRadius: 9, chipRadius: 9, artRadius: 9, spacing: 6,
 	enter: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
 }
@@ -34,10 +34,10 @@ func (a *app) chromeDock(c *ui.Context, e ui.Element) {
 			return
 		}
 		plate.LinearGradient(ui.LinearGradient{Angle: 84, Stops: []ui.GradientStop{
-			{Color: ui.Hex("#0A0C12"), At: 0}, {Color: ui.Hex("#758394"), At: .12},
-			{Color: ui.Hex("#D5DFEC"), At: .20}, {Color: ui.Hex("#353E4D"), At: .28},
-			{Color: ui.Hex("#12151B"), At: .58}, {Color: ui.Hex("#8494B1"), At: .83},
-			{Color: ui.Hex("#D3E5FD"), At: .91}, {Color: ui.Hex("#0A0C12"), At: 1},
+			{Color: ui.Hex("#0A0C12"), At: 0}, {Color: ui.Hex("#838383"), At: .12},
+			{Color: ui.Hex("#DFDFDF"), At: .20}, {Color: ui.Hex("#3E3E3E"), At: .28},
+			{Color: ui.Hex("#12151B"), At: .58}, {Color: ui.Hex("#929292"), At: .83},
+			{Color: ui.Hex("#E3E3E3"), At: .91}, {Color: ui.Hex("#0A0C12"), At: 1},
 		}}).Children(func() {
 			ui.Box(c.Key("matte-bed")).Absolute().Start(2).End(2).Top(2).Bottom(2).
 				Radius(20).Background(p.sidebar).PassThrough()
@@ -157,20 +157,20 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 // Reflections are static, inexpensive gradient strips. Their bright peaks
 // trace the material edges instead of washing out content or album artwork.
 var chromeReflection = ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-	{Color: ui.Hex("#3D4656"), At: 0},
-	{Color: ui.Hex("#B9C9DB"), At: .16},
-	{Color: ui.Hex("#EAF3FF"), At: .25},
-	{Color: ui.Hex("#64788F"), At: .39},
-	{Color: ui.Hex("#424A5A"), At: .58},
-	{Color: ui.Hex("#A7CEFF"), At: .85},
-	{Color: ui.Hex("#56677C"), At: 1},
+	{Color: ui.Hex("#464646"), At: 0},
+	{Color: ui.Hex("#CACACA"), At: .16},
+	{Color: ui.Hex("#F3F3F3"), At: .25},
+	{Color: ui.Hex("#787878"), At: .39},
+	{Color: ui.Hex("#4A4A4A"), At: .58},
+	{Color: ui.Hex("#D5D5D5"), At: .85},
+	{Color: ui.Hex("#676767"), At: 1},
 }}
 
 var chromePressedMetal = ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-	{Color: ui.Hex("#F0F5FB"), At: 0},
-	{Color: ui.Hex("#B5C4D5"), At: .46},
-	{Color: ui.Hex("#8FA4BD"), At: .54},
-	{Color: ui.Hex("#D5E4F6"), At: 1},
+	{Color: ui.Hex("#F5F5F5"), At: 0},
+	{Color: ui.Hex("#C4C4C4"), At: .46},
+	{Color: ui.Hex("#A4A4A4"), At: .54},
+	{Color: ui.Hex("#E4E4E4"), At: 1},
 }}
 
 func chromeTrim(e ui.Element, radius float32, flat bool) {

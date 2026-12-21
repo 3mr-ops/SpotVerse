@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	_ "embed"
+	"image"
+	"image/draw"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -36,8 +38,10 @@ func chromeLazyBitmap(data []byte) func() *ui.Bitmap {
 
 var (
 	chromeSleeveImage = chromeLazyBitmap(liquidSleeveBytes)
-	chromeBannerImage = chromeLazyBitmap(liquidBannerBytes)
-	chromeButtonImage = chromeLazyBitmap(liquidButtonBytes)
+
+	chromeBannerTint = chromeAdaptiveAsset(liquidBannerBytes)
+	chromeSleeveTint = chromeAdaptiveAsset(liquidSleeveBytes)
+	chromeButtonTint = chromeAdaptiveAsset(liquidButtonBytes)
 )
 
 func chromeDecoration(c *ui.Context, bmp *ui.Bitmap, fit ui.Fit) {
@@ -63,7 +67,7 @@ func (a *app) chromeLiquidButton(c *ui.Context, label string, icon *ui.SVG, size
 	}
 	b.Children(func() {
 		if !hc {
-			chromeDecoration(c.Key("specular"), chromeButtonImage(), ui.Contain)
+			chromeDecoration(c.Key("specular"), chromeButtonTint(ui.Color{}), ui.Contain)
 		}
 		if b.Pressed() {
 			ui.Box(c.Key("press")).Absolute().Top(1).Left(1).Right(1).Bottom(1).Radius(size / 2).Background(p.bg.Alpha(.12)).PassThrough()
@@ -105,18 +109,23 @@ func (a *app) chromeLiquidTransport(c *ui.Context, size float32) {
 func (a *app) chromeLiquidSleeve(c *ui.Context, tr *spotify.Track, art *artwork, width float32) {
 	p := a.pal
 	h := width * 4 / 3
-	clean := !c.Preferences().HighContrast && chromeSleeveImage() != nil
+	var sleeve *ui.Bitmap
+	if !c.Preferences().HighContrast {
+		tint := ui.Color{}
+		if art != nil {
+			tint = art.tint
+		}
+		sleeve = chromeSleeveTint(tint)
+	}
 	size := width * .608
 	frame := ui.Box(c).Size(width, h).AlignSelf(ui.Center)
-	if !clean {
+	if sleeve == nil {
 		frame.Background(p.sidebar).Radius(12).Border(1, p.text)
 	}
 	frame.Children(func() {
 		ui.Box(c.Key("square-album")).Absolute().Top(h*.145).Left(width*.193).Size(size, size).Center().
 			Background(p.bg).Radius(6).Children(func() { a.npCoverTreatment(c, tr, art, size, true) })
-		if clean {
-			chromeDecoration(c.Key("sleeve-rim"), chromeSleeveImage(), ui.Contain)
-		}
+		chromeDecoration(c.Key("sleeve-rim"), sleeve, ui.Contain)
 		ui.Column(c.Key("live-controls")).Absolute().Top(h * .64).Left(width * .21).Right(width * .22).Bottom(h * .15).
 			AlignItems(ui.Center).Justify(ui.Center).Gap(6).Children(func() {
 			a.chromeLiquidTransport(c.Key("sleeve-transport"), min(60, width*.145))
@@ -135,10 +144,11 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 	}
 	hero.Children(func() {
 		artSize := min(h*.59, w*.36)
+		var artTint ui.Color
 		ui.Box(c.Key("cover-window")).Absolute().End(w*.115).Top((h-artSize)/2-h*.037).Size(artSize, artSize).
-			Radius(14).Border(1, p.hairline).Clip().PassThrough().Children(func() { a.itemArt(c.Key("cover"), item, 480, 14) })
+			Radius(14).Border(1, p.hairline).Clip().PassThrough().Children(func() { artTint = a.itemArt(c.Key("cover"), item, 480, 14) })
 		if !c.Preferences().HighContrast {
-			chromeDecoration(c.Key("mercury-rim"), chromeBannerImage(), ui.FillBox)
+			chromeDecoration(c.Key("mercury-rim"), chromeBannerTint(artTint), ui.FillBox)
 		}
 		panel := ui.Column(c.Key("content")).Absolute().Start(max(20, w*.105)).End(w * .50).Top(h * .25).Bottom(h * .22).
 			Justify(ui.Center).MinWidth(0).Gap(4)
@@ -158,4 +168,49 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 			}
 		})
 	})
+}
+
+// Each asset retains one source and only its current variant. Color is
+// reflected only into the authored blue accents, never the album image.
+func chromeAdaptiveAsset(data []byte) func(ui.Color) *ui.Bitmap {
+	source := sync.OnceValue(func() *image.NRGBA {
+		img, err := webp.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil
+		}
+		raw := image.NewNRGBA(img.Bounds())
+		draw.Draw(raw, raw.Bounds(), img, img.Bounds().Min, draw.Src)
+		return raw
+	})
+	var mu sync.Mutex
+	var last ui.Color
+	var previous *ui.Bitmap
+	return func(tint ui.Color) *ui.Bitmap {
+		mu.Lock()
+		defer mu.Unlock()
+		if previous != nil && last == tint {
+			return previous
+		}
+		raw := source()
+		if raw == nil {
+			return nil
+		}
+		dst := image.NewNRGBA(raw.Bounds())
+		copy(dst.Pix, raw.Pix)
+		r, g, b := float32(tint.R), float32(tint.G), float32(tint.B)
+		t := .2126*r + .7152*g + .0722*b
+		for i := 0; i < len(dst.Pix); i += 4 {
+			c := dst.Pix[i : i+4]
+			if c[3] == 0 || int(c[2])-int(c[0]) < 22 || int(c[2])-int(c[1]) < 10 {
+				continue
+			}
+			y := .2126*float32(c[0]) + .7152*float32(c[1]) + .0722*float32(c[2])
+			strength := min(.72, float32(int(c[2])-int(c[0]))/110)
+			for k, v := range [3]float32{r, g, b} {
+				c[k] = uint8(max(0, min(255, y+(v-t)*strength)) + .5)
+			}
+		}
+		last, previous = tint, ui.NewBitmap(dst)
+		return previous
+	}
 }

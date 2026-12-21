@@ -179,3 +179,43 @@ func TestFolderGalleryResponsiveWindow(t *testing.T) {
 		saveTestFrame(t, view, "astra-folders-compact-"+lang+".png")
 	}
 }
+
+// The resting hit region stays put while the art springs out of the flap.
+func TestFolderStackHoverRaisesExposedArtwork(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	f := playlistFolder{ID: 1, Name: "Hover folder", Playlists: []folderEntry{{URI: "spotify:playlist:hover-fixture"}}}
+	pl := &spotify.Playlist{ID: f.Playlists[0].URI, CoverURL: "https://i.scdn.co/image/ab67616d00001e02000000000000000000000055"}
+	a.art.art[regularCoverRequest(pl.CoverURL, 120)] = &artwork{bmp: folderStackSyntheticBitmap(0), used: a.art.now()}
+	r := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(220).Children(func() {
+			a.folderCard(c, f, map[string]*spotify.Playlist{pl.ID: pl}, func() {})
+		})
+	}, 360, 280)
+	r.Frame()
+	before := r.Image().At(110, 31)
+	r.Move(110, 71)
+	r.Frame()
+	r.Advance(400 * time.Millisecond)
+	r.Frame()
+	lifted := r.Image().At(110, 31)
+	if lifted == before {
+		t.Fatal("hover did not lift the front cover out of the flap")
+	}
+	r.Move(305, 230)
+	r.Frame()
+	r.Advance(250 * time.Millisecond)
+	r.Frame()
+	if r.Image().At(110, 31) != before {
+		t.Fatal("covers did not settle back into the flap")
+	}
+	r.SetPreferences(ui.Preferences{ReduceMotion: true})
+	r.Move(110, 71)
+	r.Frame()
+	r.Advance(400 * time.Millisecond)
+	r.Frame()
+	if r.Image().At(110, 31) != before {
+		t.Fatal("reduced motion still moved the album artwork")
+	}
+}

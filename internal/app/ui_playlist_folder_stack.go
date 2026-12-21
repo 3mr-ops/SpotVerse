@@ -2,7 +2,9 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -66,6 +68,28 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 		} else {
 			bed.Gradient(top, bottom, 173).Border(1, edge)
 		}
+		var lifts [3]float32
+		if n > 0 && !prefs.ReduceMotion && prefs.Hover() {
+			x, y, over := card.PointerPosition()
+			b, cb := bed.Bounds(), card.Bounds()
+			target := -1
+			if over {
+				target = folderSleeveAt(b, cb.X+x, cb.Y+y, n, rtl)
+			}
+			for i := range n {
+				to := float32(0)
+				anim := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(.2, .7, .3, 1)}
+				if target >= 0 {
+					to = min(20, b.W*.080)
+					anim = ui.Animation{Duration: 285 * time.Millisecond, Ease: ui.CubicBezier(.21, .76, .35, 1.35)}
+					if i == target {
+						to = min(31, b.W*.128)
+						anim = ui.Animation{Duration: 310 * time.Millisecond, Ease: ui.CubicBezier(.21, .76, .35, 1.48)}
+					}
+				}
+				lifts[i] = card.AnimateTo(folderLiftKey(i), to, anim)
+			}
+		}
 		if n == 0 {
 			bed.Center().Children(func() {
 				ink := white.Alpha(.36)
@@ -82,14 +106,14 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			if sharper := a.folderFrontArtwork(c, bed, f, front, known[front.uri]); sharper != nil {
 				covers[0] = sharper
 			}
-			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high) })
+			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts) })
 		}
 		if !high && !prefs.ReduceTransparency {
-			frost := backdrop(front.art)
+
 			if a.settings.AppTheme == chromeThemeID {
 				chromeTrim(card, 14, false)
 			}
-			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, frost, covers[0], rtl) })
+			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, covers, n, rtl, lifts) })
 		}
 		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
 			TextColor(a.pal.text).AccessHidden(true)
@@ -149,46 +173,73 @@ func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Pla
 	return covers, n, front
 }
 
-func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl, high bool) {
+type folderLiftKey int
+
+func folderSleeveRect(r ui.Rect, i int, rtl bool, lift float32) (ui.Rect, float32) {
+	type pose struct{ x, y, scale, angle float32 }
+	a := [3]pose{
+		{folderFrontInset, folderFrontInset, folderFrontFraction, 0},
+		{.132, .243, .543, -9},
+		{.320, .203, .543, 9},
+	}[i]
+	if rtl {
+		a.x, a.angle = 1-a.x-a.scale, -a.angle
+	}
+	side := min(r.W, r.H)
+	return ui.Rect{X: r.X + (r.W-side)*.5 + side*a.x,
+		Y: r.Y + (r.H-side)*.5 + side*a.y - lift, W: side * a.scale, H: side * a.scale}, a.angle
+}
+
+// Stable rest hit areas prevent the moving card edge from fluttering.
+func folderSleeveAt(r ui.Rect, x, y float32, count int, rtl bool) int {
+	if r.W <= 0 || r.H <= 0 {
+		return -1
+	}
+	for i := range count {
+		b, a := folderSleeveRect(r, i, rtl, 0)
+		dx, dy := x-(b.X+b.W*.5), y-(b.Y+b.H*.5)
+		s, c := math.Sincos(-float64(a) * math.Pi / 180)
+		if math.Abs(float64(dx)*c-float64(dy)*s) <= float64(b.W*.5) &&
+			math.Abs(float64(dx)*s+float64(dy)*c) <= float64(b.H*.5) {
+			return i
+		}
+	}
+	return -1
+}
+
+func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl, high bool, lifts [3]float32) {
 	side := min(r.W, r.H)
 	if side <= 0 {
 		return
 	}
-	// Cover occupies 56% of the square and never tilts. Rear sleeves
-	// cross at opposite angles, with symmetric margins around the cluster.
-	// Work in normalized DIPs so the arrangement doesn't stretch on resize.
-	type pose struct{ x, y, scale, angle float32 }
-	poses := [3]pose{
-		{folderFrontInset, folderFrontInset, folderFrontFraction, 0},
-		{.132, .243, .543, -9},
-		{.320, .203, .543, 9},
-	}
-	// The artwork is flat paper: a diffuse cast under the whole stack,
-	// with no per-cover rim, dark extrusion, or raised border.
-	x0, y0 := r.X+(r.W-side)*.5, r.Y+(r.H-side)*.5
 	if !high {
+		x0, y0 := r.X+(r.W-side)*.5, r.Y+(r.H-side)*.5
 		shadow := ui.Rect{X: x0 + side*.23, Y: y0 + side*.28, W: side * .54, H: side * .46}
 		p.Shadow(shadow, side*.063, 0, side*.047, side*.078, 0, ui.Hex("#08090b").Alpha(.44))
 	}
+	paintFolderSleeveArt(p, r, covers, n, rtl, lifts, false)
+}
+
+func paintFolderSleeveArt(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl bool, lifts [3]float32, soft bool) {
+	corner := max(3, min(r.W, r.H)*.018)
 	for i := n - 1; i >= 0; i-- {
-		a := poses[i]
-		if rtl {
-			a.x = 1 - a.x - a.scale
-			a.angle = -a.angle
-		}
-		dst := ui.Rect{X: x0 + side*a.x, Y: y0 + side*a.y, W: side * a.scale, H: side * a.scale}
-		corner := max(3, side*.018)
-		cx, cy := dst.X+dst.W/2, dst.Y+dst.H/2
-		p.Transform(ui.Rotation(a.angle), cx, cy, func() {
-			p.Clip(dst, corner, func() { p.Image(covers[i], dst, ui.Cover) })
+		b, angle := folderSleeveRect(r, i, rtl, lifts[i])
+		p.Transform(ui.Rotation(angle), b.X+b.W*.5, b.Y+b.H*.5, func() {
+			p.Clip(b, corner, func() {
+				if soft {
+					p.ImageSoftened(covers[i], b, 13)
+				} else {
+					p.Image(covers[i], b, ui.Cover)
+				}
+			})
 		})
 	}
 }
 
 // The outline is in front of the existing paper sleeves. Reuse the
-// artwork's already blurred companion only inside the flap; do not make
-// a live backdrop filter, or change which artwork the folder requests.
-func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, frost, front *ui.Bitmap, rtl bool) {
+// cover's cached coarse bitmap only inside the flap; no live backdrop
+// filter, or change to which artwork the folder requests.
+func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl bool, lifts [3]float32) {
 	side := min(r.W, r.H)
 	if side < 30 {
 		return
@@ -227,23 +278,14 @@ func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, frost, front *ui.Bitmap, rtl
 	d, e = at(.14, .55)
 	f.QuadTo(a, b, d, e)
 	f.Close()
-	if frost != nil || front != nil {
-		face := folderFrontBounds(r)
-		p.ClipPath(f, func() {
-			p.Clip(face, max(3, side*.018), func() {
-				if frost != nil {
-					p.Image(frost, face, ui.Cover)
-				} else {
-					p.ImageSoftened(front, face, 12)
-				}
-			})
-		})
+	if n > 0 {
+		p.ClipPath(f, func() { paintFolderSleeveArt(p, r, covers, n, rtl, lifts, true) })
 	}
 	p.FillPathGradient(f, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		{Color: ui.Hex("#D7E6F3").Alpha(.28), At: 0},
-		{Color: ui.Hex("#526A83").Alpha(.35), At: .46},
-		{Color: ui.Hex("#101C32").Alpha(.78), At: 1},
+		{Color: ui.Hex("#E3E3E3").Alpha(.28), At: 0},
+		{Color: ui.Hex("#636363").Alpha(.35), At: .46},
+		{Color: ui.Hex("#1B1B1B").Alpha(.78), At: 1},
 	}})
 	p.StrokePathGradient(f, max(.8, side*.006), ui.LinearGradient{Angle: 180,
-		From: ui.Hex("#E1EEFA").Alpha(.92), To: ui.Hex("#638BC4").Alpha(.63)})
+		From: ui.Hex("#E9E9E9").Alpha(.92), To: ui.Hex("#959595").Alpha(.63)})
 }

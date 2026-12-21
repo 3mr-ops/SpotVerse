@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -126,5 +127,29 @@ func TestLiquidChromeSleeveTransportAndPausedIdle(t *testing.T) {
 	r.Frame()
 	if chromeSleeveImage() != first {
 		t.Fatal("switching theme or size decoded another sleeve")
+	}
+}
+
+// The shared chrome starts neutral; on artwork surfaces its reflection
+// can change color without regenerating the texture on the next frame.
+func TestLiquidChromeReflectionFollowsSurface(t *testing.T) {
+	asset := chromeAdaptiveAsset(liquidBannerBytes)
+	neutral := asset(ui.Color{})
+	amber := ui.Hex("#D07F35")
+	warm := asset(amber)
+	if neutral == nil || warm == nil || asset(amber) != warm {
+		t.Fatal("adaptive chrome did not retain its last texture")
+	}
+	cold := asset(ui.Hex("#47A8CD"))
+	pixels := func(b *ui.Bitmap) []byte {
+		v := ui.NewTester(func(c *ui.Context) {
+			ui.Image(c, b).Fill().Fit(ui.FillBox)
+		}, 600, 140)
+		v.Frame()
+		return v.Image().Pix
+	}
+	n, w, c := pixels(neutral), pixels(warm), pixels(cold)
+	if bytes.Equal(n, w) || bytes.Equal(w, c) || bytes.Equal(n, c) {
+		t.Fatal("different surfaces kept the same baked reflection color")
 	}
 }

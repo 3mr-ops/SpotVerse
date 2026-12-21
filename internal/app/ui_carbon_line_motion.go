@@ -2,16 +2,16 @@ package app
 
 import (
 	"image"
-	"image/color"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/lyrics"
 )
 
-const carbonCueSweep = 300 * time.Millisecond
-const carbonCueReveal = 205 * time.Millisecond
+const carbonCueSweep = 240 * time.Millisecond
+const carbonCueReveal = 175 * time.Millisecond
 const carbonSweepSteps = 32
 const carbonSweepW, carbonSweepH = 384, 36
 
@@ -66,13 +66,10 @@ const (
 func carbonMaskAt(pos, cue, next, lead time.Duration, rate float64, reveal bool) (carbonMaskPhase, bool) {
 	if next > cue && lead > 0 && pos >= next-lead && pos < next {
 		progress := float32(float64(pos-(next-lead)) / float64(lead))
-		if progress < .43 {
-			return carbonMaskPhase{carbonIntoDots, progress / .43}, true
+		if progress < .53 {
+			return carbonMaskPhase{carbonIntoDots, progress / .53}, true
 		}
-		if progress < .57 {
-			return carbonMaskPhase{carbonIntoDots, 1}, true
-		}
-		return carbonMaskPhase{carbonFadeDots, (progress - .57) / .43}, true
+		return carbonMaskPhase{carbonFadeDots, (progress - .53) / .47}, true
 	}
 	revealSpan := time.Duration(float64(carbonCueReveal) * rate)
 	if reveal && pos >= cue && pos < cue+revealSpan {
@@ -115,14 +112,14 @@ func carbonMaskOpacity(phase int, progress float32, x, y int) uint8 {
 // lines. Everything still uses the native multilingual glyph layout.
 var carbonDiagonalMasks = sync.OnceValue(func() *ui.Bitmap {
 	stride := carbonSweepSteps + 1
-	atlas := image.NewNRGBA(image.Rect(0, 0, carbonSweepW, carbonSweepH*stride*3))
+	atlas := image.NewRGBA(image.Rect(0, 0, carbonSweepW, carbonSweepH*stride*3))
 	for phase := 0; phase < 3; phase++ {
 		for f := 0; f <= carbonSweepSteps; f++ {
 			frame := phase*stride + f
 			for y := 0; y < carbonSweepH; y++ {
 				for x := 0; x < carbonSweepW; x++ {
 					a := carbonMaskOpacity(phase, float32(f)/carbonSweepSteps, x, y)
-					atlas.SetNRGBA(x, frame*carbonSweepH+y, color.NRGBA{255, 255, 255, 255 - a})
+					atlas.Pix[(frame*carbonSweepH+y)*atlas.Stride+x*4+3] = 255 - a
 				}
 			}
 		}
@@ -132,8 +129,21 @@ var carbonDiagonalMasks = sync.OnceValue(func() *ui.Bitmap {
 
 // Paint only while a sweep is visible. The view and audio timestamps do not
 // tick at the display rate just to reposition a pre-rendered mask.
+var carbonMaskWarmup sync.Once
+var carbonReadyMask atomic.Pointer[ui.Bitmap]
+
+func prepareCarbonDiagonal() {
+	carbonMaskWarmup.Do(func() {
+		go func() { carbonReadyMask.Store(carbonDiagonalMasks()) }()
+	})
+}
+
 func carbonDiagonalFrame(mask carbonMaskPhase) (*ui.Bitmap, ui.Rect) {
+	return carbonDiagonalMasks(), carbonDiagonalRegion(mask)
+}
+
+func carbonDiagonalRegion(mask carbonMaskPhase) ui.Rect {
 	f := min(carbonSweepSteps, int(mask.progress*carbonSweepSteps+.5))
 	y := float32((mask.phase*(carbonSweepSteps+1) + f) * carbonSweepH)
-	return carbonDiagonalMasks(), ui.Rect{Y: y, W: carbonSweepW, H: carbonSweepH}
+	return ui.Rect{Y: y, W: carbonSweepW, H: carbonSweepH}
 }
