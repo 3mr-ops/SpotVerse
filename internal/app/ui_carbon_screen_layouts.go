@@ -159,26 +159,23 @@ func (a *app) carbonScreenStage(c *ui.Context, tr *spotify.Track, art *artwork, 
 			})
 		})
 	case carbonWidgetDeck:
-		ui.Row(c.Key("widget-deck")).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Stretch).Gap(16).Children(func() {
-			paneW := min(inner*.34, 390)
-			readW := inner
-			if texture != nil && w >= 790 {
-				readW -= paneW + 16
-				ui.Column(c.Key("widget-album")).Width(paneW).Radius(19).Padding(15).Background(p.identity.raised).Gap(9).Children(func() {
-					ui.Text(c, l10n.T("Now Playing")).FontSize(12).TextColor(p.muted)
-					side := min(paneW-30, max(96, h-295))
-					ui.Image(c.Key("widget-matrix"), texture).Size(side, side).AlignSelf(ui.Center).Fit(ui.Contain).PassThrough()
-					carbonTitle(c, tr.Name, 21, p.text).MaxLines(2)
+		ui.Column(c.Key("widget-deck")).FillWidth().Grow(1).MinHeight(0).Radius(19).
+			Padding(12, 16, 10, 16).Background(p.identity.raised).Gap(8).Children(func() {
+			ui.Row(c.Key("widget-caption")).FillWidth().MinHeight(60).AlignItems(ui.Center).Gap(12).Children(func() {
+				if texture != nil {
+					ui.Image(c.Key("widget-matrix"), texture).Size(56, 56).Shrink(0).Radius(5).Fit(ui.Contain).PassThrough().AccessHidden(true)
+				}
+				ui.Column(c.Key("widget-track")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, l10n.T("Now Playing")).FontSize(11).TextColor(p.muted).SingleLine()
+					carbonTitle(c, tr.Name, 19, p.text).SingleLine().Role(ui.RoleHeading).Level(2)
+					if artist := tr.ArtistNames(); artist != "" {
+						metadataText(c, artist).FontSize(13).TextColor(p.muted).SingleLine()
+					}
 				})
-			}
-			ui.Column(c.Key("widget-reader")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(19).Padding(15).Background(p.identity.raised).Gap(7).Children(func() {
-				ui.Row(c.Key("widget-caption")).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, l10n.T("Lyrics")).FontSize(12).TextColor(p.muted).Grow(1)
-					a.carbonClock(c.Key("widget-time"), clock(a.pl.Position()), ui.End)
-				})
-				ui.Divider(c).Background(p.hairline)
-				reader(c.Key("reader"), max(1, readW-30))
+				a.carbonClock(c.Key("widget-time"), clock(a.pl.Position()), ui.End)
 			})
+			ui.Divider(c).Background(p.hairline)
+			reader(c.Key("reader"), max(1, inner-32))
 		})
 	}
 }

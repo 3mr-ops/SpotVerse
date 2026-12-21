@@ -100,3 +100,49 @@ func TestCarbonSelectedFullscreenLayoutsRetainPlayback(t *testing.T) {
 		t.Fatal("leaving fullscreen did not clear the artwork cache")
 	}
 }
+
+// Widget Deck keeps the metadata above a full-width lyric reader in both
+// directions rather than giving the cover a full-height sidebar.
+func TestCarbonWidgetDeckCompactHeader(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := portraitTestApp(lang == "ar")
+			a.settings.AppTheme = carbonThemeID
+			a.settings.CarbonFullscreen = carbonWidgetDeck
+			a.settings.Language = lang
+			a.pal = a.themePalette(carbonThemeID, true)
+			tr := a.pl.Current()
+			art := a.art.original.cover
+			tile := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Gradient(ui.Hex("#313951"), ui.Hex("#e5d7c8"), 45)
+			}, 48, 48)
+			tile.Frame()
+			art.matrixSource = tile.Image()
+			r := ui.NewTesterWith(func(c *ui.Context) {
+				w, h := c.Size()
+				a.carbonFocusArt(c, tr, art, w, h)
+			}, 1440, 850, ui.TesterOptions{Dark: true})
+			r.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				r.SetDirection(ui.RightToLeft)
+			}
+			for _, w := range []int{1440, 600} {
+				r.SetSize(w, 850)
+				r.Frame()
+				header, ok := r.AccessByRole(ui.RoleHeading, tr.Name)
+				trackLine := "We follow where the colors go"
+				reader, shown := r.AccessByRole(ui.RoleButton, trackLine)
+				if !ok || !shown || reader.Bounds.Y <= header.Bounds.Y ||
+					header.Bounds.Y > 165 || absWidget(reader.Bounds.X+reader.Bounds.W/2-float32(w)/2) > 4 {
+					t.Fatalf("Widget Deck is not a compact header above centered lyrics: %v / %v", header.Bounds, reader.Bounds)
+				}
+				if w == 1440 {
+					saveTestFrame(t, r, "widget-deck-header-"+lang+".png")
+				}
+			}
+		})
+	}
+}
+
+func absWidget(x float32) float32 { return max(x, -x) }
