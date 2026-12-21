@@ -1114,5 +1114,15 @@
   "No recent tracks yet": "最近の再生曲はありません",
   "Open listening history": "再生履歴を開く",
   "Open Liked Songs": "お気に入りの曲を開く",
-  "Open Liked Songs to see your saved tracks": "お気に入りの曲を開いて保存した曲を表示"
+  "Open Liked Songs to see your saved tracks": "お気に入りの曲を開いて保存した曲を表示",
+  "Choose a city after saving": "保存後に都市を選択",
+  "Find city": "都市を検索",
+  "Change city": "都市を変更",
+  "Weather is unavailable": "天気を取得できません",
+  "No matching cities": "一致する都市がありません",
+  "Clock": "時計",
+  "Weather": "天気",
+  "City": "都市",
+  "Refresh": "更新",
+  "View profile": "プロフィールを表示"
 }

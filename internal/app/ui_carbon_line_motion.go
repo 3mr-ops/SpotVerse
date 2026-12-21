@@ -10,6 +10,8 @@ import (
 	"vinyl/internal/lyrics"
 )
 
+const carbonMaskFPS = 60
+
 const carbonCueSweep = 240 * time.Millisecond
 const carbonCueReveal = 175 * time.Millisecond
 const carbonSweepSteps = 32
@@ -82,7 +84,10 @@ func carbonMaskAt(pos, cue, next, lead time.Duration, rate float64, reveal bool)
 // current writing direction. The soft front spans only the neighboring dots.
 func carbonCornerCoverage(x, y, progress float32) float32 {
 	d := .68*(1-x) + .32*(1-y)
-	return smoothWordRamp((progress*1.24-.12-d)/.24 + .5)
+	// Cross the nearly empty corners faster; leave more of each phase
+	// for visible motion across the shaped letters. The endpoints stay fixed.
+	progress += .42 * progress * (1 - progress) * (1 - 2*progress)
+	return smoothWordRamp((progress*1.20-.10-d)/.20 + .5)
 }
 
 func carbonMaskOpacity(phase int, progress float32, x, y int) uint8 {

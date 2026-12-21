@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -50,80 +51,82 @@ func TestCarbonLyricDiagonalMask(t *testing.T) {
 // Seeks and reduced motion cut straight to the lyric, and a natural adjacent cue starts the new glyph on time.
 func TestCarbonLyricCueTransition(t *testing.T) {
 	carbonReadyMask.Store(carbonDiagonalMasks())
-	for _, lang := range []string{"en", "ar"} {
-		t.Run(lang, func(t *testing.T) {
-			testLanguage(t, lang)
-			rtl := lang == "ar"
-			a := newTestApp()
-			a.settings = defaultSettings()
-			a.settings.AppTheme = carbonThemeID
-			a.pal = a.themePalette(carbonThemeID, true)
-			a.pl.Cue([]spotify.Track{{ID: "motion-fixture", Name: "Carbon lyric motion", Duration: 90000}})
-			text := []string{"Quiet before the signal", "Let the evening rise", "Where the light comes in", "End of the night"}
-			if rtl {
-				text = []string{"هدوء قبل الإشارة", "دع المساء يرتفع", "حيث يدخل الضوء", "نهاية الليل"}
-			}
-			a.pl.SetLyrics([]lyrics.Line{{Text: text[0], At: 0}, {Text: text[1], At: 2 * time.Second}, {Text: text[2], At: 6 * time.Second}, {Text: text[3], At: 10 * time.Second}})
-			out := &findTestOutput{position: 1550 * time.Millisecond}
-			a.pl.AttachFixtureOutput(out)
-			r := ui.NewTesterWith(func(c *ui.Context) { a.carbonFocus(c, a.pl.Current(), 980, 650) }, 980, 650, ui.TesterOptions{Dark: true, RefreshHz: 120})
-			if rtl {
-				r.SetDirection(ui.RightToLeft)
-			}
-			r.Frame()
-			saveTestFrame(t, r, "blackout-diagonal-before-"+lang+".png")
-			// Count changes in the lyric pixels alone within the outgoing
-			// phase, without credit for the moving seek rail or clock.
-			seenFrames := map[[32]byte]bool{}
-			const count = 82
-			for f := 0; f < count; f++ {
-				out.position = 1650*time.Millisecond + time.Duration(f)*time.Second/120
-				r.Advance(time.Second / 120)
-				if out.position >= 1760*time.Millisecond && out.position < 2*time.Second {
-					img := r.Image()
-					x0, x1 := 110, img.Bounds().Dx()-110
-					y0, y1 := 270, min(380, img.Bounds().Dy())
-					sum := sha256.New()
-					for y := y0; y < y1; y++ {
-						i := img.PixOffset(x0, y)
-						_, _ = sum.Write(img.Pix[i : i+(x1-x0)*4])
+	for _, hz := range []int{60, 120} {
+		for _, lang := range []string{"en", "ar"} {
+			t.Run(lang+"-"+strconv.Itoa(hz)+"Hz", func(t *testing.T) {
+				testLanguage(t, lang)
+				rtl := lang == "ar"
+				a := newTestApp()
+				a.settings = defaultSettings()
+				a.settings.AppTheme = carbonThemeID
+				a.pal = a.themePalette(carbonThemeID, true)
+				a.pl.Cue([]spotify.Track{{ID: "motion-fixture", Name: "Carbon lyric motion", Duration: 90000}})
+				text := []string{"Quiet before the signal", "Let the evening rise", "Where the light comes in", "End of the night"}
+				if rtl {
+					text = []string{"هدوء قبل الإشارة", "دع المساء يرتفع", "حيث يدخل الضوء", "نهاية الليل"}
+				}
+				a.pl.SetLyrics([]lyrics.Line{{Text: text[0], At: 0}, {Text: text[1], At: 2 * time.Second}, {Text: text[2], At: 6 * time.Second}, {Text: text[3], At: 10 * time.Second}})
+				out := &findTestOutput{position: 1550 * time.Millisecond}
+				a.pl.AttachFixtureOutput(out)
+				r := ui.NewTesterWith(func(c *ui.Context) { a.carbonFocus(c, a.pl.Current(), 980, 650) }, 980, 650, ui.TesterOptions{Dark: true, RefreshHz: float32(hz)})
+				if rtl {
+					r.SetDirection(ui.RightToLeft)
+				}
+				r.Frame()
+				saveTestFrame(t, r, "blackout-diagonal-before-"+lang+".png")
+				// Count changes in the lyric pixels alone within the outgoing
+				// phase, without credit for the moving seek rail or clock.
+				seenFrames := map[[32]byte]bool{}
+				count := 82 * hz / 120
+				for f := 0; f < count; f++ {
+					out.position = 1550*time.Millisecond + time.Duration(f)*time.Second/time.Duration(hz)
+					r.Advance(time.Second / time.Duration(hz))
+					if out.position >= 1760*time.Millisecond && out.position < 2*time.Second {
+						img := r.Image()
+						x0, x1 := 110, img.Bounds().Dx()-110
+						y0, y1 := 270, min(380, img.Bounds().Dy())
+						sum := sha256.New()
+						for y := y0; y < y1; y++ {
+							i := img.PixOffset(x0, y)
+							_, _ = sum.Write(img.Pix[i : i+(x1-x0)*4])
+						}
+						var key [32]byte
+						copy(key[:], sum.Sum(nil))
+						seenFrames[key] = true
 					}
-					var key [32]byte
-					copy(key[:], sum.Sum(nil))
-					seenFrames[key] = true
+					if os.Getenv("SPOTVERSE_CUE_CLIP") != "" && !rtl {
+						saveTestFrame(t, r, fmt.Sprintf("diagonal-%03d.png", f))
+					}
+					if f == 24 || f == 37 || f == 43 || f == 58 {
+						saveTestFrame(t, r, fmt.Sprintf("blackout-diagonal-%02d-%s.png", f, lang))
+					}
+					if out.position >= 2*time.Second && a.carbonLyricMotion.index != 1 {
+						t.Fatalf("late lyric at %v", out.position)
+					}
 				}
-				if os.Getenv("SPOTVERSE_CUE_CLIP") != "" && !rtl {
-					saveTestFrame(t, r, fmt.Sprintf("diagonal-%03d.png", f))
+				if len(seenFrames) < 11 {
+					t.Fatalf("outgoing sweep produced fewer than 11 distinct lyric frames in the 240ms sweep at simulated %dHz: %d", hz, len(seenFrames))
 				}
-				if f == 24 || f == 37 || f == 43 || f == 58 {
-					saveTestFrame(t, r, fmt.Sprintf("blackout-diagonal-%02d-%s.png", f, lang))
+				t.Logf("%d distinct outgoing lyric frames in 240ms at simulated %dHz", len(seenFrames), hz)
+				if !a.carbonLyricMotion.reveal || a.carbonLyricMotion.index != 1 {
+					t.Fatal("adjacent line did not get a reveal")
 				}
-				if out.position >= 2*time.Second && a.carbonLyricMotion.index != 1 {
-					t.Fatalf("late lyric at %v", out.position)
+				saveTestFrame(t, r, "blackout-diagonal-after-"+lang+".png")
+				out.position = 10 * time.Second
+				r.Frame()
+				if a.carbonLyricMotion.index != 3 || a.carbonLyricMotion.reveal {
+					t.Fatal("seek did not cut straight to the right lyric")
 				}
-			}
-			if len(seenFrames) < 8 {
-				t.Fatalf("outgoing sweep produced fewer than 30 distinct lyric frames/sec at simulated 120Hz: %d in 240ms", len(seenFrames))
-			}
-			t.Logf("%d distinct outgoing lyric frames in 240ms at simulated 120Hz", len(seenFrames))
-			if !a.carbonLyricMotion.reveal || a.carbonLyricMotion.index != 1 {
-				t.Fatal("adjacent line did not get a reveal")
-			}
-			saveTestFrame(t, r, "blackout-diagonal-after-"+lang+".png")
-			out.position = 10 * time.Second
-			r.Frame()
-			if a.carbonLyricMotion.index != 3 || a.carbonLyricMotion.reveal {
-				t.Fatal("seek did not cut straight to the right lyric")
-			}
-			r.SetPreferences(ui.Preferences{ReduceMotion: true})
-			out.position = 0
-			r.Frame()
-			out.position = 2 * time.Second
-			r.Frame()
-			if a.carbonLyricMotion.index != 1 || a.carbonLyricMotion.reveal {
-				t.Fatal("reduced motion did not cut straight to the current lyric")
-			}
-		})
+				r.SetPreferences(ui.Preferences{ReduceMotion: true})
+				out.position = 0
+				r.Frame()
+				out.position = 2 * time.Second
+				r.Frame()
+				if a.carbonLyricMotion.index != 1 || a.carbonLyricMotion.reveal {
+					t.Fatal("reduced motion did not cut straight to the current lyric")
+				}
+			})
+		}
 	}
 }
 

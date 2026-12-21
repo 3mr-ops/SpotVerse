@@ -13,6 +13,8 @@ const (
 	broadcastWidgetQueue
 	broadcastWidgetRecent
 	broadcastWidgetLiked
+	broadcastWidgetClock
+	broadcastWidgetWeather
 )
 
 type broadcastWidgetSpec struct {
@@ -26,6 +28,10 @@ func (w broadcastWidget) spec() broadcastWidgetSpec {
 		return broadcastWidgetSpec{"Up next", "Nothing queued yet", "Open queue", iconQueue}
 	case broadcastWidgetRecent:
 		return broadcastWidgetSpec{"Recently played", "No recent tracks yet", "Open listening history", iconRecent}
+	case broadcastWidgetClock:
+		return broadcastWidgetSpec{title: "Clock", icon: broadcastClockIcon}
+	case broadcastWidgetWeather:
+		return broadcastWidgetSpec{title: "Weather", icon: broadcastWeatherIcon}
 	case broadcastWidgetLiked:
 		return broadcastWidgetSpec{"Liked Songs", "Open Liked Songs to see your saved tracks", "Open Liked Songs", iconHeart}
 	default:
@@ -40,7 +46,10 @@ func (a *app) broadcastWidgetOptions(c *ui.Context, draft *homeLayoutPanel) {
 	p := a.pal
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
 		ui.Text(c.Key("title"), l10n.T("Choose a widget")).FontSize(13).FontWeight(700).TextColor(p.text).Margin(0, 4)
-		for w := broadcastWidgetFolders; w <= broadcastWidgetLiked; w++ {
+		for w := broadcastWidgetFolders; w <= broadcastWidgetWeather; w++ {
+			if w == broadcastWidgetWeather && !PrivatePreview {
+				continue
+			}
 			spec := w.spec()
 			picked := draft.draft.broadcast().Widget == w
 			title := l10n.T(spec.title)

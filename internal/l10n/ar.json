@@ -982,5 +982,16 @@
   "No recent tracks yet": "لا توجد مقاطع حديثة",
   "Open listening history": "افتح سجل الاستماع",
   "Open Liked Songs": "افتح الأغاني المفضلة",
-  "Open Liked Songs to see your saved tracks": "افتح الأغاني المفضلة لعرض المقاطع المحفوظة"
+  "Open Liked Songs to see your saved tracks": "افتح الأغاني المفضلة لعرض المقاطع المحفوظة",
+  "Choose a city after saving": "اختر مدينة بعد الحفظ",
+  "Find city": "ابحث عن مدينة",
+  "Change city": "غيّر المدينة",
+  "Weather is unavailable": "الطقس غير متاح",
+  "No matching cities": "لا توجد مدن مطابقة",
+  "Clock": "الساعة",
+  "Weather": "الطقس",
+  "City": "المدينة",
+  "Refresh": "تحديث",
+  "Loading…": "جارٍ التحميل…",
+  "View profile": "عرض الملف الشخصي"
 }

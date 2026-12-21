@@ -20,6 +20,9 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 	if v.editing {
 		layout = v.draft.broadcast()
 	}
+	if layout.Widget == broadcastWidgetWeather && !PrivatePreview {
+		layout.Widget = broadcastWidgetFolders
+	}
 	g := broadcastLayoutFor(width, len(items) != 0, len(rest) != 0, layout)
 	editor := broadcastHomeEdit{a: a, v: v, prefs: layout, board: g, width: width,
 		hasFeature: len(items) != 0, hasPicks: len(rest) != 0}
@@ -40,6 +43,16 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 						height = 112 + float32(min(2, len(pinned)))*38
 					} else {
 						height = 232
+						if layout.Widget == broadcastWidgetWeather {
+							height = 300
+						}
+					}
+				}
+			}
+			if layout.Widget == broadcastWidgetWeather {
+				for _, cell := range row.modules() {
+					if cell.id == broadcastFolders {
+						height = max(height, 300)
 					}
 				}
 			}
@@ -57,7 +70,11 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 							if layout.Widget == broadcastWidgetFolders {
 								a.broadcastPinned(key.Key("pins"), pinned, slot.width, height)
 							} else {
-								a.broadcastTrackWidget(key.Key("track-widget").Key(layout.Widget), layout.Widget, slot.width, height)
+								if layout.Widget == broadcastWidgetClock || layout.Widget == broadcastWidgetWeather {
+									a.broadcastUtilityWidget(key.Key("utility").Key(layout.Widget), layout.Widget, layout, slot.width, height)
+								} else {
+									a.broadcastTrackWidget(key.Key("track-widget").Key(layout.Widget), layout.Widget, slot.width, height)
+								}
 							}
 						}
 					}

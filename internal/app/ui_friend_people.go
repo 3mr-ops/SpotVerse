@@ -189,6 +189,16 @@ func (a *app) knownFriendPlaylistByURI(friend, uri string) *spotify.Playlist {
 	return nil
 }
 
+func (a *app) friendProfileButton(c *ui.Context, id friendIdentity) {
+	if !validFriendID(id.id) {
+		return
+	}
+	label := l10n.T("View profile")
+	if motionButton(c, label).Label(label + ": " + id.name).FocusRing(true).Clicked() {
+		a.goTo(route{page: pageUser, user: id.id})
+	}
+}
+
 func (a *app) friendCreatorSuggestions(c *ui.Context, candidates []friendCreator) {
 	p := a.pal
 	shown := false
@@ -214,6 +224,7 @@ func (a *app) friendCreatorSuggestions(c *ui.Context, candidates []friendCreator
 			ui.Row(c.Key(person.id)).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).
 				Padding(8, 10).Radius(10).Background(p.sidebar).Border(1, p.hairline).Children(func() {
 				a.friendIdentityLabel(c.Key("identity"), id, false)
+				a.friendProfileButton(c.Key("in-app-profile"), id)
 				view := l10n.T("Open in Spotify")
 				if motionButton(c.Key("view"), view).Label(view + ": " + id.name).FocusRing(true).Clicked() {
 					a.openFriend(id.id)

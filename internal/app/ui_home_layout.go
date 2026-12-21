@@ -18,6 +18,7 @@ type homeLayoutPanel struct {
 	session                           *homeEditSession
 	broadcastFocus, broadcastDragging broadcastModule
 	broadcastDragRemainder            float32
+	weather                           broadcastWeatherState
 }
 
 type homeLayoutBlock struct {

@@ -276,6 +276,7 @@ func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
 				a.pageScroll = ui.ScrollState{}
 				a.redraw()
 			}
+			a.friendProfileButton(c.Key("in-app-profile"), id)
 			if motionButton(c.Key("spotify-profile"), l10n.T("Open in Spotify")).Label(l10n.T("Open in Spotify") + ": " + name).FocusRing(true).Clicked() {
 				a.openFriend(saved.ID)
 			}
@@ -302,6 +303,7 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut, identity friendIden
 			ui.Column(c.Key("profile-name")).Grow(1).MinWidth(168).Children(func() {
 				a.friendIdentityLabel(c.Key("identity"), identity, false)
 			})
+			a.friendProfileButton(c.Key("in-app-profile"), identity)
 			label := l10n.T("View friend")
 			detail := motionButton(c.Key("friend-detail"), label).Label(label + ": " + name).FocusRing(true)
 			if f.returnFriend == id {

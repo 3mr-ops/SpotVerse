@@ -19,6 +19,7 @@ type broadcastHomePrefs struct {
 	Order   [broadcastModuleCount]broadcastModule `json:"order"`
 	Weights [broadcastModuleCount]int             `json:"widths"`
 	Widget  broadcastWidget                       `json:"widget,omitempty"`
+	City    broadcastWeatherCity                  `json:"weather_city,omitzero"`
 }
 
 func (s homeLayoutPrefs) broadcast() broadcastHomePrefs {
@@ -43,7 +44,7 @@ func (p broadcastHomePrefs) valid() bool {
 		seen[m] = true
 		total += n
 	}
-	return total == 100 && p.Widget <= broadcastWidgetLiked
+	return total == 100 && p.Widget <= broadcastWidgetWeather && (p.City == (broadcastWeatherCity{}) || p.City.valid())
 }
 
 func (p broadcastHomePrefs) move(id, target broadcastModule) (broadcastHomePrefs, bool) {

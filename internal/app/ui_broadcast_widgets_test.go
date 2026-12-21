@@ -12,6 +12,9 @@ import (
 )
 
 func TestBroadcastWidgetPickerInHome(t *testing.T) {
+	oldPreview := PrivatePreview
+	PrivatePreview = true
+	t.Cleanup(func() { PrivatePreview = oldPreview })
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
 			testLanguage(t, lang)
@@ -60,11 +63,11 @@ func TestBroadcastWidgetPickerInHome(t *testing.T) {
 				if !ok || !selected.Checked || next.Widget != w || next.Order != orig.Order || next.Weights != orig.Weights {
 					t.Fatalf("selection failed: %+v", next)
 				}
-				if _, ok := v.AccessByRole(ui.RoleButton, l10n.T(w.spec().open)); ok {
+				if _, ok := v.AccessByRole(ui.RoleButton, l10n.T(w.spec().open)); w.spec().open != "" && ok {
 					t.Fatal("draft can execute widget actions")
 				}
 			}
-			for _, w := range []broadcastWidget{broadcastWidgetRecent, broadcastWidgetLiked, broadcastWidgetQueue} {
+			for _, w := range []broadcastWidget{broadcastWidgetRecent, broadcastWidgetLiked, broadcastWidgetClock, broadcastWidgetWeather, broadcastWidgetQueue} {
 				choose(w)
 			}
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
