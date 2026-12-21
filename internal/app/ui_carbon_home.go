@@ -1,96 +1,240 @@
 package app
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
-
 	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
-// Carbon draws this single user-ordered Home block. A saved reorder or hide
-// applies before this code, and every item comes from the same shortcut list.
+const carbonGridHome = "broadcast-grid"
+
+var carbonPresets = [...]struct {
+	name   string
+	colors themeColorSet
+}{
+	{"Black + red", themeColorSet{}},
+	{"Ink + amber", themeColorSet{Primary: "#FFD184", Secondary: "#504027"}},
+	{"Slate + ice", themeColorSet{Primary: "#A5DBFF", Secondary: "#2A4357"}},
+	{"Plum + lilac", themeColorSet{Primary: "#E8C4FF", Secondary: "#4D3255"}},
+}
+
+func (a *app) carbonChoice(c *ui.Context, label string, selected bool, mark ui.Color) bool {
+	p := a.pal
+	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).Gap(8).MinHeight(34).Padding(3, 10).Radius(6).
+		FocusRing(true).Label(label).Selected(selected)
+	if selected {
+		b.Background(p.identity.raised).Border(1, p.text)
+	} else if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		if mark.A != 0 {
+			ui.Box(c).Size(10, 10).Radius(5).Background(mark).Border(1, p.muted).PassThrough()
+		}
+		ui.Text(c, label).FontSize(13).SingleLine().MinWidth(0).TextColor(p.text)
+	})
+	return b.Clicked()
+}
+
+func (a *app) carbonHomePicker(c *ui.Context) {
+	ui.Row(c.Key("carbon-home-layouts")).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, l10n.T("Home layout")).FontSize(12).TextColor(a.pal.muted).Margin(0, 7, 0, 0)
+		for _, opt := range []struct{ id, name string }{{"", "Blackout"}, {carbonGridHome, "Broadcast Grid"}} {
+			selected := (a.settings.CarbonHome == carbonGridHome) == (opt.id == carbonGridHome)
+			if a.carbonChoice(c.Key(opt.id), l10n.T(opt.name), selected, ui.Color{}) && !selected {
+				a.settings.CarbonHome = opt.id
+				a.settings.save()
+				c.DisableAnimations()
+				a.redraw()
+			}
+		}
+	})
+}
+
+func (a *app) carbonPalettePresets(c *ui.Context) {
+	ui.Row(c.Key("carbon-color-presets")).FillWidth().Wrap().Gap(6).Children(func() {
+		for i, opt := range carbonPresets {
+			mark := ui.Hex(carbonAccentHex)
+			if custom, ok := customThemeColor(opt.colors.Primary); ok {
+				mark = custom
+			}
+			selected := opt.colors == a.settings.ThemeColors[carbonThemeID]
+			if a.carbonChoice(c.Key(i), l10n.T(opt.name), selected, mark) && !selected {
+				a.themeColorPicker.open = false
+				a.setThemeColorSet(carbonThemeID, opt.colors)
+			}
+		}
+	})
+}
+
+func carbonTitle(c *ui.Context, label string, size float32, color ui.Color) ui.Element {
+	e := metadataText(c, label).FontSize(size).FontWeight(700).TextColor(color).MinWidth(0).MaxLines(2)
+	return carbonHeadlineTypeface(c, e, label)
+}
+
 func (a *app) carbonHome(c *ui.Context) {
 	items := a.gridItems()
 	if len(items) == 0 {
 		return
 	}
 	w, _ := c.Size()
-	available := w - a.sidebarSize() - 2*pagePad
-	cols := 2
-	switch {
-	case available >= 800:
-		cols = 4
-	case available >= 530:
-		cols = 3
-	case available < 280:
-		cols = 1
-	}
-	height := a.homeShortcutHeight()
-	resume, hasResume := a.homeResumeItem()
-	a.homeTint = ui.Color{}
-	ui.Column(c.Key("carbon-shortcuts")).FillWidth().Gap(8).Margin(0, 0, 14, 0).Children(func() {
-		a.carbonHeading(c, l10n.T("Your shortcuts"), 26)
-		ui.Grid(c.Key("carbon-grid")).FillWidth().Columns(cols).Gap(5).Children(func() {
-			for i := range items {
-				item := &items[i]
-				a.carbonShortcut(c.Key(item.ID()), item, height, i == 0, hasResume && item.ID() == resume.ID())
+	width := max(180, w-a.sidebarSize()-2*pagePad)
+	hero := 0
+	resume, ok := a.homeResumeItem()
+	if ok {
+		for i := range items {
+			if items[i].ID() == resume.ID() {
+				hero = i
+				break
 			}
-		})
-		a.shortcutResizer(c, (len(items)+cols-1)/cols)
+		}
+	}
+	grid := a.settings.CarbonHome == carbonGridHome
+	a.homeTint = ui.Color{}
+	p := a.pal
+	gap := float32(10)
+	var remaining [shortcutsMax]int
+	rest := remaining[:0]
+	for i := range items {
+		if i != hero {
+			rest = append(rest, i)
+		}
+	}
+	ui.Column(c.Key("carbon-shortcuts")).FillWidth().Gap(gap).Margin(10, 0, 14, 0).Children(func() {
+		if grid {
+			carbonTitle(c, l10n.T("Your shortcuts"), min(36, width*.09), p.text).Role(ui.RoleHeading).Level(2)
+		}
+		showFeature := func(featureWidth float32, compact bool) {
+			a.carbonFeature(c.Key("lead"), &items[hero], featureWidth, grid, compact, ok && resume.ID() == items[hero].ID())
+		}
+		if grid && width >= 780 {
+			fw := width * .42
+			ui.Row(c.Key("modules")).FillWidth().Gap(gap).AlignItems(ui.Stretch).Children(func() {
+				showFeature(fw, false)
+				if len(rest) > 0 {
+					panel := ui.Column(c.Key("short-list")).Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(4)
+					a.carbonSheet(c, panel, p.identity.raised, 10).Children(func() {
+						ui.Text(c, l10n.T("Your shortcuts")).FontSize(12).TextColor(p.muted)
+						for _, i := range rest[:min(4, len(rest))] {
+							a.carbonHomeRow(c.Key(items[i].ID()), &items[i])
+						}
+					})
+				}
+				panel := ui.Column(c.Key("library-modules")).Width(min(205, width*.22)).Gap(gap)
+				panel.Children(func() {
+					a.carbonSheet(c, ui.Column(c.Key("library-count")).Grow(1).Padding(12).Gap(4), p.identity.selected, 10).Children(func() {
+						ui.Text(c, l10n.T("Your library")).FontSize(12).TextColor(p.identity.onSelected)
+						count := fmt.Sprint(len(a.mine))
+						carbonDisplay(c, ui.Text(c, count).FontSize(34).TextColor(p.identity.onSelected), count, 42)
+						ui.Text(c, l10n.T("Playlists")).FontSize(13).TextColor(p.identity.onSelected)
+					})
+					if len(rest) > 0 {
+						a.carbonSheet(c, ui.Column(c.Key("collection")).Grow(1).Padding(10).Gap(5), p.identity.raised, 10).Children(func() {
+							ui.Text(c, l10n.T("From your library")).TextColor(p.muted).FontSize(12)
+							a.carbonHomeRow(c.Key("open"), &items[rest[0]])
+						})
+					}
+				})
+			})
+		} else {
+			showFeature(width, width < 545)
+		}
+		if len(rest) > 0 {
+			cols := min(len(rest), max(1, int(width/145)))
+			if !grid {
+				cols = min(cols, 4)
+			}
+			shelf := ui.Column(c.Key("shelf")).FillWidth().Gap(8).Padding(10)
+			a.carbonSheet(c, shelf, p.identity.raised, 10).Children(func() {
+				ui.Text(c, l10n.T("More for you")).FontSize(12).TextColor(p.muted)
+				ui.Grid(c.Key("collections")).FillWidth().Columns(cols).Gap(8).Children(func() {
+					for _, i := range rest {
+						a.carbonHomeRow(c.Key(items[i].ID()), &items[i])
+					}
+				})
+			})
+		}
 	})
 }
 
-func (a *app) carbonShortcut(c *ui.Context, item *spotify.HomeItem, height float32, first, resume bool) {
+func (a *app) carbonFeature(c *ui.Context, item *spotify.HomeItem, width float32, grid, compact, resume bool) {
 	p := a.pal
+	styleHeight := max(208, a.homeShortcutHeight()+155)
+	if !grid && !compact {
+		styleHeight = max(265, styleHeight)
+	}
 	name := itemName(item)
-	playing := a.homeCollectionPlaying(item)
-	label := name
-	if resume && !playing {
-		label = l10n.T("Jump back in") + " · " + name
+	caption := l10n.T("Featured collection")
+	if resume {
+		caption = l10n.T("Jump back in")
 	}
-	width := max(30, height-12)
-	fill, ink := p.identity.raised, p.text
-	if first {
-		fill, ink = p.identity.selected, p.identity.onSelected
+	frame := ui.Box(c).Height(styleHeight).Radius(11).Background(p.sidebar).Clip()
+	if grid && !compact {
+		frame.Width(width).Shrink(0)
+	} else {
+		frame.FillWidth()
 	}
-	// Use the caller's item key; a second Key here would replace the
-	// identity shared with the existing ordered shortcut list.
-	tile := ui.Box(c).Height(height + 38).MinWidth(0)
-	a.carbonSheet(c, tile, fill, 17).Children(func() {
-		b := ui.ButtonBase(c.Key("open")).Column().Fill().Padding(8, 10).Gap(4).FocusRing(true).
-			AlignItems(ui.Start).Radius(16).Label(label).Tooltip(label)
-		if b.Pressed() {
-			b.Background(ink.Alpha(.12))
-		} else if b.Hovered() || b.FocusVisible() {
-			b.Background(ink.Alpha(.06))
+	if c.Preferences().HighContrast {
+		frame.Border(1, p.text)
+	}
+	frame.Children(func() {
+		artW := width
+		if !grid && !compact {
+			artW = width * .56
 		}
-		b.Children(func() {
-			ui.Box(c).Size(width, width).Radius(width / 2).Shrink(0).Children(func() {
-				tint := a.itemArt(c, item, 120, width/2)
-				if first || b.Hovered() {
-					a.homeTint = tint
+		// Real art, cropped in the hero only. An opaque caption means its
+		// contrast never depends on album pixels or compositor effects.
+		ui.Box(c.Key("cover-frame")).Absolute().End(0).Top(0).Bottom(0).Width(artW).PassThrough().Children(func() { a.itemArt(c.Key("cover"), item, 480, 0) })
+		veil := ui.Color{}
+		if grid || compact {
+			veil = p.bg.Alpha(.32)
+		}
+		if veil.A != 0 {
+			ui.Box(c.Key("shade")).Absolute().Top(0).Bottom(0).Start(0).End(0).Background(veil).PassThrough()
+		}
+		copyW := max(130, width-26)
+		if !grid && !compact {
+			copyW = width * .47
+		}
+		panel := ui.Column(c.Key("caption")).Absolute().Start(12).Bottom(12).Width(copyW).
+			Background(p.bg).Radius(7).Padding(11, 14).Gap(7)
+		panel.Children(func() {
+			ui.Text(c, caption).FontSize(12).TextColor(p.muted)
+			heading := name
+			if !grid {
+				heading = l10n.T("Your shortcuts")
+			}
+			carbonTitle(c, heading, min(46, max(22, copyW*.11)), p.text).Role(ui.RoleHeading).Level(2)
+			if !grid {
+				metadataText(c, name).FontSize(17).SingleLine().MinWidth(0).TextColor(p.text)
+			}
+			ui.Row(c.Key("actions")).Wrap().Gap(6).Children(func() {
+				if a.carbonChoice(c.Key("open"), name, false, ui.Color{}) {
+					a.openItem(item)
+				}
+				if !a.homeCollectionPlaying(item) && a.carbonChoice(c.Key("play"), l10n.T("Play"), false, p.accent) {
+					a.playItem(item)
 				}
 			})
-			metadataText(c, name).FillWidth().FontSize(14.5).FontWeight(700).SingleLine().MinWidth(0).TextColor(ink)
-			if resume && !playing {
-				ui.Text(c, l10n.T("Jump back in")).FontSize(10).FontWeight(600).TextColor(ink.Alpha(.86)).SingleLine()
-			}
 		})
-		if b.Clicked() {
-			a.openItem(item)
-		}
-		// The separate Play stays accessible when the pointer leaves the
-		// tile; no nested button, so keyboard actions cannot open instead.
-		if !playing && !resume && height >= 44 {
-			play := ui.ButtonBase(c.Key("play")).Absolute().End(8).Top(8).Size(32, 32).Center().
-				Radius(16).Background(ink.Alpha(.12)).TextColor(ink).Label(l10n.T("Play")).Tooltip(l10n.T("Play")).FocusRing(true)
-			if c.Preferences().HighContrast {
-				play.Border(1, ink)
-			}
-			play.Children(func() { identityIcon(c, iconPlay).Size(13, 13) })
-			if play.Clicked() {
-				a.playItem(item)
-			}
-		}
 	})
+}
+
+func (a *app) carbonHomeRow(c *ui.Context, item *spotify.HomeItem) {
+	p := a.pal
+	name := itemName(item)
+	b := ui.ButtonBase(c).Row().FillWidth().MinWidth(0).Height(44).Gap(7).AlignItems(ui.Center).
+		Radius(5).Padding(4, 5).FocusRing(true).Label(name).Tooltip(name)
+	if b.Hovered() || b.FocusVisible() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		tile := ui.Box(c.Key("album-box")).Size(34, 34).Shrink(0)
+		tile.Children(func() { a.itemArt(c.Key("art"), item, 120, 4) })
+		metadataText(c, name).Grow(1).MinWidth(0).SingleLine().FontSize(13).FontWeight(650).TextColor(p.text)
+	})
+	if b.Clicked() {
+		a.openItem(item)
+	}
 }

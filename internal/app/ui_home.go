@@ -137,6 +137,9 @@ func (a *app) homePage(c *ui.Context) {
 				a.matrixHome(c.Key("matrix-home"))
 			}
 			a.homeChips(c)
+			if all && a.carbonActive() && !layout.editing {
+				a.carbonHomePicker(c)
+			}
 		}
 		if all && layout.editing {
 			page.Shortcut(0, ui.KeySpace) // Space in the draft never reaches global playback.

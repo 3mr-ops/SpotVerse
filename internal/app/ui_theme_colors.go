@@ -41,6 +41,9 @@ func (a *app) themeColorEditor(c *ui.Context) {
 				a.themeColorWell(c, id, key, l10n.T(label), *ch, func(next ui.Color) { *ch = next; choose() })
 			})
 		}
+		if id == carbonThemeID && a.carbonActive() {
+			a.carbonPalettePresets(c)
+		}
 		add("primary", "Primary color", "Accent, controls, and active states.", &pickPrimary, func() { edit.Primary = paletteHex(pickPrimary); a.setThemeColorSet(id, edit) })
 		add("secondary", "Secondary color", "Tint sidebars, panels, and player surfaces.", &pickSecondary, func() {
 			if inherited && edit.Primary == "" {

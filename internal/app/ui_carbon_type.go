@@ -110,3 +110,10 @@ func carbonDisplay(c *ui.Context, text ui.Element, content string, size float32)
 	}
 	return text
 }
+
+func carbonHeadlineTypeface(c *ui.Context, e ui.Element, content string) ui.Element {
+	if !c.Preferences().HighContrast && carbonDisplaySupported(content) && registerQuoteTypefaces() == nil {
+		return e.Font(quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
+	}
+	return e
+}

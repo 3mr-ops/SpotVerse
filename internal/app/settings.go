@@ -60,6 +60,7 @@ type settings struct {
 	DeskStyle string `json:"deskStyle,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance            string                   `json:"appearance"`
+	CarbonHome            string                   `json:"carbonHome,omitempty"`
 	AppTheme              string                   `json:"appTheme,omitempty"`
 	MaterialVariant       string                   `json:"materialVariant,omitempty"` // last explicit Light/Dark renderer when another app theme is active
 	IconPack              string                   `json:"iconPack,omitempty"`

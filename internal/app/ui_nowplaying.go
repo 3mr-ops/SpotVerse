@@ -192,6 +192,12 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			return
 		}
 		a.mvShown = false
+		if a.carbonFocusActive(tr) {
+			a.portraitShowing = false
+			a.backdropCache = backdropCache{}
+			a.carbonFocus(c, tr, w, h)
+			return
+		}
 		portrait := a.portraitActive(w)
 		if a.portraitShowing != portrait {
 			a.portraitShowing = portrait

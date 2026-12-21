@@ -9,16 +9,16 @@ import (
 )
 
 const carbonThemeID = "carbon"
-const carbonAccentHex = "#FF625B"
+const carbonAccentHex = "#FF5064"
 
 var carbonTheme = appColorTheme{
 	id: carbonThemeID, name: "Carbon", dark: true,
-	bg: "#121212", sidebar: "#1C1C1C", text: "#F5F2ED", accent: carbonAccentHex, onAccent: "#101010",
+	bg: "#090909", sidebar: "#171717", text: "#F5F2ED", accent: carbonAccentHex, onAccent: "#101010",
 }
 
 var carbonIdentity = surfaceIdentity{
 	raised: ui.Hex("#272727"), selected: ui.Hex("#EFEDE8"), onSelected: ui.Hex("#161616"),
-	variant: ui.Hex("#C7C7C7"), outline: ui.Hex("#454545"), nowPlaying: ui.Hex("#141414"),
+	variant: ui.Hex("#C7C7C7"), outline: ui.Hex("#454545"), nowPlaying: ui.Hex("#0B0B0B"),
 	controlRadius: 16, panelRadius: 20, navRadius: 19, cardRadius: 16, chipRadius: 12, artRadius: 12, spacing: 5,
 	enter: ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
 }
