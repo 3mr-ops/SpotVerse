@@ -18,16 +18,16 @@ func (a *app) carbonPlayerActive(w, h float32) bool {
 func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	p, pl := a.pal, a.pl
 	inset := min(float32(36), w*.025)
-	mediaW := min(float32(421), w*.34)
-	reserve := float32(315)
+	mediaW := min(float32(472), w*.32)
+	reserve := float32(255)
 	if pl.Radio() != "" {
 		reserve += 22
 	}
-	coverSize := max(96, min(mediaW-54, h-reserve))
+	coverSize := max(96, min(mediaW-22, h-reserve))
 	if a.npPane == paneLyrics {
-		ui.Column(c.Key("folio-title")).FillWidth().Padding(4, inset+13, 5, inset+13).Gap(3).Children(func() {
+		ui.Column(c.Key("folio-title")).FillWidth().Padding(2, inset+13, 4, inset+13).Gap(2).Children(func() {
 			ui.Text(c, l10n.T("Now Playing")).FontSize(11).TextColor(p.accent)
-			carbonTitle(c, tr.Name, min(44, max(27, w*.037)), p.text).SingleLine().Role(ui.RoleHeading).Level(1)
+			carbonTitle(c, tr.Name, min(38, max(25, w*.034)), p.text).SingleLine().Role(ui.RoleHeading).Level(1)
 			a.artistLinks(c.Key("performers"), tr.Artists, 12, p.muted, p.text)
 			ui.Divider(c).Background(p.hairline)
 		})
@@ -35,6 +35,7 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	chassis := ui.Row(c.Key("carbon-stage")).Grow(1).MinHeight(0).Margin(9, inset, 9, inset).
 		Padding(10).Gap(12).AlignItems(ui.Stretch)
 	a.carbonSheet(c, chassis, p.identity.nowPlaying, 6).Children(func() {
+		a.carbonFolioColor(c.Key("folio-color"), art, mediaW, coverSize)
 		readout := ui.Column(c.Key("carbon-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).
 			Padding(5, 11, 0, 9).Gap(5).Clip()
 		readout.Children(func() {
@@ -57,11 +58,9 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 				}
 			})
 		})
-		media := ui.Column(c.Key("carbon-art-well")).Width(mediaW).MinHeight(0).
-			Padding(12).Gap(8).Justify(ui.Center)
-		a.carbonSheet(c, media, p.sidebar, 5).Clip().Children(func() {
-			ui.Box(c.Key("folio-cover-frost")).Absolute().Start(0).End(0).Top(0).Bottom(0).
-				PassThrough().AccessHidden(true).Children(func() { carbonCoverFrost(c, art, p.sidebar, false) })
+		media := ui.Column(c.Key("carbon-art-well")).Width(mediaW).Shrink(0).MinHeight(0).AlignSelf(ui.Start).
+			Padding(min(45, max(16, h*.044)), 8, 3, 8).Gap(9)
+		media.Children(func() {
 			ui.Box(c).AlignSelf(ui.Center).ZIndex(2).Children(func() { a.npCoverTreatment(c, tr, art, coverSize, true) })
 			if radio := pl.Radio(); radio != "" {
 				a.radioChip(c, radio)
@@ -69,8 +68,13 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			ui.Row(c).ZIndex(2).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					name := tr.Album.Name
-					if name == "" || a.npPane != paneLyrics {
+					if a.npPane != paneLyrics {
 						name = tr.Name
+					} else if name == "" && tr.Album.ID != "" {
+						name = l10n.T("Album")
+					}
+					if name == "" {
+						return // The song title is already above the lyrics.
 					}
 					title := func() { carbonTitle(c, name, 18, p.text) }
 					if tr.Album.ID == "" {
@@ -142,4 +146,49 @@ func (a *app) carbonPlaybackLamp(c *ui.Context) {
 	} else {
 		led.Background(p.hairline).AccessHidden(true)
 	}
+}
+
+// The color is a shared stage detail, not a background on the cover column.
+// The circles are bounded and have reached transparent before their box ends,
+// so there is no seam even when the art column changes width or mirrors.
+func (a *app) carbonFolioColor(c *ui.Context, art *artwork, mediaW, coverSize float32) {
+	prefs := c.Preferences()
+	if art == nil || art.failed || bitmap(art) == nil || prefs.HighContrast || prefs.ReduceTransparency {
+		return
+	}
+	top, lower := art.tint, art.tint
+	if art.pal != nil {
+		top, lower = art.pal.c1, art.pal.c2
+	}
+	if top.A == 0 {
+		return
+	}
+	if lower.A == 0 {
+		lower = top
+	}
+	bed, rtl := a.pal.identity.nowPlaying, c.Direction() == ui.RightToLeft
+	ui.Box(c).Absolute().Top(0).Bottom(0).Start(0).End(0).PassThrough().AccessHidden(true).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			x := r.X + r.W - mediaW*.56
+			if rtl {
+				x = r.X + mediaW*.56
+			}
+			radius := min(mediaW*.67, max(80, r.H*.47))
+			center := min(r.H*.51, coverSize*.53+37)
+			wash := func(y, rad, intensity float32, ink ui.Color) {
+				p.FillRadialGradient(ui.Rect{X: x - rad, Y: y - rad, W: 2 * rad, H: 2 * rad}, ui.RadialGradient{
+					Center: ui.Point{X: .5, Y: .5}, Radius: rad,
+					Stops: []ui.GradientStop{
+						{Color: ink.Mix(bed, .17).Alpha(intensity), At: 0},
+						{Color: ink.Alpha(intensity * .45), At: .46},
+						{Color: ink.Alpha(intensity * .16), At: .71},
+						{Color: ink.Alpha(0), At: 1},
+					},
+				}, 0)
+			}
+			p.Clip(r, 6, func() {
+				wash(r.Y+center-coverSize*.18, radius, .34, top)
+				wash(r.Y+center+coverSize*.31, radius*.86, .28, lower)
+			})
+		})
 }

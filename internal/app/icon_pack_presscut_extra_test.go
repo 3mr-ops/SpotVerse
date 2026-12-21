@@ -111,7 +111,7 @@ func TestPresscutCompleteFriendControlsENAR(t *testing.T) {
 						a.pal = paletteFor(c.Theme())
 						ui.Column(c).FillWidth().Background(a.pal.bg).Children(func() {
 							for _, row := range a.settings.Friends {
-								a.friendRow(c.Key(row.ID), row)
+								a.friendRow(c.Key(row.ID), row, a.friendIdentity(row, ""))
 							}
 						})
 					}, 375, 210)

@@ -133,3 +133,31 @@ func TestHomeFolderPinsKeepCreationOrder(t *testing.T) {
 		t.Fatalf("unexpected fixed Home pin order %+v", pinned)
 	}
 }
+
+func TestHomeFolderPinsUseDesktopWidthBeforePaging(t *testing.T) {
+	testLanguage(t, "en")
+	fakePlaylistFolderPaths(t)
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.AppTheme, a.settings.CarbonHome = carbonThemeID, carbonGridHome
+	a.route = route{page: pageHome}
+	a.folders.account, a.folders.loaded = a.profile.UserID, true
+	for i, name := range []string{"First", "Second", "Third", "Fourth", "Created by me", "Saved playlists"} {
+		a.folders.store.Folders = append(a.folders.store.Folders, playlistFolder{ID: i + 1, Name: name, ShowOnHome: true})
+	}
+	v := ui.NewTesterWith(a.view, 1919, 900, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
+	v.Frame()
+	for _, name := range []string{"Created by me", "Saved playlists"} {
+		if _, ok := v.AccessByRole(ui.RoleButton, name); !ok {
+			t.Fatalf("wide home hid %q on a second page", name)
+		}
+	}
+	if _, ok := v.Find(l10n.T("Next folders")); ok {
+		t.Fatal("wide home still paginates six pins")
+	}
+	v.SetSize(850, 900)
+	v.Frame()
+	if _, ok := v.AccessByRole(ui.RoleButton, l10n.T("Next folders")); !ok {
+		t.Fatal("compact home lost paging for overflow")
+	}
+}

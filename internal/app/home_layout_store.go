@@ -27,10 +27,11 @@ const (
 )
 
 type homeLayoutPrefs struct {
-	Version     int             `json:"version"`
-	Order       []string        `json:"order,omitempty"`
-	Visible     map[string]bool `json:"visible,omitempty"`
-	ClearLegacy bool            `json:"clear_legacy,omitempty"`
+	Version     int                 `json:"version"`
+	Order       []string            `json:"order,omitempty"`
+	Visible     map[string]bool     `json:"visible,omitempty"`
+	ClearLegacy bool                `json:"clear_legacy,omitempty"`
+	Broadcast   *broadcastHomePrefs `json:"broadcast,omitempty"`
 }
 
 func defaultHomeLayout() homeLayoutPrefs { return homeLayoutPrefs{Version: 1} }
@@ -56,7 +57,7 @@ func validHomeLayoutID(key string) bool {
 }
 
 func (s homeLayoutPrefs) valid() bool {
-	if s.Version != 1 || len(s.Order) > homeLayoutLimit || len(s.Visible) > homeLayoutLimit {
+	if s.Version != 1 || len(s.Order) > homeLayoutLimit || len(s.Visible) > homeLayoutLimit || (s.Broadcast != nil && !s.Broadcast.valid()) {
 		return false
 	}
 	seen := make(map[string]bool, len(s.Order))
@@ -118,6 +119,10 @@ func readHomeLayout(path string) (homeLayoutPrefs, error) {
 func (s homeLayoutPrefs) clone() homeLayoutPrefs {
 	s.Order = slices.Clone(s.Order)
 	s.Visible = maps.Clone(s.Visible)
+	if s.Broadcast != nil {
+		v := *s.Broadcast
+		s.Broadcast = &v
+	}
 	return s
 }
 
@@ -150,7 +155,7 @@ func saveHomeLayout(path string, before, after homeLayoutPrefs) error {
 	if err != nil {
 		return err
 	}
-	if current.ClearLegacy != before.ClearLegacy || !slices.Equal(current.Order, before.Order) || !maps.Equal(current.Visible, before.Visible) {
+	if current.ClearLegacy != before.ClearLegacy || !slices.Equal(current.Order, before.Order) || !maps.Equal(current.Visible, before.Visible) || current.broadcast() != before.broadcast() {
 		return errHomeLayout
 	}
 	data, err := json.Marshal(after)

@@ -896,6 +896,9 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 	if a.portraitShowing {
 		lyricSize, translationSize, activeAnchor = min(29, max(21, width*.064)), min(16, max(13, width*.035)), .16
 	}
+	if a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" && !tr.Episode {
+		lyricSize += min(4, 2+max(0, width-800)*.003)
+	}
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
 	}

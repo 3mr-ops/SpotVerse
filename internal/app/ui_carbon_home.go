@@ -32,7 +32,7 @@ func carbonTitle(c *ui.Context, label string, size float32, color ui.Color) ui.E
 
 func (a *app) carbonHome(c *ui.Context) {
 	items := blackoutCollections(a.gridItems())
-	if len(items) == 0 {
+	if len(items) == 0 && !a.broadcastHomeActive() {
 		return
 	}
 	w, _ := c.Size()
@@ -55,8 +55,8 @@ func (a *app) carbonHome(c *ui.Context) {
 			rest = append(rest, i)
 		}
 	}
-	resuming := hasResume && resume.ID() == items[hero].ID()
-	if a.settings.CarbonHome == carbonGridHome {
+	resuming := hasResume && len(items) != 0 && resume.ID() == items[hero].ID()
+	if a.broadcastHomeActive() {
 		a.broadcastHome(c.Key("broadcast"), items, hero, rest, width, resuming)
 		return
 	}

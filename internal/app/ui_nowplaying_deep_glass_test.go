@@ -107,6 +107,32 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 			if withoutBed.At(faceX, int(cover.Y)-8) == before.At(faceX, int(cover.Y)-8) {
 				t.Fatal("clear lens bevel did not reuse the artwork color")
 			}
+			// All these spaces are behind controls or outside their text,
+			// but at different depths in the same full-window album wash.
+			probes := []struct {
+				label string
+				pt    image.Point
+			}{
+				{"outside glass", image.Pt(11, height/2)},
+				{"art side of pane", image.Pt(75, height/2)},
+				{"lyric side of pane", image.Pt(width-75, height/2)},
+				{"transport glass", image.Pt(width/2+228, int(play.Bounds.Y+play.Bounds.H/2))},
+			}
+			for _, probe := range probes {
+				if d := deepGlassPixelSpan(before.At(probe.pt.X, probe.pt.Y), withoutBed.At(probe.pt.X, probe.pt.Y)); d < 22 {
+					t.Fatalf("%s still hides the shared cover backdrop: difference=%d", probe.label, d)
+				}
+			}
+			// A line here was the old opaque compartment edge. Across it,
+			// the cover field should now change only as a smooth gradient.
+			stageWidth := float32(width) - 106
+			seam := 53 + int(stageWidth*.43)
+			if rtl {
+				seam = width - seam
+			}
+			if d := deepGlassPixelSpan(before.At(seam-2, 115), before.At(seam+2, 115)); d > 11 {
+				t.Fatalf("the old pane partition is still visible: difference=%d", d)
+			}
 			original.backdrop = atmosphere
 			tt.Frame()
 			tt.ClickAt(vol.X+vol.W*.73, vol.Y+vol.H*.5)
@@ -129,6 +155,21 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 				t.Fatal("high contrast lost the active lyric")
 			}
 			saveTestFrame(t, tt, "deep-glass-contrast-"+lang+".png")
+			for _, access := range []ui.Preferences{{ReduceMotion: true, HighContrast: true}, {ReduceMotion: true, ReduceTransparency: true}} {
+				tt.SetPreferences(access)
+				tt.Frame()
+				opaque := tt.Image()
+				original.backdrop = nil
+				tt.Frame()
+				noCover := tt.Image()
+				for _, probe := range probes {
+					if opaque.At(probe.pt.X, probe.pt.Y) != noCover.At(probe.pt.X, probe.pt.Y) {
+						t.Fatalf("solid accessibility fallback leaked the backdrop at %s", probe.label)
+					}
+				}
+				original.backdrop = atmosphere
+				tt.Frame()
+			}
 			tt.SetSize(540, 720)
 			tt.Frame()
 			tt.Advance(time.Second)
@@ -155,4 +196,11 @@ func TestDeepGlassReaderContrastAndSolidFallbacks(t *testing.T) {
 			}
 		}
 	}
+}
+
+func deepGlassPixelSpan(a, b color.Color) int {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	dr, dg, db := int(ar>>8)-int(br>>8), int(ag>>8)-int(bg>>8), int(ab>>8)-int(bb>>8)
+	return max(dr, -dr) + max(dg, -dg) + max(db, -db)
 }

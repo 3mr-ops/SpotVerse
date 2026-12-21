@@ -9,13 +9,15 @@ import (
 )
 
 type homeLayoutPanel struct {
-	account, path                   string
-	loaded, editing, snap           bool
-	loadFailed                      bool
-	saved, draft                    homeLayoutPrefs
-	notice, focusSection            string
-	focusHidden, focusSave, preview bool
-	session                         *homeEditSession
+	account, path                     string
+	loaded, editing, snap             bool
+	loadFailed                        bool
+	saved, draft                      homeLayoutPrefs
+	notice, focusSection              string
+	focusHidden, focusSave, preview   bool
+	session                           *homeEditSession
+	broadcastFocus, broadcastDragging broadcastModule
+	broadcastDragRemainder            float32
 }
 
 type homeLayoutBlock struct {
@@ -66,6 +68,7 @@ func (a *app) applyHomeLayout(v *homeLayoutPanel, next homeLayoutPrefs) bool {
 func closeHomeLayout(v *homeLayoutPanel) {
 	v.editing, v.draft, v.notice, v.snap = false, homeLayoutPrefs{}, "", true
 	v.session, v.focusSection, v.focusHidden, v.focusSave = nil, "", false, false
+	v.broadcastFocus, v.broadcastDragging, v.broadcastDragRemainder = 0, 0, 0
 }
 
 func (a *app) homeLayoutBlocks(sections []spotify.HomeSection) []homeLayoutBlock {
@@ -171,7 +174,7 @@ func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned [
 	hasGrid, hasHistory := true, true
 	if v.editing {
 		edit = &inlineHomeEdit{app: a, v: v, titles: make(map[string]string, len(ordered))}
-		hasGrid = len(a.gridItems()) > 0
+		hasGrid = a.broadcastHomeActive() || len(a.gridItems()) > 0
 		hasHistory = len(homeRecentSongs(a.played)) > 0
 	}
 	for _, b := range ordered {
@@ -263,7 +266,7 @@ func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned [
 			} else {
 				a.homeSkeleton(c, a.pageShimmer(c))
 			}
-		} else if !hasPin || a.homeErr != "" {
+		} else if (!hasPin && !(a.broadcastHomeActive() && prefs.shows(homeShortcutsID, a.settings.HideHomeShortcuts))) || a.homeErr != "" {
 			a.centered(c, a.homeErr, a.loadHome)
 		}
 	} else if !any && !hasPin && len(shown) == 0 {

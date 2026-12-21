@@ -250,7 +250,7 @@ func TestFocusedLyricTimingForPlainText(t *testing.T) {
 	}
 }
 
-// The regular Arabic lyrics grow on a wider viewport while Artwork wash stays compact.
+// Regular lyrics grow on wider viewports; Artwork Wash has a smaller, distinct bump.
 func TestWideLyricsScaleByView(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
@@ -276,7 +276,8 @@ func TestWideLyricsScaleByView(t *testing.T) {
 	if wide := height(1910, ""); wide < compact*1.35 {
 		t.Fatalf("wide lyrics height = %v, windowed = %v", wide, compact)
 	}
-	if wash := height(1910, "artwork-wash"); wash != compact {
-		t.Fatalf("Artwork wash height = %v, windowed regular height = %v", wash, compact)
+	wash, wide := height(1910, "artwork-wash"), height(1910, "")
+	if wash <= compact || wash >= wide || wash > compact*1.23 {
+		t.Fatalf("Artwork Wash should be slightly larger than compact regular lyrics, but smaller than regular wide lyrics: %v / %v / %v", wash, compact, wide)
 	}
 }

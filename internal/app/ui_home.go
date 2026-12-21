@@ -105,7 +105,7 @@ func (a *app) homePage(c *ui.Context) {
 		layout.snap = false
 		c.DisableAnimations()
 	}
-	hasShortcuts := len(a.homeSections) == 0 && all && len(a.gridItems()) > 0
+	hasShortcuts := len(a.homeSections) == 0 && all && (a.broadcastHomeActive() || len(a.gridItems()) > 0)
 	if len(a.homeSections) == 0 && !a.homeLoading && !(hasShortcuts && layout.saved.shows(homeShortcutsID, a.settings.HideHomeShortcuts)) &&
 		len(pinned) == 0 && layout.account == "" {
 		a.centered(c, a.homeErr, a.loadHome)
@@ -145,7 +145,7 @@ func (a *app) homePage(c *ui.Context) {
 				feed = a.withPlayedFrom(a.homeSections)
 			}
 			blocks := a.homeLayoutBlocks(feed)
-			a.inlineHomeToolbar(c, layout, blocks, len(pinned) != 0, len(a.gridItems()) != 0, slices.ContainsFunc(a.played, func(track spotify.Track) bool { return !track.Episode }))
+			a.inlineHomeToolbar(c, layout, blocks, len(pinned) != 0, a.broadcastHomeActive() || len(a.gridItems()) != 0, slices.ContainsFunc(a.played, func(track spotify.Track) bool { return !track.Episode }))
 			if layout.editing {
 				a.homeDraftPreview(c.Key("home-lead-preview"), lead)
 				a.renderHomeLayout(c, blocks, pinned, hasShortcuts, a.homeLoading)

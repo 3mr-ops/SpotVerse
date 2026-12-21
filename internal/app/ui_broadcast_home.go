@@ -9,80 +9,68 @@ import (
 	"vinyl/internal/spotify"
 )
 
-type broadcastHomeGeometry struct {
-	gap, height, heroW, picksW, libraryW float32
-}
-
-func broadcastGeometry(width float32, choices int) broadcastHomeGeometry {
-	g := broadcastHomeGeometry{gap: min(18, max(10, width*.014)), height: min(328, max(238, width*.30)), heroW: width}
-	switch {
-	case width >= 940 && choices >= 2:
-		g.libraryW = min(246, max(183, width*.19))
-		g.heroW = min(width*.43, 659)
-		g.picksW = width - g.heroW - g.libraryW - 2*g.gap
-	case width >= 660 && choices >= 2:
-		g.heroW = width * .52
-		g.picksW = width - g.heroW - g.gap
-	case width >= 720:
-		g.libraryW = min(246, max(183, width*.24))
-		g.heroW = width - g.libraryW - g.gap
-	}
-	return g
+func (a *app) broadcastHomeActive() bool {
+	return a.carbonActive() && a.homeFacet == "" && a.settings.CarbonHome == carbonGridHome
 }
 
 func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, rest []int, width float32, resuming bool) {
-	g := broadcastGeometry(width, len(rest))
 	p := a.pal
-	// Use a single bounded pass over visible choices. Reserving an owned
-	// list for the rail should not leave a hole in the quick picks panel.
-	owned := -1
-	if g.libraryW > 0 && len(rest) >= 3 {
-		for _, i := range rest {
-			id := items[i].ID()
-			for j := 0; j < min(16, len(a.mine)); j++ {
-				if id == a.mine[j].ID {
-					owned = i
-					break
-				}
-			}
-			if owned >= 0 {
-				break
-			}
-		}
+	v := a.homeLayoutState()
+	layout := v.saved.broadcast()
+	if v.editing {
+		layout = v.draft.broadcast()
 	}
-	var unplaced [shortcutsMax]int
-	available := unplaced[:0]
-	for _, i := range rest {
-		if i != owned {
-			available = append(available, i)
-		}
-	}
-	picks := 0
-	if g.picksW > 0 {
-		picks = min(4, len(available))
-	}
+	g := broadcastLayoutFor(width, len(items) != 0, len(rest) != 0, layout)
+	editor := broadcastHomeEdit{a: a, v: v, prefs: layout, board: g, width: width,
+		hasFeature: len(items) != 0, hasPicks: len(rest) != 0}
+	pinned := a.homePinnedFolders()
+	picks := min(4, len(rest))
 
 	ui.Column(c).FillWidth().MinWidth(0).Margin(2, 0, 18, 0).Gap(g.gap).Children(func() {
 		carbonTitle(c.Key("heading"), l10n.T("Your shortcuts"), min(39, max(24, width*.043)), p.text).
 			Role(ui.RoleHeading).Level(2)
-		ui.Row(c.Key("broadcast-modules")).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Gap(g.gap).Children(func() {
-			a.broadcastFeature(c.Key("feature"), &items[hero], g.heroW, g.height, resuming)
-			if picks > 0 {
-				a.broadcastPicks(c.Key("quick-picks"), items, available[:picks], g)
+		for y, row := range g.rows[:g.count] {
+			height := g.height
+			if row.count == 1 {
+				switch row.slots[0].id {
+				case broadcastPicks:
+					height = 48 + float32(picks)*48
+				case broadcastFolders:
+					height = 112 + float32(min(2, len(pinned)))*38
+				}
 			}
-			if g.libraryW > 0 {
-				a.broadcastLibrary(c.Key("library-rail"), items, owned, g)
-			}
-		})
-		if g.libraryW == 0 {
-			a.broadcastLibrary(c.Key("library-strip"), items, -1, g)
+			ui.Row(c.Key("broadcast-row").Key(y)).FillWidth().MinWidth(0).AlignItems(ui.Stretch).
+				Gap(g.gap).Children(func() {
+				for i, slot := range row.modules() {
+					key := c.Key(slot.id)
+					body := func() {
+						switch slot.id {
+						case broadcastFeatured:
+							a.broadcastFeature(key.Key("feature"), &items[hero], slot.width, height, resuming)
+						case broadcastPicks:
+							a.broadcastPicks(key.Key("quick-picks"), items, rest[:picks], slot.width, height)
+						case broadcastFolders:
+							a.broadcastPinned(key.Key("pins"), pinned, slot.width, height)
+						}
+					}
+					if v.editing {
+						editor.module(key, slot, row, i, body)
+					} else {
+						body()
+					}
+				}
+			})
 		}
-		if spare := available[picks:]; len(spare) != 0 {
-			a.broadcastShelf(c.Key("more"), items, spare, width)
+		if spare := rest[picks:]; len(spare) != 0 {
+			draw := func() { a.broadcastShelf(c.Key("more"), items, spare, width) }
+			if v.editing {
+				a.homeDraftPreview(c.Key("broadcast-more-preview"), draw)
+			} else {
+				draw()
+			}
 		}
 	})
 }
-
 func (a *app) broadcastPanel(c *ui.Context, e ui.Element, bed ui.Color, radius float32) ui.Element {
 	line := a.pal.hairline
 	if c.Preferences().HighContrast {
@@ -156,93 +144,85 @@ func (a *app) broadcastFeature(c *ui.Context, it *spotify.HomeItem, width, heigh
 	})
 }
 
-func (a *app) broadcastPicks(c *ui.Context, items []spotify.HomeItem, chosen []int, g broadcastHomeGeometry) {
+func (a *app) broadcastPicks(c *ui.Context, items []spotify.HomeItem, chosen []int, width, height float32) {
 	p := a.pal
-	panel := ui.Column(c).Width(g.picksW).MinWidth(0).Shrink(1).Height(g.height).Padding(13).Gap(5)
+	panel := ui.Column(c).Width(width).MinWidth(0).Shrink(1).Height(height).Padding(13).Gap(5)
 	a.broadcastPanel(c, panel, p.sidebar, 15).Children(func() {
 		ui.Text(c.Key("picks-title"), l10n.T("Quick picks")).Role(ui.RoleHeading).Level(3).
 			FontWeight(700).FontSize(14).TextColor(p.text).MinWidth(0).SingleLine()
 		const reserved = 51 // panel padding, title and Arabic line metrics
-		rowH := min(100, max(40, (g.height-reserved-5*float32(len(chosen)))/float32(len(chosen))))
+		rowH := min(100, max(40, (height-reserved-5*float32(len(chosen)))/float32(len(chosen))))
 		for ix, i := range chosen {
 			a.broadcastItem(c.Key(items[i].ID()), &items[i], rowH, ix+1)
 		}
 	})
 }
 
-func (a *app) broadcastLibrary(c *ui.Context, items []spotify.HomeItem, owned int, g broadcastHomeGeometry) {
+func (a *app) broadcastPinned(c *ui.Context, pinned []playlistFolder, width, height float32) {
 	p := a.pal
-	if g.libraryW == 0 {
-		rail := ui.Row(c).FillWidth().Wrap().MinHeight(63).Padding(8, 12).AlignItems(ui.Center).Gap(8)
-		a.broadcastPanel(c, rail, p.sidebar, 13).Children(func() {
-			a.broadcastLibraryCount(c.Key("summary"), p.text, p.muted, 22)
-			ui.Box(c).Grow(1)
-			a.broadcastFolderButton(c.Key("folders"), false)
-		})
-		return
-	}
-	ui.Column(c).Width(g.libraryW).Height(g.height).MinWidth(0).Gap(g.gap).Children(func() {
-		summary := ui.Column(c.Key("summary")).FillWidth().Grow(1).MinHeight(0).Padding(12).AlignItems(ui.Start).
-			Justify(ui.SpaceBetween).Gap(5)
-		a.carbonSheet(c, summary, p.identity.selected, 15).Children(func() {
-			ink := p.identity.onSelected
-			ui.Text(c.Key("library-title"), l10n.T("Your Library")).Role(ui.RoleHeading).Level(3).
-				FontWeight(650).FontSize(13).TextColor(ink).SingleLine()
-			ui.Column(c.Key("count")).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Start).Justify(ui.Center).Gap(1).Children(func() {
-				a.broadcastPlaylistCount(c.Key("size"), ink, 50)
-				ui.Text(c.Key("unit"), l10n.T("Playlists")).FontSize(12).TextColor(ink.Alpha(.86)).SingleLine()
-			})
-			a.broadcastFolderButton(c.Key("folders"), true)
-		})
-		if owned >= 0 {
-			carbon := ui.Column(c.Key("library-feature")).FillWidth().Padding(8).Gap(4)
-			a.broadcastPanel(c, carbon, p.sidebar, 13).Children(func() {
-				ui.Text(c.Key("collection-caption"), l10n.T("From your library")).FontSize(11).
-					TextColor(p.muted).SingleLine().Padding(1, 3)
-				a.broadcastItem(c.Key("collection"), &items[owned], 54, 0)
-			})
-		}
-	})
-}
-
-func (a *app) broadcastLibraryCount(c *ui.Context, fg, secondary ui.Color, digits float32) {
-	ui.Column(c).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c.Key("library-title"), l10n.T("Your Library")).Role(ui.RoleHeading).Level(3).
-			FontWeight(650).FontSize(13).TextColor(fg).SingleLine()
-		ui.Row(c.Key("count")).AlignItems(ui.Center).Gap(6).Children(func() {
-			a.broadcastPlaylistCount(c.Key("size"), fg, digits)
-			ui.Text(c.Key("unit"), l10n.T("Playlists")).FontSize(11).TextColor(secondary).SingleLine()
-		})
-	})
-}
-
-func (a *app) broadcastPlaylistCount(c *ui.Context, ink ui.Color, digits float32) {
-	count := fmt.Sprint(len(a.mine))
-	carbonDisplay(c, ui.Text(c, count).FontSize(digits).FontWeight(700).TextColor(ink).
-		Direction(ui.LeftToRight).SingleLine().MinWidth(0), count, digits)
-}
-func (a *app) broadcastFolderButton(c *ui.Context, bright bool) {
-	p := a.pal
+	bright, ink := p.identity.selected, p.identity.onSelected
+	fg := ink
 	label := l10n.T("Playlist folders")
-	ink, base, line := p.text, p.bg, p.hairline
-	if bright {
-		ink = p.identity.onSelected
-		base, line = p.identity.selected.Mix(ink, .085), ink.Alpha(.32)
+	account := a.folders.account
+	panel := ui.Column(c).Width(width).MinWidth(0).Shrink(1).Height(height).
+		Padding(12).Gap(8).AlignItems(ui.Start)
+	a.carbonSheet(c, panel, bright, 15).Children(func() {
+		ui.Row(c.Key("pin-header")).FillWidth().AlignItems(ui.Center).Gap(7).Children(func() {
+			identityIconAt(c.Key("pin-mark"), folderIcon, 17).Shrink(0).TextColor(fg).AccessHidden(true)
+			metadataText(c.Key("title"), label).Role(ui.RoleHeading).Level(3).TextColor(fg).
+				FontSize(14).FontWeight(700).SingleLine().MinWidth(0)
+		})
+		ui.Column(c.Key("shortcut-folders")).FillWidth().Grow(1).MinHeight(0).Justify(ui.Center).Gap(5).Children(func() {
+			if len(pinned) == 0 {
+				metadataText(c.Key("none"), l10n.T("No pinned folders")).TextColor(fg).FontSize(13).MaxLines(2)
+			}
+			for _, folder := range pinned[:min(2, len(pinned))] {
+				b := ui.ButtonBase(c.Key(folder.ID)).Row().FillWidth().MinWidth(0).MinHeight(36).
+					AlignItems(ui.Center).Padding(3, 6).Gap(6).Radius(7).FocusRing(true).
+					Label(l10n.T("Pinned folders") + ": " + folder.Name).Tooltip(folder.Name).Background(bright.Mix(ink, .085))
+				if b.Hovered() || b.FocusVisible() {
+					b.Background(bright.Mix(ink, .19))
+				}
+				b.Children(func() {
+					identityIconAt(c.Key("item"), folderIcon, 15).TextColor(ink).Shrink(0).AccessHidden(true)
+					metadataText(c.Key("folder-title"), folder.Name).FontSize(13).FontWeight(650).
+						SingleLine().MinWidth(0).Grow(1).TextColor(ink).AccessHidden(true)
+					_, arrow := navChevrons(c)
+					identityIconAt(c.Key("open"), arrow, 11).TextColor(ink).Shrink(0).AccessHidden(true)
+				})
+				if b.Clicked() {
+					a.folderHomeLink(account, folder.ID)
+				}
+			}
+		})
+		a.broadcastFolderButton(c.Key("folders"), len(a.folders.store.Folders) == 0, bright, ink)
+	})
+}
+
+func (a *app) broadcastFolderButton(c *ui.Context, first bool, bright, ink ui.Color) {
+	label := l10n.T("Manage folders")
+	if first {
+		label = l10n.T("Create folder")
 	}
-	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).Gap(4).MinHeight(32).Padding(2, 7).
-		Radius(6).MinWidth(0).FocusRing(true).Background(base).Border(1, line).Label(label)
+	base := bright.Mix(ink, .085)
+	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).Gap(4).MinHeight(32).Padding(2, 8).
+		Radius(6).MinWidth(0).FocusRing(true).Background(base).Border(1, ink.Alpha(.32)).Label(label)
 	if b.Hovered() {
 		b.Background(base.Mix(ink, .12))
 	}
 	b.Children(func() {
-		identityIconAt(c.Key("folder-symbol"), folderIcon, 13).Shrink(0).TextColor(ink).AccessHidden(true)
-		metadataText(c.Key("library-action"), label).TextColor(ink).FontSize(11).SingleLine().MinWidth(0).AccessHidden(true)
+		symbol := folderIcon
+		if first {
+			symbol = iconPlus
+		}
+		identityIconAt(c.Key("folder-symbol"), symbol, 13).Shrink(0).TextColor(ink).AccessHidden(true)
+		metadataText(c.Key("folder-action"), label).TextColor(ink).FontSize(12).SingleLine().MinWidth(0).AccessHidden(true)
 	})
 	if b.Clicked() {
-		a.open(route{page: pagePlaylistFolders})
+		a.selectPlaylistFolder(0)
+		a.goTo(route{page: pagePlaylistFolders})
 	}
 }
-
 func (a *app) broadcastShelf(c *ui.Context, items []spotify.HomeItem, remaining []int, width float32) {
 	p := a.pal
 	cols := min(4, max(1, int((width+11)/220)))

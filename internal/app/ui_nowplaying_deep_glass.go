@@ -58,13 +58,13 @@ func deepGlassOpticalBackdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		}
 		if blur := liquidCachedFrost(art); blur != nil {
 			ui.Image(c.Key("optical-color"), blur).Absolute().Top(0).Bottom(0).Start(0).End(0).
-				Fit(ui.FillBox).Opacity(.32).PassThrough()
+				Fit(ui.FillBox).Opacity(.81).PassThrough()
 		}
 		ui.Box(c.Key("optical-shade")).Absolute().Top(0).Bottom(0).Start(0).End(0).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: base.Mix(tint, .18).Alpha(.37), At: 0},
-				{Color: base.Alpha(.46), At: .46},
-				{Color: base, At: 1},
+				{Color: base.Mix(tint, .04).Alpha(.48), At: 0},
+				{Color: base.Alpha(.42), At: .49},
+				{Color: base.Alpha(.54), At: 1},
 			}})
 	})
 }
@@ -76,7 +76,7 @@ type deepGlassInk struct {
 
 func deepGlassColors(tint ui.Color, prefs ui.Preferences) deepGlassInk {
 	d := deepGlassInk{
-		ink: ui.Hex("#FAFBFF"), secondary: ui.Hex("#BCC5D0"),
+		ink: ui.Hex("#FAFBFF"), secondary: ui.Hex("#D5DDE6"),
 		bed:    ui.Hex("#141A24").Mix(tint, .12),
 		reader: ui.Hex("#11151D").Mix(tint, .05),
 		rim:    ui.Hex("#92A9B6").Mix(tint, .27).Alpha(.42),
@@ -100,6 +100,36 @@ func (d deepGlassInk) rimStroke() float32 {
 		return 1.5
 	}
 	return 1
+}
+
+// Both surfaces tint the same window-sized cover wash underneath. They
+// never clone or rescale the picture into their individual bounds. Keep
+// the readout glaze continuous across the former hard vertical seam.
+func (d deepGlassInk) surface(e ui.Element, dir ui.Direction, radius float32, dock bool) ui.Element {
+	e.Radius(radius).Border(d.rimStroke(), d.rim)
+	if d.solid {
+		return e.Background(d.reader)
+	}
+	glaze := ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{Color: d.bed.Mix(d.shine, .07).Alpha(.48), At: 0},
+		{Color: d.reader.Alpha(.52), At: .24},
+		{Color: d.reader.Alpha(.60), At: 1},
+	}}
+	if !dock {
+		glaze.Angle = 90
+		if dir == ui.RightToLeft {
+			glaze.Angle = 270
+		}
+		glaze.Stops = []ui.GradientStop{
+			{Color: d.bed.Mix(d.shine, .05).Alpha(.43), At: 0},
+			{Color: d.bed.Alpha(.47), At: .25},
+			{Color: d.reader.Alpha(.62), At: .54},
+			{Color: d.reader.Alpha(.63), At: 1},
+		}
+	}
+	return e.LinearGradient(glaze).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		liquidEdgeLight(p, r, radius, d.shine, .40)
+	})
 }
 
 // The art stays clear. Its blurred companion is visible through the annular
@@ -137,14 +167,11 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	leadW := min(575, stageW*.43)
 	const lensPad = 17
 	artSize := min(390, max(112, min(leadW-84, h-344)))
-	ui.Row(c.Key("deep-glass-main")).Grow(1).MinHeight(0).Width(stageW).AlignSelf(ui.Center).
-		Margin(9, 0, 0, 0).AlignItems(ui.Stretch).
-		Background(d.bed).Border(d.rimStroke(), d.rim).Radius(29).Clip().Children(func() {
+	stage := ui.Row(c.Key("deep-glass-main")).Grow(1).MinHeight(0).Width(stageW).AlignSelf(ui.Center).
+		Margin(9, 0, 0, 0).AlignItems(ui.Stretch).Clip()
+	d.surface(stage, c.Direction(), 29, false).Children(func() {
 		left := ui.Column(c.Key("deep-glass-art-stack")).Width(leadW).Shrink(0).MinHeight(0).
 			Padding(12, 26).Gap(15).AlignItems(ui.Center).Justify(ui.Center)
-		if !d.solid {
-			left.LinearGradient(ui.LinearGradient{Angle: 180, From: d.bed.Mix(d.shine, .13), To: d.bed})
-		}
 		left.Children(func() {
 			lens := ui.Box(c.Key("art-lens")).Size(artSize+2*lensPad, artSize+2*lensPad).Shrink(0).Center().Radius(25)
 			if !d.solid {
@@ -160,31 +187,29 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 			})
 			a.deepGlassTrack(c.Key("track-info"), tr, d, min(leadW-52, artSize+2*lensPad))
 		})
-		ui.Box(c.Key("optical-seam")).Width(d.rimStroke()).Shrink(0).FillHeight().
-			Background(d.rim).PassThrough().AccessHidden(true)
-		ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 21, 0, 21).
-			Background(d.reader).Children(func() {
-			label := l10n.T("Up next")
-			if a.npPane == paneLyrics {
-				label = lyricsName(tr)
-			}
-			ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
-					PassThrough().AccessHidden(true)
-				ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
-					SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
-			})
-			ui.Divider(c.Key("readout-rule")).Background(d.rim)
-			ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+		ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 22, 0, 21).
+			Children(func() {
+				label := l10n.T("Up next")
 				if a.npPane == paneLyrics {
-					// The static folio reader keeps line hierarchy and keyboard focus
-					// without scaling letters up over their neighbors.
-					a.lyricsPaneStyled(c, tr, h, true)
-				} else {
-					a.queuePane(c)
+					label = lyricsName(tr)
 				}
+				ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
+						PassThrough().AccessHidden(true)
+					ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
+						SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
+				})
+				ui.Divider(c.Key("readout-rule")).Background(d.rim)
+				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+					if a.npPane == paneLyrics {
+						// The static folio reader keeps line hierarchy and keyboard focus
+						// without scaling letters up over their neighbors.
+						a.lyricsPaneStyled(c, tr, h, true)
+					} else {
+						a.queuePane(c)
+					}
+				})
 			})
-		})
 	})
 	a.deepGlassDock(c.Key("deep-glass-dock"), tr, tint, d, stageW)
 }
@@ -217,8 +242,8 @@ func (a *app) deepGlassTrack(c *ui.Context, tr *spotify.Track, d deepGlassInk, w
 
 func (a *app) deepGlassDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d deepGlassInk, width float32) {
 	pl := a.pl
-	ui.Column(c).Width(width).AlignSelf(ui.Center).Shrink(0).Margin(12, 0, 16, 0).Padding(7, 17, 7, 17).
-		Gap(4).Radius(21).Background(d.reader).Border(d.rimStroke(), d.rim).Children(func() {
+	dock := ui.Column(c).Width(width).AlignSelf(ui.Center).Shrink(0).Margin(12, 0, 16, 0).Padding(7, 17, 7, 17).Gap(4)
+	d.surface(dock, c.Direction(), 21, true).Children(func() {
 		ui.Row(c.Key("level-rail")).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Text(c.Key("elapsed"), clock(pl.Position())).Width(46).FontFeatures("tnum").FontSize(11).TextAlign(ui.Start).TextColor(d.secondary)
 			a.scrubber(c.Key("seek"), &a.npScrub, d.secondary.Alpha(.32), d.action, 16, d.ink).Grow(1).MinWidth(0).FocusRing(true)

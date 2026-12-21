@@ -189,6 +189,11 @@ func (d *inlineHomeEdit) section(c *ui.Context, id string, title bool, render fu
 	d.dropTarget(panel, id)
 	panel.Children(func() {
 		d.controls(c, id, title)
-		d.app.homeDraftPreview(c.Key("visible-home-preview"), render)
+		if id == homeShortcutsID && d.app.broadcastHomeActive() {
+			// Its individual bodies, not the widget editor, are passive.
+			render()
+		} else {
+			d.app.homeDraftPreview(c.Key("visible-home-preview"), render)
+		}
 	})
 }

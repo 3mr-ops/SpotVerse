@@ -40,7 +40,7 @@ func deckFraction(pos, dur time.Duration) (float64, bool) {
 
 const deckGrid = 136
 const deckDiscX, deckDiscY = 62, 68
-const etchedSpinPeriod = 1800 * time.Millisecond // 33⅓ RPM
+const etchedSpinPeriod = 5 * time.Second // 12 RPM, a calmer visual speed
 
 type etchedPrints struct {
 	base, record, arm *ui.Bitmap

@@ -100,21 +100,35 @@ func (a *app) addFriend() {
 		a.redraw()
 		return
 	}
-	for _, existing := range a.settings.Friends {
-		if id == existing.ID {
-			f.notice = "That profile is already saved."
-			a.redraw()
-			return
-		}
+	if a.addFriendShortcut(id, f.alias) {
+		f.link, f.alias = "", ""
+	}
+}
+
+func (a *app) addFriendShortcut(id, alias string) bool {
+	f := &a.friends
+	if !validFriendID(id) {
+		return false
+	}
+	if a.isSavedFriend(id) {
+		f.notice = "That profile is already saved."
+		a.redraw()
+		return false
 	}
 	if len(a.settings.Friends) >= maxFriendShortcuts {
 		f.notice = "Your profile shortcut list is full."
 		a.redraw()
-		return
+		return false
 	}
-	next := append(slices.Clone(a.settings.Friends), friendShortcut{ID: id, Alias: normalizedFriendAlias(f.alias)})
-	if a.applyFriends(next) {
-		f.link, f.alias = "", ""
+	next := append(slices.Clone(a.settings.Friends), friendShortcut{ID: id, Alias: normalizedFriendAlias(alias)})
+	return a.applyFriends(next)
+}
+
+func (a *app) openLocalFriend(id string, addPlaylist bool) {
+	a.pageScroll = ui.ScrollState{}
+	a.loadFriendPicks(id)
+	if addPlaylist && a.friendPicksActive(id) {
+		a.friends.shared.playlistEditing = true
 	}
 }
 
@@ -194,8 +208,16 @@ func (a *app) friendsPage(c *ui.Context) {
 		f.shared = friendPicksPanel{}
 	}
 	a.scrollPage(c, "friends", func() {
+		creators, names := a.libraryFriendCreators()
 		a.heading(c, l10n.T("Friends"), "")
-		ui.Text(c, l10n.T("Save links friends send you. This page does not show live activity.")).TextColor(p.muted).FontSize(14).MaxLines(3).Margin(0, 0, 16, 0)
+		ui.Row(c.Key("scope")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
+			ui.Text(c, l10n.T("SpotVerse shows saved profiles and creators from your library. Open Spotify to see your following list.")).
+				Grow(1).MinWidth(0).TextColor(p.muted).FontSize(14)
+			if id := a.friendPicksAccount(); validFriendID(id) &&
+				motionButton(c.Key("open-own-profile"), l10n.T("Open my Spotify profile")).FocusRing(true).Clicked() {
+				a.openFriend(id)
+			}
+		})
 		ui.Column(c.Key("friend-add")).FillWidth().MaxWidth(780).Padding(14).Gap(9).Radius(12).Background(p.hover).Border(1, p.hairline).Children(func() {
 			linkLabel := l10n.T("Spotify profile link")
 			link := ui.TextInput(c.Key("friend-link"), &f.link).Direction(ui.LeftToRight).Label(linkLabel).Placeholder("https://open.spotify.com/user/…").FillWidth()
@@ -212,6 +234,7 @@ func (a *app) friendsPage(c *ui.Context) {
 		}
 		if len(a.settings.Friends) == 0 {
 			ui.Text(c, l10n.T("No saved profiles yet.")).TextColor(p.muted).FontSize(13).Margin(18, 0, 0, 0)
+			a.friendCreatorSuggestions(c.Key("creator-suggestions"), creators)
 			return
 		}
 		a.section(c, l10n.T("Saved profiles"))
@@ -219,20 +242,28 @@ func (a *app) friendsPage(c *ui.Context) {
 		ui.TextInput(c.Key("friend-filter"), &f.query).Label(filter).Placeholder(filter).FillWidth().MaxWidth(780).Margin(0, 0, 8, 0)
 		shown := false
 		for _, saved := range a.settings.Friends {
-			if !validFriendID(saved.ID) || !matchesFriend(saved, f.query) {
+			if !validFriendID(saved.ID) {
+				continue
+			}
+			id := a.friendIdentity(saved, names[saved.ID])
+			if !matchesFriend(saved, f.query) &&
+				!strings.Contains(strings.ToLower(id.spotifyName), strings.ToLower(strings.TrimSpace(f.query))) {
 				continue
 			}
 			shown = true
-			a.friendRow(c.Key(saved.ID), saved)
+			a.friendRow(c.Key(saved.ID), saved, id)
 		}
 		if !shown {
 			ui.Text(c, l10n.T("No matching profiles.")).TextColor(p.muted).FontSize(13)
 		}
+		a.friendCreatorSuggestions(c.Key("creator-suggestions"), creators)
 	})
 }
 
 func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
-	name := friendShortcutName(saved)
+	_, names := a.libraryFriendCreators()
+	id := a.friendIdentity(saved, names[saved.ID])
+	name := id.name
 	a.scrollPage(c, "friends-detail:"+saved.ID, func() {
 		ui.Row(c.Key("friend-detail-navigation")).FillWidth().AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			if back := motionButton(c.Key("back"), l10n.T("Back to Friends")).FocusRing(true); back.Clicked() {
@@ -249,33 +280,24 @@ func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
 		if a.friends.shared.friend != saved.ID {
 			return
 		}
-		a.heading(c, name, "@"+saved.ID)
+		ui.Column(c.Key("friend-heading")).FillWidth().MaxWidth(780).Padding(12, 0, 8, 0).Children(func() {
+			a.friendIdentityLabel(c.Key("identity"), id, true)
+		})
 		if a.friends.notice != "" {
 			ui.Text(c.Key("detail-notice"), l10n.T(a.friends.notice)).TextColor(a.pal.muted).FontSize(13)
 		}
-		a.friendListenSummary(c.Key("friend-listen-summary"), saved.ID)
 		a.friendPicksView(c.Key("friend-detail-links"), saved.ID)
+		a.friendListenSummary(c.Key("friend-listen-summary"), saved.ID)
 	})
 }
 
-func friendShortcutName(saved friendShortcut) string {
-	if name := normalizedFriendAlias(saved.Alias); name != "" {
-		return name
-	}
-	return saved.ID
-}
-
-func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
+func (a *app) friendRow(c *ui.Context, saved friendShortcut, identity friendIdentity) {
 	p, f := a.pal, &a.friends
-	id := saved.ID
-	name := friendShortcutName(saved)
+	id, name := saved.ID, identity.name
 	ui.Column(c).FillWidth().MaxWidth(780).Margin(0, 0, 8, 0).Padding(11, 14).Gap(7).Radius(10).Background(p.hover).Border(1, p.hairline).Children(func() {
 		ui.Row(c.Key("profile-actions")).FillWidth().AlignItems(ui.Center).Gap(11).Wrap().Children(func() {
-			ui.Column(c.Key("profile-name")).Grow(1).MinWidth(145).Gap(3).Children(func() {
-				metadataText(c, name).FontWeight(650).FontSize(14).SingleLine().MinWidth(0)
-				if name != id {
-					ui.Text(c, "@"+id).Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted).SingleLine().MinWidth(0)
-				}
+			ui.Column(c.Key("profile-name")).Grow(1).MinWidth(168).Children(func() {
+				a.friendIdentityLabel(c.Key("identity"), identity, false)
 			})
 			label := l10n.T("View friend")
 			detail := motionButton(c.Key("friend-detail"), label).Label(label + ": " + name).FocusRing(true)
@@ -284,8 +306,13 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut) {
 				f.returnFriend = ""
 			}
 			if detail.Clicked() {
-				a.pageScroll = ui.ScrollState{}
-				a.loadFriendPicks(id)
+				a.openLocalFriend(id, false)
+			}
+			if a.friendPicksAccount() != "" {
+				add := l10n.T("Add friend playlist")
+				if motionPrimaryButton(c.Key("add-playlist"), add).Label(add + ": " + name).FocusRing(true).Clicked() {
+					a.openLocalFriend(id, true)
+				}
 			}
 			if motionButton(c.Key("friend-open"), l10n.T("Open in Spotify")).Label(l10n.T("Open in Spotify") + ": " + name).Clicked() {
 				a.openFriend(id)

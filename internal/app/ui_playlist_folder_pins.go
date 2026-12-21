@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -48,7 +49,9 @@ func (a *app) homeFolderShelf(c *ui.Context, folders []playlistFolder) {
 	w, _ := c.Size()
 	w -= a.sidebarSize() + a.materialCompanion.width
 	w = max(0, w-2*pagePad)
-	slots := min(4, max(1, int((w+gap)/178)))
+	// Fill the shelf before introducing another page. Previously the fixed
+	// four-card limit hid pins even with room for a second set of cards.
+	slots := min(12, max(1, int((w+gap)/178)))
 	pages := (len(folders) + slots - 1) / slots
 	v := &a.folders
 	v.homePage = min(pages-1, max(0, v.homePage))
@@ -62,6 +65,8 @@ func (a *app) homeFolderShelf(c *ui.Context, folders []playlistFolder) {
 		ui.Row(c.Key("home-folder-shelf-heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			a.homeShelfTitle(c, l10n.T("Pinned folders"))
 			if pages > 1 {
+				ui.Text(c.Key("folder-page"), fmt.Sprintf("%d / %d", v.homePage+1, pages)).
+					FontSize(11).TextColor(a.pal.muted).Direction(ui.LeftToRight).SingleLine().Shrink(0)
 				prev, next := navChevrons(c)
 				if iconButton(c.Key("prev"), prev, 16, a.pal.muted, l10n.T("Previous folders")).FocusRing(true).Disabled(v.homePage == 0).Clicked() {
 					v.homePage--

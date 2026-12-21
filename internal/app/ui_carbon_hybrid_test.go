@@ -67,7 +67,7 @@ func TestCarbonHybridHomeAndAppearance(t *testing.T) {
 				t.Fatalf("layout selector moved or did not report the chosen style: %+v / %+v", style, updated)
 			}
 			quick, qShown := r.AccessByRole(ui.RoleHeading, l10n.T("Quick picks"))
-			library, lShown := r.AccessByRole(ui.RoleHeading, l10n.T("Your Library"))
+			library, lShown := r.AccessByRole(ui.RoleHeading, l10n.T("Playlist folders"))
 			if !qShown || !lShown || quick.Offscreen || library.Offscreen || absWidget(quick.Bounds.Y-library.Bounds.Y) > 3 ||
 				(quick.Bounds.X < library.Bounds.X) == rtl {
 				t.Fatalf("wide Broadcast Grid lost its aligned, mirrored modules: %+v / %+v", quick, library)

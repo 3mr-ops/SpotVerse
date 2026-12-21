@@ -13,6 +13,8 @@ import (
 type friendPicksPanel struct {
 	friend, account, path string
 	link, note, notice    string
+	playlistLink          string
+	playlistEditing       bool
 	folderURI             string
 	focusFolder           bool
 	folderReturn          string
@@ -99,6 +101,84 @@ func (a *app) addFriendPick(friend string) {
 	}
 }
 
+func (a *app) saveFriendPlaylist(friend, uri string, known bool) bool {
+	v := &a.friends.shared
+	if a.route.page != pageFriends || !a.friendPicksActive(friend) {
+		return false
+	}
+	id, ok := strings.CutPrefix(uri, "spotify:playlist:")
+	pick := friendPick{Kind: "playlist", ID: id}
+	if !ok || !validFolderPlaylist(uri) || !pick.valid() {
+		v.notice = "Use an official Spotify playlist link or URI."
+		a.redraw()
+		return false
+	}
+	if known && a.knownFriendPlaylistByURI(friend, uri) == nil {
+		return false
+	}
+	if !a.updateFriendPicks(friend, func(data *friendPicksStore) error { return data.add(friend, pick) }) {
+		return false
+	}
+	v.notice = "Playlist added to Friends."
+	return true
+}
+
+func (a *app) friendAddPlaylistForm(c *ui.Context, friend string) {
+	v, p := &a.friends.shared, a.pal
+	ui.Column(c).FillWidth().Gap(8).Padding(10).Radius(9).Background(p.sidebar).Border(1, p.hairline).
+		Children(func() {
+			label := l10n.T("Spotify playlist link or URI")
+			input := ui.TextInput(c.Key("playlist-link"), &v.playlistLink).Direction(ui.LeftToRight).
+				Label(label).Placeholder("https://open.spotify.com/playlist/…").FillWidth().MaxLength(1024).AutoFocus()
+			if input.Changed() {
+				v.notice = ""
+			}
+			ui.Row(c.Key("playlist-link-actions")).FillWidth().Wrap().Gap(8).Children(func() {
+				add := motionPrimaryButton(c.Key("save"), l10n.T("Save playlist to Friends")).FocusRing(true).
+					Disabled(strings.TrimSpace(v.playlistLink) == "")
+				if add.Clicked() || input.Submitted() {
+					if a.saveFriendPlaylist(friend, folderPlaylistLink(v.playlistLink), false) {
+						v.playlistLink, v.playlistEditing = "", false
+					}
+				}
+				if motionButton(c.Key("cancel"), l10n.T("Cancel")).FocusRing(true).Clicked() {
+					v.playlistLink, v.notice, v.playlistEditing = "", "", false
+				}
+			})
+		})
+}
+
+func (a *app) friendKnownPlaylistSuggestions(c *ui.Context, friend string) {
+	p, v := a.pal, &a.friends.shared
+	var shown []*spotify.Playlist
+	for _, pl := range a.knownFriendPlaylists(friend) {
+		if !slices.ContainsFunc(v.data.Friends[friend], func(pick friendPick) bool { return pick.uri() == pl.ID }) {
+			shown = append(shown, pl)
+		}
+	}
+	if len(shown) == 0 {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(6).Margin(10, 0, 0, 0).Children(func() {
+		ui.Text(c.Key("heading"), l10n.T("Known playlists by this person")).Role(ui.RoleHeading).Level(3).
+			FontWeight(700).TextColor(p.text).FontSize(15)
+		for _, pl := range shown {
+			title := normalizedFriendAlias(pl.DisplayName())
+			if title == "" {
+				title = strings.TrimPrefix(pl.ID, "spotify:playlist:")
+			}
+			ui.Row(c.Key(pl.ID)).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Padding(8).
+				Radius(8).Background(p.sidebar).Border(1, p.hairline).Children(func() {
+				metadataText(c.Key("title"), title).Grow(1).MinWidth(0).FontSize(13).TextColor(p.text).MaxLines(2)
+				label := l10n.T("Save playlist to Friends")
+				if motionPrimaryButton(c.Key("save"), label).Label(label + ": " + title).FocusRing(true).Clicked() {
+					a.saveFriendPlaylist(friend, pl.ID, true)
+				}
+			})
+		}
+	})
+}
+
 func (a *app) friendPicksView(c *ui.Context, friend string) {
 	v, p := &a.friends.shared, a.pal
 	ui.Column(c).FillWidth().Gap(8).Padding(12).Radius(8).Border(1, p.hairline).
@@ -117,20 +197,29 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 		}
 		ui.Text(c.Key("section-title"), l10n.T("Shared playlists")).
 			Role(ui.RoleHeading).Level(2).FontSize(20).FontWeight(700)
-		ui.Text(c, l10n.T("Spotify does not list a friend's playlists here. Add a link they shared, or open their Spotify profile.")).
+		ui.Text(c, l10n.T("Paste a playlist link or pick one already known to SpotVerse. This saves it locally, not to your Spotify library.")).
 			TextColor(p.muted).FontSize(13).FillWidth()
-		linkLabel := l10n.T("Spotify track, album or playlist link")
-		in := ui.TextInput(c.Key("shared-link"), &v.link).Direction(ui.LeftToRight).Label(linkLabel).
-			Placeholder("https://open.spotify.com/…").FillWidth().MaxLength(1024).AutoFocus()
-		noteLabel := l10n.T("Note (optional)")
-		dir := c.Direction()
-		if v.note != "" {
-			dir = lyricDirection(v.note)
+		if !v.playlistEditing {
+			if motionPrimaryButton(c.Key("add-friend-playlist"), l10n.T("Add friend playlist")).FocusRing(true).Clicked() {
+				v.notice, v.playlistEditing = "", true
+			}
 		}
-		note := ui.TextInput(c.Key("shared-note"), &v.note).Direction(dir).Label(noteLabel).Placeholder(noteLabel).
-			FillWidth().MaxLength(friendPickNoteLimit)
-		if motionPrimaryButton(c.Key("save-pick"), l10n.T("Save shared link")).Clicked() || in.Submitted() || note.Submitted() {
-			a.addFriendPick(friend)
+		if v.playlistEditing {
+			a.friendAddPlaylistForm(c.Key("playlist-form"), friend)
+		} else {
+			linkLabel := l10n.T("Spotify track, album or playlist link")
+			in := ui.TextInput(c.Key("shared-link"), &v.link).Direction(ui.LeftToRight).Label(linkLabel).
+				Placeholder("https://open.spotify.com/…").FillWidth().MaxLength(1024).AutoFocus()
+			noteLabel := l10n.T("Note (optional)")
+			dir := c.Direction()
+			if v.note != "" {
+				dir = lyricDirection(v.note)
+			}
+			note := ui.TextInput(c.Key("shared-note"), &v.note).Direction(dir).Label(noteLabel).Placeholder(noteLabel).
+				FillWidth().MaxLength(friendPickNoteLimit)
+			if motionButton(c.Key("save-pick"), l10n.T("Save shared link")).Clicked() || in.Submitted() || note.Submitted() {
+				a.addFriendPick(friend)
+			}
 		}
 		if v.notice != "" {
 			ui.Text(c.Key("shared-notice"), l10n.T(v.notice)).TextColor(p.text).FontSize(13).FillWidth()
@@ -138,7 +227,6 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 		rows := v.data.Friends[friend]
 		if len(rows) == 0 {
 			ui.Text(c.Key("empty"), l10n.T("No links saved for this friend.")).TextColor(p.muted).FontSize(13).FillWidth()
-			return
 		}
 		var havePlaylist, haveOther bool
 		for _, row := range rows {
@@ -149,9 +237,10 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 				haveOther = true
 			}
 		}
-		if !havePlaylist {
+		if len(rows) > 0 && !havePlaylist {
 			ui.Text(c.Key("no-playlists"), l10n.T("No shared playlists yet.")).TextColor(p.muted).FontSize(13)
 		}
+		a.friendKnownPlaylistSuggestions(c.Key("known-playlists"), friend)
 		if haveOther {
 			ui.Text(c.Key("other-links"), l10n.T("Other shared links")).Role(ui.RoleHeading).Level(2).
 				TextColor(p.text).FontSize(14).FontWeight(700)
@@ -206,6 +295,11 @@ func (a *app) friendPickTitle(pick friendPick) (title, artist string) {
 		id := pick.uri()
 		if pl := a.playlists[id]; pl != nil && pl.DisplayName() != "" {
 			return pl.DisplayName(), ""
+		}
+		if pick.Kind == "playlist" {
+			if pl := a.knownFriendPlaylistByURI(a.friends.shared.friend, id); pl != nil && pl.DisplayName() != "" {
+				return pl.DisplayName(), ""
+			}
 		}
 		for _, group := range [][]spotify.Playlist{a.mine, a.saved, a.foundAlbums, a.foundLists} {
 			for i := range group {
