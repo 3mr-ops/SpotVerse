@@ -310,6 +310,8 @@ func coreNewTester(view func(c *context), width, height int) *Tester {
 // under ReduceMotion starts no animation in its first frames either, as
 // it would before a SetPreferences after NewTester.
 type TesterOptions struct {
+	// RefreshHz simulates the display refresh. Zero uses the default 60 Hz.
+	RefreshHz float32
 	// Preferences are the desktop's settings that controls follow
 	// (SetPreferences).
 	Preferences Preferences
@@ -329,7 +331,7 @@ type TesterOptions struct {
 func coreNewTesterWith(view func(c *context), width, height int, o TesterOptions) *Tester {
 	// The window's text system is one an earlier Tester left, or its own
 	// (testerTexts).
-	h := &headless{w: float32(width), h: float32(height), scale: 1, prefs: platformPreferences(o.Preferences), dark: o.Dark, text: takeTesterText()}
+	h := &headless{w: float32(width), h: float32(height), scale: 1, prefs: platformPreferences(o.Preferences), dark: o.Dark, hz: o.RefreshHz, text: takeTesterText()}
 	now := o.Now
 	if now.IsZero() {
 		now = time.Now()

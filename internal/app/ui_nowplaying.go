@@ -807,6 +807,31 @@ func wordsWait(l *lyrics.Line, pos time.Duration, rate float64) (time.Duration, 
 	return max(40*time.Millisecond, time.Duration(float64(l.Words[0].Start-pos)/rate)), true
 }
 
+func lyricWordMotion(words []lyrics.Word, pos, nextLine time.Duration, rich bool) (bool, time.Duration) {
+	var next time.Duration
+	for i, word := range words {
+		if pos < word.Start {
+			wait := word.Start - pos
+			if next == 0 || wait < next {
+				next = wait
+			}
+			continue
+		}
+		end := word.Start + max(50*time.Millisecond, word.End-word.Start)
+		if rich {
+			var releaseBefore time.Duration
+			if i == len(words)-1 {
+				releaseBefore = nextLine
+			}
+			end = word.Start + max(120*time.Millisecond, word.End-word.Start) + lyricWordRelease(word, releaseBefore)
+		}
+		if pos < end {
+			return true, 0
+		}
+	}
+	return false, next
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -980,17 +1005,19 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 								}
 							})
 							if pl.Playing() {
-								// Refresh the word fill while playback advances.
-								if richSong && !c.Preferences().ReduceMotion && pos >= l.Words[0].Start {
-									// Focused lyrics intentionally ease the final
-									// word back down after its fill is complete.
-									last := l.Words[len(l.Words)-1]
-									duration := max(120*time.Millisecond, last.End-last.Start)
-									if pos < last.Start+duration+lyricWordRelease(last, nextLine) {
-										c.After(time.Second / 60)
+								if tr.Episode || c.Preferences().ReduceMotion {
+									if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
+										c.After(wait)
 									}
-								} else if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
-									c.After(wait)
+								} else if pl.Ready() && !pl.Loading() {
+									// Follow the display only while text actually changes.
+									// A fixed 60 Hz timer skips refreshes even on fast displays.
+									moving, next := lyricWordMotion(l.Words, pos, nextLine, richSong)
+									if moving {
+										c.AnimationFrame()
+									} else if next > 0 {
+										c.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
+									}
 								}
 							}
 						} else {
