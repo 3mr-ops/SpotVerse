@@ -190,7 +190,7 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 	if a.npPane != paneLyrics {
 		wrap.ContextMenu(func(m *ui.Menu) {
 			for _, option := range []struct{ style, label string }{
-				{"", "Album cover"}, {"vinyl", "Vinyl record"}, {"disc", "Compact disc"},
+				{"", "Album cover"}, {"vinyl", "Vinyl record"}, {"disc", "CD-DVD"},
 			} {
 				label := l10n.T(option.label)
 				if option.style == a.settings.CoverStyle {
@@ -208,7 +208,7 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 		switch mode := a.lyricsVisualizerMode(); mode {
 		case "", "album", "bars", "artwork-wash", deepGlassMode, materialDeckMode:
 			style = ""
-		case "turntable", "spectrum", "cassette", "vinyl", "disc", sleeveMode, prismMode:
+		case "turntable", "spectrum", "cassette", "vinyl", "disc", prismMode:
 			style = mode
 		}
 	}
@@ -271,8 +271,6 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 		box.Children(func() {
 			if style == prismMode {
 				nowPlayingPrism(c, art, size, in)
-			} else if style == sleeveMode {
-				nowPlayingSleeve(c, art, size, in, tr.Album.Name)
 			} else if flat && containFlat {
 				if bmp := bitmap(art); bmp != nil && in > 0 {
 					ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).
@@ -329,88 +327,32 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 		})
 	case "cassette":
 		a.vintageCassette(c, art, size, in, track)
-	case "vinyl", "disc":
-		disc := style == "disc"
+	case "disc":
+		a.compactDiscCover(c, art, in, track)
+	case "vinyl":
 		angle := float32(0)
 		if track && !c.Preferences().ReduceMotion {
-			period := 7400 * time.Millisecond
-			if disc {
-				period = 5200 * time.Millisecond
-			}
-			// Pointer events may redraw the cover faster than the rotation
-			// timer. Keep the disc angle stable between rotation frames.
+			const period = 7400 * time.Millisecond
 			position := a.pl.Position().Truncate(coverSpinFrame)
 			angle = 360 * float32(position%period) / float32(period)
 			a.scheduleCoverSpin(c)
 		}
-		// Cache the label, grooves, and reflections together. Spin and hover
-		// transform the cached disc without rebuilding those layers each frame.
-		record := ui.Box(c.Key(style)).Fill().Center().Clip().Cache().Rotate(angle)
-		paintFace := func(record ui.Element) {
-			if disc {
-				hub := size * .125
-				record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
-					{Color: ui.Transparent, At: hub/size - 0.002},
-					{Color: white, At: hub/size + 0.002},
-					{Color: white, At: 1},
-				}})
+		record := ui.Box(c.Key("vinyl")).Fill().Center().Clip().Cache().Rotate(angle)
+		record.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, ui.Hex("#111117"), r.W/2)
+			for i := 1; i < 13; i++ {
+				inset := r.W * float32(i) * .017
+				p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
+					ui.Hex("#292932"), (r.W-2*inset)/2, 1)
 			}
-			record.Draw(func(p *ui.Painter, r ui.Rect) {
-				outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
-				if disc {
-					p.FillConicGradient(r, ui.ConicGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Stops: []ui.GradientStop{
-						{Color: ui.Hex("#a6afb9"), At: 0}, {Color: ui.Hex("#eef5ff"), At: 0.13},
-						{Color: ui.Hex("#b7cfec"), At: 0.23}, {Color: ui.Hex("#c6b8dc"), At: 0.30},
-						{Color: ui.Hex("#a5adb5"), At: 0.47}, {Color: ui.Hex("#f9f9ff"), At: 0.60},
-						{Color: ui.Hex("#b6dce1"), At: 0.70}, {Color: ui.Hex("#e2d9bf"), At: 0.80},
-						{Color: ui.Hex("#a6afb9"), At: 1},
-					}}, r.W/2)
-					groove = ui.Hex("#d5def3").Alpha(0.65)
-				} else {
-					p.Fill(r, outer, r.W/2)
-				}
-				rings := 13
-				if disc {
-					rings = 3
-				}
-				for i := 1; i < rings; i++ {
-					inset := r.W * float32(i) * 0.017
-					p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
-						groove, (r.W-2*inset)/2, 1)
-				}
-			}).Children(func() {
-				label := size * 0.48
-				if disc {
-					label = size * 0.63
-				}
-				ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
-					Children(func() {
-						if disc {
-							artImage(c, art, label/2, in)
-						} else {
-							recordCenterImage(c, art, in)
-						}
-					})
-				if disc {
-					ring := size * 0.23
-					ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
-						Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
-				} else {
-					// The dark spindle impression doesn't sample the backdrop.
-					// It stays circular and ring-free as the face turns.
-					hole := size * .023
-					ui.Box(c.Key("vinyl-center")).Absolute().Left((size-hole)/2).Top((size-hole)/2).
-						Size(hole, hole).Radius(hole / 2).Background(ui.Hex("#17191d")).PassThrough().AccessHidden(true)
-				}
-			})
-		}
-		if disc {
-			// Cache the spindle cutout with the CD face. On the rotating
-			// element the mask clips the cached image again on every frame.
-			record.Children(func() { paintFace(ui.Box(c.Key("disc-face")).Fill().Center()) })
-			return
-		}
-		paintFace(record)
+		}).Children(func() {
+			label := size * .48
+			ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
+				Children(func() { recordCenterImage(c, art, in) })
+			hole := size * .023
+			ui.Box(c.Key("vinyl-center")).Absolute().Left((size-hole)/2).Top((size-hole)/2).
+				Size(hole, hole).Radius(hole / 2).Background(ui.Hex("#17191d")).PassThrough().AccessHidden(true)
+		})
 	default:
 		artImage(c, art, 16, in)
 	}

@@ -254,9 +254,6 @@ func effectiveIconPack(s *settings) string {
 	if s.IconPack == "" && s.AppTheme == y2kThemeID {
 		return y2kIconPackID
 	}
-	if s.IconPack == "" && s.AppTheme == dotMatrixTheme {
-		return dotMatrixTheme
-	}
 	return s.IconPack
 }
 

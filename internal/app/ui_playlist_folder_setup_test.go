@@ -91,9 +91,9 @@ func TestPlaylistFolderSetupDraftUsesOnlyLoadedUnfiledPlaylistIDs(t *testing.T) 
 		got.Folders[0].Playlists[0].URI != setupFiled {
 		t.Fatalf("existing local folder or pin changed: %+v (%v)", got, err)
 	}
-	if m := got.Folders[1]; m.Name != "Evening drives" || m.ShowOnHome ||
+	if m := got.Folders[1]; m.Name != "Evening drives" || !m.ShowOnHome ||
 		len(m.Playlists) != 1 || m.Playlists[0].URI != setupMine2 ||
-		got.Folders[2].Playlists[0].URI != setupSaved {
+		!got.Folders[2].ShowOnHome || got.Folders[2].Playlists[0].URI != setupSaved {
 		t.Fatalf("save did not honor reviewed names, membership and defaults: %+v", got)
 	}
 }
@@ -243,6 +243,52 @@ func TestPlaylistFolderSetupPreviewAndExamplesKeyboardRTL(t *testing.T) {
 			if err != nil || len(got.Folders) != 1 || got.Folders[0].Name != l10n.T("Created by me") ||
 				len(got.Folders[0].Playlists) != 3 || a.pl.Current() != nil {
 				t.Fatalf("reviewed one-group save failed: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestSuggestedFolderPinsAppearOnHomeUnlessUnselected(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a, path := newFolderSetupFixture(t)
+			a.settings.Language = lang
+			a.route = route{page: pagePlaylistFolders}
+			a.folders.setup = a.newFolderSetupDraft()
+			v := ui.NewTester(a.view, 1024, 850)
+			if lang == "ar" {
+				v.SetDirection(ui.RightToLeft)
+			}
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			v.Frame()
+			label := l10n.T("Show new folders on Home")
+			pin, ok := v.AccessByRole(ui.RoleCheckBox, label)
+			if !ok || !pin.Checked {
+				t.Fatal("automatic folder pin preference is missing or off by default")
+			}
+			optOut := lang == "ar"
+			if optOut {
+				click(t, v, label)
+				v.Frame()
+				if a.folders.setup.pinToHome {
+					t.Fatal("pin preference was not reversible")
+				}
+			}
+			if !a.saveFolderSetup() {
+				t.Fatal("could not save reviewed folders")
+			}
+			got, err := readPlaylistFolderStore(path)
+			if err != nil || len(got.Folders) != 2 || got.Folders[0].ShowOnHome == optOut || got.Folders[1].ShowOnHome == optOut {
+				t.Fatalf("new folder pins not saved according to choice: %+v / %v", got, err)
+			}
+			a.show(route{page: pageHome})
+			v.Frame()
+			for _, name := range []string{"Created by me", "Saved playlists"} {
+				_, found := v.AccessByRole(ui.RoleButton, l10n.T(name))
+				if found == optOut {
+					t.Fatalf("Home pin visibility is wrong for %s", name)
+				}
 			}
 		})
 	}

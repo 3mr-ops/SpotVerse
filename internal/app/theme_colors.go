@@ -93,6 +93,14 @@ func (a *app) themePalette(id string, dark bool) palette {
 	if !exists || edit == (themeColorSet{}) {
 		return p
 	}
+	p = themePaletteWithColors(id, p, edit)
+	if a.themeColorMemo == nil {
+		a.themeColorMemo = make(map[string]paletteMemo)
+	}
+	a.themeColorMemo[id] = paletteMemo{dark, edit, p}
+	return p
+}
+func themePaletteWithColors(id string, p palette, edit themeColorSet) palette {
 	primary, prime := customThemeColor(edit.Primary)
 	secondary, second := customThemeColor(edit.Secondary)
 	if prime || second {
@@ -130,10 +138,6 @@ func (a *app) themePalette(id string, dark bool) palette {
 			m.onSelected = paletteInk(m.onSelected, paletteReadableOn(m.selected), 4.5, m.selected)
 		}
 	}
-	if a.themeColorMemo == nil {
-		a.themeColorMemo = make(map[string]paletteMemo)
-	}
-	a.themeColorMemo[id] = paletteMemo{dark, edit, p}
 	return p
 }
 func (a *app) themeColorsActive() bool {

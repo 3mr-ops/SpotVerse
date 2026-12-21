@@ -96,7 +96,6 @@ func (a *app) homePage(c *ui.Context) {
 	if all {
 		pinned = a.homePinnedFolders()
 	}
-	matrix := a.settings.AppTheme == dotMatrixTheme && all
 	midnight := a.settings.AppTheme == "midnight" && all
 	materialHome := a.materialTheme() && all
 	layout := a.homeLayoutState()
@@ -108,7 +107,7 @@ func (a *app) homePage(c *ui.Context) {
 	}
 	hasShortcuts := len(a.homeSections) == 0 && all && len(a.gridItems()) > 0
 	if len(a.homeSections) == 0 && !a.homeLoading && !(hasShortcuts && layout.saved.shows(homeShortcutsID, a.settings.HideHomeShortcuts)) &&
-		len(pinned) == 0 && !matrix && layout.account == "" {
+		len(pinned) == 0 && layout.account == "" {
 		a.centered(c, a.homeErr, a.loadHome)
 		return
 	}
@@ -123,7 +122,7 @@ func (a *app) homePage(c *ui.Context) {
 	if !layout.editing {
 		page.PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	}
-	if !a.paperHomeActive() && !midnight && !materialHome && !matrix && !a.carbonActive() {
+	if !a.paperHomeActive() && !midnight && !materialHome && !a.carbonActive() {
 		a.homeWash(c, page, top)
 	}
 	page.Children(func() {
@@ -133,17 +132,7 @@ func (a *app) homePage(c *ui.Context) {
 			if a.paperHomeActive() {
 				a.paperHome(c.Key("studio-paper-spread"))
 			}
-			if matrix {
-				a.matrixHome(c.Key("matrix-home"))
-			}
-			if a.blackoutShell() && !layout.editing {
-				ui.Row(c.Key("blackout-home-tools")).FillWidth().Wrap().Gap(14).AlignItems(ui.Center).Children(func() { a.homeChips(c); a.carbonHomePicker(c) })
-			} else {
-				a.homeChips(c)
-				if all && a.carbonActive() && !layout.editing {
-					a.carbonHomePicker(c)
-				}
-			}
+			a.homeChips(c)
 		}
 		if all && layout.editing {
 			page.Shortcut(0, ui.KeySpace) // Space in the draft never reaches global playback.
@@ -305,55 +294,81 @@ func (a *app) homeWash(c *ui.Context, page ui.Element, top float32) {
 // homeChips narrow the home page to music or podcasts, as Spotify's: the
 // chip chosen again goes back to all of it.
 func (a *app) homeChips(c *ui.Context) {
+	edit := a.homeFacet == "" && !a.homeLayout.editing && a.playlistFolderAccount() != ""
+	if !a.carbonActive() {
+		ui.Row(c).Wrap().Gap(8).Margin(0, 0, 22, 0).Children(func() {
+			a.homeFacetButtons(c)
+			if edit && motionButton(c.Key("edit-home"), l10n.T("Edit Home")).FocusRing(true).Clicked() {
+				a.editHomeLayout()
+			}
+		})
+		return
+	}
 	p := a.pal
-	ui.Row(c).Wrap().Gap(8).Margin(0, 0, 22, 0).Children(func() {
-		for _, f := range homeFacets {
-			on := a.homeFacet == f.id
-			b := ui.ButtonBase(c.Key(f.label)).Height(32).PaddingX(14).Radius(999).Center().FocusRing(false).Label(l10n.T(f.label))
-			bg, fg := p.text.Alpha(0.07), p.text
-			switch {
-			case on:
-				bg, fg = p.text, p.bg
-			case b.Pressed():
-				bg = p.text.Alpha(0.20)
-			case b.Hovered():
-				bg = p.text.Alpha(0.13)
-			}
-			if m := p.identity; m != nil {
-				b.Radius(m.chipRadius).FocusRing(true).Border(1, m.outline)
-				if on {
-					bg, fg = m.selected, m.onSelected
-					b.Border(1, m.selected)
-				}
-			}
-			if c.Preferences().ReduceMotion {
-				b.Background(bg)
-			} else {
-				b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-			}
-			if p.identity == nil && a.settings.GlassIntensity > 0 {
-				material := a.liquidGlass(bg)
-				if on {
-					material.Tint = bg.Alpha(0.85)
-				} else {
-					material.Tint = bg
-				}
-				b.Material(material)
-			}
-			b.Children(func() {
-				ui.Text(c, l10n.T(f.label)).FontSize(13).FontWeight(500).TextColor(fg).SingleLine()
-			})
-			if b.Clicked() {
-				a.chooseFacet(f.id)
-			}
+	w, _ := c.Size()
+	toolbar := ui.Row(c.Key("home-tools")).FillWidth().AlignItems(ui.Center).Gap(12).
+		Padding(0, 0, 11, 0).Margin(0, 0, 11, 0).
+		BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+	if w-a.sidebarSize()-2*pagePad < 490 {
+		toolbar.Column().AlignItems(ui.Start).Gap(8)
+	}
+	toolbar.Children(func() {
+		ui.Row(c.Key("facets")).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(7).Children(func() {
+			a.homeFacetButtons(c)
+		})
+		if a.homeFacet != "" || a.homeLayout.editing {
+			return
 		}
-		if a.homeFacet == "" && !a.homeLayout.editing && a.playlistFolderAccount() != "" &&
-			motionButton(c.Key("edit-home"), l10n.T("Edit Home")).FocusRing(true).Clicked() {
-			a.editHomeLayout()
-		}
+		ui.Row(c.Key("layout-and-edit")).Wrap().MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
+			a.carbonHomePicker(c.Key("layout"))
+			if edit {
+				a.carbonHomeEditButton(c.Key("edit"))
+			}
+		})
 	})
 }
 
+func (a *app) homeFacetButtons(c *ui.Context) {
+	p := a.pal
+	for _, f := range homeFacets {
+		on := a.homeFacet == f.id
+		b := ui.ButtonBase(c.Key(f.label)).Height(32).PaddingX(14).Radius(999).Center().FocusRing(false).Label(l10n.T(f.label))
+		bg, fg := p.text.Alpha(0.07), p.text
+		switch {
+		case on:
+			bg, fg = p.text, p.bg
+		case b.Pressed():
+			bg = p.text.Alpha(0.20)
+		case b.Hovered():
+			bg = p.text.Alpha(0.13)
+		}
+		if m := p.identity; m != nil {
+			b.Radius(m.chipRadius).FocusRing(true).Border(1, m.outline)
+			if on {
+				bg, fg = m.selected, m.onSelected
+				b.Border(1, m.selected)
+			}
+		}
+		if c.Preferences().ReduceMotion {
+			b.Background(bg)
+		} else {
+			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+		}
+		if p.identity == nil && a.settings.GlassIntensity > 0 {
+			material := a.liquidGlass(bg)
+			if on {
+				material.Tint = bg.Alpha(0.85)
+			}
+			b.Material(material)
+		}
+		b.Children(func() {
+			ui.Text(c, l10n.T(f.label)).FontSize(13).FontWeight(500).TextColor(fg).SingleLine()
+		})
+		if b.Clicked() {
+			a.chooseFacet(f.id)
+		}
+	}
+}
 func (a *app) chooseFacet(id string) {
 	if id == a.homeFacet || id == coverWallFacet {
 		id = ""

@@ -241,7 +241,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		}
 		if a.deepGlassActive(w, h) {
 			a.backdropCache = backdropCache{}
-			deepGlassBackdrop(c, coverArt, coverTint)
+			deepGlassOpticalBackdrop(c, coverArt, coverTint)
 			ui.Column(c.Key("deep-glass-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
 			return
@@ -251,11 +251,6 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			studioPaperPlayerBackground(c)
 			ui.Column(c.Key("studio-paper-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
-			return
-		}
-		if a.matrixNowPlaying(w, h) {
-			a.backdropCache = backdropCache{}
-			ui.Column(c.Key("matrix-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.carbonPlayerActive(w, h) {
@@ -454,11 +449,6 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		}
 		if a.studioPaperPlayerActive(w, h) {
 			a.studioPaperPlayer(c, tr, art, tint, w, h)
-			return
-		}
-		if a.matrixNowPlaying(w, h) {
-			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
-			a.matrixPlayer(c, tr, art, tint, w, h-extraHeader)
 			return
 		}
 		if a.carbonPlayerActive(w, h) {

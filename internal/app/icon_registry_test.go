@@ -57,8 +57,8 @@ func TestEffectiveIconPackPreservesExplicitSelection(t *testing.T) {
 		t.Fatalf("normal default changed to %q", got)
 	}
 	s.AppTheme = dotMatrixTheme
-	if got := effectiveIconPack(&s); got != dotMatrixTheme {
-		t.Fatalf("Dot Matrix default changed to %q", got)
+	if got := effectiveIconPack(&s); got != "" {
+		t.Fatalf("retired theme still selected its icon pack: %q", got)
 	}
 	s.IconPack = photographicIconPack
 	if got := effectiveIconPack(&s); got != photographicIconPack {

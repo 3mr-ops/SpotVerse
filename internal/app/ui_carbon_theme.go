@@ -12,7 +12,7 @@ const carbonThemeID = "carbon"
 const carbonAccentHex = "#FF5064"
 
 var carbonTheme = appColorTheme{
-	id: carbonThemeID, name: "Carbon", dark: true,
+	id: carbonThemeID, name: "Nothing", dark: true,
 	bg: "#090909", sidebar: "#171717", text: "#F5F2ED", accent: carbonAccentHex, onAccent: "#101010",
 }
 

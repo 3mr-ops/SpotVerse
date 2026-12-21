@@ -52,10 +52,10 @@ func TestNativeMenuPackSwitchPreservesTrackActionENAR(t *testing.T) {
 			testLanguage(t, lang)
 			a := newTestApp()
 			a.settings = defaultSettings()
-			a.settings.AppTheme = dotMatrixTheme
+			a.settings.IconPack = dotMatrixTheme
 			tr := &spotify.Track{ID: "preview", Name: "Fixture", Duration: 200000}
 			if style := a.nativeIcons(); style.pack != dotMatrixTheme {
-				t.Fatalf("Theme icons did not use Dot Matrix in native menus: %q", style.pack)
+				t.Fatalf("Explicit icon pack was not used in native menus: %q", style.pack)
 			}
 			var copied string
 			old := copyText

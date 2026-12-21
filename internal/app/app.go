@@ -265,7 +265,6 @@ type app struct {
 	fogSpectrum           fogSpectrumDemand
 	turntableAccent       ui.Color
 	turntableTintEffect   coverTintEffect
-	cassetteTintEffect    coverTintEffect
 	settingsQuery         string
 	visualizerOpen        bool
 	mini                  *mygo.Window

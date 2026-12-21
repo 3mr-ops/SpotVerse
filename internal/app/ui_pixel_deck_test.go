@@ -26,7 +26,7 @@ func TestEtchedDeckScale(t *testing.T) {
 			t.Fatal(tc, f, ok)
 		}
 	}
-	a, b := etchedPlate(), etchedPlate()
+	a, b := etchedPrint().base, etchedPrint().base
 	w, h := a.Size()
 	if a != b || w != deckGrid || h != deckGrid {
 		t.Fatal("static artwork storage changed")

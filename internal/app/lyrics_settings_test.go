@@ -38,7 +38,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 		view.Frame()
 	}
 
-	choose("Standard colors", "Velvet Room")
+	choose("Simple", "Velvet Room")
 	click(t, view, "Lyrics")
 	choose("Spotify", "LRCLIB")
 	choose("Classic lyrics", "Focused lyrics")

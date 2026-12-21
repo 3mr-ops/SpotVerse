@@ -67,8 +67,8 @@ func TestThemeColorsPreserveSurfaceIdentity(t *testing.T) {
 	}
 	a.setThemeColorSet("dot-matrix", themeColorSet{Primary: "#F4D6BA", Secondary: "#5A3388"})
 	matrix := a.themePalette("dot-matrix", true)
-	if matrix.identity == nil || !matrix.identity.instrument || matrix.liquidGlassSelected() {
-		t.Fatal("custom Dot Matrix did not retain its separate surface")
+	if matrix.identity != nil || matrix.liquidGlassSelected() {
+		t.Fatal("retired Dot Matrix still has a render surface")
 	}
 	if normal := a.themePalette("", true); normal.liquidGlassSelected() {
 		t.Fatal("the default theme incorrectly selected Liquid Glass")

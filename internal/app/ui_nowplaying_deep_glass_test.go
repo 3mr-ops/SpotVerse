@@ -59,6 +59,16 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 			if tt.HasText(l10n.T("Deep Glass")) {
 				t.Fatal("the visualizer name belongs in its picker, not over the album art")
 			}
+			title, titleOK := tt.AccessByRole(ui.RoleHeading, a.pl.Current().Name)
+			if !titleOK || title.Bounds.W < 40 || title.Bounds.H < 15 {
+				t.Fatalf("the track title is not a readable heading: %+v", title)
+			}
+			play, playOK := tt.AccessByRole(ui.RoleButton, l10n.T("Play/Pause"))
+			seek, seekOK := tt.AccessByRole(ui.RoleSlider, l10n.T("Playback position"))
+			dx := play.Bounds.X + play.Bounds.W*.5 - seek.Bounds.X - seek.Bounds.W*.5
+			if !playOK || !seekOK || absWidget(dx) > 3 {
+				t.Fatalf("playback controls are not centered below the real seek track: %+v / %+v", play, seek)
+			}
 			w, h := atmosphere.Size()
 			if w != 48 || h != 48 {
 				t.Fatalf("cached source grew to %dx%d", w, h)
@@ -82,6 +92,23 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 				t.Fatalf("glass added idle work: %d redraws vs %d baseline", glassFrames, baseline)
 			}
 			saveTestFrame(t, tt, "deep-glass-"+lang+".png")
+			before := tt.Image()
+			original.backdrop = nil
+			tt.Frame()
+			withoutBed := tt.Image()
+			faceX, faceY := int(cover.X+cover.W*.5), int(cover.Y+cover.H*.5)
+			r, g, b, _ := before.At(faceX, faceY).RGBA()
+			if max(r, g, b) < 28000 {
+				t.Fatal("the opaque matte covered the primary album artwork")
+			}
+			if withoutBed.At(faceX, faceY) != before.At(faceX, faceY) {
+				t.Fatal("glassy pass dulled the center of the album artwork")
+			}
+			if withoutBed.At(faceX, int(cover.Y)-8) == before.At(faceX, int(cover.Y)-8) {
+				t.Fatal("clear lens bevel did not reuse the artwork color")
+			}
+			original.backdrop = atmosphere
+			tt.Frame()
 			tt.ClickAt(vol.X+vol.W*.73, vol.Y+vol.H*.5)
 			if a.volume < .64 || a.volume > .81 {
 				t.Fatalf("volume did not update: %v", a.volume)
@@ -112,5 +139,20 @@ func TestDeepGlassPlaybackDesk(t *testing.T) {
 				t.Fatalf("narrow volume outside viewport: %+v", vol)
 			}
 		})
+	}
+}
+
+func TestDeepGlassReaderContrastAndSolidFallbacks(t *testing.T) {
+	for _, tint := range []ui.Color{ui.Hex("#0a0a0a"), ui.Hex("#ffffff"), ui.Hex("#ff2900"), ui.Hex("#12a9ff")} {
+		for _, prefs := range []ui.Preferences{{}, {ReduceTransparency: true}, {HighContrast: true}} {
+			ink := deepGlassColors(tint, prefs)
+			if paletteContrast(ink.ink, ink.reader) < 10 || paletteContrast(ink.secondary, ink.reader) < 6 ||
+				paletteContrast(ink.ink, ink.bed.Mix(ink.shine, .13)) < 7 {
+				t.Fatalf("illegible cover or reader palette with tint=%v and prefs=%+v", tint, prefs)
+			}
+			if (prefs.HighContrast || prefs.ReduceTransparency) && (!ink.solid || ink.rim.A != 255 || ink.reader.A != 255) {
+				t.Fatal("accessibility policy left transparent optical ink")
+			}
+		}
 	}
 }

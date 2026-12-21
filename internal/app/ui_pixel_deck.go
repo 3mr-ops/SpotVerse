@@ -40,12 +40,17 @@ func deckFraction(pos, dur time.Duration) (float64, bool) {
 
 const deckGrid = 136
 const deckDiscX, deckDiscY = 62, 68
+const etchedSpinPeriod = 1800 * time.Millisecond // 33⅓ RPM
 
-// A single, original indexed-color engraving for every track and window
-// size. Nearest-neighbor sampling retains the two-pixel checker pattern.
-// The inclined band is a printed reflection, not a reported spectrum.
-var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
-	im := image.NewRGBA(image.Rect(0, 0, deckGrid, deckGrid))
+type etchedPrints struct {
+	base, record, arm *ui.Bitmap
+}
+
+// Only the disc turns. The perforated board and stamped tonearm are
+// independent, shared pixel textures at the same fixed design scale.
+var etchedPrint = sync.OnceValue(func() etchedPrints {
+	bounds := image.Rect(0, 0, deckGrid, deckGrid)
+	base, record, arm := image.NewRGBA(bounds), image.NewRGBA(bounds), image.NewRGBA(bounds)
 	bayer := [...]int{0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}
 	for y := range deckGrid {
 		for x := range deckGrid {
@@ -64,21 +69,19 @@ var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
 				if r > 54 || r > 51.2 && r <= 52.3 {
 					b += 49
 				}
-				im.SetRGBA(x, y, color.RGBA{b, b, b, 255})
+				record.SetRGBA(x, y, color.RGBA{b, b, b, 255})
 			case r > 60 && r <= 61 && (x+y)%3 == 0:
-				im.SetRGBA(x, y, color.RGBA{116, 116, 116, 255})
+				base.SetRGBA(x, y, color.RGBA{116, 116, 116, 255})
 			case x > 2 && y > 3 && x%4 == 2 && y%4 == 2:
 				b := uint8(24 + y/9)
-				im.SetRGBA(x, y, color.RGBA{b, b, b, 255})
+				base.SetRGBA(x, y, color.RGBA{b, b, b, 255})
 			}
 		}
 	}
-	// Square hardware stamped into the same bitmap: pivot and polished
-	// gooseneck arm with cartridge.
 	plot := func(x, y, size int, ink color.RGBA) {
 		for yy := y; yy < y+size; yy++ {
 			for xx := x; xx < x+size; xx++ {
-				im.SetRGBA(xx, yy, ink)
+				arm.SetRGBA(xx, yy, ink)
 			}
 		}
 	}
@@ -95,8 +98,51 @@ var etchedPlate = sync.OnceValue(func() *ui.Bitmap {
 	for i := range 7 {
 		plot(84-i, 68+i/2, 4, metal)
 	}
-	return ui.NewBitmap(im).Pixelated()
+	return etchedPrints{ui.NewBitmap(base).Pixelated(), ui.NewBitmap(record).Pixelated(), ui.NewBitmap(arm).Pixelated()}
 })
+
+func (a *app) pixelDeckPlatter(c *ui.Context, plate float32, cover *ui.Bitmap, tint, dim ui.Color) {
+	prints := etchedPrint()
+	opts := ui.ImageOptions{Tint: tint}
+	hidden, reduced := c.WindowHidden(), c.Preferences().ReduceMotion
+	ui.Box(c.Key("pixel-platter")).Size(plate, plate).Children(func() {
+		printLayer := func(key string) ui.Element {
+			return ui.Box(c.Key(key)).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().AccessHidden(true)
+		}
+		printLayer("pixel-print").Draw(func(p *ui.Painter, r ui.Rect) {
+			p.ImageRegion(prints.base, ui.Rect{}, r, opts)
+		})
+		printLayer("pixel-record").Draw(func(p *ui.Painter, r ui.Rect) {
+			cx, cy := r.X+r.W*deckDiscX/deckGrid, r.Y+r.H*deckDiscY/deckGrid
+			size, angle := r.W*.294, float32(0)
+			label := ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}
+			if !reduced {
+				angle = float32(a.pl.Position()%etchedSpinPeriod) * 360 / float32(etchedSpinPeriod)
+				// Paint this drawing only. Lyrics, rack and controls keep
+				// their existing timing rather than rebuilding at 60 Hz.
+				if !hidden && a.nowPlaying && a.pl.Playing() && a.pl.Ready() {
+					p.AnimationFrameRate(60)
+				}
+			}
+			p.Transform(ui.Rotation(angle), cx, cy, func() {
+				p.ImageRegion(prints.record, ui.Rect{}, r, opts)
+				p.Fill(label, ui.Hex("#20252c"), size/2)
+				if cover != nil {
+					p.Clip(label, size/2, func() { p.Image(cover, label, ui.Cover) })
+				} else {
+					p.Fill(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, dim, 0)
+				}
+			})
+		})
+		printLayer("pixel-tonearm").Draw(func(p *ui.Painter, r ui.Rect) {
+			p.ImageRegion(prints.arm, ui.Rect{}, r, opts)
+		})
+		label := plate * .294
+		ui.Box(c.Key("pixel-label")).Label(l10n.T("Album cover")).Absolute().
+			Left(plate*deckDiscX/deckGrid-label/2).Top(plate*deckDiscY/deckGrid-label/2).
+			Size(label, label).PassThrough()
+	})
+}
 
 func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	inset := min(34, w*.023)
@@ -109,22 +155,7 @@ func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui
 		Background(palette.bed).TextColor(ink).Border(1, line).Clip().Children(func() {
 		ui.Row(c.Key("pixel-bay")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(palette.stage).Children(func() {
 			ui.Column(c.Key("pixel-engraving")).Width(left).MinHeight(0).Center().Children(func() {
-				ui.Box(c.Key("pixel-platter")).Size(plate, plate).Children(func() {
-					ui.Box(c.Key("pixel-print")).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().
-						AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-						p.ImageRegion(etchedPlate(), ui.Rect{}, r, ui.ImageOptions{Tint: palette.plate})
-					})
-					label := plate * .294
-					ui.Box(c.Key("pixel-label")).Label(l10n.T("Album cover")).Absolute().
-						Left(plate*deckDiscX/deckGrid-label/2).Top(plate*deckDiscY/deckGrid-label/2).
-						Size(label, label).Radius(label / 2).Background(ui.Hex("#20252c")).Clip().Center().Children(func() {
-						if cover := bitmap(art); cover != nil {
-							recordCenterImage(c, cover, 1)
-						} else {
-							ui.Box(c).Size(9, 9).Background(dim).PassThrough()
-						}
-					})
-				})
+				a.pixelDeckPlatter(c, plate, bitmap(art), palette.plate, dim)
 			})
 			ui.Box(c.Key("pixel-divider")).Width(1).Background(line)
 			ui.Column(c.Key("pixel-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Padding(10, 16, 0, 16).Font(quoteMono).Children(func() {

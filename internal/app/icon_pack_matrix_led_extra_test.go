@@ -67,12 +67,12 @@ func TestDotMatrixThemeIconsPreservesItsOriginalsAndCompletesTheRegistry(t *test
 }
 
 
-func TestDotMatrixThemeIconsRemainImplicitAndIndependent(t *testing.T) {
+func TestRetiredThemeDoesNotActivateMatrixIcons(t *testing.T) {
 	s := defaultSettings()
 	s.AppTheme = dotMatrixTheme
 	s.IconPack = ""
 	options, selected := iconPackChoices(&s)
-	if effectiveIconPack(&s) != dotMatrixTheme || selected != 0 || options[0].id != "" {
+	if effectiveIconPack(&s) != "" || selected != 0 || options[0].id != "" {
 		t.Fatal("Theme icons stopped following the current theme's default")
 	}
 	for _, entry := range options {
@@ -160,7 +160,7 @@ func TestDotMatrixThemeIconsUpdatesRealShellAndCompactControlsENAR(t *testing.T)
 			a := iconRouteFixture()
 			a.route = route{page: pageSettings}
 			a.settingsSection = settingsAppearance
-			a.settings.AppTheme = dotMatrixTheme
+			a.settings.AppTheme = ""
 			verify := func(t *testing.T, draw func(*ui.Context), w, h int, highContrast bool, name string, labels ...string) {
 				t.Helper()
 				view := ui.NewTesterWith(draw, w, h, ui.TesterOptions{
@@ -183,7 +183,7 @@ func TestDotMatrixThemeIconsUpdatesRealShellAndCompactControlsENAR(t *testing.T)
 						t.Fatalf("explicit-pack %q control missing at %+v", label, bounds[i])
 					}
 				}
-				a.settings.IconPack = ""
+				a.settings.IconPack = dotMatrixTheme
 				view.Frame()
 				view.Frame()
 				after := view.Image()

@@ -32,9 +32,6 @@ func iconPackChoices(s *settings) (options [8]iconPackChoice, selected int) {
 		{pinpointIconPack, "Dotted"},
 		{photographicIconPack, "Photo"},
 	}
-	if s.AppTheme == dotMatrixTheme {
-		options[0].label = "Theme icons"
-	}
 	if photoPackIsPartial {
 		options[7].label = "Photo (preview)"
 	}

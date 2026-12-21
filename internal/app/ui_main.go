@@ -159,8 +159,6 @@ func (a *app) view(c *ui.Context) {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
 				if a.y2kActive() {
 					a.y2kPanelEdge(c, side, y2kAqua)
-				} else if a.matrixActive() {
-					a.matrixSidebarFrame(c, side)
 				} else if a.chromeActive() {
 					side.Background(p.sidebar)
 					chromeTrim(side, 7, c.Preferences().HighContrast)
@@ -555,12 +553,6 @@ func (a *app) sidebar(c *ui.Context) {
 					if focused {
 						field.Border(1, p.accent)
 					}
-				} else if a.matrixActive() {
-					rule := a.matrixRule(c)
-					if focused {
-						rule = p.text
-					}
-					field.Radius(0).Background(p.bg).Border(1, rule)
 				} else if a.pixelThemeActive() {
 					a.pixelFrame(c, field, p.bg, false)
 					if focused {
@@ -603,11 +595,7 @@ func (a *app) sidebar(c *ui.Context) {
 		} else {
 			a.updateBadge(c)
 			profile := ui.Row(c.Key("profile-bar")).MinHeight(52).Radius(11).AlignItems(ui.Center).Gap(3)
-			if a.matrixActive() {
-				profile.Radius(0).BorderWidth(1, 0, 0, 0).BorderColor(a.matrixRule(c))
-			} else {
-				a.glassHighlight(profile, p.hover)
-			}
+			a.glassHighlight(profile, p.hover)
 			profile.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.accountRow(c) })
 				if iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings")).Clicked() {
@@ -653,9 +641,6 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
 	}
 	wide := a.materialShell()
-	if a.matrixActive() {
-		a.matrixNavRow(c, b, selected)
-	}
 	if !wide && a.settings.SidebarCollapsed {
 		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
 	}
@@ -713,7 +698,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		if selected || b.Hovered() || b.FocusVisible() {
 			chromeTrim(b, p.identity.navRadius, c.Preferences().HighContrast)
 		}
-	} else if a.matrixActive() || a.carbonActive() {
+	} else if a.carbonActive() {
 		// Switch the fill and its contrasting ink together.
 		b.Background(bg)
 	} else {
@@ -732,9 +717,6 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		}
 	}
 	b.Children(func() {
-		if a.matrixActive() && selected {
-			a.matrixNavNotch(c.Key("index-notch"), labelInk)
-		}
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
@@ -742,12 +724,6 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 				text.SingleLine().MinWidth(0)
 				if selected {
 					text.FontWeight(650)
-				}
-			}
-			if a.matrixActive() {
-				text.Grow(1).MinWidth(0).SingleLine()
-				if selected {
-					text.FontWeight(740)
 				}
 			}
 		}
@@ -839,8 +815,6 @@ func (a *app) pageTop(c *ui.Context) {
 		a.y2kDesktopTitle(c, top)
 	} else if a.pal.liquidGlassSelected() {
 		a.frostedAppPane(edge, a.pal.sidebar, 18, frostedAppChrome)
-	} else if a.matrixActive() {
-		a.matrixPageEdge(c, edge, top)
 	} else if a.pixelThemeActive() {
 		a.pixelFrame(c, edge, a.pal.sidebar, false)
 	} else if a.chromeActive() {

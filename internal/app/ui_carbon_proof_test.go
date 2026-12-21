@@ -97,9 +97,9 @@ func TestCarbonRealAppProof(t *testing.T) {
 				return el
 			}
 			stable()
-			click(t, v, l10n.T("Standard colors"))
+			click(t, v, l10n.T("Simple"))
 			stable()
-			click(t, v, l10n.T("Carbon"))
+			click(t, v, l10n.T("Nothing"))
 			stable()
 			if windowFont != a.mainWindowTypeface() || windowFont == appFont() {
 				t.Fatalf("selecting Carbon did not reflow the actual settings into the distinct interface face: %q", windowFont)
@@ -111,7 +111,7 @@ func TestCarbonRealAppProof(t *testing.T) {
 			click(t, v, l10n.T("Made for you"))
 			stable()
 			home := must(ui.RoleButton, l10n.T("Made for you"))
-			if home.Current != ui.CurrentPage || !home.Focusable || v.HasText(l10n.T("Carbon")) {
+			if home.Current != ui.CurrentPage || !home.Focusable || v.HasText(l10n.T("Nothing")) {
 				t.Fatal("Carbon printed its style name or lost semantic navigation")
 			}
 			head := must(ui.RoleHeading, l10n.T("Your shortcuts"))
@@ -122,16 +122,16 @@ func TestCarbonRealAppProof(t *testing.T) {
 			}
 			saveTestFrame(t, v, "carbon-home-"+lang+".png")
 			carbon := matrixProofImage(v)
-			a.settings.AppTheme = dotMatrixTheme
+			a.settings.AppTheme = ""
 			stable()
 			if windowFont != appFont() {
-				t.Fatalf("switching to Dot Matrix inherited Carbon typography: %q", windowFont)
+				t.Fatalf("switching to Simple inherited Carbon typography: %q", windowFont)
 			}
 			matrix := matrixProofImage(v)
 			if slices.Equal(carbon.Pix, matrix.Pix) {
-				t.Fatal("Carbon and Matrix rendered the same grayscale surface")
+				t.Fatal("Nothing and Simple rendered the same grayscale surface")
 			}
-			saveMatrixGrayProof(t, "carbon-vs-dot-matrix-home-"+lang+".png", carbon, matrix)
+			saveMatrixGrayProof(t, "nothing-vs-simple-home-"+lang+".png", carbon, matrix)
 			a.settings.AppTheme = carbonThemeID
 			stable()
 			layout := a.homeLayoutState()

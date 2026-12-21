@@ -102,7 +102,7 @@ func TestStudioPaperAbsentFromThemePickers(t *testing.T) {
 				width, height int
 				theme         *string
 			}{
-				{"Settings", "Standard colors", a.view, 1200, 1700, &a.settings.AppTheme},
+				{"Settings", "Simple", a.view, 1200, 1700, &a.settings.AppTheme},
 				{"Mini Player", "Follow app theme", func(c *ui.Context) { a.miniOptionsView(c, a.pal) }, 360, 680, &a.settings.MiniTheme},
 			} {
 				t.Run(tc.name, func(t *testing.T) {

@@ -15,7 +15,9 @@ import (
 )
 
 func (a *app) blackoutShell() bool {
-	return a.carbonActive() && a.route.page == pageHome && a.homeFacet == "" && a.settings.CarbonHome != carbonGridHome && a.sidebarViewport >= 900
+	// Both Nothing Home layouts share the same shell; switching the
+	// listening dashboard does not move the search or playback controls.
+	return a.carbonActive() && a.route.page == pageHome && a.homeFacet == "" && a.sidebarViewport >= 900
 }
 
 const blackoutPrintCount = 4

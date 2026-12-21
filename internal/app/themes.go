@@ -45,7 +45,6 @@ var appThemes = []appColorTheme{
 	carbonTheme,
 	chromeTheme,
 	y2kTheme,
-	{dotMatrixTheme, "Dot Matrix", true, "#111315", "#1D2023", "#F6F6F1", "#FF715A", "#171719"},
 	{"signal", "Signal", true, "#171221", "#251932", "#FAF3FF", "#F8D271", "#21172A"},
 	{studioPaperTheme, "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
 	{"midnight", "Midnight", true, "#080B11", "#101622", "#EDF4FF", "#76E2CC", "#062622"},
@@ -118,8 +117,6 @@ func (s *appColorTheme) colors() palette {
 	switch s.id {
 	case liquidGlassThemeID:
 		p.identity = &liquidGlassIdentity
-	case dotMatrixTheme:
-		p.identity = &matrixIdentity
 	case carbonThemeID:
 		p.identity = &carbonIdentity
 	case chromeThemeID:

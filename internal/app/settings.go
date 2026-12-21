@@ -98,6 +98,7 @@ type settings struct {
 	TaskbarColor          string                   `json:"taskbarColor,omitempty"`
 	CustomThemeColor      string                   `json:"customThemeColor,omitempty"`
 	ThemeColors           map[string]themeColorSet `json:"themeColors,omitempty"`
+	CarbonCustomColors    *themeColorSet           `json:"carbonCustomColors,omitempty"`
 	SidebarWidth          float32                  `json:"sidebarWidth,omitempty"`
 	MiniCompact           bool                     `json:"miniCompact,omitempty"`
 	MiniNoCover           bool                     `json:"miniNoCover,omitempty"`
@@ -206,18 +207,18 @@ func loadSettings() settings {
 	if s.LyricsLanguage == "zh" && !s.usesM2M() {
 		s.LyricsLanguage = "ar"
 	}
-	// Keep any Studio Paper palette on disk, but use Standard colors or
+	// Keep retired theme palettes on disk, but use Simple or
 	// Follow app theme for a retired selection.
-	if s.AppTheme == studioPaperTheme {
+	if s.AppTheme == studioPaperTheme || s.AppTheme == dotMatrixTheme {
 		s.AppTheme = ""
 	}
-	if s.MiniTheme == studioPaperTheme {
+	if s.MiniTheme == studioPaperTheme || s.MiniTheme == dotMatrixTheme {
 		s.MiniTheme = ""
 	}
-	if s.CoverStyle == "sleeve" {
+	if s.CoverStyle == "sleeve" || s.CoverStyle == sleeveMode {
 		s.CoverStyle = ""
 	}
-	if s.LyricsVisualizer == "mirror" {
+	if s.LyricsVisualizer == "mirror" || s.LyricsVisualizer == sleeveMode {
 		s.LyricsVisualizer = ""
 	}
 	switch s.CoverStyle {

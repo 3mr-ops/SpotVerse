@@ -119,7 +119,7 @@ func TestPixelAppThemeRealRoutes(t *testing.T) {
 				return el
 			}
 			settle(v)
-			click(t, v, l10n.T("Standard colors"))
+			click(t, v, l10n.T("Simple"))
 			settle(v)
 			click(t, v, l10n.T("Pixel Deck"))
 			settle(v)
@@ -142,7 +142,7 @@ func TestPixelAppThemeRealRoutes(t *testing.T) {
 			}
 			saveTestFrame(t, v, "pixel-app-home-"+lang+".png")
 			pixel := matrixProofImage(v)
-			for _, other := range []string{dotMatrixTheme, carbonThemeID} {
+			for _, other := range []string{"signal", carbonThemeID} {
 				a.settings.AppTheme = other
 				settle(v)
 				gray := matrixProofImage(v)

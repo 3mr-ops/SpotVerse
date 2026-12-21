@@ -137,7 +137,7 @@ func TestOriginalAppThemeBackdropPickerENAR(t *testing.T) {
 					a := newTestApp()
 					a.settings = defaultSettings()
 					a.settings.AppTheme, a.settings.IconPack, a.settings.MiniTheme = carbonThemeID, pinpointIconPack, "midnight"
-					a.settings.LyricsVisualizer = sleeveMode
+					a.settings.LyricsVisualizer = "disc"
 					a.settings.Language = lang
 					a.settings.GlassIntensity = 0
 					a.route = route{page: pageSettings}
@@ -179,7 +179,7 @@ func TestOriginalAppThemeBackdropPickerENAR(t *testing.T) {
 						t.Fatalf("test pixel must be in the actual page bed: pixel=%+v bed=%+v", before, a.pal.bg)
 					}
 					route, history, forward := a.route, slices.Clone(a.history), slices.Clone(a.forward)
-					click(t, v, l10n.T("Carbon"))
+					click(t, v, l10n.T("Nothing"))
 					v.Advance(250 * time.Millisecond)
 					opt, ok := v.AccessByRole(ui.RoleOption, l10n.T("Pixel Deck"))
 					if !ok || opt.Offscreen {
@@ -212,7 +212,7 @@ func TestOriginalAppThemeBackdropPickerENAR(t *testing.T) {
 						middle.Focused != final.Focused || middle.Role != final.Role ||
 						a.route != route || !slices.Equal(a.history, history) || !slices.Equal(a.forward, forward) ||
 						a.settings.IconPack != pinpointIconPack || a.settings.MiniTheme != "midnight" ||
-						a.settings.LyricsVisualizer != sleeveMode || a.pl.Current().ID != "theme-motion-fixture" ||
+						a.settings.LyricsVisualizer != "disc" || a.pl.Current().ID != "theme-motion-fixture" ||
 						a.pl.Position() != 5*time.Second || a.pl.Playing() || out.playCalls != 0 || len(a.art.busy) != 0 {
 						t.Fatalf("background transition changed state: pixel=%+v target=%+v active=%t controls=%+v/%+v/%+v route=%+v history=%+v forward=%+v icon=%q mini=%q visualizer=%q track=%q at=%v playing=%t calls=%d art=%v",
 							at(), a.pal.bg, a.appThemeBackdrop.running(), immediate, middle, final, a.route, a.history, a.forward,

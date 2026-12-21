@@ -742,7 +742,11 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 		return
 	}
 	selected := a.route.page == pagePlaylist && a.route.playlist == pl.ID && !a.nowPlaying
-	b := a.sidebarLibraryItem(c, pl.ID, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
+	key := "saved:" + pl.ID
+	if mine {
+		key = "owned:" + pl.ID
+	}
+	b := a.sidebarLibraryItem(c, key, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
 		a.listArt(c, pl, 200, 6)
 	})
 	switch {

@@ -35,10 +35,11 @@ type folderSetupGroup struct {
 }
 
 type folderSetupDraft struct {
-	account string
-	open    bool
-	focus   bool
-	groups  []folderSetupGroup
+	account   string
+	open      bool
+	focus     bool
+	pinToHome bool
+	groups    []folderSetupGroup
 }
 
 func (group *folderSetupGroup) selected() int {
@@ -77,7 +78,7 @@ func folderSetupName(base string, taken map[string]bool) string {
 // Build once at the user's request. Loaded library provenance is reliable;
 // title/genre guesses, open playlist pages, albums and Liked Songs are not.
 func (a *app) newFolderSetupDraft() folderSetupDraft {
-	d := folderSetupDraft{open: true, focus: true, account: a.folders.account}
+	d := folderSetupDraft{open: true, focus: true, account: a.folders.account, pinToHome: true}
 	taken, seen := folderSetupExisting(&a.folders.store)
 	for _, source := range [...]struct {
 		kind  folderSetupKind
@@ -216,7 +217,8 @@ func (a *app) saveFolderSetup() bool {
 			if err := store.makeFolder(strings.TrimSpace(group.name)); err != nil {
 				return err
 			}
-			store.Folders[len(store.Folders)-1].Playlists = entries
+			folder := &store.Folders[len(store.Folders)-1]
+			folder.Playlists, folder.ShowOnHome = entries, d.pinToHome
 		}
 		return nil
 	})
@@ -266,6 +268,10 @@ func (a *app) playlistFolderSetup(c *ui.Context) {
 				})
 			})
 		})
+		if len(d.groups) > 0 {
+			ui.Checkbox(c.Key("show-new-on-home"), &d.pinToHome, l10n.T("Show new folders on Home")).
+				AlignSelf(ui.Start).MinHeight(34).Padding(3, 5).FocusRing(true)
+		}
 		if len(d.groups) == 0 {
 			ui.Text(c, l10n.T("No unfiled playlists are loaded yet.")).TextColor(p.muted).FontSize(13)
 		}

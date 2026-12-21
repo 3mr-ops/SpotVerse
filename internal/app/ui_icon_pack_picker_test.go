@@ -36,9 +36,9 @@ func TestIconPackPickerKeepsOptionsAndPlainNamesENAR(t *testing.T) {
 			if !names[l10n.T("Mechanical")] || !names[l10n.T("Dotted")] || !names[l10n.T("Photo")] || names[l10n.T("Photo (preview)")] {
 				t.Fatalf("plain labels missing: %v", options)
 			}
-			s.AppTheme = dotMatrixTheme
+			s.AppTheme = carbonThemeID
 			option, selected := iconPackChoices(&s)
-			if option[selected].label != l10n.T("Theme icons") || effectiveIconPack(&s) != dotMatrixTheme {
+			if option[selected].label != l10n.T("Standard icons") || effectiveIconPack(&s) != "" {
 				t.Fatal("theme default is no longer an option")
 			}
 
@@ -60,7 +60,7 @@ func TestIconPackPickerKeepsOptionsAndPlainNamesENAR(t *testing.T) {
 				t.Fatal("complete saved Photo did not use its regular picker option")
 			}
 			for _, fixture := range []struct{ id, label string }{
-				{"instrument", "Mechanical"}, {pinpointIconPack, "Dotted"}, {"", "Theme icons"}, {photographicIconPack, "Photo"},
+				{"instrument", "Mechanical"}, {pinpointIconPack, "Dotted"}, {"", "Standard icons"}, {photographicIconPack, "Photo"},
 			} {
 				menu, ok := v.AccessByRole(ui.RolePopUpButton, l10n.T("Icon pack"))
 				if !ok || menu.Bounds.W < 50 || menu.Bounds.H < 20 {
@@ -70,7 +70,7 @@ func TestIconPackPickerKeepsOptionsAndPlainNamesENAR(t *testing.T) {
 				v.Frame()
 				click(t, v, l10n.T(fixture.label))
 				v.Frame()
-				if a.settings.IconPack != fixture.id || a.settings.AppTheme != dotMatrixTheme || v.HasText(note) {
+				if a.settings.IconPack != fixture.id || a.settings.AppTheme != carbonThemeID || v.HasText(note) {
 					t.Fatalf("wrong selection or stale disclosure: %+v", fixture)
 				}
 			}

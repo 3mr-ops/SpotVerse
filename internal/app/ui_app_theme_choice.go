@@ -73,7 +73,7 @@ func (a *app) savedAppThemeNotice() string {
 
 func (a *app) appThemeSelector(c *ui.Context) {
 	s := &a.settings
-	standard := l10n.T("Standard colors")
+	standard := l10n.T("Simple")
 	chosen := standard
 	if hiddenAppPalette(s.AppTheme) {
 		// A status value only. A retired palette is not a popup option.

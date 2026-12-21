@@ -94,6 +94,9 @@ func readAlbumVisualizers(path string) (map[string]string, error) {
 		if !validVisualizerAlbum(k) || !validStoredVisualizer(mode) {
 			return nil, errAlbumVisualizerInvalid
 		}
+		if mode == sleeveMode {
+			delete(d.Modes, k)
+		}
 	}
 	return d.Modes, nil
 }
@@ -144,6 +147,9 @@ func (a *app) refreshAlbumVisualizer() {
 
 func (a *app) lyricsVisualizerMode() string {
 	global := a.settings.LyricsVisualizer
+	if global == sleeveMode {
+		global = ""
+	}
 	s := &a.albumVisualizer
 	if global != artworkGlowMode && len(s.modes) != 0 && a.pl != nil && a.profile != nil && a.profile.UserID == s.account {
 		if tr := a.pl.Current(); tr != nil && !tr.Episode {
@@ -160,7 +166,7 @@ func (a *app) beginAlbumVisualizerMenu() {
 	s.target, _ = a.currentVisualizerAlbum()
 	// An existing album override makes the next selection local. When there
 	// is no override, only the explicit album action switches scope.
-	s.editing = a.settings.LyricsVisualizer != artworkGlowMode && s.modes[s.target.uri] != ""
+	s.editing = a.settings.LyricsVisualizer != artworkGlowMode && albumVisualizerModeAllowed(s.modes[s.target.uri])
 	s.notice = ""
 }
 

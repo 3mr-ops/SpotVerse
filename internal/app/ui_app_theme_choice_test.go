@@ -54,20 +54,20 @@ func TestAppThemeFamilyRegistryAndSavedCompatibility(t *testing.T) {
 		t.Fatalf("Material chooser count = %d", count)
 	}
 	// The narrower request is only for the general App theme. The old
-	// Mini picker and Album Sleeve visualizer still have all their choices.
+	// Mini picker keeps these unrelated legacy choices.
 	for _, name := range appThemeOmissions {
 		if !slices.ContainsFunc(selectableAppThemes, func(t appColorTheme) bool { return t.name == name }) {
 			t.Fatalf("the independent Mini selection changed: %q", name)
 		}
 	}
-	if !albumVisualizerModeAllowed(sleeveMode) {
-		t.Fatal("the unrelated Album Sleeve visualizer was removed")
+	if !albumVisualizerModeAllowed("disc") {
+		t.Fatal("the CD-DVD visualizer was removed")
 	}
 	for _, legacy := range []string{materialLightAppID, materialDarkAppID, "fern-glass", "record-sleeve", "porcelain-radio"} {
 		t.Run(legacy, func(t *testing.T) {
 			s := defaultSettings()
 			s.AppTheme, s.MiniTheme, s.path = legacy, materialDarkAppID, path
-			s.ThemeColors, s.LyricsVisualizer = maps.Clone(sample), sleeveMode
+			s.ThemeColors, s.LyricsVisualizer = maps.Clone(sample), "disc"
 			s.IconPack = "rounded"
 			if err := s.save(); err != nil {
 				t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAppThemeFamilyRegistryAndSavedCompatibility(t *testing.T) {
 			}
 			got := loadSettings()
 			if got.AppTheme != legacy || got.MaterialVariant != "" || got.MiniTheme != s.MiniTheme ||
-				got.LyricsVisualizer != sleeveMode || got.IconPack != "rounded" || !maps.Equal(got.ThemeColors, sample) {
+				got.LyricsVisualizer != "disc" || got.IconPack != "rounded" || !maps.Equal(got.ThemeColors, sample) {
 				t.Fatalf("load altered previously saved choices: %s %s %+v", got.AppTheme, got.MaterialVariant, got.ThemeColors)
 			}
 			if raw, err := os.ReadFile(path); err != nil || !bytes.Equal(raw, before) {
@@ -98,7 +98,7 @@ func TestAppThemeFamilyRegistryAndSavedCompatibility(t *testing.T) {
 			got = loadSettings()
 			if got.AppTheme != carbonThemeID || got.preferredMaterialVariant() != materialDarkAppID ||
 				!maps.Equal(got.ThemeColors, sample) || got.MiniTheme != s.MiniTheme ||
-				got.LyricsVisualizer != sleeveMode || got.IconPack != "rounded" {
+				got.LyricsVisualizer != "disc" || got.IconPack != "rounded" {
 				t.Fatal("switch-away did not preserve all existing palettes or the chosen tone")
 			}
 		})
@@ -111,7 +111,7 @@ func TestAppThemeMaterialSelectorENAR(t *testing.T) {
 			testLanguage(t, lang)
 			a := newTestApp()
 			a.settings = defaultSettings()
-			a.settings.Language, a.settings.IconPack, a.settings.LyricsVisualizer = lang, "rounded", sleeveMode
+			a.settings.Language, a.settings.IconPack, a.settings.LyricsVisualizer = lang, "rounded", "disc"
 			a.settings.AppTheme, a.settings.MiniTheme = "fern-glass", materialLightAppID
 			a.settings.ThemeColors = map[string]themeColorSet{
 				materialLightAppID: {Primary: "#B0506A", Secondary: "#DCE7DE"},
@@ -197,16 +197,16 @@ func TestAppThemeMaterialSelectorENAR(t *testing.T) {
 			assertMode(materialDarkAppID, "Dark")
 			click(t, v, l10n.T("Material 3"))
 			settle(v)
-			press(ui.RoleOption, l10n.T("Carbon"))
+			press(ui.RoleOption, l10n.T("Nothing"))
 			if _, ok := v.AccessByRole(ui.RoleRadio, l10n.T("Dark")); ok {
 				t.Fatal("leaving Material did not hide its tone choice")
 			}
-			click(t, v, l10n.T("Carbon"))
+			click(t, v, l10n.T("Nothing"))
 			settle(v)
 			press(ui.RoleOption, l10n.T("Material 3"))
 			assertMode(materialDarkAppID, "Dark")
 			if a.settings.ThemeColors["fern-glass"] != legacyMap["fern-glass"] || a.settings.IconPack != "rounded" ||
-				a.settings.LyricsVisualizer != sleeveMode || a.settings.MiniTheme != materialLightAppID {
+				a.settings.LyricsVisualizer != "disc" || a.settings.MiniTheme != materialLightAppID {
 				t.Fatal("App choices modified another mode, renderer, or hidden palette")
 			}
 		})

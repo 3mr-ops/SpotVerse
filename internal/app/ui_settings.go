@@ -69,9 +69,9 @@ func (a *app) settingsPage(c *ui.Context) {
 	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
-	material, matrix, carbon := a.materialTheme() && p.identity != nil, a.matrixActive(), a.carbonActive()
+	material, carbon := a.materialTheme() && p.identity != nil, a.carbonActive()
 	pixel := a.pixelThemeActive()
-	stack := a.materialSettingsStack(c) || a.matrixSettingsStack(c) || a.carbonSettingsStack(c) || a.pixelSettingsStack(c)
+	stack := a.materialSettingsStack(c) || a.carbonSettingsStack(c) || a.pixelSettingsStack(c)
 	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
 	if stack {
 		shell.Column().Gap(10)
@@ -90,8 +90,6 @@ func (a *app) settingsPage(c *ui.Context) {
 			chromeTrim(navigation, 13, c.Preferences().HighContrast)
 		} else if material {
 			a.materialSettingsNav(c, navigation)
-		} else if matrix {
-			a.matrixSettingsIndex(c, navigation)
 		} else if carbon {
 			a.carbonSheet(c, navigation, p.sidebar, 18).AlignSelf(ui.Start).Padding(8)
 		} else if pixel {
@@ -117,9 +115,6 @@ func (a *app) settingsPage(c *ui.Context) {
 					if material || carbon || pixel {
 						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
 							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
-					} else if matrix {
-						b.Radius(0).MinHeight(35).FocusRing(true).BorderWidth(0, 0, 1, 0).BorderColor(a.matrixRule(c)).
-							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
 					} else if p.liquidGlassSelected() {
 						b.Role(ui.RoleTab).AccessSelected(a.settingsSection == section).FocusRing(true)
 					}
@@ -138,11 +133,6 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 					if material {
 						a.materialSettingsTab(c, b, a.settingsSection == section, bg)
-					} else if matrix {
-						b.Radius(0).Background(bg)
-						if a.settingsSection == section {
-							mark = ink
-						}
 					} else if carbon {
 						b.Background(bg)
 						if a.settingsSection == section && c.Preferences().HighContrast {
@@ -186,7 +176,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			if stack {
 				ui.Row(c.Key("material-settings-tabs")).FillWidth().Wrap().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Horizontal | ui.Vertical).Children(sectionButtons)
-			} else if material || matrix || carbon || pixel {
+			} else if material || carbon || pixel {
 				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Vertical).Children(sectionButtons)
 			} else {
@@ -286,15 +276,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					if material || pixel {
 						heading.FontSize(17).Role(ui.RoleHeading).Level(2)
 					}
-					if matrix {
-						p.identityHeading(c, heading, 15, 700)
-						heading.Grow(1).MinWidth(0).MaxLines(2)
-					}
 				})
 				sheet := ui.Column(c.Key("settings-rows-"+title)).Dividers(1, p.hairline)
-				if matrix {
-					a.matrixSettingsGroup(c, sheet)
-				} else if p.liquidGlassSelected() {
+				if p.liquidGlassSelected() {
 					a.frostedAppPane(sheet, groupBg, groupRadius, frostedAppPanel)
 				} else if a.chromeActive() {
 					sheet.Radius(groupRadius).Background(groupBg)
@@ -566,7 +550,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
 				selectOption("lyrics-style", l10n.T("Lyrics style"), l10n.T("Classic uses a standard scrolling list. Focused enlarges the lyrics and draws attention to the current line."), &s.LyricsStyle,
 					[]string{"", "focused"}, []string{l10n.T("Classic lyrics"), l10n.T("Focused lyrics")})
-				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Standard colors. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
+				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Simple. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
 					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
 				if s.usesM2M() {

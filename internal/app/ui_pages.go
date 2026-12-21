@@ -327,13 +327,11 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		}
 		ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
 		text := ui.Text
-		if kind == l10n.T("Album") || a.matrixActive() || a.carbonActive() || a.pixelThemeActive() {
+		if kind == l10n.T("Album") || a.carbonActive() || a.pixelThemeActive() {
 			text = metadataText
 		}
 		title := text(c, pl.DisplayName()).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
-		if a.matrixActive() {
-			title.FontSize(29).FontWeight(760)
-		} else if a.carbonActive() {
+		if a.carbonActive() {
 			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
 			carbonDisplay(c, title, pl.DisplayName(), 34)
 		} else if a.pixelThemeActive() {
@@ -382,10 +380,6 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		if d := strings.TrimSpace(pl.Description); d != "" {
 			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 		}
-	}
-	if a.matrixActive() {
-		a.matrixPlaylistHeader(c, pl, orig, details)
-		return
 	}
 	if a.carbonActive() {
 		a.carbonCollectionHeader(c, pl, orig, details)
