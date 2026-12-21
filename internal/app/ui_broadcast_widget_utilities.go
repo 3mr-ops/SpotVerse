@@ -38,6 +38,7 @@ type broadcastWeatherState struct {
 	choices                        []broadcastWeatherCity
 	stamp                          time.Time
 	temp                           float64
+	condition                      int
 	hasTemp, searching, refreshing bool
 	generation                     uint64
 }
@@ -81,23 +82,28 @@ func broadcastFindWeatherCities(ctx context.Context, name, lang string) ([]broad
 	return hits, nil
 }
 
-func broadcastReadTemperature(ctx context.Context, city broadcastWeatherCity) (float64, error) {
+func broadcastReadConditions(ctx context.Context, city broadcastWeatherCity) (float64, int, error) {
 	var data struct {
 		Current struct {
 			Temp *float64 `json:"temperature_2m"`
+			Code *int     `json:"weather_code"`
 		} `json:"current"`
 	}
 	q := url.Values{
 		"latitude": {strconv.FormatFloat(city.Lat, 'f', 4, 64)}, "longitude": {strconv.FormatFloat(city.Lon, 'f', 4, 64)},
-		"current": {"temperature_2m"}, "temperature_unit": {"celsius"}, "timezone": {"UTC"},
+		"current": {"temperature_2m,weather_code"}, "temperature_unit": {"celsius"}, "timezone": {"UTC"},
 	}
 	if err := broadcastWeatherJSON(ctx, "https://api.open-meteo.com/v1/forecast", q, &data); err != nil {
-		return 0, err
+		return 0, -1, err
 	}
 	if data.Current.Temp == nil || *data.Current.Temp < -100 || *data.Current.Temp > 75 {
-		return 0, fmt.Errorf("temperature missing")
+		return 0, -1, fmt.Errorf("temperature missing")
 	}
-	return *data.Current.Temp, nil
+	code := -1
+	if data.Current.Code != nil {
+		code = *data.Current.Code
+	}
+	return *data.Current.Temp, code, nil
 }
 
 func (a *app) broadcastWeatherSearch(v *homeLayoutPanel) {
@@ -138,7 +144,7 @@ func (a *app) broadcastWeatherRefresh(v *homeLayoutPanel, city broadcastWeatherC
 	s.generation++
 	account, gen := v.account, s.generation
 	go func() {
-		temp, err := broadcastReadTemperature(context.Background(), city)
+		temp, condition, err := broadcastReadConditions(context.Background(), city)
 		a.post(func() {
 			v := a.homeLayoutState()
 			s := &v.weather
@@ -150,7 +156,7 @@ func (a *app) broadcastWeatherRefresh(v *homeLayoutPanel, city broadcastWeatherC
 				s.notice = "Weather is unavailable"
 				return
 			}
-			s.temp, s.stamp, s.hasTemp = temp, time.Now(), true
+			s.temp, s.condition, s.stamp, s.hasTemp = temp, condition, time.Now(), true
 		})
 	}()
 }
@@ -164,6 +170,10 @@ func (a *app) broadcastUtilityWidget(c *ui.Context, w broadcastWidget, layout br
 			identityIconAt(c.Key("mark"), spec.icon, 17).TextColor(p.accent).Shrink(0).AccessHidden(true)
 			metadataText(c.Key("title"), l10n.T(spec.title)).Role(ui.RoleHeading).Level(3).TextColor(p.text).FontSize(14).FontWeight(700)
 		})
+		if w == broadcastWidgetQuickLook {
+			a.broadcastQuickLook(c.Key("quick-look"), layout.City, width)
+			return
+		}
 		if w == broadcastWidgetClock {
 			now := c.Now().Local()
 			if !a.homeLayout.preview {
@@ -177,20 +187,35 @@ func (a *app) broadcastUtilityWidget(c *ui.Context, w broadcastWidget, layout br
 			})
 			return
 		}
-		a.broadcastWeatherBody(c.Key("weather"), layout.City)
+		a.broadcastWeatherBody(c.Key("weather"), layout.City, false)
 	})
 }
 
-func (a *app) broadcastWeatherBody(c *ui.Context, city broadcastWeatherCity) {
+func (a *app) broadcastWeatherBody(c *ui.Context, city broadcastWeatherCity, compact bool) {
 	p, v := a.pal, &a.homeLayout
 	s := &v.weather
-	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Gap(5).Children(func() {
+	body := ui.Column(c).FillWidth().Grow(1).MinHeight(0).Gap(5)
+	if compact && city.valid() && s.hasTemp && s.query == "" && s.notice == "" {
+		body.Justify(ui.Center)
+	}
+	body.Children(func() {
 		if city.valid() {
 			metadataText(c.Key("city"), city.Name).FontWeight(700).SingleLine().MinWidth(0).TextColor(p.text)
 			if s.hasTemp {
 				value := fmt.Sprintf("%.0f°C", s.temp)
-				ui.Text(c.Key("temp"), value).Direction(ui.LeftToRight).FontSize(32).SingleLine().TextColor(p.text)
-				ui.Text(c.Key("update-time"), s.stamp.Local().Format("15:04")).Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted)
+				if compact {
+					condition, icon := broadcastWeatherLook(s.condition)
+					ui.Row(c.Key("conditions")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						identityIconAt(c.Key("glyph"), icon, 40).TextColor(p.text).Shrink(0).AccessHidden(true)
+						ui.Text(c.Key("temp"), value).Direction(ui.LeftToRight).FontSize(31).SingleLine().TextColor(p.text)
+					})
+					metadataText(c.Key("condition"), l10n.T(condition)).MinWidth(0).MaxLines(1).FontSize(13).TextColor(p.muted)
+				} else {
+					ui.Text(c.Key("temp"), value).Direction(ui.LeftToRight).FontSize(32).SingleLine().TextColor(p.text)
+				}
+				if !compact {
+					ui.Text(c.Key("update-time"), s.stamp.Local().Format("15:04")).Direction(ui.LeftToRight).FontSize(12).TextColor(p.muted)
+				}
 			}
 		}
 		if a.homeLayout.preview {

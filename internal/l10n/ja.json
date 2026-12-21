@@ -1125,5 +1125,13 @@
   "City": "都市",
   "Refresh": "更新",
   "View profile": "プロフィールを表示",
-  "Save to Library": "ライブラリに保存"
+  "Save to Library": "ライブラリに保存",
+  "Quick Look": "クイックルック",
+  "Clear sky": "快晴",
+  "Partly cloudy": "晴れ時々曇り",
+  "Cloudy": "曇り",
+  "Fog": "霧",
+  "Rain": "雨",
+  "Snow": "雪",
+  "Thunderstorm": "雷雨"
 }

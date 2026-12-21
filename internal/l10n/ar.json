@@ -994,5 +994,13 @@
   "Refresh": "تحديث",
   "Loading…": "جارٍ التحميل…",
   "View profile": "عرض الملف الشخصي",
-  "Save to Library": "حفظ في المكتبة"
+  "Save to Library": "حفظ في المكتبة",
+  "Quick Look": "نظرة سريعة",
+  "Clear sky": "سماء صافية",
+  "Partly cloudy": "غائم جزئيًا",
+  "Cloudy": "غائم",
+  "Fog": "ضباب",
+  "Rain": "مطر",
+  "Snow": "ثلج",
+  "Thunderstorm": "عاصفة رعدية"
 }

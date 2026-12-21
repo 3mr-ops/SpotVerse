@@ -44,7 +44,7 @@ func (p broadcastHomePrefs) valid() bool {
 		seen[m] = true
 		total += n
 	}
-	return total == 100 && p.Widget <= broadcastWidgetWeather && (p.City == (broadcastWeatherCity{}) || p.City.valid())
+	return total == 100 && p.Widget <= broadcastWidgetQuickLook && (p.City == (broadcastWeatherCity{}) || p.City.valid())
 }
 
 func (p broadcastHomePrefs) move(id, target broadcastModule) (broadcastHomePrefs, bool) {

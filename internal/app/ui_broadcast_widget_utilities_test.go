@@ -31,11 +31,11 @@ func TestBroadcastWeatherContract(t *testing.T) {
 			}
 			body = `{"results":[{"name":"Test City","country":"Test Country","latitude":50,"longitude":10}]}`
 		case "api.open-meteo.com":
-			if r.URL.Scheme != "https" || q.Get("latitude") != "50.0000" || q.Get("current") != "temperature_2m" {
+			if r.URL.Scheme != "https" || q.Get("latitude") != "50.0000" || q.Get("current") != "temperature_2m,weather_code" {
 				t.Fatal(r.URL)
 			}
 			if calls == 2 {
-				body = `{"current":{"temperature_2m":8.4}}`
+				body = `{"current":{"temperature_2m":8.4,"weather_code":61}}`
 			} else {
 				body = `{"current":{}}`
 			}
@@ -51,11 +51,11 @@ func TestBroadcastWeatherContract(t *testing.T) {
 	if err != nil || len(cities) != 1 || !cities[0].valid() {
 		t.Fatalf("cities %+v %v", cities, err)
 	}
-	temp, err := broadcastReadTemperature(context.Background(), cities[0])
-	if temp != 8.4 || err != nil {
+	temp, condition, err := broadcastReadConditions(context.Background(), cities[0])
+	if temp != 8.4 || condition != 61 || err != nil {
 		t.Fatalf("temperature %g %v", temp, err)
 	}
-	if _, err := broadcastReadTemperature(context.Background(), cities[0]); err == nil {
+	if _, _, err := broadcastReadConditions(context.Background(), cities[0]); err == nil {
 		t.Fatal("missing temperature accepted")
 	}
 	p := defaultHomeLayout().broadcast()

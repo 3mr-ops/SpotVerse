@@ -67,7 +67,7 @@ func TestBroadcastWidgetPickerInHome(t *testing.T) {
 					t.Fatal("draft can execute widget actions")
 				}
 			}
-			for _, w := range []broadcastWidget{broadcastWidgetRecent, broadcastWidgetLiked, broadcastWidgetClock, broadcastWidgetWeather, broadcastWidgetQueue} {
+			for _, w := range []broadcastWidget{broadcastWidgetRecent, broadcastWidgetLiked, broadcastWidgetClock, broadcastWidgetWeather, broadcastWidgetQuickLook, broadcastWidgetQueue} {
 				choose(w)
 			}
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

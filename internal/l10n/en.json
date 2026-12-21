@@ -1133,5 +1133,13 @@
   "City": "City",
   "Refresh": "Refresh",
   "View profile": "View profile",
-  "Save to Library": "Save to Library"
+  "Save to Library": "Save to Library",
+  "Quick Look": "Quick Look",
+  "Clear sky": "Clear sky",
+  "Partly cloudy": "Partly cloudy",
+  "Cloudy": "Cloudy",
+  "Fog": "Fog",
+  "Rain": "Rain",
+  "Snow": "Snow",
+  "Thunderstorm": "Thunderstorm"
 }
