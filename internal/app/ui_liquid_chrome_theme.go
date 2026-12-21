@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"time"
 	"vinyl/internal/l10n"
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -27,12 +28,20 @@ func (a *app) chromeActive() bool {
 func (a *app) chromeDock(c *ui.Context, e ui.Element) {
 	p := a.pal
 	e.Background(p.bg).Children(func() {
-		plate := ui.Box(c.Key("chrome-dock-rim")).Absolute().Start(4).End(4).Top(3).Bottom(3).Radius(25).Background(p.sidebar).PassThrough()
+		plate := ui.Box(c.Key("chrome-dock-rim")).Absolute().Start(5).End(5).Top(4).Bottom(4).Radius(22).Background(p.sidebar).PassThrough()
 		if c.Preferences().HighContrast {
 			plate.Border(1, p.text)
 			return
 		}
-		plate.Children(func() { chromeDecoration(c.Key("rim"), chromeBannerImage(), ui.FillBox) })
+		plate.LinearGradient(ui.LinearGradient{Angle: 84, Stops: []ui.GradientStop{
+			{Color: ui.Hex("#0A0C12"), At: 0}, {Color: ui.Hex("#758394"), At: .12},
+			{Color: ui.Hex("#D5DFEC"), At: .20}, {Color: ui.Hex("#353E4D"), At: .28},
+			{Color: ui.Hex("#12151B"), At: .58}, {Color: ui.Hex("#8494B1"), At: .83},
+			{Color: ui.Hex("#D3E5FD"), At: .91}, {Color: ui.Hex("#0A0C12"), At: 1},
+		}}).Children(func() {
+			ui.Box(c.Key("matte-bed")).Absolute().Start(2).End(2).Top(2).Bottom(2).
+				Radius(20).Background(p.sidebar).PassThrough()
+		})
 	})
 }
 
@@ -58,7 +67,7 @@ func (a *app) chromeHome(c *ui.Context) {
 }
 func (a *app) chromePlayerActive(w, h float32) bool {
 	mode := a.lyricsVisualizerMode()
-	return a.chromeActive() && w >= 805 && h >= 580 && a.npPane != paneStage &&
+	return a.chromeActive() && !a.lyricsFull && w >= 805 && h >= 580 && a.npPane != paneStage &&
 		(mode == "" || mode == "album") && !(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 
@@ -110,8 +119,36 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	})
 	ui.Row(c.Key("chrome-timeline")).Height(40).Margin(0, inset, 7, inset).PaddingX(9).
 		Gap(7).Direction(ui.LeftToRight).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, clock(a.pl.Position())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(45)
+		pl := a.pl
+		if tr.Episode && !a.isRemote() {
+			a.rateButton(c.Key("chrome-rate"), p.muted, p.accent, 17)
+		} else {
+			shuffleIcon, shuffleLabel := iconShuffle, l10n.T("Shuffle")
+			active := pl.Shuffle()
+			if pl.SmartShuffleActive() || a.smartShuffling {
+				shuffleIcon, shuffleLabel = iconSmartShuffle, l10n.T("Smart Shuffle")
+			}
+			ink := p.muted
+			if active {
+				ink = p.accent
+			}
+			if toggleIconButton(c.Key("chrome-shuffle"), shuffleIcon, 16, ink, shuffleLabel, active).
+				PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
+				pl.ToggleShuffle()
+			}
+		}
+		ui.Text(c, clock(pl.Position())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(45)
 		a.scrubber(c.Key("sleeve-seek"), &a.npScrub, p.hairline, p.accent, 16, p.accent).Grow(1).FocusRing(true)
-		ui.Text(c, clock(a.pl.Duration())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(45)
+		ui.Text(c, clock(pl.Duration())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(45)
+		repeatIcon, repeatInk := iconRepeat, p.muted
+		if pl.Repeat() != 0 {
+			repeatInk = p.accent
+		}
+		if pl.Repeat() == player.RepeatOne {
+			repeatIcon = iconRepeat1
+		}
+		if toggleIconButton(c.Key("chrome-repeat"), repeatIcon, 16, repeatInk, l10n.T("Repeat"), pl.Repeat() != 0).Clicked() {
+			pl.CycleRepeat()
+		}
 	})
 }

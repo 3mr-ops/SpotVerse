@@ -697,14 +697,14 @@ func (a *app) playerBar(c *ui.Context) {
 		const seekOverlap = 4
 		seekTop := float32(-seekOverlap)
 		transport := ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch)
-		if blackoutDock {
+		if blackoutDock || a.chromeActive() {
 			seekTop = 7
 		} else if materialDock {
 			seekTop = 2
 		} else if pixelDock && compact {
 			seekTop = 0
 		}
-		if seekTop >= 0 && !blackoutDock {
+		if seekTop >= 0 && !blackoutDock && !a.chromeActive() {
 			// Framed keys need separation from their rail. Offset the added
 			// height so the real transport targets stay centered in place.
 			transport.MarginTop(seekOverlap + seekTop)

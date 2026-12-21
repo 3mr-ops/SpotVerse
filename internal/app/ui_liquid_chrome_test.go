@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
+	"vinyl/internal/lyrics"
 )
 
 func TestLiquidChromeAccessibilityAndGeometry(t *testing.T) {
@@ -17,6 +18,9 @@ func TestLiquidChromeAccessibilityAndGeometry(t *testing.T) {
 			a.settings.Language = lang
 			a.settings.AppTheme = chromeThemeID
 			a.homeSections = matrixProofShelves(a, rtl)
+			if lang == "ja" {
+				a.pl.SetLyrics(lyrics.Build("[00:00.00]夜が静かにほどける\n[00:04.00]青い光に包まれて\n[00:08.00]音の行方を追いかける", "", ""))
+			}
 			a.route = route{page: pageHome}
 			a.nowPlaying = false
 			r := ui.NewTester(a.view, 1440, 880)
@@ -48,6 +52,8 @@ func TestLiquidChromeAccessibilityAndGeometry(t *testing.T) {
 			must(ui.RoleSlider, "Playback position")
 			must(ui.RoleSlider, "Volume")
 			must(ui.RoleButton, "Play/Pause")
+			must(ui.RoleButton, "Shuffle")
+			must(ui.RoleButton, "Repeat")
 			saveTestFrame(t, r, "liquid-chrome-reader-"+lang+".png")
 			r.SetSize(730, 790)
 			r.SetPreferences(ui.Preferences{HighContrast: true, ReduceMotion: true})
@@ -55,5 +61,70 @@ func TestLiquidChromeAccessibilityAndGeometry(t *testing.T) {
 			must(ui.RoleButton, "Play/Pause")
 			must(ui.RoleSlider, "Playback position")
 		})
+	}
+}
+
+// The sculpted sleeve is decorative: its real central controls stay clickable
+// and its static reflections do not drive frames while playback is paused.
+func TestLiquidChromeSleeveTransportAndPausedIdle(t *testing.T) {
+	testLanguage(t, "en")
+	a := portraitTestApp(false)
+	a.settings.AppTheme = chromeThemeID
+	a.nowPlaying = true
+	a.npPane = paneLyrics
+	out := &findTestOutput{position: 5 * time.Second}
+	a.pl.AttachFixtureOutput(out)
+	if a.pl.Playing() {
+		a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch())
+	}
+	builds := 0
+	r := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1440, 880)
+	r.SetPreferences(ui.Preferences{ReduceMotion: true})
+	r.Frame()
+	r.Advance(3 * time.Second)
+	previous := builds
+	r.Advance(time.Second)
+	if builds != previous || r.FramePending() {
+		t.Fatalf("paused Chrome scheduled new frames: builds %d→%d", previous, builds)
+	}
+	if err := r.Click(l10n.T("Play/Pause")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Click(l10n.T("Shuffle")); err != nil || !a.pl.Shuffle() {
+		t.Fatal("chrome shuffle did not change playback state")
+	}
+	if err := r.Click(l10n.T("Repeat")); err != nil || a.pl.Repeat() == 0 {
+		t.Fatal("chrome repeat did not change playback state")
+	}
+	if !a.pl.Playing() || out.playCalls == 0 {
+		t.Fatal("the metal art blocked the real play button")
+	}
+	if !a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch()) {
+		t.Fatal("could not pause synthetic playback")
+	}
+	r.Frame()
+	seek, ok := r.AccessByRole(ui.RoleSlider, l10n.T("Playback position"))
+	if !ok {
+		t.Fatal("missing seek slider")
+	}
+	p := seek.Bounds
+	r.Press(p.X+p.W*.37, p.Y+p.H*.5)
+	r.Move(p.X+p.W*.60, p.Y+p.H*.5)
+	r.Release(p.X+p.W*.60, p.Y+p.H*.5)
+	r.Frame()
+	if out.position < 100*time.Second || out.position > 116*time.Second {
+		t.Fatalf("sleeve's timeline did not seek through the player: %v", out.position)
+	}
+	first := chromeSleeveImage()
+	if first == nil {
+		t.Fatal("sleeve did not decode")
+	}
+	a.settings.AppTheme = carbonThemeID
+	r.Frame()
+	a.settings.AppTheme = chromeThemeID
+	r.SetSize(1160, 750)
+	r.Frame()
+	if chromeSleeveImage() != first {
+		t.Fatal("switching theme or size decoded another sleeve")
 	}
 }

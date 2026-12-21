@@ -71,13 +71,13 @@ func (a *app) chromeLiquidButton(c *ui.Context, label string, icon *ui.SVG, size
 		ui.Box(c.Key("face-glyph")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 			Center().ZIndex(2).PassThrough().AccessHidden(true).Children(func() {
 			if playing == nil {
-				ui.Icon(c.Key("glyph"), icon).Size(size*.42, size*.42).TextColor(ink).PassThrough()
+				identityIconAt(c.Key("glyph"), icon, size*.42).TextColor(ink).PassThrough()
 			} else {
 				mark := iconPlay
 				if *playing {
 					mark = iconPause
 				}
-				ui.Icon(c.Key("glyph"), mark).Size(size*.48, size*.48).TextColor(ink).PassThrough()
+				identityIconAt(c.Key("glyph"), mark, size*.48).TextColor(ink).PassThrough()
 			}
 		})
 	})
@@ -134,8 +134,9 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 		hero.Border(1, p.text)
 	}
 	hero.Children(func() {
-		ui.Box(c.Key("cover-window")).Absolute().Start(w * .44).End(7).Top(15).Bottom(15).
-			Radius(24).Clip().PassThrough().Children(func() { a.itemArt(c.Key("cover"), item, 480, 22) })
+		artSize := min(h*.59, w*.36)
+		ui.Box(c.Key("cover-window")).Absolute().End(w*.115).Top((h-artSize)/2-h*.037).Size(artSize, artSize).
+			Radius(14).Border(1, p.hairline).Clip().PassThrough().Children(func() { a.itemArt(c.Key("cover"), item, 480, 14) })
 		if !c.Preferences().HighContrast {
 			chromeDecoration(c.Key("mercury-rim"), chromeBannerImage(), ui.FillBox)
 		}
@@ -151,7 +152,7 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 				a.openItem(item)
 			}
 		})
-		ui.Row(c.Key("hero-actions")).Absolute().End(max(15, w*.065)).Bottom(max(14, h*.115)).Children(func() {
+		ui.Row(c.Key("hero-actions")).Absolute().End(max(19, w*.072)).Bottom(max(19, h*.148)).Children(func() {
 			if a.chromeLiquidButton(c.Key("play-feature"), l10n.T("Play"), iconPlay, min(69, max(44, w*.084)), nil).Clicked() {
 				a.playItem(item)
 			}
