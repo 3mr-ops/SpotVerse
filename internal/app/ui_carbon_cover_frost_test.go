@@ -78,15 +78,21 @@ func TestCarbonSelectedFullscreenLayoutsRetainPlayback(t *testing.T) {
 	v := ui.NewTester(a.view, 1440, 880)
 	v.SetPreferences(ui.Preferences{ReduceMotion: true})
 	v.Frame()
-	for _, opt := range carbonScreenLayouts[1:] {
+	for _, opt := range carbonScreenLayouts {
 		click(t, v, opt.name)
 		v.Frame()
-		if a.settings.CarbonFullscreen != opt.id || a.carbonScreenArtwork.bitmap == nil {
+		if a.settings.CarbonFullscreen != opt.id || opt.id != "" && a.carbonScreenArtwork.bitmap == nil {
 			t.Fatalf("layout not selected or drawn: %s", opt.name)
 		}
 		_, hasVolume := v.AccessByRole(ui.RoleSlider, l10n.T("Volume"))
-		if hasVolume != (opt.id == carbonBlackoutGrille || opt.id == carbonWidgetDeck) {
-			t.Fatalf("unexpected volume slider for %s", opt.name)
+		if !hasVolume {
+			t.Fatalf("missing volume slider for %s", opt.name)
+		}
+		play, havePlay := v.AccessByRole(ui.RoleButton, l10n.T("Play/Pause"))
+		seek, haveSeek := v.AccessByRole(ui.RoleSlider, l10n.T("Playback position"))
+		delta := play.Bounds.X + play.Bounds.W/2 - seek.Bounds.X - seek.Bounds.W/2
+		if !havePlay || !haveSeek || delta < -3 || delta > 3 {
+			t.Fatalf("play button does not center on the seek track in %s: %v / %v", opt.name, play.Bounds, seek.Bounds)
 		}
 		if opt.id == carbonBlackoutGrille {
 			_, generic := v.AccessByRole(ui.RoleHeading, "Blackout")

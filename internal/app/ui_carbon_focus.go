@@ -198,15 +198,20 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 				reader(c.Key("reader"), readW)
 			})
 		}
-		withVolume := mode == carbonWidgetDeck || mode == carbonBlackoutGrille
-		wideVolume := withVolume && w-2*padding >= 840
+
+		wideVolume := w-2*padding >= 840
 		ui.Column(c.Key("focus-controls")).ZIndex(2).AlignSelf(ui.Center).Width(min(460, max(190, w-2*padding))).Gap(4).Children(func() {
 			ui.Row(c.Key("focus-time-rail")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				a.carbonClock(c.Key("elapsed"), clock(pl.Position()), ui.Start)
+				ui.Box(c.Key("elapsed-cell")).Width(50).Shrink(0).Children(func() {
+					a.carbonClock(c.Key("elapsed"), clock(pl.Position()), ui.Start)
+				})
 				a.scrubber(c.Key("focus-seek"), &a.npScrub, p.hairline, p.accent, 15, p.accent).Grow(1).MinWidth(0).FocusRing(true)
+				ui.Box(c.Key("duration-cell")).Width(50).Shrink(0).Children(func() {
+					a.carbonClock(c.Key("duration"), clock(pl.Duration()), ui.End)
+				})
 			})
 			ui.Row(c.Key("focus-transport")).FillWidth().Center().Children(func() { a.transport(c, p.text, p.muted, p.accent, 22) })
-			if withVolume && !wideVolume {
+			if !wideVolume {
 				ui.Row(c.Key("focus-volume-row")).FillWidth().MinHeight(26).Center().Children(func() {
 					a.volumeSlider(c.Key("focus-volume"), p.text, p.hairline, 105)
 				})

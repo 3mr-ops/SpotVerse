@@ -76,6 +76,9 @@ func carbonTitle(c *ui.Context, label string, size float32, color ui.Color) ui.E
 
 func (a *app) carbonHome(c *ui.Context) {
 	items := a.gridItems()
+	if a.settings.CarbonHome != carbonGridHome {
+		items = blackoutCollections(items)
+	}
 	if len(items) == 0 {
 		return
 	}
@@ -181,11 +184,7 @@ func (a *app) carbonHome(c *ui.Context) {
 			}
 			if !grid && width >= 600 {
 				ui.Text(c.Key("tonight"), l10n.T("More for you")).FontSize(12).TextColor(p.muted)
-				ui.Grid(c.Key("blackout-cards")).FillWidth().Columns(cols).Gap(10).Children(func() {
-					for _, i := range rest {
-						a.blackoutCard(c.Key(items[i].ID()), &items[i])
-					}
-				})
+				a.blackoutCards(c.Key("blackout-cards"), items, rest, cols)
 				return
 			}
 			shelf := ui.Column(c.Key("shelf")).FillWidth().Gap(8).Padding(10)

@@ -61,6 +61,7 @@ type settings struct {
 	// Appearance is light, dark, or system to follow the system.
 	Appearance            string                   `json:"appearance"`
 	CarbonFullscreen      string                   `json:"carbonFullscreen,omitempty"`
+	BlackoutArtwork       int                      `json:"blackoutArtwork,omitempty"`
 	CarbonHome            string                   `json:"carbonHome,omitempty"`
 	AppTheme              string                   `json:"appTheme,omitempty"`
 	MaterialVariant       string                   `json:"materialVariant,omitempty"` // last explicit Light/Dark renderer when another app theme is active

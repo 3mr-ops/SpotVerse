@@ -305,6 +305,7 @@ type app struct {
 	miniLyricsAt         int
 	lyricsFull           bool
 	carbonScreenArtwork  carbonScreenArt
+	blackoutArtwork      blackoutArtwork
 	carbonLyricMotion    carbonLineMotion
 	npArt                *artwork   // the cover whose colors Now Playing shows
 	npCoverState         coverState // the cover of Now Playing, as it is tilted and flicked
