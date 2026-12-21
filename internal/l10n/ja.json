@@ -1107,5 +1107,12 @@
   "Drag section": "セクションをドラッグ",
   "Section options": "セクションのオプション",
   "Hide section": "セクションを非表示",
-  "No Home sections to show yet.": "ホームに表示できるセクションはまだありません。"
+  "No Home sections to show yet.": "ホームに表示できるセクションはまだありません。",
+  "Choose a widget": "ウィジェットを選ぶ",
+  "Nothing queued yet": "キューに曲がありません",
+  "Open queue": "キューを開く",
+  "No recent tracks yet": "最近の再生曲はありません",
+  "Open listening history": "再生履歴を開く",
+  "Open Liked Songs": "お気に入りの曲を開く",
+  "Open Liked Songs to see your saved tracks": "お気に入りの曲を開いて保存した曲を表示"
 }

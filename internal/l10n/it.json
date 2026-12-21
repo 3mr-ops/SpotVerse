@@ -1108,5 +1108,12 @@
   "Drag section": "Trascina sezione",
   "Section options": "Opzioni sezione",
   "Hide section": "Nascondi sezione",
-  "No Home sections to show yet.": "Non ci sono ancora sezioni da mostrare nella Home."
+  "No Home sections to show yet.": "Non ci sono ancora sezioni da mostrare nella Home.",
+  "Choose a widget": "Scegli un widget",
+  "Nothing queued yet": "Nessun brano in coda",
+  "Open queue": "Apri la coda",
+  "No recent tracks yet": "Nessun brano recente",
+  "Open listening history": "Apri la cronologia di ascolto",
+  "Open Liked Songs": "Apri Brani che ti piacciono",
+  "Open Liked Songs to see your saved tracks": "Apri Brani che ti piacciono per vedere i brani salvati"
 }

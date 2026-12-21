@@ -975,5 +975,12 @@
   "Drag section": "اسحب القسم",
   "Section options": "خيارات القسم",
   "Hide section": "إخفاء القسم",
-  "No Home sections to show yet.": "لا توجد أقسام لعرضها في الصفحة الرئيسية بعد."
+  "No Home sections to show yet.": "لا توجد أقسام لعرضها في الصفحة الرئيسية بعد.",
+  "Choose a widget": "اختر أداة",
+  "Nothing queued yet": "قائمة الانتظار فارغة",
+  "Open queue": "افتح قائمة الانتظار",
+  "No recent tracks yet": "لا توجد مقاطع حديثة",
+  "Open listening history": "افتح سجل الاستماع",
+  "Open Liked Songs": "افتح الأغاني المفضلة",
+  "Open Liked Songs to see your saved tracks": "افتح الأغاني المفضلة لعرض المقاطع المحفوظة"
 }

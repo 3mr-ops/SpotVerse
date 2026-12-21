@@ -23,14 +23,14 @@ type broadcastHomeEdit struct {
 
 var iconBroadcastResize = strokeIcon("<path d='M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4'/>")
 
-func broadcastModuleLabel(id broadcastModule) string {
+func (e broadcastHomeEdit) moduleLabel(id broadcastModule) string {
 	switch id {
 	case broadcastFeatured:
 		return l10n.T("Featured collection")
 	case broadcastPicks:
 		return l10n.T("Quick picks")
 	default:
-		return l10n.T("Playlist folders")
+		return l10n.T(e.prefs.Widget.spec().title)
 	}
 }
 
@@ -86,7 +86,7 @@ func (e broadcastHomeEdit) canResize(id, neighbor broadcastModule, amount int) b
 }
 
 func (e broadcastHomeEdit) moduleControls(c *ui.Context, slot broadcastSlot, row broadcastRow, i int) {
-	p, title := e.a.pal, broadcastModuleLabel(slot.id)
+	p, title := e.a.pal, e.moduleLabel(slot.id)
 	order := e.board.visibleOrder()
 	index := slices.Index(order, slot.id)
 	var neighbor broadcastModule

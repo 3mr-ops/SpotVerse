@@ -106,6 +106,7 @@ func (a *app) inlineHomeToolbar(c *ui.Context, v *homeLayoutPanel, blocks []home
 				closeHomeLayout(v)
 			}
 		})
+		a.broadcastWidgetOptions(c.Key("broadcast-widget-options"), v)
 		if v.notice != "" {
 			ui.Text(c.Key("edit-home-notice"), l10n.T(v.notice)).FontSize(13).TextColor(p.text).MaxLines(3)
 		}

@@ -36,7 +36,11 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 				case broadcastPicks:
 					height = 48 + float32(picks)*48
 				case broadcastFolders:
-					height = 112 + float32(min(2, len(pinned)))*38
+					if layout.Widget == broadcastWidgetFolders {
+						height = 112 + float32(min(2, len(pinned)))*38
+					} else {
+						height = 232
+					}
 				}
 			}
 			ui.Row(c.Key("broadcast-row").Key(y)).FillWidth().MinWidth(0).AlignItems(ui.Stretch).
@@ -50,7 +54,11 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 						case broadcastPicks:
 							a.broadcastPicks(key.Key("quick-picks"), items, rest[:picks], slot.width, height)
 						case broadcastFolders:
-							a.broadcastPinned(key.Key("pins"), pinned, slot.width, height)
+							if layout.Widget == broadcastWidgetFolders {
+								a.broadcastPinned(key.Key("pins"), pinned, slot.width, height)
+							} else {
+								a.broadcastTrackWidget(key.Key("track-widget").Key(layout.Widget), layout.Widget, slot.width, height)
+							}
 						}
 					}
 					if v.editing {

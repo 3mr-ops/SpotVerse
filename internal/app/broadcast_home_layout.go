@@ -18,6 +18,7 @@ type broadcastHomePrefs struct {
 	// Weights stay attached to their module, not to their current position.
 	Order   [broadcastModuleCount]broadcastModule `json:"order"`
 	Weights [broadcastModuleCount]int             `json:"widths"`
+	Widget  broadcastWidget                       `json:"widget,omitempty"`
 }
 
 func (s homeLayoutPrefs) broadcast() broadcastHomePrefs {
@@ -42,7 +43,7 @@ func (p broadcastHomePrefs) valid() bool {
 		seen[m] = true
 		total += n
 	}
-	return total == 100
+	return total == 100 && p.Widget <= broadcastWidgetLiked
 }
 
 func (p broadcastHomePrefs) move(id, target broadcastModule) (broadcastHomePrefs, bool) {
