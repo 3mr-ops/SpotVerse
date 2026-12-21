@@ -1,0 +1,104 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"vinyl/internal/lyrics"
+	"vinyl/internal/spotify"
+)
+
+// The effect leaves words sung up to the cue alone and runs both diagonals in the same direction.
+func TestCarbonLyricDiagonalMask(t *testing.T) {
+	const sec = time.Second
+	word := lyrics.Line{At: 0, Words: []lyrics.Word{{Start: sec, End: 1930 * time.Millisecond}}}
+	if got := carbonSweepWindow(word, 2*sec, 1); got != 0 {
+		t.Fatalf("sweep erased a sung word: %v", got)
+	}
+	word.Words[0].End = 1700 * time.Millisecond
+	if got := carbonSweepWindow(word, 2*sec, 1); got != carbonCueSweep {
+		t.Fatalf("available rest did not allow the full sweep: %v", got)
+	}
+	at := 2*sec - carbonCueSweep
+	if p, ok := carbonMaskAt(at+75*time.Millisecond, 0, 2*sec, carbonCueSweep, 1, false); !ok || p.phase != carbonIntoDots {
+		t.Fatal("glyphs didn't turn to dots first")
+	}
+	if p, ok := carbonMaskAt(at+175*time.Millisecond, 0, 2*sec, carbonCueSweep, 1, false); !ok || p.phase != carbonFadeDots {
+		t.Fatal("dotted glyphs didn't disappear on the second pass")
+	}
+	if p, ok := carbonMaskAt(2*sec, 2*sec, 4*sec, carbonCueSweep, 1, true); !ok || p.phase != carbonIntoSolid || p.progress != 0 {
+		t.Fatal("next lyric wasn't dotted at its cue")
+	}
+	if carbonCornerCoverage(.9, .9, .45) <= carbonCornerCoverage(.1, .1, .45) {
+		t.Fatal("wipe ran from the wrong corner")
+	}
+	const x, y = 100, 10 // center of a retained dot at x%3=y%3=1
+	if carbonMaskOpacity(carbonIntoDots, 1, x, y) != 0 || carbonMaskOpacity(carbonIntoDots, 1, x+1, y) <= 180 {
+		t.Fatal("the old glyph does not resolve into dots")
+	}
+	if carbonMaskOpacity(carbonFadeDots, 1, x, y) < 250 {
+		t.Fatal("a completed outgoing dot was left visible")
+	}
+}
+
+// Seeks and reduced motion cut straight to the lyric, and a natural adjacent cue starts the new glyph on time.
+func TestCarbonLyricCueTransition(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			rtl := lang == "ar"
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.AppTheme = carbonThemeID
+			a.pal = a.themePalette(carbonThemeID, true)
+			a.pl.Cue([]spotify.Track{{ID: "motion-fixture", Name: "Carbon lyric motion", Duration: 90000}})
+			text := []string{"Quiet before the signal", "Let the evening rise", "Where the light comes in", "End of the night"}
+			if rtl {
+				text = []string{"هدوء قبل الإشارة", "دع المساء يرتفع", "حيث يدخل الضوء", "نهاية الليل"}
+			}
+			a.pl.SetLyrics([]lyrics.Line{{Text: text[0], At: 0}, {Text: text[1], At: 2 * time.Second}, {Text: text[2], At: 6 * time.Second}, {Text: text[3], At: 10 * time.Second}})
+			out := &findTestOutput{position: 1550 * time.Millisecond}
+			a.pl.AttachFixtureOutput(out)
+			r := ui.NewTesterWith(func(c *ui.Context) { a.carbonFocus(c, a.pl.Current(), 980, 650) }, 980, 650, ui.TesterOptions{Dark: true, RefreshHz: 120})
+			if rtl {
+				r.SetDirection(ui.RightToLeft)
+			}
+			r.Frame()
+			saveTestFrame(t, r, "blackout-diagonal-before-"+lang+".png")
+			const count = 82
+			for f := 0; f < count; f++ {
+				out.position = 1650*time.Millisecond + time.Duration(f)*time.Second/120
+				r.Advance(time.Second / 120)
+				if os.Getenv("SPOTVERSE_CUE_CLIP") != "" && !rtl {
+					saveTestFrame(t, r, fmt.Sprintf("diagonal-%03d.png", f))
+				}
+				if f == 24 || f == 37 || f == 43 || f == 58 {
+					saveTestFrame(t, r, fmt.Sprintf("blackout-diagonal-%02d-%s.png", f, lang))
+				}
+				if out.position >= 2*time.Second && a.carbonLyricMotion.index != 1 {
+					t.Fatalf("late lyric at %v", out.position)
+				}
+			}
+			if !a.carbonLyricMotion.reveal || a.carbonLyricMotion.index != 1 {
+				t.Fatal("adjacent line did not get a reveal")
+			}
+			saveTestFrame(t, r, "blackout-diagonal-after-"+lang+".png")
+			out.position = 10 * time.Second
+			r.Frame()
+			if a.carbonLyricMotion.index != 3 || a.carbonLyricMotion.reveal {
+				t.Fatal("seek did not cut straight to the right lyric")
+			}
+			r.SetPreferences(ui.Preferences{ReduceMotion: true})
+			out.position = 0
+			r.Frame()
+			out.position = 2 * time.Second
+			r.Frame()
+			if a.carbonLyricMotion.index != 1 || a.carbonLyricMotion.reveal {
+				t.Fatal("reduced motion did not cut straight to the current lyric")
+			}
+		})
+	}
+}

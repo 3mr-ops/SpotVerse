@@ -147,7 +147,7 @@ func (a *app) blackoutCard(c *ui.Context, item *spotify.HomeItem) {
 			ui.Text(c, l10n.T("Browse")).FontSize(11).SingleLine().MinWidth(0).TextColor(p.muted)
 		})
 		_, next := navChevrons(c)
-		ui.Icon(c.Key("open"), next).Size(10, 10).TextColor(p.muted).PassThrough().AccessHidden(true).Shrink(0)
+		identityIconAt(c.Key("open"), next, 10).TextColor(p.muted).PassThrough().AccessHidden(true).Shrink(0)
 	})
 	if b.Clicked() {
 		a.openItem(item)

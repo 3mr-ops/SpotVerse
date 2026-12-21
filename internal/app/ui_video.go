@@ -133,6 +133,7 @@ func (a *app) npEscape() {
 }
 
 func (a *app) toggleLyricsFullScreen() {
+	a.carbonLyricMotion = carbonLineMotion{}
 	if a.win != nil && a.win.IsFullScreen() {
 		a.lyricsFull, a.mvMadeFull = false, false
 		a.win.SetFullScreen(false)

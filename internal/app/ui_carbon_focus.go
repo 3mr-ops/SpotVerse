@@ -39,11 +39,44 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 					c.After(max(time.Millisecond, time.Duration(float64(next-pos)/max(.1, pl.Rate()))))
 				}
 			}
-			ui.Column(c.Key("focus-lines")).Grow(1).MinHeight(0).FillWidth().Center().Gap(min(22, h*.025)).Padding(3, 0).Clip().Children(func() {
-				side := func(i int, ink ui.Color) {
+			m := &a.carbonLyricMotion
+			prefs := c.Preferences()
+			allowed := pl.Playing() && pl.Ready() && !pl.Loading() && !prefs.ReduceMotion && !prefs.HighContrast
+			rate := max(.1, pl.Rate())
+			now := c.Now()
+			var cue, lead time.Duration
+			if cur >= 0 {
+				cue = lines[cur].At
+				if allowed {
+					lead = carbonSweepWindow(lines[cur], next, rate)
+				}
+			}
+			m.update(tr.ID, cur, pos-cue, allowed)
+			epoch := m.epoch
+			_, inMotion := carbonMaskAt(pos, cue, next, lead, rate, m.reveal)
+			outgoing := allowed && lead > 0 && pos >= next-lead
+			incoming := allowed && inMotion && !outgoing
+			if allowed {
+				if lead > 0 && pos < next-lead {
+					c.After(max(time.Millisecond, time.Duration(float64(next-lead-pos)/rate)))
+				}
+				if incoming {
+					c.After(max(time.Millisecond, time.Duration(float64(cue+time.Duration(float64(carbonCueReveal)*rate)-pos)/rate)))
+				}
+			}
+			ui.Column(c.Key("focus-lines").Key(epoch)).Grow(1).MinHeight(0).FillWidth().Center().Gap(min(22, h*.025)).Padding(3, 0).Clip().Children(func() {
+				side := func(i int, ink ui.Color, hidden bool) {
 					if i >= 0 && i < len(lines) {
 						l := lines[i]
 						b := ui.ButtonBase(c.Key(i)).MaxWidthPercent(100).MinHeight(28).FocusRing(true).Radius(4).Center().Label(l.Text)
+						if allowed {
+							fade := float32(0)
+							if hidden {
+								fade = 1
+								b.IgnoreInput(true).AccessHidden(true)
+							}
+							b.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 115 * time.Millisecond, Ease: ui.CubicBezier(.2, .6, .22, 1)})
+						}
 						if b.Hovered() {
 							b.Background(p.hover)
 						}
@@ -57,11 +90,12 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 						ui.Box(c.Key(i)).Height(28)
 					}
 				}
-				side(cur-1, p.muted)
+				side(cur-1, p.muted, incoming)
 				if cur >= 0 {
 					l := lines[cur]
 					size := min(74, max(23, min(w*.052, h*.11)))
-					ui.Column(c.Key("current-line")).FillWidth().AlignItems(ui.Center).Gap(3).Children(func() {
+					panel := ui.Column(c.Key("current-line").Key(cur)).FillWidth().AlignItems(ui.Center).Gap(3).ZIndex(1)
+					panel.Children(func() {
 						if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
 							e := ui.RichText(c.Key("focus-words")).FillWidth().Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
 								MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
@@ -83,12 +117,37 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 						} else {
 							carbonTitle(c, l.Text, size, p.text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Center).MaxLines(3)
 						}
+						if allowed && inMotion {
+							reveal := m.reveal
+							ui.Box(c.Key("diagonal-glyph-mask")).Absolute().Start(0).End(0).Top(0).Bottom(0).
+								ZIndex(2).PassThrough().AccessHidden(true).Draw(func(paint *ui.Painter, r ui.Rect) {
+								if m.epoch != epoch || m.index != cur {
+									return
+								}
+								media := min(next, pos+time.Duration(float64(max(0, paint.Now().Sub(now)))*rate))
+								if next <= cue {
+									media = pos + time.Duration(float64(max(0, paint.Now().Sub(now)))*rate)
+								}
+								if next > cue && media >= next {
+									media = next - time.Nanosecond
+								}
+								phase, running := carbonMaskAt(media, cue, next, lead, rate, reveal)
+								if !running {
+									return
+								}
+								carbonDrawDiagonal(paint, r, phase, p.identity.nowPlaying)
+								if (phase.phase == carbonIntoSolid && media < cue+time.Duration(float64(carbonCueReveal)*rate)) ||
+									(phase.phase != carbonIntoSolid && media < next-time.Nanosecond) {
+									paint.AnimationFrame()
+								}
+							})
+						}
 						if l.Translation != "" {
 							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
 						}
 					})
 				}
-				side(cur+1, p.muted)
+				side(cur+1, p.muted, outgoing)
 			})
 		}
 		ui.Column(c.Key("focus-controls")).AlignSelf(ui.Center).Width(min(460, max(190, w*.49))).Gap(4).Children(func() {
