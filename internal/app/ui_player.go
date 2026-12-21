@@ -543,6 +543,7 @@ func (a *app) playerBar(c *ui.Context) {
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
 	materialDock := a.materialTheme() && p.identity != nil
 	carbonDock, pixelDock := a.carbonActive(), a.pixelThemeActive()
+	blackoutDock := a.blackoutShell()
 	if materialDock {
 		a.materialPageDock(c, edge)
 	} else if carbonDock {
@@ -612,10 +613,14 @@ func (a *app) playerBar(c *ui.Context) {
 	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
 	titleRoom := max(0, usable-rightWidth-transportWidth)
 	centeredDock := false
-	if (materialDock || a.blackoutShell()) && usable >= minTransport+2*rightWidth {
+	if (materialDock || blackoutDock) && usable >= minTransport+2*rightWidth {
 		// Equal wings, independently of long titles or optional utilities.
 		prefWing := max(rightWidth, min(225, (usable-minTransport)/2))
-		transportWidth = min(materialMainDockTransportLimit(available), max(minTransport, usable-2*prefWing))
+		limit := materialMainDockTransportLimit(available)
+		if blackoutDock {
+			limit = min(570, max(320, available*.37))
+		}
+		transportWidth = min(limit, max(minTransport, usable-2*prefWing))
 		titleRoom = (usable - transportWidth) / 2
 		centeredDock = true
 	}
@@ -688,12 +693,14 @@ func (a *app) playerBar(c *ui.Context) {
 		const seekOverlap = 4
 		seekTop := float32(-seekOverlap)
 		transport := ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch)
-		if materialDock {
+		if blackoutDock {
+			seekTop = 7
+		} else if materialDock {
 			seekTop = 2
 		} else if pixelDock && compact {
 			seekTop = 0
 		}
-		if seekTop >= 0 {
+		if seekTop >= 0 && !blackoutDock {
 			// Framed keys need separation from their rail. Offset the added
 			// height so the real transport targets stay centered in place.
 			transport.MarginTop(seekOverlap + seekTop)
