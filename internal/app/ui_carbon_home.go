@@ -44,6 +44,7 @@ func (a *app) carbonHomePicker(c *ui.Context) {
 			selected := (a.settings.CarbonHome == carbonGridHome) == (opt.id == carbonGridHome)
 			if a.carbonChoice(c.Key(opt.id), l10n.T(opt.name), selected, ui.Color{}) && !selected {
 				a.settings.CarbonHome = opt.id
+				a.homeLayoutState().snap = true
 				a.settings.save()
 				c.DisableAnimations()
 				a.redraw()
@@ -160,7 +161,7 @@ func (a *app) carbonHome(c *ui.Context) {
 
 func (a *app) carbonFeature(c *ui.Context, item *spotify.HomeItem, width float32, grid, compact, resume bool) {
 	p := a.pal
-	styleHeight := max(208, a.homeShortcutHeight()+155)
+	styleHeight := max(225, a.homeShortcutHeight()+155)
 	if !grid && !compact {
 		styleHeight = max(265, styleHeight)
 	}
@@ -189,6 +190,16 @@ func (a *app) carbonFeature(c *ui.Context, item *spotify.HomeItem, width float32
 		veil := ui.Color{}
 		if grid || compact {
 			veil = p.bg.Alpha(.32)
+		} else if !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+			// Shade only the seam, not the whole cover; the underlying asset is unchanged.
+			angle := float32(90)
+			if c.Direction() == ui.RightToLeft {
+				angle = 270
+			}
+			ui.Box(c.Key("seam")).Absolute().End(artW - min(118, artW)).Top(0).Bottom(0).Width(min(118, artW)).
+				PassThrough().LinearGradient(ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
+				{Color: p.sidebar, At: 0}, {Color: ui.Transparent, At: 1},
+			}})
 		}
 		if veil.A != 0 {
 			ui.Box(c.Key("shade")).Absolute().Top(0).Bottom(0).Start(0).End(0).Background(veil).PassThrough()

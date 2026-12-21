@@ -839,6 +839,10 @@ func lyricWordMotion(words []lyrics.Word, pos, nextLine time.Duration, rich bool
 }
 
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
+	a.lyricsPaneStyled(c, tr, h, false)
+}
+
+func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, folio bool) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
@@ -961,7 +965,11 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				if richSong {
 					scale = 0.91
 				}
-				if on || c.Preferences().ReduceMotion {
+				if folio {
+					alpha = max(.64, alpha)
+					line.FocusRing(true)
+				}
+				if on || c.Preferences().ReduceMotion || folio {
 					scale = 1
 				}
 				origin := float32(0)
@@ -970,6 +978,13 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				}
 				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}})
 				line.Children(func() {
+					if folio && on {
+						ink := a.pal.accent
+						if c.Preferences().HighContrast {
+							ink = a.pal.text
+						}
+						ui.Box(c.Key("folio-active-rail")).Absolute().Start(0).Top(7).Bottom(7).Width(2).Radius(1).Background(ink).PassThrough()
+					}
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
 					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
@@ -994,7 +1009,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 									if richSong {
 										opacity = 0.46 + 0.54*smoothWordRamp(lit)
 									}
-									if richSong && !c.Preferences().ReduceMotion {
+									if richSong && !folio && !c.Preferences().ReduceMotion {
 										var releaseBefore time.Duration
 										if wi == len(l.Words)-1 {
 											releaseBefore = nextLine

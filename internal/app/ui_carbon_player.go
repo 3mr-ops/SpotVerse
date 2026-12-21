@@ -53,7 +53,7 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 				if a.npPane == paneQueue {
 					a.queuePane(c)
 				} else {
-					a.lyricsPane(c, tr, h)
+					a.lyricsPaneStyled(c, tr, h, !tr.Episode)
 				}
 			})
 		})

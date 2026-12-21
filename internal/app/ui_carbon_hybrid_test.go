@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
@@ -26,6 +27,8 @@ func TestCarbonHybridHomeAndAppearance(t *testing.T) {
 			r.SetPreferences(ui.Preferences{ReduceMotion: true})
 			r.Frame()
 			click(t, r, l10n.T("Broadcast Grid"))
+			r.Frame()
+			r.Advance(300 * time.Millisecond)
 			r.Frame()
 			if a.settings.CarbonHome != carbonGridHome {
 				t.Fatal("Home selector did not change layout")
