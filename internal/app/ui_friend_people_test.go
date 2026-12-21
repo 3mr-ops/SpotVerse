@@ -88,8 +88,7 @@ func TestFriendsPeopleAndDirectPlaylistENAR(t *testing.T) {
 				unknown: {ID: "wrong-cached-profile", Name: "Wrong cached profile", Image: wrongAvatar},
 			}
 
-			v := ui.NewTester(a.view, 1360, 1000)
-			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			v := ui.NewTesterWith(a.view, 1360, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}, Now: time.Unix(1_700_000_000, 0)})
 			if lang == "ar" {
 				v.SetSize(950, 1000)
 				v.SetDirection(ui.RightToLeft)
@@ -117,6 +116,7 @@ func TestFriendsPeopleAndDirectPlaylistENAR(t *testing.T) {
 				t.Fatalf("cached profile picture was not actually painted: %v", pixel)
 			}
 			saveTestFrame(t, v, "friends-people-loaded-"+lang+".png")
+			click(t, v, l10n.T("Friends"))
 			click(t, v, l10n.T("Open my Spotify profile"))
 			if len(opens) != 1 || opens[0] != "https://open.spotify.com/user/"+account {
 				t.Fatalf("explicit Spotify profile did not use the official account URL: %v", opens)
@@ -175,6 +175,7 @@ func TestFriendsPeopleAndDirectPlaylistENAR(t *testing.T) {
 				t.Fatal("explicit external playlist handoff did not stay canonical")
 			}
 			click(t, v, l10n.T("Back to Friends"))
+			v.Advance(25 * time.Millisecond)
 			if !v.Focused(l10n.T("View friend") + ": " + alias) {
 				t.Fatal("Back did not restore the saved profile's keyboard focus")
 			}

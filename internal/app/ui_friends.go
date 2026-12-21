@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -23,6 +24,7 @@ type friendShortcut struct {
 type friendsPanel struct {
 	link, alias, editID, editAlias string
 	returnFriend                   string
+	returnFocusAt                  time.Time
 	notice                         string
 	query                          string
 	shared                         friendPicksPanel
@@ -268,6 +270,7 @@ func (a *app) friendDetail(c *ui.Context, saved friendShortcut) {
 		ui.Row(c.Key("friend-detail-navigation")).FillWidth().AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			if back := motionButton(c.Key("back"), l10n.T("Back to Friends")).FocusRing(true); back.Clicked() {
 				a.friends.returnFriend = saved.ID
+				a.friends.returnFocusAt = c.Now()
 				a.resetFriendListenView()
 				a.friends.shared = friendPicksPanel{}
 				a.pageScroll = ui.ScrollState{}
@@ -302,8 +305,13 @@ func (a *app) friendRow(c *ui.Context, saved friendShortcut, identity friendIden
 			label := l10n.T("View friend")
 			detail := motionButton(c.Key("friend-detail"), label).Label(label + ": " + name).FocusRing(true)
 			if f.returnFriend == id {
-				detail.Focus(ui.FocusOptions{})
-				f.returnFriend = ""
+				// Return focus after the list commits, not within the detail view's closing frame.
+				if !c.Now().After(f.returnFocusAt) {
+					c.AnimationFrame()
+				} else {
+					detail.Focus(ui.FocusOptions{})
+					f.returnFriend, f.returnFocusAt = "", time.Time{}
+				}
 			}
 			if detail.Clicked() {
 				a.openLocalFriend(id, false)

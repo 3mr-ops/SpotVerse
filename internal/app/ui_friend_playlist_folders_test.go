@@ -125,6 +125,7 @@ func TestFriendDetailPlaylistFolderActionsENAR(t *testing.T) {
 			}
 
 			click(t, v, l10n.T("Back to Friends"))
+			v.Advance(25 * time.Millisecond)
 			if !v.Focused(l10n.T("View friend") + ": " + alias) {
 				t.Fatal("Back did not return focus to the same friend")
 			}
