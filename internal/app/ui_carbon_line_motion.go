@@ -10,11 +10,9 @@ import (
 	"vinyl/internal/lyrics"
 )
 
-const carbonMaskFPS = 60
-
 const carbonCueSweep = 240 * time.Millisecond
 const carbonCueReveal = 175 * time.Millisecond
-const carbonSweepSteps = 32
+const carbonSweepSteps = 48
 const carbonSweepW, carbonSweepH = 384, 36
 
 type carbonLineMotion struct {
@@ -61,17 +59,13 @@ type carbonMaskPhase struct {
 
 const (
 	carbonIntoDots = iota
-	carbonFadeDots
 	carbonIntoSolid
+	carbonMaskPhaseCount
 )
 
 func carbonMaskAt(pos, cue, next, lead time.Duration, rate float64, reveal bool) (carbonMaskPhase, bool) {
 	if next > cue && lead > 0 && pos >= next-lead && pos < next {
-		progress := float32(float64(pos-(next-lead)) / float64(lead))
-		if progress < .53 {
-			return carbonMaskPhase{carbonIntoDots, progress / .53}, true
-		}
-		return carbonMaskPhase{carbonFadeDots, (progress - .53) / .47}, true
+		return carbonMaskPhase{carbonIntoDots, float32(float64(pos-(next-lead)) / float64(lead))}, true
 	}
 	revealSpan := time.Duration(float64(carbonCueReveal) * rate)
 	if reveal && pos >= cue && pos < cue+revealSpan {
@@ -80,45 +74,49 @@ func carbonMaskAt(pos, cue, next, lead time.Duration, rate float64, reveal bool)
 	return carbonMaskPhase{}, false
 }
 
-// Distance is from the physical bottom-right corner, independent of the
-// current writing direction. The soft front spans only the neighboring dots.
+// Distance is from the physical bottom-right corner independently of
+// writing direction. Both soft edges travel the same diagonal together.
 func carbonCornerCoverage(x, y, progress float32) float32 {
 	d := .68*(1-x) + .32*(1-y)
-	// Cross the nearly empty corners faster; leave more of each phase
-	// for visible motion across the shaped letters. The endpoints stay fixed.
-	progress += .42 * progress * (1 - progress) * (1 - 2*progress)
-	return smoothWordRamp((progress*1.20-.10-d)/.20 + .5)
+	return smoothWordRamp((progress*1.22 - d) / .22)
 }
 
 func carbonMaskOpacity(phase int, progress float32, x, y int) uint8 {
-	sweep := carbonCornerCoverage(float32(x)/float32(carbonSweepW-1), float32(y)/float32(carbonSweepH-1), progress)
-	// Keep small rounded islands of the actual glyphs. Do not send any
-	// particles past a glyph or re-shape the language in another font.
+	nx, ny := float32(x)/float32(carbonSweepW-1), float32(y)/float32(carbonSweepH-1)
 	dx, dy := x%3-1, y%3-1
-	var dotted float32 = 1
+	var dot float32
 	if dx == 0 && dy == 0 {
-		dotted = 0
+		dot = 1
 	} else if dx == 0 || dy == 0 {
-		dotted = .72
+		dot = .28
 	}
-	var alpha float32
+	var visible float32
 	switch phase {
 	case carbonIntoDots:
-		alpha = dotted * sweep
-	case carbonFadeDots:
-		alpha = dotted + (1-dotted)*sweep
+		// The leading edge exposes the white dot matte. The trailing edge
+		// removes it while the leading edge is still working farther along
+		// the line, so the wipe never resets to the starting corner.
+		const trail = .29
+		head := (1 + trail) * progress
+		breakup := carbonCornerCoverage(nx, ny, head)
+		fade := carbonCornerCoverage(nx, ny, head-trail)
+		visible = (1 - (1-dot)*breakup) * (1 - fade)
 	case carbonIntoSolid:
-		alpha = dotted * (1 - sweep)
+		// Start with a low-opacity dotted impression on the beat, then
+		// restore the fill behind the same soft diagonal. No full dot flash.
+		entrance := .22 + .78*smoothWordRamp(progress/.28)
+		solid := carbonCornerCoverage(nx, ny, progress)
+		visible = dot*entrance*(1-solid) + solid
 	}
-	return uint8(alpha*255 + .5)
+	return uint8(clamp01(1-visible)*255 + .5)
 }
 
 // One lazy alpha-mask atlas, reused across themes, scales and lyric
 // lines. Everything still uses the native multilingual glyph layout.
 var carbonDiagonalMasks = sync.OnceValue(func() *ui.Bitmap {
 	stride := carbonSweepSteps + 1
-	atlas := image.NewRGBA(image.Rect(0, 0, carbonSweepW, carbonSweepH*stride*3))
-	for phase := 0; phase < 3; phase++ {
+	atlas := image.NewRGBA(image.Rect(0, 0, carbonSweepW, carbonSweepH*stride*carbonMaskPhaseCount))
+	for phase := 0; phase < carbonMaskPhaseCount; phase++ {
 		for f := 0; f <= carbonSweepSteps; f++ {
 			frame := phase*stride + f
 			for y := 0; y < carbonSweepH; y++ {

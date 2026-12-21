@@ -244,7 +244,12 @@ func (a *app) userPage(c *ui.Context) {
 		a.section(c, l10n.T("Public playlists"))
 		ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
 			for i := range pg.Playlists {
-				a.playlistCard(c.Key(pg.Playlists[i].ID), &pg.Playlists[i])
+				pl := &pg.Playlists[i]
+				if actor := a.playlistFolderAccount(); actor != "" && actor != id && validFolderPlaylist(pl.ID) {
+					a.playlistCardWithMenu(c.Key(pl.ID), pl, func(m *ui.Menu) { a.publicProfilePlaylistMenu(m, actor, id, pl.ID) })
+				} else {
+					a.playlistCard(c.Key(pl.ID), pl)
+				}
 			}
 		})
 		if more := pg.Total - len(pg.Playlists); more > 0 {

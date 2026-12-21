@@ -122,6 +122,10 @@ func (a *app) addFolderPlaylistLink(owner string, id int, raw string) bool {
 // operation only attaches a canonical URI to a real folder of the current
 // account; the same checks run again inside the atomic local update.
 func (a *app) addLocalPlaylistToFolder(owner string, id int, uri string) error {
+	return a.addNamedLocalPlaylistToFolder(owner, id, uri, "")
+}
+
+func (a *app) addNamedLocalPlaylistToFolder(owner string, id int, uri, name string) error {
 	v := &a.folders
 	if owner == "" || owner != a.playlistFolderAccount() || owner != v.account ||
 		!v.loaded || v.loadFailed || v.path == "" || !validFolderPlaylist(uri) {
@@ -141,8 +145,8 @@ func (a *app) addLocalPlaylistToFolder(owner string, id int, uri string) error {
 	if err := check(v.store.folder(id)); err != nil {
 		return err
 	}
-	entry := folderEntry{URI: uri}
-	if pl := a.knownFolderPlaylists()[uri]; pl != nil {
+	entry := folderEntry{URI: uri, Name: folderEntryName(name)}
+	if pl := a.knownFolderPlaylists()[uri]; entry.Name == "" && pl != nil {
 		entry.Name = folderEntryName(pl.DisplayName())
 	}
 	var rejected error

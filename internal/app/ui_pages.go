@@ -121,10 +121,17 @@ func (a *app) chartsPage(c *ui.Context) {
 // playlistCard is a square cover with the playlist's name below: it lifts
 // under the pointer, where a play button shows on it.
 func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
+	a.playlistCardWithMenu(c, pl, nil)
+}
+
+func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu func(*ui.Menu)) {
 	p := a.pal
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(pl.DisplayName())
+	if menu != nil {
+		card.ContextMenu(menu).FocusRing(true)
+	}
 	inLibrary := a.knownLibraryCollection(pl.ID)
 	badgeLabel := ""
 	if inLibrary {

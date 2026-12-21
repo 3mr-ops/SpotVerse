@@ -142,7 +142,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 										return nil, ui.Rect{}
 									}
 									if media < next-time.Nanosecond || phase.phase == carbonIntoSolid {
-										paint.AnimationFrameRate(carbonMaskFPS)
+										paint.AnimationFrame()
 									}
 									if atlas := carbonReadyMask.Load(); atlas != nil {
 										return atlas, carbonDiagonalRegion(phase)

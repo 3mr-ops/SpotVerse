@@ -27,24 +27,34 @@ func TestCarbonLyricDiagonalMask(t *testing.T) {
 		t.Fatalf("available rest did not allow the full sweep: %v", got)
 	}
 	at := 2*sec - carbonCueSweep
-	if p, ok := carbonMaskAt(at+75*time.Millisecond, 0, 2*sec, carbonCueSweep, 1, false); !ok || p.phase != carbonIntoDots {
-		t.Fatal("glyphs didn't turn to dots first")
-	}
-	if p, ok := carbonMaskAt(at+175*time.Millisecond, 0, 2*sec, carbonCueSweep, 1, false); !ok || p.phase != carbonFadeDots {
-		t.Fatal("dotted glyphs didn't disappear on the second pass")
+	for _, dt := range []time.Duration{75 * time.Millisecond, 175 * time.Millisecond} {
+		if p, ok := carbonMaskAt(at+dt, 0, 2*sec, carbonCueSweep, 1, false); !ok || p.phase != carbonIntoDots || p.progress <= 0 || p.progress >= 1 {
+			t.Fatalf("outgoing sweep restarted at %v: %+v", dt, p)
+		}
 	}
 	if p, ok := carbonMaskAt(2*sec, 2*sec, 4*sec, carbonCueSweep, 1, true); !ok || p.phase != carbonIntoSolid || p.progress != 0 {
-		t.Fatal("next lyric wasn't dotted at its cue")
+		t.Fatal("the next lyric did not appear at its cue")
 	}
 	if carbonCornerCoverage(.9, .9, .45) <= carbonCornerCoverage(.1, .1, .45) {
 		t.Fatal("wipe ran from the wrong corner")
 	}
-	const x, y = 100, 10 // center of a retained dot at x%3=y%3=1
-	if carbonMaskOpacity(carbonIntoDots, 1, x, y) != 0 || carbonMaskOpacity(carbonIntoDots, 1, x+1, y) <= 180 {
-		t.Fatal("the old glyph does not resolve into dots")
+	const x, y = 190, 16
+	if carbonMaskOpacity(carbonIntoDots, 0, x, y) != 0 || carbonMaskOpacity(carbonIntoDots, 1, x, y) != 255 {
+		t.Fatal("outgoing ends are not solid and clear")
 	}
-	if carbonMaskOpacity(carbonFadeDots, 1, x, y) < 250 {
-		t.Fatal("a completed outgoing dot was left visible")
+	if carbonMaskOpacity(carbonIntoSolid, 0, x, y) < 180 || carbonMaskOpacity(carbonIntoSolid, 1, x, y) != 0 {
+		t.Fatal("incoming dots flash or fail to settle")
+	}
+	var mattes bool
+	for step := 1; step < carbonSweepSteps; step++ {
+		f := float32(step) / carbonSweepSteps
+		if carbonMaskOpacity(carbonIntoDots, f, x+1, y) > 180 && carbonMaskOpacity(carbonIntoDots, f, x, y) < 70 &&
+			carbonMaskOpacity(carbonIntoDots, f, 10, 1) < 10 && carbonMaskOpacity(carbonIntoDots, f, 373, 34) > 230 {
+			mattes = true
+		}
+	}
+	if !mattes {
+		t.Fatal("no frame with white dots between the two moving edges")
 	}
 }
 
@@ -140,7 +150,7 @@ func TestCarbonLyricMaskKeepsBackdrop(t *testing.T) {
 					glyphs := ui.Column(c.Key("glyphs")).FillWidth()
 					if mode == 2 {
 						glyphs.PaintMask(func(_ *ui.Painter, _ ui.Rect) (*ui.Bitmap, ui.Rect) {
-							return carbonDiagonalFrame(carbonMaskPhase{carbonIntoDots, 1})
+							return carbonDiagonalFrame(carbonMaskPhase{carbonIntoSolid, .31})
 						})
 					}
 					glyphs.Children(func() {
