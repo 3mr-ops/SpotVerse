@@ -251,6 +251,9 @@ func effectiveIconPack(s *settings) string {
 	if s == nil {
 		return ""
 	}
+	if s.IconPack == "" && s.AppTheme == y2kThemeID {
+		return y2kIconPackID
+	}
 	if s.IconPack == "" && s.AppTheme == dotMatrixTheme {
 		return dotMatrixTheme
 	}
@@ -327,6 +330,9 @@ func resolveAppIcon(pack string, id IconID, use iconUse) iconResolution {
 			return r
 		}
 		v.fallback = r.fallback
+		return v
+	}
+	if pack == y2kIconPackID && (use.highContrast || use.tiny) {
 		return v
 	}
 	if alt := iconVectorVariant(pack, id); alt != nil {

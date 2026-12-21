@@ -456,6 +456,9 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		a.materialDialogPanel(c, panel)
+		if a.y2kActive() {
+			a.y2kWindow(c, panel, p.identity.raised).Padding(12)
+		}
 		title, action := l10n.T("New Playlist"), l10n.T("Create")
 		if d.rename != "" {
 			title, action = l10n.T("Rename Playlist"), l10n.T("Save [2]")
@@ -463,7 +466,11 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		if d.busy {
 			action = l10n.T("Creating…")
 		}
-		ui.Text(c, title).FontSize(17).FontWeight(700)
+		if a.y2kActive() {
+			a.y2kTitleBar(c.Key("name-caption"), title, y2kPink, folderIcon, nil)
+		} else {
+			ui.Text(c, title).FontSize(17).FontWeight(700)
+		}
 		in := ui.TextInput(c.Key("name"), &d.name).Placeholder(l10n.T("Playlist name")).Label(l10n.T("Playlist name")).FontSize(14).AutoFocus()
 		if in.Submitted() {
 			a.submitName()
@@ -493,7 +500,12 @@ func (a *app) deletePlaylistDialog(c *ui.Context) {
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		a.materialDialogPanel(c, panel)
-		ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
+		if a.y2kActive() {
+			a.y2kWindow(c, panel, p.identity.raised).Padding(12)
+			a.y2kTitleBar(c.Key("delete-caption"), l10n.T("Delete Playlist"), y2kLemon, folderIcon, nil)
+		} else {
+			ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
+		}
 		ui.Text(c, l10n.T("Delete playlist “")+d.name+l10n.T("”? It will be removed from your library.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
 			if pillButton(c.Key("cancel"), nil, l10n.T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {

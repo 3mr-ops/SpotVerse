@@ -29,6 +29,12 @@ func (a *app) pageShimmer(c *ui.Context) shimmer {
 	if a.pal.dark {
 		s.base, s.sheen = white.Alpha(0.07), white.Alpha(0.13)
 	}
+	if a.y2kActive() {
+		s = s.in(c)
+		s.still = true
+		s.base = a.pal.accent.Alpha(.12)
+		return s
+	}
 	return s.in(c)
 }
 

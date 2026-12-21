@@ -20,6 +20,10 @@ var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.Te
 func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 	return ui.PopoverMenuOptions{
 		Panel: func(panel ui.Element) {
+			if a.y2kActive() {
+				panel.Padding(5).Radius(4).Background(a.pal.identity.raised).Border(1, a.pal.hairline)
+				return
+			}
 			if a.pal.liquidGlassSelected() {
 				if a.npOpen {
 					a.liquidSurface(panel.Padding(5), a.pal.sidebar, 17, liquidDialog)
@@ -31,7 +35,13 @@ func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 			tint := a.pal.accent.Mix(a.pal.bg, 0.88)
 			panel.Padding(5).Radius(12).Material(glass.Glass{Style: glass.Regular, Tint: tint.Alpha(0.52)})
 		},
-		Item: func(item ui.Element) { item.Radius(7) },
+		Item: func(item ui.Element) {
+			if a.y2kActive() {
+				item.Radius(3)
+			} else {
+				item.Radius(7)
+			}
+		},
 	}
 }
 

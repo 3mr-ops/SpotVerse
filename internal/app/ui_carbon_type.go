@@ -38,6 +38,9 @@ var registerCarbonBody = sync.OnceValue(func() bool {
 // and then the platform. Keep these full stack strings constant per locale.
 func (a *app) mainWindowTypeface() string {
 	base := appFont()
+	if a.y2kActive() && base != appFontJapanese && base != appFontArabic {
+		return "Tahoma, " + base
+	}
 	if !a.carbonActive() || !registerCarbonBody() {
 		return base
 	}

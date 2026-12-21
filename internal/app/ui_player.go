@@ -83,10 +83,12 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
+	const y2kProgressBlocks = 26
+	workstation := a.y2kActive()
 	// The smoke settles when playback pauses or the user drags. With
 	// reduced motion, only the ordinary progress fill needs repainting.
 	smoking := float32(0)
-	if smoke.A > 0 && a.settings.Smoke && !c.Preferences().ReduceMotion && pl.Playing() && !pl.Loading() && !st.active {
+	if !workstation && smoke.A > 0 && a.settings.Smoke && !c.Preferences().ReduceMotion && pl.Playing() && !pl.Loading() && !st.active {
 		smoking = 1
 	}
 	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
@@ -102,7 +104,19 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
 		pixelMarks := pixel && smoking <= 0.01
-		if pixelMarks {
+		if workstation {
+			cell := r.W / y2kProgressBlocks
+			end := float32(y2kProgressBlocks) * frac
+			for i := 0; i < y2kProgressBlocks; i++ {
+				x := r.X + float32(i)*cell
+				block := ui.Rect{X: x, Y: y, W: max(0, cell-2), H: thick}
+				p.Fill(block, track, 1)
+				if portion := clamp01(end - float32(i)); portion > 0 {
+					block.W *= portion
+					p.Fill(block, fill, 1)
+				}
+			}
+		} else if pixelMarks {
 			drawPixelSeek(p, r, frac, track, fill, thick)
 		} else if wave {
 			drawMaterialSeek(p, r, frac, track, fill, thick)
@@ -125,7 +139,7 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
 			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
-		} else if !wave && !pixelMarks {
+		} else if !wave && !pixelMarks && !workstation {
 			p.Fill(played, fill, thick/2)
 		}
 		if knob > 0.01 {
@@ -455,6 +469,20 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 			a.pixelTransportCore(c, size)
 		} else if len(chrome) > 0 && chrome[0] {
 			a.chromeLiquidTransport(c.Key("chrome-dock-core"), 32)
+		} else if a.y2kActive() {
+			if a.y2kMediaKey(c.Key("y2k-prev"), l10n.T("Previous"), iconPrev, y2kAqua) {
+				pl.Prev()
+			}
+			mark := iconPlay
+			if pl.Playing() {
+				mark = iconPause
+			}
+			if a.y2kMediaKey(c.Key("y2k-play"), l10n.T("Play/Pause"), mark, y2kPink) {
+				pl.TogglePlay()
+			}
+			if a.y2kMediaKey(c.Key("y2k-next"), l10n.T("Next"), iconNext, y2kAqua) {
+				pl.Next()
+			}
 		} else {
 			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
 				pl.Prev()
@@ -552,6 +580,8 @@ func (a *app) playerBar(c *ui.Context) {
 		a.carbonPageDock(c, edge)
 	} else if a.chromeActive() {
 		a.chromeDock(c, edge)
+	} else if a.y2kActive() {
+		a.y2kPanelEdge(c, edge, y2kAqua)
 	} else if pixelDock {
 		a.pixelPageDock(c, edge)
 	} else if p.liquidGlassSelected() {

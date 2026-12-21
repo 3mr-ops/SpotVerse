@@ -26,6 +26,15 @@ func (a *app) columns(c *ui.Context, min float32) int {
 }
 
 func (a *app) heading(c *ui.Context, title, sub string) {
+	if a.y2kActive() {
+		ui.Column(c.Key("workstation-heading")).FillWidth().Gap(6).Margin(0, 0, 14, 0).Children(func() {
+			a.y2kTitleBar(c.Key("window-title"), title, y2kPink, iconBrowse, nil)
+			if sub != "" {
+				ui.Text(c, sub).FontSize(12).TextColor(a.pal.muted)
+			}
+		})
+		return
+	}
 	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
 		if sub != "" {
 			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
@@ -372,6 +381,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 	}
 	if a.carbonActive() {
 		a.carbonCollectionHeader(c, pl, orig, details)
+		return
+	}
+	if a.y2kActive() {
+		a.y2kCollectionHeader(c, pl, orig, details)
 		return
 	}
 	if a.pixelThemeActive() {

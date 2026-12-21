@@ -83,7 +83,9 @@ func (a *app) settingsPage(c *ui.Context) {
 		} else {
 			navigation.FillWidth()
 		}
-		if material {
+		if a.y2kActive() {
+			a.y2kWindow(c, navigation, p.identity.raised).Padding(7)
+		} else if material {
 			a.materialSettingsNav(c, navigation)
 		} else if matrix {
 			a.matrixSettingsIndex(c, navigation)
@@ -93,6 +95,9 @@ func (a *app) settingsPage(c *ui.Context) {
 			a.pixelFrame(c, navigation, p.sidebar, true).AlignSelf(ui.Start).Padding(7)
 		}
 		navigation.Children(func() {
+			if a.y2kActive() {
+				a.y2kTitleBar(c.Key("settings-caption"), l10n.T("Settings"), y2kLime, iconSettings, nil)
+			}
 			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
 			icons := []*ui.SVG{iconBrowse, iconLyrics, iconVolume, iconUser}
 			sections := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}

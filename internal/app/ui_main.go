@@ -126,7 +126,7 @@ func (a *app) view(c *ui.Context) {
 	blackoutShell := a.blackoutShell()
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
-		if materialExpanded && npOpen {
+		if (materialExpanded || a.y2kPlayerActive(w, h)) && npOpen {
 			// The page is still painted under the rising player, not read
 			// or clicked through that player.
 			page.IgnoreInput(true).AccessHidden(true)
@@ -157,7 +157,9 @@ func (a *app) view(c *ui.Context) {
 				a.materialDesktopRail(c)
 			} else if !blackoutShell {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
-				if a.matrixActive() {
+				if a.y2kActive() {
+					a.y2kPanelEdge(c, side, y2kAqua)
+				} else if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
 				} else if a.carbonActive() {
 					a.carbonSidebar(c, side)
@@ -200,7 +202,9 @@ func (a *app) view(c *ui.Context) {
 				main.Background(p.bg.Alpha(0.66))
 			} else {
 				main.Background(p.bg)
-				if a.appThemeBackdrop.running() {
+				if a.y2kActive() {
+					a.y2kWallpaper(c, main)
+				} else if a.appThemeBackdrop.running() {
 					radius := p.identity.panelRadius // Only eligible solid identities can animate.
 					main.Draw(func(paint *ui.Painter, r ui.Rect) { a.appThemeBackdrop.paint(paint, r, radius) })
 				}
@@ -540,7 +544,12 @@ func (a *app) sidebar(c *ui.Context) {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
 				field := ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center)
 				focused := c.Focused(a.searchBox)
-				if a.matrixActive() {
+				if a.y2kActive() {
+					a.y2kWindow(c, field, p.identity.raised)
+					if focused {
+						field.Border(1, p.accent)
+					}
+				} else if a.matrixActive() {
 					rule := a.matrixRule(c)
 					if focused {
 						rule = p.text
@@ -648,6 +657,11 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		a.materialDestination(c, b, selected, wide)
 	} else if a.carbonActive() {
 		a.carbonNav(c, b, selected)
+	} else if a.y2kActive() {
+		b.Radius(3).MinHeight(34).FocusRing(true)
+		if selected {
+			b.Current(ui.CurrentPage).Border(1, p.hairline)
+		}
 	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
@@ -803,7 +817,10 @@ func edgeShown(el ui.Element, under bool) float32 {
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
-	if a.pal.liquidGlassSelected() {
+	if a.y2kActive() {
+		a.y2kPanelEdge(c, edge, y2kPink)
+		a.y2kDesktopTitle(c, top)
+	} else if a.pal.liquidGlassSelected() {
 		a.frostedAppPane(edge, a.pal.sidebar, 18, frostedAppChrome)
 	} else if a.matrixActive() {
 		a.matrixPageEdge(c, edge, top)
@@ -891,6 +908,18 @@ func (a *app) content(c *ui.Context) {
 // page shows in place of what failed to load.
 func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
+	if a.y2kActive() && err != "" {
+		ui.Column(c).Grow(1).Padding(top, 16, bottom, 16).Center().Children(func() {
+			a.y2kWindow(c, ui.Column(c.Key("notice")).MaxWidth(400).MinWidth(0).Padding(8).Gap(8), a.pal.identity.raised).Children(func() {
+				a.y2kTitleBar(c.Key("notice-caption"), l10n.T("Notice"), y2kLemon, nil, nil)
+				ui.Text(c, err).FontSize(13).TextColor(a.pal.text).MaxLines(5).MinWidth(0)
+				if retry != nil && a.y2kCommand(c.Key("notice-retry"), l10n.T("Retry"), nil, y2kAqua, false) {
+					retry()
+				}
+			})
+		})
+		return
+	}
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
 		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
 		if retry != nil && motionButton(c, l10n.T("Retry")).Clicked() {
