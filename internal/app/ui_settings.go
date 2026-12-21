@@ -85,6 +85,9 @@ func (a *app) settingsPage(c *ui.Context) {
 		}
 		if a.y2kActive() {
 			a.y2kWindow(c, navigation, p.identity.raised).Padding(7)
+		} else if a.chromeActive() {
+			navigation.Padding(7).Radius(13).Background(p.sidebar)
+			chromeTrim(navigation, 13, c.Preferences().HighContrast)
 		} else if material {
 			a.materialSettingsNav(c, navigation)
 		} else if matrix {
@@ -144,6 +147,14 @@ func (a *app) settingsPage(c *ui.Context) {
 						b.Background(bg)
 						if a.settingsSection == section && c.Preferences().HighContrast {
 							b.Border(1, ink)
+						}
+					} else if a.chromeActive() {
+						b.Background(bg).FocusRing(true)
+						if a.settingsSection == section && !c.Preferences().HighContrast {
+							b.LinearGradient(chromePressedMetal)
+						}
+						if a.settingsSection == section || b.Hovered() {
+							chromeTrim(b, p.identity.navRadius, c.Preferences().HighContrast)
 						}
 					} else if pixel {
 						a.pixelNavPlate(c, b, bg, a.settingsSection == section)
@@ -285,6 +296,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.matrixSettingsGroup(c, sheet)
 				} else if p.liquidGlassSelected() {
 					a.frostedAppPane(sheet, groupBg, groupRadius, frostedAppPanel)
+				} else if a.chromeActive() {
+					sheet.Radius(groupRadius).Background(groupBg)
+					chromeTrim(sheet, groupRadius, c.Preferences().HighContrast)
 				} else if material {
 					a.materialSettingsSheet(c, sheet)
 				} else if carbon {

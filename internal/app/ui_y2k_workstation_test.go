@@ -73,6 +73,13 @@ func TestY2KWorkstationRetainsPlaybackAndLibrary(t *testing.T) {
 			if !ok {
 				t.Fatal("missing workstation seek")
 			}
+			play, havePlay := r.AccessByRole(ui.RoleButton, l10n.T("Play/Pause"))
+			volume, haveVolume := r.AccessByRole(ui.RoleSlider, l10n.T("Volume"))
+			if !havePlay || !haveVolume || play.Bounds.Y >= seek.Bounds.Y ||
+				volume.Bounds.X < play.Bounds.X+play.Bounds.W+64 || volume.Bounds.X+volume.Bounds.W > 1430 || seek.Bounds.W < 800 ||
+				max(play.Bounds.X+play.Bounds.W/2-720, 720-play.Bounds.X-play.Bounds.W/2) > 24 {
+				t.Fatalf("transport does not have a centered, separate dock: play=%v volume=%v seek=%v", play.Bounds, volume.Bounds, seek.Bounds)
+			}
 			saveTestFrame(t, r, "y2k-player-before-seek-"+lang+".png")
 			r.Press(seek.Bounds.X+seek.Bounds.W*.37, seek.Bounds.Y+seek.Bounds.H*.5)
 			r.Move(seek.Bounds.X+seek.Bounds.W*.60, seek.Bounds.Y+seek.Bounds.H*.5)

@@ -1953,6 +1953,18 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, o ImageOptions) {
 		Pixelated: b.pixelated && shrink <= 1})
 }
 
+// ImageSoftened scales a deliberately coarse cached bitmap level into dst.
+// It lets static translucent decorations soften art without a live backdrop.
+func (p *Painter) ImageSoftened(b *Bitmap, dst Rect, detail int) {
+	if b == nil || b.img == nil || b.w == 0 || b.h == 0 || dst.W <= 0 || dst.H <= 0 || !p.visible(dst, 1) {
+		return
+	}
+	detail = max(detail, 2)
+	img := b.smaller(float32(max(b.w, b.h)) / float32(detail))
+	p.add(scene.Op{Kind: scene.OpImage, Rect: p.snap(dst), Image: img,
+		Src: scene.Rect{W: float32(img.W), H: float32(img.H)}, Opacity: p.opacity})
+}
+
 // FocusRing draws the ring that shows the keyboard focus around r, whose
 // corners are rounded by radius, as the theme draws it: FocusRingWidth
 // wide, FocusRingOffset outside r, in Focus.

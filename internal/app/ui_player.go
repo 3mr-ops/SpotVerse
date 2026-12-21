@@ -85,6 +85,7 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
 	const y2kProgressBlocks = 26
 	workstation := a.y2kActive()
+	chrome := a.chromeActive() && !c.Preferences().HighContrast
 	// The smoke settles when playback pauses or the user drags. With
 	// reduced motion, only the ordinary progress fill needs repainting.
 	smoking := float32(0)
@@ -139,6 +140,8 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
 			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
+		} else if chrome && !wave {
+			p.FillGradient(played, chromePressedMetal, thick/2)
 		} else if !wave && !pixelMarks && !workstation {
 			p.Fill(played, fill, thick/2)
 		}
@@ -399,13 +402,19 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 		}
 		knob = s.AnimateTo("knob", knob, ui.Snappy)
 		v := float32(a.volume)
+		chromeTrack := a.chromeActive() && !c.Preferences().HighContrast
 		knobColor := color
 		knobColor.A = max(knobColor.A, 235)
 		s.Draw(func(p *ui.Painter, r ui.Rect) {
 			y := r.Y + (r.H-thick)/2
 			head := r.X + r.W*v
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
-			p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}, color, thick/2)
+			filled := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
+			if chromeTrack {
+				p.FillGradient(filled, chromePressedMetal, thick/2)
+			} else {
+				p.Fill(filled, color, thick/2)
+			}
 			if knob > 0.01 {
 				k := 12 * knob
 				p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))

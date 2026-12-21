@@ -132,6 +132,10 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 		card.Description(badgeLabel)
 	}
 	hovered := card.Hovered()
+	if a.chromeActive() {
+		card.Padding(7).Radius(13).Background(p.identity.raised).FocusRing(true)
+		chromeTrim(card, 13, c.Preferences().HighContrast)
+	}
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
 		lift := ui.Pose{}

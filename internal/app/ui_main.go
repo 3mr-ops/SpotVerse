@@ -161,6 +161,9 @@ func (a *app) view(c *ui.Context) {
 					a.y2kPanelEdge(c, side, y2kAqua)
 				} else if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
+				} else if a.chromeActive() {
+					side.Background(p.sidebar)
+					chromeTrim(side, 7, c.Preferences().HighContrast)
 				} else if a.carbonActive() {
 					a.carbonSidebar(c, side)
 				} else if a.pixelThemeActive() {
@@ -208,6 +211,9 @@ func (a *app) view(c *ui.Context) {
 					radius := p.identity.panelRadius // Only eligible solid identities can animate.
 					main.Draw(func(paint *ui.Painter, r ui.Rect) { a.appThemeBackdrop.paint(paint, r, radius) })
 				}
+			}
+			if a.chromeActive() {
+				chromeTrim(main, p.identity.panelRadius, c.Preferences().HighContrast)
 			}
 			main.Children(func() {
 				content := ui.Box(c.Key(a.route)).Fill()
@@ -696,6 +702,17 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 			b.Current(ui.CurrentPage)
 		}
 		a.frostedAppChoice(b, p, bg, selected)
+	} else if a.chromeActive() {
+		b.Background(bg)
+		if selected {
+			b.Current(ui.CurrentPage)
+			if !c.Preferences().HighContrast {
+				b.LinearGradient(chromePressedMetal)
+			}
+		}
+		if selected || b.Hovered() || b.FocusVisible() {
+			chromeTrim(b, p.identity.navRadius, c.Preferences().HighContrast)
+		}
 	} else if a.matrixActive() || a.carbonActive() {
 		// Switch the fill and its contrasting ink together.
 		b.Background(bg)
@@ -826,6 +843,9 @@ func (a *app) pageTop(c *ui.Context) {
 		a.matrixPageEdge(c, edge, top)
 	} else if a.pixelThemeActive() {
 		a.pixelFrame(c, edge, a.pal.sidebar, false)
+	} else if a.chromeActive() {
+		edge.Background(a.pal.identity.raised)
+		chromeTrim(edge, 5, c.Preferences().HighContrast)
 	} else if m := a.pal.identity; m != nil {
 		edge.Background(m.raised)
 	} else if a.settings.GlassIntensity > 0 {

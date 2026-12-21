@@ -532,6 +532,9 @@ func (a *app) homeShortcutTileSpan(c *ui.Context, it *spotify.HomeItem, height f
 		b.Radius(p.identity.cardRadius).PaddingStart(6).Gap(9)
 		cover, radius = max(30, height-12), p.identity.artRadius
 	}
+	if a.chromeActive() {
+		chromeTrim(b, radius, c.Preferences().HighContrast)
+	}
 	hovered := b.Hovered()
 	var tint ui.Color
 	b.Children(func() {
@@ -898,7 +901,10 @@ func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool)
 		}
 	}
 	pixel := a.pixelThemeActive()
-	if pixel {
+	if a.chromeActive() {
+		card.Background(bg)
+		chromeTrim(card, p.identity.cardRadius, c.Preferences().HighContrast)
+	} else if pixel {
 		a.pixelFrame(c, card, bg, false)
 	} else {
 		a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))

@@ -19,7 +19,7 @@ func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.
 	pl := a.pl
 	inset := min(19, w*.03)
 	media := min(365, max(213, w*.34))
-	cover := max(95, min(media-38, h-300))
+	cover := max(95, min(media-38, h-329))
 	outer := ui.Row(c.Key("workstation-player")).Grow(1).MinHeight(0).Padding(7, inset, 3, inset).Gap(12).AlignItems(ui.Stretch)
 	outer.Children(func() {
 		machine := ui.Column(c.Key("workstation-cd")).Width(media).Shrink(0).Padding(7).Gap(8)
@@ -38,12 +38,7 @@ func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.
 					a.likeButton(c.Key("like"), tr, 16, p.muted)
 					a.nowPlayingSongMenu(c.Key("details"), tr, 15, p.muted, tint)
 				})
-				controls := a.y2kWindow(c, ui.Column(c.Key("workstation-control-plate")).FillWidth().MinWidth(0).
-					Padding(5, 2).AlignItems(ui.Center).Gap(5), p.bg)
-				controls.Children(func() {
-					a.transport(c, p.text, p.muted, p.accent, 17)
-					a.volumeSlider(c.Key("workstation-volume"), p.text, p.hairline, min(120, media*.4))
-				})
+
 			})
 		})
 		reader := a.y2kWindow(c, ui.Column(c.Key("workstation-reader")).Grow(1).MinWidth(0).MinHeight(0).Padding(7).Gap(7), p.identity.raised)
@@ -68,11 +63,27 @@ func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.
 			})
 		})
 	})
-	timeline := ui.Row(c.Key("workstation-timeline")).Height(40).Margin(0, inset, 7, inset).PaddingX(8).Gap(8).Direction(ui.LeftToRight).AlignItems(ui.Center)
+	timeline := ui.Column(c.Key("workstation-timeline")).Shrink(0).
+		Margin(0, inset, 7, inset).Padding(5, 12).Gap(3)
 	a.y2kWindow(c, timeline, p.sidebar).Children(func() {
-		ui.Text(c, clock(pl.Position())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(43)
-		a.scrubber(c.Key("workstation-seek"), &a.npScrub, p.hairline, p.accent, 16, p.accent).Grow(1).FocusRing(true)
-		ui.Text(c, clock(pl.Duration())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(43)
+		volume := min(134, max(92, w*.17))
+		rail := volume + 32
+		ui.Row(c.Key("workstation-controls")).FillWidth().MinHeight(43).Gap(6).
+			Direction(ui.LeftToRight).AlignItems(ui.Center).Children(func() {
+			ui.Box(c.Key("transport-balance")).Width(rail).Shrink(0).AccessHidden(true)
+			ui.Box(c.Key("playback")).Grow(1).MinWidth(0).Center().Children(func() {
+				a.transport(c, p.text, p.muted, p.accent, 21)
+			})
+			ui.Row(c.Key("volume-lane")).Width(rail).Shrink(0).Justify(ui.End).Children(func() {
+				a.volumeSlider(c.Key("workstation-volume"), p.text, p.hairline, volume)
+			})
+		})
+		ui.Row(c.Key("workstation-seek-row")).FillWidth().MinHeight(27).Gap(8).
+			Direction(ui.LeftToRight).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, clock(pl.Position())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(43)
+			a.scrubber(c.Key("workstation-seek"), &a.npScrub, p.hairline, p.accent, 16, p.accent).Grow(1).FocusRing(true)
+			ui.Text(c, clock(pl.Duration())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(43)
+		})
 	})
 }
 

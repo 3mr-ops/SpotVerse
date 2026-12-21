@@ -20,6 +20,11 @@ var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.Te
 func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 	return ui.PopoverMenuOptions{
 		Panel: func(panel ui.Element) {
+			if a.chromeActive() {
+				panel.Padding(7).Radius(13).Background(a.pal.sidebar)
+				chromeTrim(panel, 13, false)
+				return
+			}
 			if a.y2kActive() {
 				panel.Padding(5).Radius(4).Background(a.pal.identity.raised).Border(1, a.pal.hairline)
 				return

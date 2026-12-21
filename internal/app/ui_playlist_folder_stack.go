@@ -84,6 +84,13 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			}
 			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high) })
 		}
+		if !high && !prefs.ReduceTransparency {
+			frost := backdrop(front.art)
+			if a.settings.AppTheme == chromeThemeID {
+				chromeTrim(card, 14, false)
+			}
+			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, frost, covers[0], rtl) })
+		}
 		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
 			TextColor(a.pal.text).AccessHidden(true)
 	})
@@ -176,4 +183,67 @@ func paintFolderGallerySleeves(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n
 			p.Clip(dst, corner, func() { p.Image(covers[i], dst, ui.Cover) })
 		})
 	}
+}
+
+// The outline is in front of the existing paper sleeves. Reuse the
+// artwork's already blurred companion only inside the flap; do not make
+// a live backdrop filter, or change which artwork the folder requests.
+func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, frost, front *ui.Bitmap, rtl bool) {
+	side := min(r.W, r.H)
+	if side < 30 {
+		return
+	}
+	x, y := r.X+(r.W-side)*.5, r.Y+(r.H-side)*.5
+	at := func(u, v float32) (float32, float32) {
+		if rtl {
+			u = 1 - u
+		}
+		return x + side*u, y + side*v
+	}
+	f := &ui.Path{}
+	f.MoveTo(at(.14, .55))
+	f.LineTo(at(.38, .55))
+	a, b := at(.405, .55)
+	d, e := at(.426, .572)
+	f.QuadTo(a, b, d, e)
+	f.LineTo(at(.49, .635))
+	a, b = at(.505, .65)
+	d, e = at(.53, .65)
+	f.QuadTo(a, b, d, e)
+	f.LineTo(at(.865, .65))
+	a, b = at(.91, .65)
+	d, e = at(.91, .695)
+	f.QuadTo(a, b, d, e)
+	f.LineTo(at(.91, .868))
+	a, b = at(.91, .91)
+	d, e = at(.865, .91)
+	f.QuadTo(a, b, d, e)
+	f.LineTo(at(.14, .91))
+	a, b = at(.09, .91)
+	d, e = at(.09, .865)
+	f.QuadTo(a, b, d, e)
+	f.LineTo(at(.09, .595))
+	a, b = at(.09, .55)
+	d, e = at(.14, .55)
+	f.QuadTo(a, b, d, e)
+	f.Close()
+	if frost != nil || front != nil {
+		face := folderFrontBounds(r)
+		p.ClipPath(f, func() {
+			p.Clip(face, max(3, side*.018), func() {
+				if frost != nil {
+					p.Image(frost, face, ui.Cover)
+				} else {
+					p.ImageSoftened(front, face, 12)
+				}
+			})
+		})
+	}
+	p.FillPathGradient(f, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{Color: ui.Hex("#D7E6F3").Alpha(.28), At: 0},
+		{Color: ui.Hex("#526A83").Alpha(.35), At: .46},
+		{Color: ui.Hex("#101C32").Alpha(.78), At: 1},
+	}})
+	p.StrokePathGradient(f, max(.8, side*.006), ui.LinearGradient{Angle: 180,
+		From: ui.Hex("#E1EEFA").Alpha(.92), To: ui.Hex("#638BC4").Alpha(.63)})
 }

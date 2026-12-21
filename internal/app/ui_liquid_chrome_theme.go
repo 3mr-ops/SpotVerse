@@ -95,6 +95,7 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 		if c.Preferences().HighContrast {
 			pane.Border(2, p.text)
 		}
+		chromeTrim(pane, 18, c.Preferences().HighContrast)
 		pane.Children(func() {
 			ui.Row(c.Key("panel-heading")).MinHeight(36).AlignItems(ui.Center).Gap(7).Children(func() {
 				label := l10n.T("Up next")
@@ -150,5 +151,39 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 		if toggleIconButton(c.Key("chrome-repeat"), repeatIcon, 16, repeatInk, l10n.T("Repeat"), pl.Repeat() != 0).Clicked() {
 			pl.CycleRepeat()
 		}
+	})
+}
+
+// Reflections are static, inexpensive gradient strips. Their bright peaks
+// trace the material edges instead of washing out content or album artwork.
+var chromeReflection = ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+	{Color: ui.Hex("#3D4656"), At: 0},
+	{Color: ui.Hex("#B9C9DB"), At: .16},
+	{Color: ui.Hex("#EAF3FF"), At: .25},
+	{Color: ui.Hex("#64788F"), At: .39},
+	{Color: ui.Hex("#424A5A"), At: .58},
+	{Color: ui.Hex("#A7CEFF"), At: .85},
+	{Color: ui.Hex("#56677C"), At: 1},
+}}
+
+var chromePressedMetal = ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+	{Color: ui.Hex("#F0F5FB"), At: 0},
+	{Color: ui.Hex("#B5C4D5"), At: .46},
+	{Color: ui.Hex("#8FA4BD"), At: .54},
+	{Color: ui.Hex("#D5E4F6"), At: 1},
+}}
+
+func chromeTrim(e ui.Element, radius float32, flat bool) {
+	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W < 8 || r.H < 6 {
+			return
+		}
+		p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, ui.Hex("#626E81"), radius, 1)
+		if flat {
+			return
+		}
+		in := min(r.W*.24, radius+1)
+		p.FillGradient(ui.Rect{X: r.X + in, Y: r.Y + 1, W: r.W - 2*in, H: 1.4}, chromeReflection, .7)
+		p.FillGradient(ui.Rect{X: r.X + r.W*.47, Y: r.Y + r.H - 2.2, W: max(0, r.W*.53-in), H: 1.2}, chromeReflection, .6)
 	})
 }
