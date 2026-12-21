@@ -459,7 +459,7 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 				shuffle = on
 			}
 			icon, label := iconShuffle, l10n.T("Shuffle")
-			if pl.SmartShuffleActive() || a.smartShuffling {
+			if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
 			var button ui.Element
@@ -469,7 +469,7 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 				button = toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle())
 			}
 			if button.PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
-				pl.ToggleShuffle()
+				a.toggleTransportShuffle()
 			}
 		}
 		if materialDock {
@@ -696,7 +696,7 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 				return
 			}
-			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
+			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing")).Bind(&a.npDockTrack)
 			if materialDock || carbonDock {
 				info.Radius(12).FocusRing(true)
 			} else if pixelDock {
@@ -716,7 +716,7 @@ func (a *app) playerBar(c *ui.Context) {
 					if pixelDock {
 						radius = 1
 					}
-					a.cover(c, tr.Album.PicURL, 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
+					a.cover(c, tr.Album.PicURL, 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade).Bind(&a.npDockCover)
 				}
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()

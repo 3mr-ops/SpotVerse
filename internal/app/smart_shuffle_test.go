@@ -67,3 +67,70 @@ func TestSmartShuffleDockButtonRunsCurrentTrack(t *testing.T) {
 		t.Fatal("button toggled plain shuffle before recommendations arrived")
 	}
 }
+
+func TestSmartShuffleQueueActionWorksOnSingleTrack(t *testing.T) {
+	testLanguage(t, "en")
+	a := portraitTestApp(false)
+	a.pl.Cue([]spotify.Track{{ID: "seed", Name: "Seed", Duration: 180000}})
+	a.npPane = paneQueue
+	oldLookup, oldPost := smartRelatedTracks, smartShufflePost
+	t.Cleanup(func() { smartRelatedTracks, smartShufflePost = oldLookup, oldPost })
+	requests := 0
+	posted := make(chan func(), 1)
+	smartRelatedTracks = func(seed string) ([]spotify.Track, error) {
+		requests++
+		return []spotify.Track{{ID: "suggestion", Name: "Suggestion", Duration: 180000}}, nil
+	}
+	smartShufflePost = func(_ *app, fn func()) { posted <- fn }
+	v := ui.NewTester(a.queuePane, 340, 600)
+	v.Frame()
+	label := l10n.T("Smart Shuffle")
+	if button, ok := v.AccessByRole(ui.RoleToggleButton, label); !ok || button.Disabled || button.Checked {
+		t.Fatal("single-track queue has no usable Smart Shuffle action")
+	}
+	click(t, v, label)
+	select {
+	case complete := <-posted:
+		complete()
+	case <-time.After(2 * time.Second):
+		t.Fatal("did not load queue recommendations")
+	}
+	v.Frame()
+	if button, ok := v.AccessByRole(ui.RoleToggleButton, label); !ok || !button.Checked || len(a.pl.Queue()) != 2 {
+		t.Fatal("turning Smart Shuffle on did not update the queue and toggle")
+	}
+	click(t, v, label)
+	v.Frame()
+	if button, ok := v.AccessByRole(ui.RoleToggleButton, label); !ok || button.Checked || len(a.pl.Queue()) != 1 || requests != 1 {
+		t.Fatal("second click fetched more suggestions or failed to turn Smart Shuffle off")
+	}
+}
+
+func TestSmartShuffleDoesNotModifyAReplacedOrSpotifyOwnedQueue(t *testing.T) {
+	a := portraitTestApp(false)
+	oldLookup, oldPost := smartRelatedTracks, smartShufflePost
+	t.Cleanup(func() { smartRelatedTracks, smartShufflePost = oldLookup, oldPost })
+	posted := make(chan func(), 1)
+	smartRelatedTracks = func(seed string) ([]spotify.Track, error) {
+		return []spotify.Track{{ID: "suggestion", Name: "Suggestion"}}, nil
+	}
+	smartShufflePost = func(_ *app, fn func()) { posted <- fn }
+	letPlay := []spotify.Track{{ID: "same", Name: "Same", Duration: 180000}}
+	a.pl.Cue(letPlay)
+	a.smartShuffle()
+	a.pl.Cue(letPlay)
+	select {
+	case complete := <-posted:
+		complete()
+	case <-time.After(2 * time.Second):
+		t.Fatal("did not load recommendations")
+	}
+	if a.smartShuffling || a.pl.Shuffle() || len(a.pl.Queue()) != 1 {
+		t.Fatal("recommendations leaked into another playback session with the same song")
+	}
+	a.connect = &connectState{ref: &spotify.ConnectRef{}}
+	a.smartShuffle()
+	if a.smartShuffling || a.pl.Shuffle() || len(a.pl.Queue()) != 1 {
+		t.Fatal("Spotify Connect ownership was ignored")
+	}
+}

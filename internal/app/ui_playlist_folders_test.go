@@ -78,7 +78,11 @@ func TestPlaylistFoldersKeyboardRTLAndExactIDs(t *testing.T) {
 			if lang == "ar" {
 				name = "قوائم المساء"
 			}
+			saveTestFrame(t, v, "playlist-folder-create-"+lang+".png")
 			click(t, v, l10n.T("Folder name"))
+			if !v.Focused(l10n.T("Folder name")) {
+				t.Fatal("clicking the folder-name caption did not focus the field")
+			}
 			v.Type(name)
 			v.Key(0, ui.KeyEnter)
 			v.Frame()
@@ -96,7 +100,24 @@ func TestPlaylistFoldersKeyboardRTLAndExactIDs(t *testing.T) {
 			if f := a.folders.store.folder(a.folders.current); f == nil || len(f.Playlists) != 2 || f.Playlists[0].URI != two || f.Playlists[1].URI != one {
 				t.Fatalf("same-name selection failed exact URI ordering: %+v", f)
 			}
-			click(t, v, l10n.T("Rename folder"))
+			more, found := v.AccessByRole(ui.RoleMenuButton, l10n.T("More"))
+			if !found || more.Offscreen {
+				t.Fatal("folder actions menu is not accessible")
+			}
+			for i := 0; i < 30 && !v.Focused(l10n.T("More")); i++ {
+				v.Key(0, ui.KeyTab)
+				v.Frame()
+			}
+			if !v.Focused(l10n.T("More")) {
+				t.Fatal("folder options cannot be reached by keyboard")
+			}
+			v.Key(0, ui.KeyEnter)
+			v.Frame()
+			saveTestFrame(t, v, "playlist-folder-options-"+lang+".png")
+			if err := v.ChooseMenuItem(l10n.T("Rename folder")); err != nil {
+				t.Fatal(err)
+			}
+			v.Frame()
 			click(t, v, l10n.T("Folder name"))
 			v.Key(0, ui.KeyEnd)
 			v.Type(" 2")
@@ -129,10 +150,24 @@ func TestPlaylistFoldersKeyboardRTLAndExactIDs(t *testing.T) {
 			if f := a.folders.store.folder(a.folders.current); len(f.Playlists) != 1 || f.Playlists[0].URI != one {
 				t.Fatalf("remove did not affect just selected URI: %+v", f)
 			}
-			click(t, v, l10n.T("Delete local folder"))
+			click(t, v, l10n.T("More"))
+			if err := v.ChooseMenuItem(l10n.T("Delete local folder")); err != nil {
+				t.Fatal(err)
+			}
+			v.Frame()
 			if len(a.folders.store.Folders) != 1 {
 				t.Fatal("deleted without confirmation")
 			}
+			v.Key(0, ui.KeyEscape)
+			v.Frame()
+			if a.folders.removing || !v.Focused(l10n.T("More")) || len(a.folders.store.Folders) != 1 {
+				t.Fatal("Escape didn't cancel the local deletion and restore focus")
+			}
+			click(t, v, l10n.T("More"))
+			if err := v.ChooseMenuItem(l10n.T("Delete local folder")); err != nil {
+				t.Fatal(err)
+			}
+			v.Frame()
 			click(t, v, l10n.T("Confirm folder deletion"))
 			if known := a.knownFolderPlaylists(); len(a.folders.store.Folders) != 0 || known[one] == nil || known[two] == nil ||
 				a.pl.Current() != nil || len(a.art.busy) != 0 {
@@ -221,5 +256,46 @@ func TestPlaylistFoldersRejectBadStoreWithoutReplacement(t *testing.T) {
 	}
 	if err := s.makeFolder("Do not drop any existing folder"); err != errFolderFull || s.Folders[0].ID != 1 || len(s.Folders) != maxPlaylistFolders {
 		t.Fatal("folder limit silently discarded stored folders")
+	}
+}
+
+func TestPlaylistFolderCarbonControlsResponsive(t *testing.T) {
+	testLanguage(t, "en")
+	a, _ := newFolderSetupFixture(t)
+	a.settings.AppTheme = carbonThemeID
+	a.setLibrarySaved([]spotify.Playlist{{ID: setupSaved, Name: "Morning radio"}})
+	v := ui.NewTesterWith(a.view, 1220, 900, ui.TesterOptions{Dark: true})
+	v.SetPreferences(ui.Preferences{ReduceMotion: true})
+	v.Frame()
+	a.show(route{page: pagePlaylistFolders})
+	v.Frame()
+	v.Advance(time.Second)
+	saveTestFrame(t, v, "playlist-folder-create-carbon.png")
+	click(t, v, l10n.T("Set up folders"))
+	before, ok1 := v.AccessByRole(ui.RoleCheckBox, l10n.T("Created by me"))
+	after, ok2 := v.AccessByRole(ui.RoleCheckBox, l10n.T("Saved playlists"))
+	if !ok1 || !ok2 || before.Bounds.Y != after.Bounds.Y || before.Bounds.X >= after.Bounds.X {
+		t.Fatalf("wide folder suggestions do not sit side by side: %+v / %+v", before, after)
+	}
+	saveTestFrame(t, v, "playlist-folder-setup-carbon.png")
+	v.SetSize(730, 900)
+	v.Frame()
+	before, ok1 = v.AccessByRole(ui.RoleCheckBox, l10n.T("Created by me"))
+	after, ok2 = v.AccessByRole(ui.RoleCheckBox, l10n.T("Saved playlists"))
+	if !ok1 || !ok2 || before.Bounds.X != after.Bounds.X || before.Bounds.Y >= after.Bounds.Y {
+		t.Fatalf("narrow folder suggestions do not stack: %+v / %+v", before, after)
+	}
+	v.SetSize(1220, 900)
+	v.Frame()
+	click(t, v, l10n.T("Save folders"))
+	click(t, v, l10n.T("Created by me"))
+	click(t, v, l10n.T("More"))
+	saveTestFrame(t, v, "playlist-folder-options-carbon.png")
+	if err := v.ChooseMenuItem(l10n.T("Rename folder")); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	if field, ok := v.AccessByRole(ui.RoleTextField, l10n.T("Folder name")); !ok || !field.Focused {
+		t.Fatalf("rename field is not keyboard-ready: %+v", field)
 	}
 }

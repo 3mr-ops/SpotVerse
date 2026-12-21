@@ -784,6 +784,8 @@
   "Setting up offline lyrics translation…": "Setting up offline lyrics translation…",
   "Offline translation setup failed. Restart SpotVerse to retry.": "Offline translation setup failed. Restart SpotVerse to retry.",
   "Smart Shuffle": "Smart Shuffle",
+  "Could not load Smart Shuffle recommendations": "Could not load Smart Shuffle recommendations",
+  "Smart Shuffle requires a SpotVerse-managed queue": "Smart Shuffle requires a SpotVerse-managed queue",
   "No recommendations to add": "No recommendations to add",
   "Show current song title": "Show current song title",
   "Follow lyrics": "Follow lyrics",

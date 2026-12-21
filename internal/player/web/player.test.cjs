@@ -132,6 +132,82 @@ for (const armed of [false, true]) {
   player.unload(105);
 }
 events.splice(beforeGapless);
+// An already buffered album successor stays paused at sample zero during
+// the outgoing tail, and starts on the first natural two-element boundary
+// notification. No speculative play/pause/rewind, overlap, or intro replay.
+async function checkPreparedAlbumBoundary() {
+  const count = events.length;
+  player.load(110);
+  player.play(110);
+  const old = elements.at(-1);
+  old.playbackRate = 1;
+  player.load(111, null, 0, true);
+  const next = elements.at(-1);
+  next.paused = true;
+  next.readyState = 4;
+  let starts = 0, rewinds = 0, at = 0;
+  Object.defineProperty(next, 'currentTime', {
+    get() { return at; },
+    set(pos) { if (pos === 0) rewinds++; at = pos; },
+  });
+  const playNext = next.play.bind(next);
+  next.play = () => { starts++; return playNext(); };
+  player.arm(111, 110);
+  old.currentTime = 249.6;
+  old.handlers.timeupdate();
+  old.currentTime = 249.72;
+  for (const [id, timer] of timers) { timers.delete(id); timer(); }
+  await Promise.resolve();
+  assert.equal(starts, 0, 'standby entered playback before the outgoing audio ended');
+  assert.equal(rewinds, 0, 'standby sought before the boundary');
+  old.currentTime = old.duration;
+  old.ended = old.paused = true;
+  old.handlers.timeupdate();
+  assert.equal(starts, 1, 'did not use the first finished-media notification');
+  assert.equal(next.currentTime, 0, 'initial successor position is not zero');
+  next.handlers.playing();
+  at = 0.036; // playback advanced naturally while the app adopted the element
+  old.handlers.ended();
+  player.activate(111, 0);
+  player.play(111);
+  assert.equal(starts, 1, 'activation restarted an already-playing successor');
+  assert.equal(next.currentTime, 0.036, 'activation replayed the intro');
+  assert.equal(rewinds, 0);
+  assert.equal(events.slice(count).filter(e => e.gen === 110 && e.type === 'ended').length, 1);
+  player.unload(111);
+  assert.equal(timers.size, 0);
+  assert.equal(intervals.size, 0);
+  events.splice(count);
+
+  // The missing-ended fallback uses the same prepared handoff rather than
+  // waiting for an additional command to start the buffered next track.
+  player.load(112);
+  player.play(112);
+  const stalled = elements.at(-1);
+  stalled.handlers.playing();
+  player.load(113, null, 0, true);
+  const buffered = elements.at(-1);
+  buffered.paused = true;
+  buffered.readyState = 4;
+  player.arm(113, 112);
+  stalled.currentTime = 249.9;
+  for (let i = 0; i < 4; i++) {
+    for (const poll of [...intervals.values()]) poll();
+    assert.equal(buffered.paused, true);
+  }
+  for (const poll of [...intervals.values()]) poll();
+  assert.equal(stalled.paused, true, 'stalled outgoing element remained live');
+  assert.equal(buffered.paused, false, 'missing-ended recovery failed to start the prepared track');
+  stalled.handlers.pause();
+  assert.equal(buffered.paused, false, 'internal pause cancelled the boundary');
+  assert.equal(events.slice(count).filter(e => e.gen === 112 && e.type === 'system-pause').length, 0);
+  player.activate(113, 0);
+  player.play(113);
+  player.unload(113);
+  assert.equal(timers.size, 0);
+  assert.equal(intervals.size, 0);
+  events.splice(count);
+}
 // WebKit pauses and plays the element itself for the system (the media
 // keys, Control Center, apps such as Mami): the page tells Vinyl, with how
 // many times Vinyl had asked, and loads again what a long pause stopped.
@@ -185,12 +261,13 @@ session.handlers.nexttrack();
 assert.equal(events.filter(event => event.type === 'system-next').length, 1);
 
 async function checkEndings() {
+  await checkPreparedAlbumBoundary();
   // A fully buffered tail that stops advancing used to wait forever for ended.
   player.load(3);
   player.play(3);
   const audio = instances.at(-1).audio;
   const tick = () => { for (const fn of intervals.values()) fn(); };
-  const ended = () => events.filter(event => event.type === 'ended');
+  const ended = () => events.filter(event => (event.gen === 3 || event.gen === 4) && event.type === 'ended');
   audio.handlers.playing();
   audio.currentTime = 249.9;
   tick();
@@ -345,35 +422,42 @@ function checkEqualizer() {
   assert.ok(nodes.filter(n => n.kind === 'biquad' && n.outs.length).every(b => b.gain.value === 0));
   console.log('equalizer headroom JS tests passed');
 }
-async function checkBoundaryLead() {
-  player.load(201);
-  player.play(201);
-  const outgoing = elements.at(-1);
-  outgoing.playbackRate = 1;
-  outgoing.currentTime = 249.72;
-  player.load(202, null, 0, true);
-  const next = elements.at(-1);
-  next.paused = true;
-  next.readyState = 4;
-  player.arm(202, 201);
-  const callback = [...timers.values()].at(-1);
-  callback();
-  assert.equal(next.volume, 0, 'warming must be inaudible');
-  next.currentTime = 0.05;
-  await Promise.resolve();
-  assert.equal(next.paused, true, 'the warmed output waits for the boundary');
-  assert.equal(next.currentTime, 0, 'warming must not consume the opening of the next song');
-  assert.equal(outgoing.volume, 1, 'warming does not fade the outgoing track');
-  outgoing.ended = true;
-  outgoing.handlers.ended();
-  assert.equal(next.paused, false);
-  assert.equal(next.currentTime, 0);
-  assert.equal(next.volume, 1, 'the opening is played at the listener’s volume');
-  player.seek(201, 60);
-  assert.equal(next.paused, true, 'seeking cancels the unconfirmed handoff');
-  assert.equal(next.currentTime, 0);
-  assert.equal(outgoing.volume, 1);
-  player.unload(202);
-  player.unload(201);
+function checkBoundaryCancellation() {
+  const count = events.length;
+  for (const reason of ['seek', 'unadopted']) {
+    player.load(201);
+    player.play(201);
+    const outgoing = elements.at(-1);
+    outgoing.playbackRate = 1;
+    outgoing.currentTime = 249.72;
+    player.load(202, null, 0, true);
+    const next = elements.at(-1);
+    next.paused = true;
+    next.readyState = 4;
+    player.arm(202, 201);
+    assert.equal(next.paused, true);
+    assert.equal(outgoing.volume, 1, 'preparation does not fade the outgoing track');
+    outgoing.ended = true;
+    outgoing.handlers.ended();
+    assert.equal(next.paused, false);
+    assert.equal(next.currentTime, 0);
+    assert.equal(next.volume, 1, 'the opening uses the listener volume');
+    next.currentTime = 0.05;
+    if (reason === 'seek') {
+      player.seek(201, 60);
+    } else {
+      // The old element already ended; disarm while the controller decides
+      // what replaces it. Unadopted audio must still expire.
+      player.arm(202, 0);
+      assert.equal(next.paused, false, 'disarm cut a possible pending adoption');
+      for (const [id, timer] of timers) { timers.delete(id); timer(); }
+    }
+    assert.equal(next.paused, true, reason);
+    assert.equal(next.currentTime, 0, reason);
+    player.unload(202);
+    player.unload(201);
+    assert.equal(timers.size, 0);
+  }
+  events.splice(count);
 }
-checkEndings().then(checkBoundaryLead).then(checkEqualizer).catch(error => { console.error(error); process.exitCode = 1; });
+checkEndings().then(checkBoundaryCancellation).then(checkEqualizer).catch(error => { console.error(error); process.exitCode = 1; });

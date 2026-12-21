@@ -32,6 +32,8 @@ type Bitmap struct {
 	fresh int
 	// pixelated draws each pixel as a square of its color.
 	pixelated bool
+	// frosted is one bounded, color-preserving blur for decorative glass.
+	frosted *Bitmap
 	// remake makes the pixels again after ReleasePixels: it decodes again
 	// the data DecodeBitmap decoded, or converts again the image a bitmap
 	// NewBitmap made was made of, once ReleasePixels took it (source).
@@ -227,7 +229,7 @@ func (b *Bitmap) Update(img image.Image) {
 	// The picture is no longer data's, nor the image's NewBitmap
 	// converted: the bitmap keeps its pixels again, and its levels made of
 	// the last one are redone in place, in buffers of their own (smaller).
-	b.remake, b.source = nil, nil
+	b.remake, b.source, b.frosted = nil, nil, nil
 	if b.released {
 		b.released = false
 		b.img.Restore, b.img.Dropped = nil, nil
@@ -252,7 +254,7 @@ func (b *Bitmap) Update(img image.Image) {
 // that need pixels convert it (Picture.RGBA), into a buffer the bitmap
 // keeps for the next frame.
 func (b *Bitmap) showPicture(pic media.Picture) {
-	b.remake, b.source, b.released = nil, nil, false
+	b.remake, b.source, b.frosted, b.released = nil, nil, nil, false
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)

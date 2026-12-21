@@ -219,3 +219,37 @@ func TestFolderStackHoverRaisesExposedArtwork(t *testing.T) {
 		t.Fatal("reduced motion still moved the album artwork")
 	}
 }
+
+func TestFolderStackBackingFollowsTheme(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	folders, known := folderStackFixtures(a, false)
+	id := carbonThemeID
+	v := ui.NewTester(func(c *ui.Context) {
+		a.settings.AppTheme = id
+		a.pal = a.themePalette(id, true)
+		c.Root().Background(a.pal.bg)
+		ui.Column(c).Width(220).Children(func() {
+			a.folderCard(c.Key("folder"), folders[0], known, func() {})
+		})
+	}, 360, 275)
+	v.SetPreferences(ui.Preferences{ReduceMotion: true})
+	v.Frame()
+	in := func(x, y int) color.RGBA { return v.Image().RGBAAt(x, y) }
+	carbonBed, sharp := in(110, 22), in(110, 95)
+	for _, theme := range []string{y2kThemeID, chromeThemeID, ""} {
+		id = theme
+		v.Frame()
+		pixel := in(110, 22)
+		if pixel == carbonBed || in(110, 95) != sharp {
+			t.Fatalf("theme %q did not recolor only the backing: bed %v (Carbon %v), cover %v (expected %v)", theme, pixel, carbonBed, in(110, 95), sharp)
+		}
+		if theme == y2kThemeID {
+			if pixel.R < 150 || pixel.G < 150 || pixel.B < 150 {
+				t.Fatalf("Y2K backing remains dark: %v", pixel)
+			}
+			saveTestFrame(t, v, "folder-backing-y2k.png")
+		}
+	}
+}

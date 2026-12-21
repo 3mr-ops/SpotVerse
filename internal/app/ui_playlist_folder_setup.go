@@ -234,14 +234,14 @@ func (a *app) folderNameExamples(c *ui.Context) {
 	v, p := &a.folders, a.pal
 	width, _ := c.Size()
 	// Small windows get the example placeholder, without crowding the input.
-	if strings.TrimSpace(v.name) != "" || width-a.sidebarSize()-2*pagePad < 490 {
+	if width-a.sidebarSize()-2*pagePad < 490 {
 		return
 	}
-	ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Margin(1, 0, 0, 0).Children(func() {
 		ui.Text(c, l10n.T("Examples")).TextColor(p.muted).FontSize(12)
 		for _, key := range [...]string{"Late Night", "Workout", "Road Trips"} {
 			name := l10n.T(key)
-			btn := motionButton(c.Key(key), name).FocusRing(true)
+			btn := motionButton(c.Key(key), name).MinHeight(26).FocusRing(true)
 			btn.Label(fmt.Sprintf(l10n.T("Use name: %s"), name))
 			if btn.Clicked() {
 				v.name, v.createNameFocus = name, true
@@ -253,28 +253,44 @@ func (a *app) folderNameExamples(c *ui.Context) {
 func (a *app) playlistFolderSetup(c *ui.Context) {
 	v, p := &a.folders, a.pal
 	d := &v.setup
-	panel := ui.Column(c).FillWidth().Gap(10)
+	panel := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(1060).Gap(12)
 	panel.Children(func() {
-		ui.Text(c, l10n.T("Review the suggested folders. Nothing is saved until you choose Save folders.")).
-			TextColor(p.muted).FontSize(13)
+		a.folderControlCard(c.Key("setup-intro")).Children(func() {
+			ui.Row(c.Key("caption")).AlignItems(ui.Center).FillWidth().Gap(11).Children(func() {
+				a.folderControlMark(c.Key("symbol"), folderIcon)
+				ui.Column(c.Key("intro-text")).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c.Key("title"), l10n.T("Set up folders")).TextColor(p.text).FontSize(18).FontWeight(700).
+						Role(ui.RoleHeading).Level(2)
+					ui.Text(c.Key("hint"), l10n.T("Review the suggested folders. Nothing is saved until you choose Save folders.")).
+						TextColor(p.muted).FontSize(13)
+				})
+			})
+		})
 		if len(d.groups) == 0 {
 			ui.Text(c, l10n.T("No unfiled playlists are loaded yet.")).TextColor(p.muted).FontSize(13)
 		}
-		for i := range d.groups {
-			group := &d.groups[i]
-			a.playlistFolderSetupGroup(c.Key(i), group, d.focus && i == 0)
+		width, _ := c.Size()
+		columns := 1
+		if width-a.sidebarSize()-2*pagePad >= 690 && len(d.groups) > 1 {
+			columns = 2
 		}
+		ui.Grid(c.Key("suggestions")).FillWidth().Columns(columns).Gap(12).AlignItems(ui.Start).Children(func() {
+			for i := range d.groups {
+				group := &d.groups[i]
+				a.playlistFolderSetupGroup(c.Key(i), group, d.focus && i == 0)
+			}
+		})
 		problem := folderSetupProblem(&v.store, d)
 		if problem != "" {
 			ui.Text(c.Key("setup-problem"), l10n.T(problem)).TextColor(p.muted).FontSize(13)
 		}
 		a.folderNotice(c)
 		ui.Row(c.Key("setup-actions")).FillWidth().Wrap().Gap(8).Children(func() {
-			if motionPrimaryButton(c.Key("save"), l10n.T("Save folders")).Disabled(len(d.groups) == 0 || problem != "").Clicked() {
+			if motionPrimaryButton(c.Key("save"), l10n.T("Save folders")).MinHeight(36).FocusRing(true).Disabled(len(d.groups) == 0 || problem != "").Clicked() {
 				a.saveFolderSetup()
 				return
 			}
-			cancel := motionButton(c.Key("cancel"), l10n.T("Cancel"))
+			cancel := motionButton(c.Key("cancel"), l10n.T("Cancel")).MinHeight(36).FocusRing(true)
 			if d.focus && len(d.groups) == 0 {
 				cancel.Focus(ui.FocusOptions{})
 			}
@@ -288,15 +304,14 @@ func (a *app) playlistFolderSetup(c *ui.Context) {
 
 func (a *app) playlistFolderSetupGroup(c *ui.Context, group *folderSetupGroup, focus bool) {
 	p := a.pal
-	ui.Column(c).FillWidth().Gap(6).Padding(10).Radius(8).Border(1, p.hairline).
-		Background(p.bg.Mix(p.sidebar, .68)).Children(func() {
-		ui.Checkbox(c.Key("include"), &group.included, group.label).FillWidth()
+	a.folderControlCard(c).Children(func() {
+		ui.Checkbox(c.Key("include"), &group.included, group.label).FillWidth().MinHeight(30).FontWeight(700).FocusRing(true)
 		if !group.included {
 			return
 		}
 		nameLabel := fmt.Sprintf(l10n.T("Folder name for %s"), group.label)
 		input := ui.TextInput(c.Key("name"), &group.name).Label(nameLabel).
-			Placeholder(l10n.T("Folder name")).FillWidth().MinWidth(0).
+			Placeholder(l10n.T("Folder name")).FillWidth().MinWidth(0).MinHeight(36).
 			Direction(folderInputDirection(c, group.name)).MaxLength(folderNameLimit)
 		if focus {
 			input.Focus(ui.FocusOptions{})
@@ -310,10 +325,17 @@ func (a *app) playlistFolderSetupGroup(c *ui.Context, group *folderSetupGroup, f
 		pages := (len(group.members) + folderSetupPageSize - 1) / folderSetupPageSize
 		page := min(max(0, group.page), pages-1)
 		begin := page * folderSetupPageSize
-		for i := begin; i < min(len(group.members), begin+folderSetupPageSize); i++ {
-			m := &group.members[i]
-			ui.Checkbox(c.Key(m.entry.URI), &m.included, m.label).FillWidth().MinWidth(0)
-		}
+		ui.Column(c.Key("members")).FillWidth().MinWidth(0).Radius(10).Padding(3, 5).
+			Background(p.bg.Mix(p.sidebar, .30)).Children(func() {
+			for i := begin; i < min(len(group.members), begin+folderSetupPageSize); i++ {
+				m := &group.members[i]
+				member := ui.Checkbox(c.Key(m.entry.URI), &m.included, m.label).
+					FillWidth().MinWidth(0).MinHeight(29).Padding(3, 5).Radius(5).FocusRing(true)
+				if member.Hovered() {
+					member.Background(p.hover)
+				}
+			}
+		})
 		if pages > 1 {
 			prev, next := navChevrons(c)
 			ui.Row(c.Key("pages")).Gap(6).AlignItems(ui.Center).Children(func() {

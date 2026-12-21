@@ -784,6 +784,8 @@
   "Setting up offline lyrics translation…": "オフライン歌詞翻訳をセットアップ中…",
   "Offline translation setup failed. Restart SpotVerse to retry.": "セットアップに失敗しました。SpotVerse を再起動して再試行してください。",
   "Smart Shuffle": "スマートシャッフル",
+  "Could not load Smart Shuffle recommendations": "スマートシャッフルのおすすめを読み込めませんでした",
+  "Smart Shuffle requires a SpotVerse-managed queue": "スマートシャッフルには SpotVerse が管理するキューが必要です",
   "No recommendations to add": "追加できるおすすめ曲がありません",
   "Show current song title": "再生中の曲名を表示",
   "Follow lyrics": "歌詞に追従",

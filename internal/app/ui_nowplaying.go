@@ -134,7 +134,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		}
 	}
 	if genie && !settled {
-		layer.Effect(npGenie{a: a, rtl: c.Direction() == ui.RightToLeft})
+		layer.Effect(npGenie{a: a, window: c})
 	}
 	// Keep the old base during motion. The coarse app timer can expire
 	// before the spring actually rests, and a fractional moving edge blends
@@ -1334,6 +1334,10 @@ func (a *app) queuePane(c *ui.Context) {
 	} else {
 		a.queueCoverToggle(c, q, order, at)
 	}
+	// The toolbar can turn off Smart Shuffle and remove suggestions
+	// immediately. Rows must use a consistent snapshot after that action.
+	order, at = pl.PlayOrder()
+	q = pl.Queue()
 	if a.queueCovers.open {
 		if spotifyQueue {
 			drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(.75))
@@ -1380,7 +1384,7 @@ func (a *app) queuePane(c *ui.Context) {
 	}
 	ui.List(c.Key("queue"), &a.queueList, len(order), func(r int) {
 		i := order[r]
-		tr := &pl.Queue()[i]
+		tr := &q[i]
 		playing := r == at
 		label := ""
 		if !spotifyQueue {

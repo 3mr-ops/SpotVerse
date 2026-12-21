@@ -785,6 +785,8 @@
   "Setting up offline lyrics translation…": "Installazione della traduzione offline…",
   "Offline translation setup failed. Restart SpotVerse to retry.": "Installazione non riuscita. Riavvia SpotVerse per riprovare.",
   "Smart Shuffle": "Riproduzione casuale intelligente",
+  "Could not load Smart Shuffle recommendations": "Impossibile caricare i suggerimenti per la riproduzione casuale intelligente",
+  "Smart Shuffle requires a SpotVerse-managed queue": "La riproduzione casuale intelligente richiede una coda gestita da SpotVerse",
   "No recommendations to add": "Nessun suggerimento da aggiungere",
   "Show current song title": "Mostra il titolo del brano",
   "Follow lyrics": "Segui il testo",

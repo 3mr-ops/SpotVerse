@@ -91,6 +91,11 @@ func (a *app) queueCoverHasFocus(c *ui.Context) bool {
 func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int, at int) {
 	s := &a.queueCovers
 	if !s.open && (at < 0 || at+1 >= len(order)) {
+		if tr := a.pl.Current(); tr != nil && !tr.Episode {
+			ui.Row(c.Key("queue-cover-toolbar")).FillWidth().Justify(ui.End).Padding(2, 10, 5, 10).Children(func() {
+				a.smartShuffleButton(c.Key("queue-smart-shuffle"), white.Alpha(.86), a.pal.accent, 26, true)
+			})
+		}
 		return
 	}
 	label := l10n.T("Cover Strip")
@@ -106,7 +111,7 @@ func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int
 			} else {
 				a.queueFindButton(c, queue, order, at)
 			}
-			a.smartShuffleButton(c.Key("queue-smart-shuffle"), white.Alpha(.86), a.pal.accent, 26)
+			a.smartShuffleButton(c.Key("queue-smart-shuffle"), white.Alpha(.86), a.pal.accent, 26, true)
 			b := ui.ButtonBase(c.Key("queue-cover-toggle")).Label(label).Bind(&s.toggle).MinHeight(26).AlignItems(ui.Center).Gap(6).
 				Padding(4, 8).Radius(7).Background(white.Alpha(.065))
 			if b.Hovered() || b.FocusVisible() {

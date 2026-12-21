@@ -44,30 +44,22 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 		card.Focus(ui.FocusOptions{})
 		a.folders.returnCard = 0
 	}
-	top, bottom := ui.Hex("#333438").Alpha(.83), ui.Hex("#262629").Alpha(.90)
-	edge := white.Alpha(.15)
 	prefs := c.Preferences()
 	high := prefs.HighContrast
-	if high {
-		top, bottom, edge = ui.Hex("#232326"), ui.Hex("#232326"), white.Alpha(.80)
-	} else if prefs.ReduceTransparency {
-		top.A, bottom.A = 255, 255
-	}
-	if card.Hovered() || card.FocusVisible() {
-		edge = white.Alpha(.32)
-		if high {
-			edge = white
-		}
-	}
+	look := a.folderStackLook(high, card.Hovered() || card.FocusVisible())
 	rtl := c.Direction() == ui.RightToLeft
 	card.Children(func() {
 		covers, n, front := a.folderGalleryStack(f, known)
-		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(15).Clip().PassThrough().AccessHidden(true)
-		if !high && !prefs.ReduceTransparency && a.settings.GlassIntensity > 0 {
-			a.folderGlassBed(bed, front.art, edge)
-		} else {
-			bed.Gradient(top, bottom, 173).Border(1, edge)
+		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(look.radius).Clip().PassThrough().AccessHidden(true)
+		switch {
+		case a.y2kActive():
+			a.y2kWindow(c, bed, look.top)
+		case !high && !prefs.ReduceTransparency && a.pal.liquidGlassSelected() && a.settings.GlassIntensity > 0:
+			a.folderGlassBed(bed, front.art, look.edge)
+		default:
+			bed.Gradient(look.top, look.bottom, 173).Border(1, look.edge)
 		}
+
 		var lifts [3]float32
 		if n > 0 && !prefs.ReduceMotion && prefs.Hover() {
 			x, y, over := card.PointerPosition()
@@ -92,10 +84,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 		}
 		if n == 0 {
 			bed.Center().Children(func() {
-				ink := white.Alpha(.36)
-				if high {
-					ink = white
-				}
+				ink := look.placeholder
 				mark := folderIcon
 				if len(f.Playlists) > 0 {
 					mark = iconCoverMode
@@ -106,14 +95,19 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			if sharper := a.folderFrontArtwork(c, bed, f, front, known[front.uri]); sharper != nil {
 				covers[0] = sharper
 			}
-			bed.Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts) })
+			bed.Children(func() {
+				ui.Box(c.Key("covers-layer")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough().
+					Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts) })
+			})
+		}
+		if a.chromeActive() && !high && !prefs.ReduceTransparency {
+			bed.Children(func() {
+				trim := ui.Box(c.Key("folder-chrome-rim")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough()
+				chromeTrim(trim, look.radius, false)
+			})
 		}
 		if !high && !prefs.ReduceTransparency {
-
-			if a.settings.AppTheme == chromeThemeID {
-				chromeTrim(card, 14, false)
-			}
-			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, covers, n, rtl, lifts) })
+			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, covers, n, rtl, lifts, look) })
 		}
 		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
 			TextColor(a.pal.text).AccessHidden(true)
@@ -227,7 +221,7 @@ func paintFolderSleeveArt(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int,
 		p.Transform(ui.Rotation(angle), b.X+b.W*.5, b.Y+b.H*.5, func() {
 			p.Clip(b, corner, func() {
 				if soft {
-					p.ImageSoftened(covers[i], b, 13)
+					p.Image(covers[i].Frosted(), b, ui.Cover)
 				} else {
 					p.Image(covers[i], b, ui.Cover)
 				}
@@ -236,10 +230,10 @@ func paintFolderSleeveArt(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int,
 	}
 }
 
-// The outline is in front of the existing paper sleeves. Reuse the
-// cover's cached coarse bitmap only inside the flap; no live backdrop
-// filter, or change to which artwork the folder requests.
-func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl bool, lifts [3]float32) {
+// The glass follows the same cover crop and transforms as the paper sleeves.
+// Softened copies are cached and clipped to the flap, not applied to the
+// exposed artwork or to the whole window.
+func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int, rtl bool, lifts [3]float32, look folderStackStyle) {
 	side := min(r.W, r.H)
 	if side < 30 {
 		return
@@ -282,10 +276,46 @@ func paintFolderFrontFlap(p *ui.Painter, r ui.Rect, covers [3]*ui.Bitmap, n int,
 		p.ClipPath(f, func() { paintFolderSleeveArt(p, r, covers, n, rtl, lifts, true) })
 	}
 	p.FillPathGradient(f, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		{Color: ui.Hex("#E3E3E3").Alpha(.28), At: 0},
-		{Color: ui.Hex("#636363").Alpha(.35), At: .46},
-		{Color: ui.Hex("#1B1B1B").Alpha(.78), At: 1},
+		{Color: look.glint.Alpha(.28), At: 0},
+		{Color: look.top.Alpha(.37), At: .46},
+		{Color: look.bottom.Alpha(.77), At: 1},
 	}})
 	p.StrokePathGradient(f, max(.8, side*.006), ui.LinearGradient{Angle: 180,
-		From: ui.Hex("#E9E9E9").Alpha(.92), To: ui.Hex("#959595").Alpha(.63)})
+		From: look.glint.Alpha(.92), To: look.flapEdge.Alpha(.77)})
+}
+
+type folderStackStyle struct {
+	top, bottom, edge, glint, flapEdge, placeholder ui.Color
+	radius                                          float32
+}
+
+func (a *app) folderStackLook(high, active bool) folderStackStyle {
+	p := a.pal
+	surface, outline, radius := p.sidebar, p.text, float32(14)
+	if p.identity != nil {
+		surface, outline, radius = p.identity.raised, p.identity.outline, max(4, p.identity.cardRadius)
+	}
+	surface.A, outline.A = 255, 255
+	look := folderStackStyle{
+		top: surface.Mix(p.text, .07), bottom: surface.Mix(p.bg, .55),
+		edge: surface.Mix(outline, .48), glint: white,
+		flapEdge: surface.Mix(outline, .65), placeholder: p.muted,
+		radius: radius,
+	}
+	if a.y2kActive() {
+		look.top = surface.Mix(p.bg, .46)
+		look.bottom = surface.Mix(p.sidebar, .58)
+		look.flapEdge = outline
+	}
+	if !p.dark {
+		look.glint = surface.Mix(white, .80)
+	}
+	if active {
+		look.edge = surface.Mix(outline, .76)
+	}
+	if high {
+		look.top, look.bottom = p.bg, p.bg
+		look.edge, look.placeholder = p.text, p.text
+	}
+	return look
 }

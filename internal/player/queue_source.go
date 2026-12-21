@@ -32,6 +32,7 @@ func (p *Player) resetQueueSources(collection int) {
 	p.DiscardQueueMoveUndo()
 	p.queueCollectionLen = collection
 	p.queueManual = nil
+	p.smartShuffle = nil
 }
 
 func (p *Player) markManualQueue(index int) {
@@ -40,6 +41,9 @@ func (p *Player) markManualQueue(index int) {
 		p.queueManual = make(map[int]bool)
 	}
 	p.queueManual[index] = true
+	if p.smartShuffle != nil {
+		delete(p.smartShuffle.suggestions, index)
+	}
 }
 
 // QueueSourceAt takes an index in Queue(), not a track ID or play-order

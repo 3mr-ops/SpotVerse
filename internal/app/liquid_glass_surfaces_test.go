@@ -148,7 +148,8 @@ func TestFolderFrostUsesCachedFrontWithoutTouchingTheStack(t *testing.T) {
 			behind := ui.Hex("#1B2531")
 			v := ui.NewTesterWith(func(c *ui.Context) {
 				builds++
-				a.pal = paletteFor(c.Theme())
+				a.settings.AppTheme = liquidGlassThemeID
+				a.pal = a.themePalette(liquidGlassThemeID, true)
 				c.Root().Background(behind)
 				ui.Grid(c).FillWidth().Columns(3).Gap(16).Padding(18).Children(func() {
 					for _, f := range folders {

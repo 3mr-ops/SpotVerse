@@ -80,7 +80,7 @@ type Player struct {
 	order        []int // the queue's indices in play order: shuffled or not
 	at           int   // where in order the current track is, -1 for none
 	shuffle      bool
-	smartShuffle bool
+	smartShuffle *smartShuffleMode
 	repeat       RepeatMode
 	volume       float64
 	eq           []float64 // the gain of each band in dB, nil with the equalizer off
@@ -619,7 +619,6 @@ func (p *Player) playQueue(tracks []spotify.Track, start int, collection bool) {
 	if collection {
 		p.queueCollectionLen = len(tracks)
 	}
-	p.smartShuffle = false
 	p.queue = append([]spotify.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
 	for i := range p.order {
@@ -874,43 +873,6 @@ func (p *Player) AddToQueue(tr spotify.Track) bool {
 	return true
 }
 
-// SmartShuffle mixes up to five new recommendations into the local play order.
-func (p *Player) SmartShuffle(tracks []spotify.Track) bool {
-	if p.IsRemote() || p.at < 0 || p.at >= len(p.order) {
-		return false
-	}
-	known := make(map[string]bool, len(p.queue)+5)
-	for _, tr := range p.queue {
-		known[tr.ID] = true
-	}
-	var add []spotify.Track
-	for _, tr := range tracks {
-		if tr.ID == "" || tr.Episode || !tr.Playable() || known[tr.ID] {
-			continue
-		}
-		known[tr.ID] = true
-		add = append(add, tr)
-		if len(add) == 5 {
-			break
-		}
-	}
-	if len(add) == 0 {
-		return false
-	}
-	if !p.shuffle {
-		p.ToggleShuffle()
-	}
-	p.smartShuffle = true
-	p.DiscardQueueMoveUndo()
-	for i, tr := range add {
-		at := min(len(p.order), p.at+(i+1)*4)
-		p.order = slices.Insert(p.order, at, len(p.queue))
-		p.queue = append(p.queue, tr)
-	}
-	p.sync()
-	return true
-}
-
 // MovedOrder is order, the play order, with the songs at the places from
 // moved to before the place to, the length of the order for its end; nil if
 // that changes nothing. The song playing, at, and those played stay where
@@ -973,18 +935,16 @@ func (p *Player) shuffleOrder(first int) {
 	}
 }
 
-// SmartShuffleActive reports whether recommendations were mixed into this shuffled queue.
-func (p *Player) SmartShuffleActive() bool {
-	return p.smartShuffle && p.shuffle && !p.IsRemote()
-}
-
 func (p *Player) ToggleShuffle() {
+	if p.SmartShuffleActive() {
+		p.stopSmartShuffle(false)
+		return
+	}
 	if p.control("shuffle", !p.shuffle) {
 		return
 	}
 	p.DiscardQueueMoveUndo()
 	p.shuffle = !p.shuffle
-	p.smartShuffle = false
 	if len(p.order) == 0 {
 		return
 	}
@@ -2063,13 +2023,14 @@ var (
 
 // Session is where playback was left, to pick up again.
 type Session struct {
-	Queue    []spotify.Track `json:"queue"`
-	Order    []int           `json:"order"`
-	At       int             `json:"at"`
-	Shuffle  bool            `json:"shuffle"`
-	Repeat   RepeatMode      `json:"repeat"`
-	Position int64           `json:"position"` // milliseconds
-	Radio    string          `json:"radio,omitempty"`
+	Queue    []spotify.Track      `json:"queue"`
+	Order    []int                `json:"order"`
+	At       int                  `json:"at"`
+	Shuffle  bool                 `json:"shuffle"`
+	Repeat   RepeatMode           `json:"repeat"`
+	Position int64                `json:"position"` // milliseconds
+	Smart    *SmartShuffleSession `json:"smart_shuffle,omitempty"`
+	Radio    string               `json:"radio,omitempty"`
 }
 
 // Session returns where playback is, or false with nothing queued.
@@ -2085,6 +2046,7 @@ func (p *Player) Session() (Session, bool) {
 		Repeat:   p.repeat,
 		Position: p.SongPosition().Milliseconds(),
 		Radio:    p.radio,
+		Smart:    p.smartShuffleSession(),
 	}, true
 }
 
@@ -2107,5 +2069,6 @@ func (p *Player) Restore(s Session) {
 	p.resetQueueSources(0)
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
+	p.restoreSmartShuffle(s.Smart)
 	p.cue(s.At, false, time.Duration(s.Position)*time.Millisecond)
 }

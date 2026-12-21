@@ -140,11 +140,11 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						if a.pl.Shuffle() {
 							fg = d.ink
 						}
-						if a.pl.SmartShuffleActive() || a.smartShuffling {
+						if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 							icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 						}
 						if toggleIconButton(c.Key("shuffle"), icon, 17, fg, label, a.pl.Shuffle()).PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
-							a.pl.ToggleShuffle()
+							a.toggleTransportShuffle()
 						}
 					}
 					icon, fg := iconRepeat, d.muted

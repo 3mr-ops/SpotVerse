@@ -27,6 +27,7 @@ type playlistFolderView struct {
 	returnCard                        int
 	setup                             folderSetupDraft
 	setupReturnFocus, createNameFocus bool
+	optionsFocus                      bool
 	name, rename, query               string
 	notice                            string
 	editing, removing                 bool
@@ -126,7 +127,7 @@ func (a *app) selectPlaylistFolder(id int) {
 		a.route.folderAccount = ""
 	}
 	v.rename, v.query, v.notice = "", "", ""
-	v.editing, v.removing, v.picker = false, false, false
+	v.editing, v.removing, v.picker, v.optionsFocus = false, false, false, false
 	v.link = folderPlaylistLinkView{}
 	a.pageScroll = ui.ScrollState{}
 	a.redraw()
@@ -164,7 +165,7 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 		ui.Row(c.Key("folder-gallery-heading")).FillWidth().Wrap().Gap(9).AlignItems(ui.Center).Margin(0, 0, 7, 0).Children(func() {
 			p.identityHeading(c, ui.Text(c, l10n.T("Playlist folders")).LetterSpacing(-0.6), 30, 700).Grow(1).MinWidth(0)
 			if !showCreate && !v.setup.open {
-				create := motionButton(c.Key("open-create"), l10n.T("Create folder"))
+				create := motionPrimaryButton(c.Key("open-create"), l10n.T("Create folder")).MinHeight(36).FocusRing(true)
 				if v.createFocus {
 					create.Focus(ui.FocusOptions{})
 					v.createFocus = false
@@ -193,33 +194,10 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 			return
 		}
 		if showCreate {
-			ui.Row(c.Key("create-row")).Wrap().AlignItems(ui.Center).FillWidth().Gap(8).Margin(0, 0, 13, 0).Children(func() {
-				label := l10n.T("Folder name")
-				in := ui.TextInput(c.Key("folder-name"), &v.name).Label(label).Placeholder(l10n.T("e.g. Late Night")).Width(230).
-					Direction(folderInputDirection(c, v.name)).MaxLength(folderNameLimit)
-				if v.creating {
-					in.AutoFocus()
-				}
-				if v.createNameFocus {
-					in.Focus(ui.FocusOptions{})
-					v.createNameFocus = false
-				}
-				name := strings.TrimSpace(v.name)
-				btn := motionPrimaryButton(c.Key("create"), l10n.T("Create folder")).Disabled(!validFolderName(name))
-				if (in.Submitted() || btn.Clicked()) && validFolderName(name) &&
-					a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.makeFolder(name) }) {
-					v.name, v.creating = "", false
-					v.returnCard = v.store.Folders[len(v.store.Folders)-1].ID
-				}
-				if len(v.store.Folders) > 0 && (motionButton(c.Key("cancel-create"), l10n.T("Cancel")).Clicked() || in.Shortcut(0, ui.KeyEscape)) {
-					v.name, v.creating, v.createFocus = "", false, true
-				}
-			})
-			a.folderNameExamples(c.Key("folder-name-examples"))
+			a.playlistFolderCreatePanel(c.Key("create-panel"), len(v.store.Folders) == 0)
 		}
 		a.folderNotice(c)
 		if len(v.store.Folders) == 0 {
-			ui.Text(c, l10n.T("No folders yet.")).TextColor(p.muted).FontSize(13)
 			return
 		}
 		a.playlistFolderGallery(c, v.store.Folders, a.knownFolderPlaylists())
@@ -257,72 +235,21 @@ func (a *app) cachedFolderArtwork(url string) *artwork {
 
 func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 	v, p := &a.folders, a.pal
-	back := motionButton(c.Key("back"), l10n.T("Back to folders"))
-	if !v.picker && v.members.focusURI == "" && !v.members.focusAdd {
+	back := motionButton(c.Key("back"), l10n.T("Back to folders")).AlignSelf(ui.Start).MinHeight(34).FocusRing(true)
+	if !v.picker && !v.editing && !v.removing && !v.optionsFocus && v.members.focusURI == "" && !v.members.focusAdd {
 		back.AutoFocus()
 	}
 	if back.Clicked() {
 		a.selectPlaylistFolder(0)
 		return
 	}
-	metadataText(c.Key("folder-title"), f.Name).FontSize(29).FontWeight(730).Margin(0, 0, 3, 0)
-	ui.Text(c.Key("folder-detail-count"), fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).FontSize(12).TextColor(p.muted).Margin(0, 0, 14, 0)
-
+	a.playlistFolderDetailHeader(c.Key("folder-heading"), f)
 	a.folderNotice(c)
-	ui.Row(c.Key("folder-home-setting")).FillWidth().AlignItems(ui.Center).Gap(10).Margin(0, 0, 12, 0).Children(func() {
-		label := l10n.T("Show on Home")
-		ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(p.text).AccessHidden(true)
-		shown := f.ShowOnHome
-		if ui.Switch(c.Key("pin-folder"), &shown).Label(label).Bind(&v.pinToggle).Changed() {
-			a.editPlaylistFolder(f.ID, func(next *playlistFolder) error { next.ShowOnHome = shown; return nil })
-		}
-	})
-	ui.Row(c.Key("folder-actions")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
-		if v.editing {
-			label := l10n.T("Folder name")
-			field := ui.TextInput(c.Key("rename-field"), &v.rename).Label(label).Width(210).
-				Direction(folderInputDirection(c, v.rename)).MaxLength(folderNameLimit).AutoFocus()
-			name := strings.TrimSpace(v.rename)
-			btn := motionPrimaryButton(c.Key("save-rename"), l10n.T("Save")).Disabled(!validFolderName(name))
-			if (field.Submitted() || btn.Clicked()) && validFolderName(name) &&
-				a.editPlaylistFolder(f.ID, func(next *playlistFolder) error { next.Name = name; return nil }) {
-				v.editing = false
-			}
-			if motionButton(c.Key("cancel-rename"), l10n.T("Cancel")).Clicked() {
-				v.editing = false
-			}
-		} else if motionButton(c.Key("rename"), l10n.T("Rename folder")).Clicked() {
-			v.editing, v.removing, v.picker, v.rename = true, false, false, f.Name
-		}
-		if !v.removing && !v.editing && motionButton(c.Key("ask-remove"), l10n.T("Delete local folder")).Clicked() {
-			v.removing, v.picker = true, false
-		}
-		if !v.picker && !v.editing && !v.removing {
-			btn := motionPrimaryButton(c.Key("picker-open"), l10n.T("Add playlists")).Disabled(len(f.Playlists) >= maxFolderPlaylists)
-			if v.members.focusAdd {
-				btn.Focus(ui.FocusOptions{})
-				v.members.focusAdd = false
-			}
-			if btn.Clicked() {
-				v.picker, v.query, v.pickerPage = true, "", 0
-				v.link = folderPlaylistLinkView{}
-			}
-		}
-	})
+	if v.editing {
+		a.playlistFolderRenamePanel(c.Key("rename-panel"), f)
+	}
 	if v.removing {
-		ui.Column(c.Key("remove-confirm")).FillWidth().Gap(7).Padding(10).
-			Background(p.sidebar).Border(1, p.hairline).Radius(8).Children(func() {
-			ui.Text(c, l10n.T("Delete only this folder? Your playlists are kept.")).TextColor(p.text)
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				if motionButton(c.Key("confirm"), l10n.T("Confirm folder deletion")).Clicked() &&
-					a.changePlaylistFolders(func(s *playlistFolderStore) error { return s.deleteFolder(f.ID) }) {
-					a.selectPlaylistFolder(0)
-				}
-				if motionButton(c.Key("cancel"), l10n.T("Cancel")).Clicked() {
-					v.removing = false
-				}
-			})
-		})
+		a.playlistFolderDeletePanel(c.Key("remove-confirm"), f)
 	}
 	known := a.knownFolderPlaylists()
 	if v.picker {

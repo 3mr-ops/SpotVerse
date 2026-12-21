@@ -126,7 +126,7 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 		} else {
 			shuffleIcon, shuffleLabel := iconShuffle, l10n.T("Shuffle")
 			active := pl.Shuffle()
-			if pl.SmartShuffleActive() || a.smartShuffling {
+			if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 				shuffleIcon, shuffleLabel = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
 			ink := p.muted
@@ -135,7 +135,7 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			}
 			if toggleIconButton(c.Key("chrome-shuffle"), shuffleIcon, 16, ink, shuffleLabel, active).
 				PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
-				pl.ToggleShuffle()
+				a.toggleTransportShuffle()
 			}
 		}
 		ui.Text(c, clock(pl.Position())).TextColor(p.muted).FontSize(12).FontFeatures("tnum").MinWidth(45)

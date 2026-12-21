@@ -24,7 +24,7 @@ import (
 func flatGenie(t *testing.T) {
 	draw := genieDraw
 	genieOnCPU = true
-	genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point, _, _ float32) {
+	genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point, _ float32, _ ui.Rect) {
 		p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
 	}
 	t.Cleanup(func() { genieOnCPU, genieDraw = false, draw })
@@ -42,18 +42,151 @@ func genieApp(t *testing.T, w, h int) (*app, *ui.Tester) {
 	return a, tt
 }
 
-// Now Playing funnels into where the player bar's cover really is.
-func TestGenieTargetIsTheCover(t *testing.T) {
-	_, tt := genieApp(t, 1180, 780)
-	r, ok := tt.Find(l10n.T("Open Now Playing"))
-	if !ok {
-		t.Fatal("no player bar")
+// Test through the real dock and Escape entry points. The shader spy captures
+// the target supplied by the actual transition paint, while the independent
+// synthetic artwork mask locates the thumbnail the footer really drew.
+func TestGenieTargetsActualDockENAR(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			for _, tc := range []struct {
+				name, theme, visualizer string
+				w                       int
+				home, thumbnail         bool
+			}{
+				{"standard", "", "album", 1180, false, true},
+				{"blackout-home", carbonThemeID, "album", 1440, true, true},
+				{"pixel", pixelAppThemeID, "album", 1320, false, true},
+				{"pixel-compact", pixelAppThemeID, "album", 880, false, false},
+				{"carbon-compact", carbonThemeID, "album", 880, false, false},
+				{"chrome", chromeThemeID, "album", 1320, false, true},
+				{"y2k", y2kThemeID, "album", 1320, false, true},
+				{"material-explicit", "material-dark", materialDeckMode, 1320, false, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					testGenieDockTarget(t, lang, tc.name, tc.theme, tc.visualizer, tc.w, tc.home, tc.thumbnail)
+				})
+			}
+		})
 	}
-	if r.X != genieCoverLeft {
-		t.Errorf("the cover starts at %v, the genie goes to %v", r.X, float32(genieCoverLeft))
+}
+
+func testGenieDockTarget(t *testing.T, lang, name, theme, visualizer string, w int, home, thumbnail bool) {
+	t.Helper()
+	const h, scale = 780, 1.25
+	a := portraitTestApp(lang == "ar")
+	a.nowPlaying = false
+	a.settings.Language = lang
+	a.settings.AppTheme, a.settings.LyricsVisualizer = theme, visualizer
+	a.settings.SidebarWidth = 280
+	a.settings.GlassIntensity, a.settings.Fog, a.settings.Smoke = 0, false, false
+	a.settings.LyricsTheme = "dark"
+	a.route = route{page: pageSettings}
+	if home {
+		a.route = route{page: pageHome}
+		a.homeSections = testSections(4)
 	}
-	if y := 780 - float32(genieCoverRise); math.Abs(float64(r.Y+r.H/2-(y+genieCoverSize/2))) > 1 {
-		t.Errorf("the cover's middle is at %v, the genie's at %v", r.Y+r.H/2, y+genieCoverSize/2)
+	pix := image.NewRGBA(image.Rect(0, 0, 80, 80))
+	draw.Draw(pix, pix.Bounds(), image.NewUniform(color.RGBA{248, 6, 249, 255}), image.Point{}, draw.Src)
+	source := a.pl.Current().Album.PicURL
+	art := &artwork{bmp: ui.NewBitmap(pix), tint: ui.RGB(100, 110, 120)}
+	a.art.art[regularCoverRequest(source, artPixels(48, scale))] = art
+	blockThemeFixtureArtwork(a)
+	v := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{Dark: true, Now: time.Unix(1_700_000_000, 0)})
+	v.SetScale(scale)
+	if lang == "ar" {
+		v.SetDirection(ui.RightToLeft)
+	}
+	v.Frame()
+	v.Advance(time.Second)
+	v.Frame()
+
+	if home && !a.blackoutShell() || a.materialExpandedActive(float32(w), h) || a.pl.VideoOn() {
+		t.Fatal("fixture is not using the intended dock and genie route")
+	}
+	open := l10n.T("Open Now Playing")
+	info, ok := v.Find(open)
+	if !ok || info.W < 1 || info.H < 1 {
+		t.Fatalf("no visible dock track button: %+v", info)
+	}
+	img := v.Image()
+	bottom := img.Bounds()
+	bottom.Min.Y = bottom.Max.Y - int(scale*playerBarHeight)
+	var visible image.Rectangle
+	for y := bottom.Min.Y; y < bottom.Max.Y; y++ {
+		for x := bottom.Min.X; x < bottom.Max.X; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if r>>8 > 243 && g>>8 < 15 && b>>8 > 243 {
+				visible = visible.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	if thumbnail == visible.Empty() {
+		t.Fatalf("diagnostic footer artwork visibility: got %v, want visible=%v", visible, thumbnail)
+	}
+
+	var anchor ui.Rect
+	var paints int
+	draw := genieDraw
+	genieOnCPU = true
+	genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point, amount float32, target ui.Rect) {
+		anchor = target
+		paints++
+		// Opt-in proof uses the real shader for the reported full-width
+		// Blackout case, not screenshots of the unwarped test spy.
+		if name == "blackout-home" && os.Getenv("NM_FRAMES") != "" && amount >= .55 && amount <= .85 {
+			draw(p, box, content, inset, amount, target)
+		}
+	}
+	t.Cleanup(func() { genieOnCPU, genieDraw = false, draw })
+	assertTarget := func(phase string) {
+		t.Helper()
+		if paints == 0 {
+			t.Fatalf("%s did not paint a genie target", phase)
+		}
+		if thumbnail {
+			// A rounded mask can lose an antialiased edge pixel. Compare
+			// all four DIP edges, not the wider track button or inferred X.
+			got := [4]float32{anchor.X, anchor.Y, anchor.X + anchor.W, anchor.Y + anchor.H}
+			want := [4]int{visible.Min.X, visible.Min.Y, visible.Max.X, visible.Max.Y}
+			for i := range got {
+				if math.Abs(float64(got[i]-float32(want[i])/scale)) > 1.5 {
+					t.Fatalf("%s target %+v misses painted artwork %v at %.2fx", phase, anchor, visible, scale)
+				}
+			}
+		} else if anchor != info {
+			t.Fatalf("%s omitted the thumbnail but used %+v instead of actual track button %+v", phase, anchor, info)
+		}
+		t.Logf("%s target=%+v button=%+v actual cover (physical px)=%v", phase, anchor, info, visible)
+	}
+	click(t, v, open)
+	v.Frame()
+	if !a.nowPlaying {
+		t.Fatal("actual dock button did not open Now Playing")
+	}
+	// The exact closed endpoint is invisible and intentionally skips the shader.
+	v.Advance(25 * time.Millisecond)
+	v.Frame()
+	assertTarget("opening")
+	v.Advance(npSettle + 50*time.Millisecond)
+	v.Frame()
+	if _, ok := v.Find(open); ok {
+		t.Fatal("settled Now Playing did not omit the base dock")
+	}
+	paints = 0
+	v.Key(0, ui.KeyEscape)
+	v.Frame()
+	if a.nowPlaying {
+		t.Fatal("Escape did not close Now Playing")
+	}
+	assertTarget("first closing paint after unmount")
+	if name == "blackout-home" && os.Getenv("NM_FRAMES") != "" {
+		v.Advance(genieTime * 2 / 3)
+		v.Frame()
+		saveTestFrame(t, v, "genie-actual-blackout-closing-"+lang+".png")
+		v.Advance(npSettle)
+		v.Frame()
+		saveTestFrame(t, v, "genie-actual-blackout-rest-"+lang+".png")
 	}
 }
 
@@ -111,10 +244,12 @@ func TestGenieTurnsBackFromWhereItIs(t *testing.T) {
 // fixedGenie draws an element funneled by a set amount.
 type fixedGenie float32
 
+var testGenieTarget = ui.Rect{X: 310, Y: 231, W: 68, H: 42}
+
 func (g fixedGenie) EffectMargin() ui.Point { return ui.Point{} }
 
 func (g fixedGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point) {
-	genieDraw(p, box, content, inset, float32(g), genieCoverLeft)
+	genieDraw(p, box, content, inset, float32(g), testGenieTarget)
 }
 
 // Nearly closed, the cover shows where the page goes in. It used to show the
@@ -128,7 +263,7 @@ func TestGenieEndsOnTheCover(t *testing.T) {
 			})
 		}, w, h)
 		tt.Frame()
-		r, _, _, _ := tt.Image().At(genieCoverLeft+genieCoverSize/2, h-genieCoverRise+genieCoverSize/2).RGBA()
+		r, _, _, _ := tt.Image().At(int(testGenieTarget.X+testGenieTarget.W/2), int(testGenieTarget.Y+testGenieTarget.H/2)).RGBA()
 		return r >> 8
 	}
 	if v := coverAt(0); v > 16 {

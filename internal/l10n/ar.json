@@ -630,6 +630,8 @@
   "Setting up offline lyrics translation…": "جارٍ إعداد ترجمة الكلمات دون اتصال…",
   "Offline translation setup failed. Restart SpotVerse to retry.": "تعذّر إعداد الترجمة دون اتصال. أعد تشغيل SpotVerse للمحاولة مجددًا.",
   "Smart Shuffle": "الخلط الذكي",
+  "Could not load Smart Shuffle recommendations": "تعذّر تحميل اقتراحات الخلط الذكي",
+  "Smart Shuffle requires a SpotVerse-managed queue": "يتطلب الخلط الذكي قائمة انتظار يديرها SpotVerse",
   "No recommendations to add": "لا توجد أغانٍ مقترحة لإضافتها",
   "Show current song title": "إظهار اسم الأغنية الحالية",
   "Follow lyrics": "متابعة الكلمات",

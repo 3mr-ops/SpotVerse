@@ -199,12 +199,12 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint ui.Color,
 					a.rateButton(c.Key("rate"), dim, ink, 26)
 				} else {
 					icon, label := iconShuffle, l10n.T("Shuffle")
-					if a.pl.SmartShuffleActive() || a.smartShuffling {
+					if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 						icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 					}
 					if deckKey(c.Key("shuffle"), icon, nil, label, 40, palette, a.pl.Shuffle()).
 						PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
-						a.pl.ToggleShuffle()
+						a.toggleTransportShuffle()
 					}
 				}
 				if deckKey(c.Key("previous"), iconPrev, deckPrev, l10n.T("Previous"), 50, palette, false).Clicked() {
