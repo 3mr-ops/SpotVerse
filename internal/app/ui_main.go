@@ -169,7 +169,7 @@ func (a *app) view(c *ui.Context) {
 				} else if a.pixelThemeActive() {
 					a.pixelSidebar(c, side)
 				} else if p.liquidGlassSelected() {
-					a.frostedAppPane(side, p.sidebar, 23, frostedAppSidebar)
+					a.frostedAppSidebarPane(c, side, p)
 				} else if glassOn && !sidebarAnimating {
 					material := a.liquidGlass(p.sidebar)
 					material.Tint = p.sidebar.Alpha(0.46)

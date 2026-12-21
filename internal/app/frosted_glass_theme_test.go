@@ -288,3 +288,174 @@ func TestFrostedAppShellStaysIdleAndAlbumPixelsAreUnchanged(t *testing.T) {
 		})
 	}
 }
+
+func TestFrostedSidebarBlursLivePaint(t *testing.T) {
+	split := float32(150)
+	v := liveFrostedSidebarFixture(&split, 300, 284, ui.Preferences{ReduceMotion: true})
+	blur := v.Image()
+	pixelEnergy := func(a, b color.RGBA) int {
+		return int(math.Abs(float64(a.R)-float64(b.R)) + math.Abs(float64(a.G)-float64(b.G)) + math.Abs(float64(a.B)-float64(b.B)))
+	}
+	edge := pixelEnergy(blur.RGBAAt(149, 138), blur.RGBAAt(150, 138))
+	full := pixelEnergy(blur.RGBAAt(102, 138), blur.RGBAAt(196, 138))
+	if edge*6 > full || full < 45 {
+		t.Fatalf("the app's sharp boundary was not blurred while its color was preserved: local=%d total=%d", edge, full)
+	}
+	outside := pixelEnergy(blur.RGBAAt(149, 12), blur.RGBAAt(150, 12))
+	if outside < 130 || outside < edge*10 {
+		t.Fatalf("the matte pane altered pixels outside its silhouette: raw boundary=%d blurred=%d", outside, edge)
+	}
+	// The panel never changes, only the previous scene op's geometry moves.
+	// Its center must now sample the new neighborhood rather than a static
+	// fill or an image representing how a glass panel ought to look.
+	before := blur.RGBAAt(160, 138)
+	split = 192
+	v.Frame()
+	after := v.Image().RGBAAt(160, 138)
+	if pixelEnergy(before, after) < 34 || int(after.R) <= int(before.R) {
+		t.Fatalf("the pane did not update from changed live scene pixels: %v → %v", before, after)
+	}
+	saveTestFrame(t, v, "frosted-live-sidebar-proof.png")
+	stable := bytes.Clone(v.Image().Pix)
+	v.Advance(3 * time.Second)
+	if v.FramePending() || !bytes.Equal(stable, v.Image().Pix) {
+		t.Fatal("live Frosted Glass produced frames or changed pixels on an idle scene")
+	}
+	for _, prefs := range []ui.Preferences{{ReduceTransparency: true}, {HighContrast: true}} {
+		v.SetPreferences(prefs)
+		p1 := v.Image().RGBAAt(160, 138)
+		split = 121
+		v.Frame()
+		p2 := v.Image().RGBAAt(160, 138)
+		if p1 != p2 || p1.A != 255 {
+			t.Fatalf("accessible pane still reads its backdrop: %+v, %v / %v", prefs, p1, p2)
+		}
+		split = 192
+		v.Frame()
+	}
+}
+
+func liveFrostedSidebarFixture(split *float32, w, h int, prefs ui.Preferences) *ui.Tester {
+	return ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#1B508F")).Children(func() {
+			ui.Box(c.Key("app-content")).Absolute().Start(0).Top(0).Bottom(0).Width(*split).Background(ui.Hex("#A53B55"))
+			ui.Box(c.Key("sidebar")).Absolute().Top(26).Bottom(26).Left(35).Right(35).
+				Radius(23).Material(frostedAppSurface{bed: ui.Hex("#1C2739"), role: frostedAppSidebar, strength: 1})
+		})
+	}, w, h, ui.TesterOptions{Dark: true, Preferences: prefs})
+}
+
+func TestFrostedGlassBoundsBackdropWork(t *testing.T) {
+	side := ui.Rect{W: 218, H: 906}
+	if got := frostedAppBlurRadius(frostedAppSidebar, side, 1, 1, false); got != 12.5 {
+		t.Fatalf("sidebar should sample current app pixels using the native blur: %g", got)
+	}
+	if frostedAppBlurRadius(frostedAppSidebar, side, 2, 1, false) != 0 ||
+		frostedAppBlurRadius(frostedAppSidebar, ui.Rect{W: 1600, H: 2400}, 2, 1, true) != 0 {
+		t.Fatal("glass blur exceeded its bounded backdrop region")
+	}
+	if got := frostedAppBlurRadius(frostedAppSidebar, side, 1.5, 1, true); got != 12.5 {
+		t.Fatalf("the accelerated high-DPI sidebar should keep its blur: %g", got)
+	}
+	if frostedAppBlurRadius(frostedAppDock, ui.Rect{W: 1000, H: 80}, 1, 1, false) != 0 ||
+		frostedAppBlurRadius(frostedAppChrome, ui.Rect{W: 1000, H: 36}, 1, 1, false) != 0 ||
+		frostedAppBlurRadius(frostedAppSelection, ui.Rect{W: 160, H: 40}, 1, 1, true) != 0 ||
+		frostedAppBlurRadius(frostedAppSidebar, side, 1, 0, true) != 0 {
+		t.Fatal("disabled frost or repeated selection controls should never capture a backdrop")
+	}
+}
+
+func BenchmarkFrostedSidebarPaint(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		prefs ui.Preferences
+	}{{"native-backdrop", ui.Preferences{ReduceMotion: true}}, {"opaque", ui.Preferences{ReduceMotion: true, ReduceTransparency: true}}} {
+		b.Run(tc.name, func(b *testing.B) {
+			split := float32(146)
+			view := liveFrostedSidebarFixture(&split, 300, 770, tc.prefs)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				split = 146 + float32(i%21)
+				view.Frame()
+			}
+		})
+	}
+}
+
+func TestFrostedSidebarSoftwareCanvasStaysLiveAndCached(t *testing.T) {
+	hot := false
+	offset := float32(0)
+	var cache frostedSidebarCache
+	v := frostedSidebarSoftwareFixture(&cache, &hot, &offset)
+	first := cache.canvas
+	if first == nil {
+		t.Fatal("software sidebar did not render its own scene")
+	}
+	cw, ch := first.Size()
+	if cw > 480 || ch > 320 {
+		t.Fatalf("cached app backdrop exceeded bounds: %d×%d", cw, ch)
+	}
+	sample := image.Pt(154, 204)
+	before := v.Image().RGBAAt(sample.X, sample.Y)
+	offset = 20
+	v.Frame()
+	after := v.Image().RGBAAt(sample.X, sample.Y)
+	if before != after || cache.canvas != first {
+		t.Fatal("repainting foreground reallocated or changed the surface's cached live scene")
+	}
+	haveScene := cache.scene
+	hot = true
+	v.Frame()
+	changed := v.Image().RGBAAt(sample.X, sample.Y)
+	if changed == after || cache.scene == haveScene || cache.canvas != first {
+		t.Errorf("a changed live source must repaint the same canvas: %v → %v", after, changed)
+	}
+	v.SetSize(1110, 800)
+	v.Frame()
+	if cache.canvas == nil || cache.scene.w != 1110 || cache.scene.h != 800 {
+		t.Fatal("the software blur was not rebuilt for the resized live scene")
+	}
+}
+
+func frostedSidebarSoftwareFixture(cache *frostedSidebarCache, hot *bool, offset *float32) *ui.Tester {
+	return ui.NewTesterWith(func(c *ui.Context) {
+		w, h := c.Size()
+		strength := float32(.44)
+		if *hot {
+			strength = 1
+		}
+		field := frostedWindowField{bg: ui.Hex("#09111F"), accent: ui.Hex("#9CE9FC"), strength: strength, sidebarW: 232}
+		ui.Box(c).Fill().Material(field).Children(func() {
+			ui.Box(c.Key("sidebar")).Absolute().Start(0).Top(0).Bottom(0).Width(232).
+				Radius(23).Material(frostedAppSurface{bed: ui.Hex("#1C2739"), role: frostedAppSidebar, strength: 1,
+				scene: frostedSidebarScene{field: field, w: w, h: h}, cache: cache})
+			ui.Box(c.Key("moving-control")).Absolute().Start(28).Top(86 + *offset).Width(179).Height(33).
+				Radius(13).Background(ui.Hex("#32435B"))
+		})
+	}, 1100, 770, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
+}
+
+func BenchmarkFrostedSidebarSoftwareCache(b *testing.B) {
+	for _, changeScene := range []bool{false, true} {
+		name := "foreground-only"
+		if changeScene {
+			name = "scene-changes-every-frame"
+		}
+		b.Run(name, func(b *testing.B) {
+			hot := false
+			offset := float32(0)
+			var cache frostedSidebarCache
+			view := frostedSidebarSoftwareFixture(&cache, &hot, &offset)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				offset = float32(i % 21)
+				if changeScene {
+					hot = !hot
+				}
+				view.Frame()
+			}
+		})
+	}
+}
