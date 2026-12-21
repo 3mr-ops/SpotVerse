@@ -152,7 +152,7 @@ func loadNowPlayingCover(ctx context.Context, dir, source string) (*artwork, boo
 		pal := paletteOf(img)
 		// NewBitmap converts the decoded source directly; the frame never
 		// decodes it again, and the active slot alone owns the full image.
-		return &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(blurImage(img)), tint: pal.c1, pal: &pal, highResolution: true}, false
+		return &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(blurImage(img)), matrixSource: shrink(img, 112), tint: pal.c1, pal: &pal, highResolution: true}, false
 	}
 	return nil, transient
 }

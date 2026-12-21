@@ -85,7 +85,7 @@ func (a *app) y2kCommand(c *ui.Context, label string, icon *ui.SVG, s y2kSection
 	} else if b.Pressed() || selected {
 		fill = fill.Mix(p.accent, .20)
 	} else if b.Hovered() {
-		fill = fill.Mix(white, .40)
+		fill = fill.Mix(white, .12)
 	}
 	a.y2kWindow(c, b, fill).Children(func() {
 		if icon != nil {

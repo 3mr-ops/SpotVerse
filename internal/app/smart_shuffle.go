@@ -59,3 +59,24 @@ func (a *app) shuffleMenu(m *ui.Menu) {
 		a.smartShuffle()
 	}
 }
+
+func (a *app) smartShuffleButton(c *ui.Context, ink, accent ui.Color, side float32) {
+	tr := a.pl.Current()
+	if tr == nil || tr.Episode {
+		return
+	}
+	label := l10n.T("Smart Shuffle")
+	active := a.pl.SmartShuffleActive()
+	if active {
+		ink = accent
+	}
+	button := ui.ButtonBase(c).Size(side, side).Shrink(0).Center().Radius(6).TextColor(ink).
+		FocusRing(true).Label(label).Tooltip(label).Selected(active).Disabled(a.smartShuffling || a.isRemote())
+	if button.Hovered() || button.FocusVisible() {
+		button.Background(a.pal.hover)
+	}
+	button.Children(func() { identityIconAt(c.Key("spark"), iconSmartShuffle, 16).PassThrough().AccessHidden(true) })
+	if button.Clicked() {
+		a.smartShuffle()
+	}
+}

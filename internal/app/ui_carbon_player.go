@@ -59,12 +59,14 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 		})
 		media := ui.Column(c.Key("carbon-art-well")).Width(mediaW).MinHeight(0).
 			Padding(12).Gap(8).Justify(ui.Center)
-		a.carbonSheet(c, media, p.sidebar, 5).Children(func() {
-			ui.Box(c).AlignSelf(ui.Center).Children(func() { a.npCoverTreatment(c, tr, art, coverSize, true) })
+		a.carbonSheet(c, media, p.sidebar, 5).Clip().Children(func() {
+			ui.Box(c.Key("folio-cover-frost")).Absolute().Start(0).End(0).Top(0).Bottom(0).
+				PassThrough().AccessHidden(true).Children(func() { carbonCoverFrost(c, art, p.sidebar, false) })
+			ui.Box(c).AlignSelf(ui.Center).ZIndex(2).Children(func() { a.npCoverTreatment(c, tr, art, coverSize, true) })
 			if radio := pl.Radio(); radio != "" {
 				a.radioChip(c, radio)
 			}
-			ui.Row(c).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).ZIndex(2).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					name := tr.Album.Name
 					if name == "" || a.npPane != paneLyrics {

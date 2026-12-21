@@ -106,6 +106,7 @@ func (a *app) queueCoverToggle(c *ui.Context, queue []spotify.Track, order []int
 			} else {
 				a.queueFindButton(c, queue, order, at)
 			}
+			a.smartShuffleButton(c.Key("queue-smart-shuffle"), white.Alpha(.86), a.pal.accent, 26)
 			b := ui.ButtonBase(c.Key("queue-cover-toggle")).Label(label).Bind(&s.toggle).MinHeight(26).AlignItems(ui.Center).Gap(6).
 				Padding(4, 8).Radius(7).Background(white.Alpha(.065))
 			if b.Hovered() || b.FocusVisible() {

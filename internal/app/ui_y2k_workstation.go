@@ -112,7 +112,7 @@ func (a *app) y2kMediaKey(c *ui.Context, label string, icon *ui.SVG, s y2kSectio
 	} else if b.Pressed() {
 		fill = fill.Mix(p.accent, .20)
 	} else if b.Hovered() {
-		fill = fill.Mix(white, .40)
+		fill = fill.Mix(white, .12)
 	}
 	a.y2kWindow(c, b, fill).Children(func() { identityIconAt(c.Key("glyph"), icon, 15).PassThrough().AccessHidden(true) })
 	return b.Clicked()

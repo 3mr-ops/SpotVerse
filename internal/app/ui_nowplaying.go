@@ -195,9 +195,10 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		if a.carbonFocusActive(tr) {
 			a.portraitShowing = false
 			a.backdropCache = backdropCache{}
-			a.carbonFocus(c, tr, w, h)
+			a.carbonFocusArt(c, tr, art, w, h)
 			return
 		}
+		a.carbonScreenArtwork = carbonScreenArt{}
 		portrait := a.portraitActive(w)
 		if a.portraitShowing != portrait {
 			a.portraitShowing = portrait
@@ -1323,6 +1324,7 @@ func (a *app) queuePane(c *ui.Context) {
 	}
 	materialQueue := a.materialTheme() || a.lyricsVisualizerMode() == materialDeckMode
 	queueTile, activeTile := white.Alpha(.05), white.Alpha(.12)
+
 	if materialQueue {
 		deck := a.materialDeckColors(ui.Hex("#33446A"), c.Preferences().HighContrast)
 		activeTile = deck.primary.Mix(deck.bed, .69)

@@ -619,6 +619,10 @@ func (a *app) playerBar(c *ui.Context) {
 		// The dock is a sibling of the rail and main page in the Material shell.
 		available = w
 	}
+	smartHere := available >= 740 && tr != nil && !tr.Episode
+	if smartHere {
+		controls += 36
+	}
 	compact := available < 1060
 	gap := float32(20)
 	if compact {
@@ -780,6 +784,9 @@ func (a *app) playerBar(c *ui.Context) {
 			right.Grow(1).Basis(0)
 		}
 		right.Children(func() {
+			if smartHere {
+				a.smartShuffleButton(c.Key("dock-smart-shuffle"), p.muted, p.accent, 32)
+			}
 			if mv {
 				a.barMVButton(c)
 			}

@@ -81,7 +81,9 @@ func studioPaperReleaseFacts(pl *spotify.Playlist) (string, []string) {
 		kind = l10n.T(qualifier)
 	}
 	facts := make([]string, 0, 3)
-	if y, err := strconv.Atoi(year); err == nil && len(year) == 4 && y > 0 {
+	if pl.ReleaseDate != "" {
+		facts = append(facts, pl.ReleaseDate)
+	} else if y, err := strconv.Atoi(year); err == nil && len(year) == 4 && y > 0 {
 		facts = append(facts, year)
 	}
 	count := max(len(pl.Tracks), pl.TrackCount)

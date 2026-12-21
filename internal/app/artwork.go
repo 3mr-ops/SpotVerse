@@ -25,6 +25,7 @@ import (
 type artwork struct {
 	bmp            *ui.Bitmap
 	backdrop       *ui.Bitmap
+	matrixSource   *image.RGBA
 	tint           ui.Color      // the cover's most vivid color
 	pal            *coverPalette // its colors, for the backdrop
 	failed         bool
@@ -129,12 +130,13 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 	c.busy[key] = true
 	go func() {
 		bmp, img, err := load(c.dir, url, source)
-		var blurred *image.RGBA
+		var blurred, matrix *image.RGBA
 		var pal coverPalette
 		if err == nil {
 			pal = paletteOf(img)
 			if backdrop {
 				blurred = blurImage(img)
+				matrix = shrink(img, 112)
 			}
 		}
 		c.post(func() {
@@ -146,7 +148,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 			}
 			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now()}
 			if blurred != nil {
-				a.backdrop = ui.NewBitmap(blurred)
+				a.backdrop, a.matrixSource = ui.NewBitmap(blurred), matrix
 			}
 			c.art[key] = a
 			// Shown by the frame post draws, the cover drops its pixels,

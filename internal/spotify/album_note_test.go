@@ -44,3 +44,23 @@ func TestAlbumDetailPassesThroughReleaseNote(t *testing.T) {
 		}
 	}
 }
+
+// Album headers must not fabricate a missing month or day.
+func TestAlbumReleaseDateRetainsSourcePrecision(t *testing.T) {
+	for _, tc := range []struct {
+		iso, precision   string
+		year, month, day int
+		want             string
+	}{
+		{"2021-06-03T00:00:00Z", "day", 0, 0, 0, "2021-06-03"},
+		{"2021-06-01T00:00:00Z", "month", 0, 0, 0, "2021-06"},
+		{"2021-01-01", "year", 0, 0, 0, "2021"},
+		{"", "", 2021, 0, 0, "2021"},
+		{"", "", 2021, 4, 31, "2021-04"},
+		{"", "", 0, 0, 0, ""},
+	} {
+		if got := albumReleaseDate(tc.iso, tc.precision, tc.year, tc.month, tc.day); got != tc.want {
+			t.Errorf("%+v => %q", tc, got)
+		}
+	}
+}

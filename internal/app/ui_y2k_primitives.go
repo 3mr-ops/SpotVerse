@@ -9,11 +9,11 @@ const y2kThemeID = "y2k-desktop"
 
 var y2kTheme = appColorTheme{
 	id: y2kThemeID, name: "Y2K", dark: false,
-	bg: "#EAF5FF", sidebar: "#D8E9FC", text: "#172747", accent: "#2055B3", onAccent: "#FFFFFF",
+	bg: "#ABBDD2", sidebar: "#9FADC4", text: "#172747", accent: "#173E86", onAccent: "#FFFFFF",
 }
 var y2kIdentity = surfaceIdentity{
-	raised: ui.Hex("#FFFDF6"), selected: ui.Hex("#F4DDFF"), onSelected: ui.Hex("#2C2261"),
-	variant: ui.Hex("#4B5574"), outline: ui.Hex("#5079C6"), nowPlaying: ui.Hex("#111D37"),
+	raised: ui.Hex("#C9C6C1"), selected: ui.Hex("#C7AFD7"), onSelected: ui.Hex("#2C2261"),
+	variant: ui.Hex("#323E58"), outline: ui.Hex("#46638F"), nowPlaying: ui.Hex("#111D37"),
 	controlRadius: 4, panelRadius: 5, navRadius: 3, cardRadius: 4, chipRadius: 4, artRadius: 3, spacing: 6,
 	enter: ui.Animation{Duration: 115 * time.Millisecond, Ease: ui.CubicBezier(.2, 0, .2, 1)},
 }
@@ -30,13 +30,13 @@ const (
 func y2kCaptionColor(section y2kSection) ui.Color {
 	switch section {
 	case y2kPink:
-		return ui.Hex("#FFD3EF")
+		return ui.Hex("#D9ACC8")
 	case y2kLime:
-		return ui.Hex("#DEEF9A")
+		return ui.Hex("#B9C78E")
 	case y2kLemon:
-		return ui.Hex("#FFF1A9")
+		return ui.Hex("#D8C38B")
 	default:
-		return ui.Hex("#C7E9FF")
+		return ui.Hex("#A7C6D9")
 	}
 }
 func (a *app) y2kActive() bool { return a.settings.AppTheme == y2kThemeID && a.pal.identity != nil }
@@ -53,8 +53,8 @@ func (a *app) y2kWindow(c *ui.Context, e ui.Element, fill ui.Color) ui.Element {
 		if r.W < 7 || r.H < 7 {
 			return
 		}
-		ink.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: 1}, white, 0)
-		ink.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: 1, H: r.H - 2}, white, 0)
+		ink.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: 1}, fill.Mix(white, .18), 0)
+		ink.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: 1, H: r.H - 2}, fill.Mix(white, .18), 0)
 		lower := fill.Mix(p.hairline, .4)
 		ink.Fill(ui.Rect{X: r.X + 1, Y: r.Y + r.H - 2, W: r.W - 2, H: 1}, lower, 0)
 		ink.Fill(ui.Rect{X: r.X + r.W - 2, Y: r.Y + 1, W: 1, H: r.H - 2}, lower, 0)
@@ -72,7 +72,7 @@ func (a *app) y2kTitleBar(c *ui.Context, title string, s y2kSection, ic *ui.SVG,
 		fill := y2kCaptionColor(s)
 		b.Border(1, p.hairline).Background(fill)
 		if !c.Preferences().ReduceTransparency {
-			b.LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: fill.Mix(white, .38), At: 0}, {Color: fill, At: 1}}})
+			b.LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: fill.Mix(white, .12), At: 0}, {Color: fill, At: 1}}})
 		}
 	}
 	b.Children(func() {

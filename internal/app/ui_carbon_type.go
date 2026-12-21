@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/font/sfnt"
 )
 
 const (
@@ -119,4 +120,30 @@ func carbonHeadlineTypeface(c *ui.Context, e ui.Element, content string) ui.Elem
 		return e.Font(quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
 	}
 	return e
+}
+
+var carbonLyricMono = sync.OnceValue(func() *sfnt.Font {
+	font, _ := sfnt.Parse(quotePlexMono)
+	return font
+})
+
+// Keep the non-dotted type across both Latin and Cyrillic when the bundled
+// font can shape every letter, otherwise preserve the app's script fallbacks.
+func carbonLyricTypeface(c *ui.Context, e ui.Element, content string) ui.Element {
+	font := carbonLyricMono()
+	if font == nil || c.Preferences().HighContrast {
+		return e
+	}
+	var b sfnt.Buffer
+	for _, r := range content {
+		if unicode.IsLetter(r) || unicode.IsMark(r) {
+			if glyph, err := font.GlyphIndex(&b, r); err != nil || glyph == 0 {
+				return e
+			}
+		}
+	}
+	if registerQuoteTypefaces() != nil {
+		return e
+	}
+	return e.Font(quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
 }

@@ -369,6 +369,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 					summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
 				}
 			}
+			if strings.HasPrefix(pl.ID, "spotify:album:") && pl.ReleaseDate != "" {
+				ui.Text(c.Key("album-release-date"), pl.ReleaseDate).Direction(ui.LeftToRight).FontFeatures("tnum").FontSize(13).TextColor(p.text).Shrink(0)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			}
 			ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
 		})
 		if d := strings.TrimSpace(pl.Description); d != "" {

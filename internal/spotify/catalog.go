@@ -131,7 +131,8 @@ type Playlist struct {
 	Artists []Artist
 	// Note is what a card says under the name, as a release's year and
 	// kind; the creator if empty.
-	Note string
+	Note        string
+	ReleaseDate string // ISO day, month, or year, only as supplied by the album
 	// Owner is the username of who made a playlist, for their profile.
 	Owner  string
 	Tracks []Track
@@ -1106,6 +1107,40 @@ func playlistPage(uri string, offset, limit int) (*pagedPlaylist, error) {
 	return &pagedPlaylist{Playlist: pl, fetched: len(items)}, nil
 }
 
+func albumReleaseDate(iso, precision string, year, month, day int) string {
+	date, _, _ := strings.Cut(iso, "T")
+	for _, layout := range []string{"2006-01-02", "2006-01", "2006"} {
+		if t, err := time.Parse(layout, date); err == nil && t.Year() > 0 {
+			switch strings.ToLower(precision) {
+			case "year":
+				return t.Format("2006")
+			case "month":
+				if len(date) >= 7 {
+					return t.Format("2006-01")
+				}
+				return t.Format("2006")
+			}
+			return date
+		}
+	}
+	if year < 1 || year > 9999 {
+		return ""
+	}
+	y := fmt.Sprintf("%04d", year)
+	if month < 1 || month > 12 || strings.EqualFold(precision, "year") {
+		return y
+	}
+	m := fmt.Sprintf("%s-%02d", y, month)
+	if day < 1 || strings.EqualFold(precision, "month") {
+		return m
+	}
+	d := fmt.Sprintf("%s-%02d", m, day)
+	if _, err := time.Parse("2006-01-02", d); err == nil {
+		return d
+	}
+	return m
+}
+
 func album(uri string) (*Playlist, error) {
 	var pl *Playlist
 	for offset := 0; ; {
@@ -1114,7 +1149,11 @@ func album(uri string) (*Playlist, error) {
 				gqlEntity
 				Type string `json:"type"`
 				Date struct {
-					Year int `json:"year"`
+					Year      int    `json:"year"`
+					Month     int    `json:"month"`
+					Day       int    `json:"day"`
+					ISO       string `json:"isoString"`
+					Precision string `json:"precision"`
 				} `json:"date"`
 				TracksV2 struct {
 					TotalCount int `json:"totalCount"`
@@ -1137,6 +1176,7 @@ func album(uri string) (*Playlist, error) {
 			p, _ := a.gqlEntity.playlist()
 			p.TrackCount = a.TracksV2.TotalCount
 			p.Note = releaseNote(a.Date.Year, a.Type)
+			p.ReleaseDate = albumReleaseDate(a.Date.ISO, a.Date.Precision, a.Date.Year, a.Date.Month, a.Date.Day)
 			pl = &p
 		}
 		al := Album{ID: uri, Name: pl.Name, PicURL: pl.CoverURL}

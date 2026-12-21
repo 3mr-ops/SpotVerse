@@ -95,3 +95,16 @@ func TestY2KWorkstationRetainsPlaybackAndLibrary(t *testing.T) {
 		})
 	}
 }
+
+// The dimmed workstation keeps readable ink on both large panels and pastel controls.
+func TestY2KWorkstationLowGlareContrast(t *testing.T) {
+	p := y2kTheme.colors()
+	if paletteContrast(p.bg, white) < 1.8 || paletteContrast(p.identity.raised, white) < 1.6 {
+		t.Fatal("large Y2K surfaces drifted back toward white")
+	}
+	for _, bed := range []ui.Color{p.bg, p.sidebar, p.identity.raised, y2kCaptionColor(y2kAqua), y2kCaptionColor(y2kPink), y2kCaptionColor(y2kLime), y2kCaptionColor(y2kLemon)} {
+		if paletteContrast(p.text, bed) < 4.5 || paletteContrast(p.muted, bed) < 4.5 {
+			t.Fatal("dimmer Y2K surface lost readable label contrast")
+		}
+	}
+}
