@@ -118,52 +118,50 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 						size := min(74, max(23, min(w*.052, h*.11)))
 						panel := ui.Column(c.Key("current-line").Key(cur)).FillWidth().AlignItems(ui.Center).Gap(3).ZIndex(1)
 						panel.Children(func() {
-							if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
-								e := ui.RichText(c.Key("focus-words")).FillWidth().Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
-									MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
-								carbonLyricTypeface(c, e, l.Text)
-								e.Children(func() {
-									for i, word := range l.Words {
-										frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
-										ui.Text(c.Key(i), word.Text).TextColor(p.text.Mix(p.muted, 1-smoothWordRamp(frac)))
-									}
-								})
-								if pl.Playing() && pl.Ready() && !pl.Loading() {
-									moving, wait := lyricWordMotion(l.Words, pos, next, false)
-									if moving {
-										c.AnimationFrame()
-									} else if wait > 0 {
-										c.After(max(time.Millisecond, time.Duration(float64(wait)/max(.1, pl.Rate()))))
-									}
-								}
-							} else {
-								carbonLyricTypeface(c, ui.Text(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Center).MaxLines(3), l.Text)
-							}
+							glyphs := ui.Column(c.Key("current-glyphs")).FillWidth()
 							if allowed && inMotion {
 								reveal := m.reveal
-								ui.Box(c.Key("diagonal-glyph-mask")).Absolute().Start(0).End(0).Top(0).Bottom(0).
-									ZIndex(2).PassThrough().AccessHidden(true).Draw(func(paint *ui.Painter, r ui.Rect) {
+								glyphs.PaintMask(func(paint *ui.Painter, _ ui.Rect) (*ui.Bitmap, ui.Rect) {
 									if m.epoch != epoch || m.index != cur {
-										return
+										return nil, ui.Rect{}
 									}
-									media := min(next, pos+time.Duration(float64(max(0, paint.Now().Sub(now)))*rate))
-									if next <= cue {
-										media = pos + time.Duration(float64(max(0, paint.Now().Sub(now)))*rate)
-									}
+									media := pos + time.Duration(float64(max(0, paint.Now().Sub(now)))*rate)
 									if next > cue && media >= next {
 										media = next - time.Nanosecond
 									}
 									phase, running := carbonMaskAt(media, cue, next, lead, rate, reveal)
 									if !running {
-										return
+										return nil, ui.Rect{}
 									}
-									carbonDrawDiagonal(paint, r, phase, p.identity.nowPlaying)
-									if (phase.phase == carbonIntoSolid && media < cue+time.Duration(float64(carbonCueReveal)*rate)) ||
-										(phase.phase != carbonIntoSolid && media < next-time.Nanosecond) {
+									if media < next-time.Nanosecond || phase.phase == carbonIntoSolid {
 										paint.AnimationFrame()
 									}
+									return carbonDiagonalFrame(phase)
 								})
 							}
+							glyphs.Children(func() {
+								if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
+									e := ui.RichText(c.Key("focus-words")).FillWidth().Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
+										MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
+									carbonLyricTypeface(c, e, l.Text)
+									e.Children(func() {
+										for i, word := range l.Words {
+											frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
+											ui.Text(c.Key(i), word.Text).TextColor(p.text.Mix(p.muted, 1-smoothWordRamp(frac)))
+										}
+									})
+									if pl.Playing() && pl.Ready() && !pl.Loading() {
+										moving, wait := lyricWordMotion(l.Words, pos, next, false)
+										if moving {
+											c.AnimationFrame()
+										} else if wait > 0 {
+											c.After(max(time.Millisecond, time.Duration(float64(wait)/max(.1, pl.Rate()))))
+										}
+									}
+								} else {
+									carbonLyricTypeface(c, ui.Text(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Center).MaxLines(3), l.Text)
+								}
+							})
 							if l.Translation != "" {
 								ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
 							}

@@ -12,7 +12,7 @@ import (
 
 const carbonCueSweep = 300 * time.Millisecond
 const carbonCueReveal = 205 * time.Millisecond
-const carbonSweepSteps = 20
+const carbonSweepSteps = 32
 const carbonSweepW, carbonSweepH = 384, 36
 
 type carbonLineMotion struct {
@@ -97,7 +97,7 @@ func carbonMaskOpacity(phase int, progress float32, x, y int) uint8 {
 	if dx == 0 && dy == 0 {
 		dotted = 0
 	} else if dx == 0 || dy == 0 {
-		dotted = .82
+		dotted = .72
 	}
 	var alpha float32
 	switch phase {
@@ -111,7 +111,7 @@ func carbonMaskOpacity(phase int, progress float32, x, y int) uint8 {
 	return uint8(alpha*255 + .5)
 }
 
-// One lazy nearest-neighbor atlas, reused across themes, scales and lyric
+// One lazy alpha-mask atlas, reused across themes, scales and lyric
 // lines. Everything still uses the native multilingual glyph layout.
 var carbonDiagonalMasks = sync.OnceValue(func() *ui.Bitmap {
 	stride := carbonSweepSteps + 1
@@ -122,21 +122,18 @@ var carbonDiagonalMasks = sync.OnceValue(func() *ui.Bitmap {
 			for y := 0; y < carbonSweepH; y++ {
 				for x := 0; x < carbonSweepW; x++ {
 					a := carbonMaskOpacity(phase, float32(f)/carbonSweepSteps, x, y)
-					atlas.SetNRGBA(x, frame*carbonSweepH+y, color.NRGBA{255, 255, 255, a})
+					atlas.SetNRGBA(x, frame*carbonSweepH+y, color.NRGBA{255, 255, 255, 255 - a})
 				}
 			}
 		}
 	}
-	return ui.NewBitmap(atlas).Pixelated()
+	return ui.NewBitmap(atlas)
 })
 
 // Paint only while a sweep is visible. The view and audio timestamps do not
 // tick at the display rate just to reposition a pre-rendered mask.
-func carbonDrawDiagonal(p *ui.Painter, r ui.Rect, mask carbonMaskPhase, bed ui.Color) {
+func carbonDiagonalFrame(mask carbonMaskPhase) (*ui.Bitmap, ui.Rect) {
 	f := min(carbonSweepSteps, int(mask.progress*carbonSweepSteps+.5))
 	y := float32((mask.phase*(carbonSweepSteps+1) + f) * carbonSweepH)
-	p.ImageRegion(carbonDiagonalMasks(), ui.Rect{Y: y, W: carbonSweepW, H: carbonSweepH}, r, ui.ImageOptions{Tint: bed})
-	if mask.phase == carbonIntoSolid && mask.progress < .6 {
-		p.Fill(r, bed.Alpha(.30*(1-smoothWordRamp(mask.progress/.6))), 0)
-	}
+	return carbonDiagonalMasks(), ui.Rect{Y: y, W: carbonSweepW, H: carbonSweepH}
 }

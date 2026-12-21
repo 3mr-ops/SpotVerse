@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"os"
 	"testing"
 	"time"
@@ -100,5 +102,52 @@ func TestCarbonLyricCueTransition(t *testing.T) {
 				t.Fatal("reduced motion did not cut straight to the current lyric")
 			}
 		})
+	}
+}
+
+// The mask is carried by the original shaped glyphs, not painted over the
+// artwork or on the translation, including for joined right-to-left text.
+func TestCarbonLyricMaskKeepsBackdrop(t *testing.T) {
+	for _, line := range []string{"Quiet before the signal", "\u0644\u0645\u0627 \u064a\u0637\u0644\u0639 \u0627\u0644\u0642\u0645\u0631", "\u041d\u043e\u0447\u043d\u043e\u0439 \u0441\u0438\u0433\u043d\u0430\u043b"} {
+		render := func(mode int) *image.RGBA {
+			r := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).Fill().Center().Gradient(ui.RGB(23, 45, 70), ui.RGB(98, 56, 49), 30).Children(func() {
+					glyphs := ui.Column(c.Key("glyphs")).FillWidth()
+					if mode == 2 {
+						glyphs.PaintMask(func(_ *ui.Painter, _ ui.Rect) (*ui.Bitmap, ui.Rect) {
+							return carbonDiagonalFrame(carbonMaskPhase{carbonIntoDots, 1})
+						})
+					}
+					glyphs.Children(func() {
+						ink := ui.RGB(245, 242, 235)
+						if mode == 0 {
+							ink = ui.Transparent
+						}
+						carbonLyricTypeface(c, ui.Text(c, line).FillWidth().TextAlign(ui.Center).
+							Direction(lyricDirection(line)).FontWeight(700).FontSize(42).TextColor(ink), line)
+					})
+					ui.Text(c, "Translation keeps its contrast").FillWidth().TextAlign(ui.Center).FontSize(20).TextColor(ui.RGB(220, 210, 204))
+				})
+			}, 810, 260, ui.TesterOptions{Dark: true, RefreshHz: 120})
+			r.Frame()
+			return r.Image()
+		}
+		backdrop, solid, dots := render(0), render(1), render(2)
+		var changed, visible int
+		for i := 0; i < len(solid.Pix); i += 4 {
+			bg, full, dot := backdrop.Pix[i:i+4], solid.Pix[i:i+4], dots.Pix[i:i+4]
+			if bytes.Equal(bg, full) && !bytes.Equal(bg, dot) {
+				t.Fatalf("mask tinted a pixel outside the lyric ink: %q, pixel %d", line, i/4)
+			}
+			if !bytes.Equal(full, dot) {
+				changed++
+			}
+			if !bytes.Equal(bg, full) && !bytes.Equal(bg, dot) {
+				visible++
+			}
+		}
+		if changed < 80 || visible < 80 {
+			t.Fatalf("expected a visible dot transition for %q: changed=%d visible=%d", line, changed, visible)
+		}
 	}
 }
