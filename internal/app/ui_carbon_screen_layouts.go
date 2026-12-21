@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
@@ -132,15 +133,27 @@ func (a *app) carbonScreenStage(c *ui.Context, tr *spotify.Track, art *artwork, 
 	}
 	switch mode {
 	case carbonSignalScan:
+		bannerHeight := float32(104)
 		if texture != nil {
-			ui.Box(c.Key("scan-banner")).FillWidth().Height(min(h*.43, max(110, h-402))).Clip().Children(func() {
-				paint(c.Key("scan"), false)
-				ui.Column(c.Key("signal-title")).ZIndex(2).Padding(15, 21).Gap(3).AlignSelf(ui.Start).Children(func() {
-					carbonTitle(c, "Signal", min(53, w*.059), p.text).Role(ui.RoleHeading).Level(2)
-					carbonTitle(c, tr.Name, 14, p.text).SingleLine()
-				})
-			})
+			bannerHeight = min(h*.43, max(110, h-402))
 		}
+		ui.Box(c.Key("scan-banner")).FillWidth().Height(bannerHeight).Clip().Children(func() {
+			paint(c.Key("scan"), false)
+			if texture != nil {
+				ui.Box(c.Key("signal-title-shade")).Absolute().Start(0).End(0).Top(0).Height(min(200, bannerHeight)).
+					LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: p.identity.nowPlaying.Alpha(.84), At: 0},
+						{Color: p.identity.nowPlaying.Alpha(.76), At: .46},
+						{Color: p.identity.nowPlaying.Alpha(0), At: 1},
+					}}).PassThrough().AccessHidden(true)
+			}
+			ui.Column(c.Key("signal-title")).ZIndex(2).FillWidth().Padding(15, 21).Gap(4).Children(func() {
+				carbonTitle(c.Key("track"), tr.Name, min(53, max(24, w*.059)), p.text).SingleLine().Role(ui.RoleHeading).Level(2)
+				if album := strings.TrimSpace(tr.Album.Name); album != "" {
+					metadataText(c.Key("album"), album).FontSize(15).TextColor(p.muted).SingleLine()
+				}
+			})
+		})
 		ui.Column(c.Key("scan-reader")).FillWidth().Grow(1).MinHeight(0).Children(func() { reader(c.Key("reader"), inner) })
 	case carbonBlackoutGrille:
 		ui.Box(c.Key("grille-stage")).FillWidth().Grow(1).MinHeight(0).Children(func() {

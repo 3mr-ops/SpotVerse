@@ -30,7 +30,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 	ui.Column(c.Key("blackout-focus")).Fill().Background(p.identity.nowPlaying).Padding(12, padding, 8, padding).Gap(8).Children(func() {
 		ui.Row(c.Key("focus-navigation")).ZIndex(2).FillWidth().AlignItems(ui.Center).Gap(8).
 			Padding(0, max(0, c.TitleBar().Right-padding), 0, max(0, c.TitleBar().Left-padding)).Children(func() {
-			if mode == "" || mode == carbonSignalScan {
+			if mode == "" {
 				carbonTitle(c, tr.Name, 14, p.muted).Grow(1).SingleLine()
 			} else {
 				ui.Box(c).Grow(1)
@@ -56,6 +56,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 		a.carbonScreenPicker(c.Key("looks"))
 		wideArt := backdrop(art) != nil && w >= 900 && h >= 550 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency
 		reader := func(c *ui.Context, w float32) {
+			contextInk, unsungInk := carbonFocusSecondaryInk(p.text, p.muted, p.identity.nowPlaying, c.Preferences().HighContrast)
 			if len(lines) == 0 || lines[0].Unsynced {
 				a.lyricsPane(c.Key("focus-unsynced"), tr, h)
 			} else {
@@ -119,7 +120,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 							ui.Box(c.Key(i)).Height(28)
 						}
 					}
-					side(cur-1, p.muted, incoming)
+					side(cur-1, contextInk, incoming)
 					if cur >= 0 {
 						l := lines[cur]
 						size := min(74, max(23, min(w*.052, h*.11)))
@@ -157,7 +158,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 									e.Children(func() {
 										for i, word := range l.Words {
 											frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
-											ui.Text(c.Key(i), word.Text).TextColor(p.text.Mix(p.muted, 1-smoothWordRamp(frac)))
+											ui.Text(c.Key(i), word.Text).TextColor(unsungInk.Mix(p.text, smoothWordRamp(frac)))
 										}
 									})
 									if pl.Playing() && pl.Ready() && !pl.Loading() {
@@ -177,7 +178,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 							}
 						})
 					}
-					side(cur+1, p.muted, outgoing)
+					side(cur+1, contextInk, outgoing)
 				})
 			}
 		}
@@ -189,6 +190,10 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 			ui.Box(c.Key("fullscreen-cover-bed")).Absolute().Start(0).End(0).Top(40).Bottom(78).
 				PassThrough().AccessHidden(true).Children(func() {
 				carbonCoverFrost(c, art, p.identity.nowPlaying, true)
+				if backdrop(art) != nil && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+					ui.Box(c.Key("focus-art-shade")).Absolute().Top(0).Bottom(0).Start(0).End(0).
+						Background(p.identity.nowPlaying.Alpha(.43)).PassThrough().AccessHidden(true)
+				}
 			})
 			readW := w - 2*padding
 			if wideArt {
@@ -223,4 +228,11 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 			})
 		}
 	})
+}
+
+func carbonFocusSecondaryInk(active, muted, backdrop ui.Color, highContrast bool) (context, unsung ui.Color) {
+	if highContrast {
+		return active, muted
+	}
+	return active.Mix(backdrop, .39), active.Mix(backdrop, .51)
 }

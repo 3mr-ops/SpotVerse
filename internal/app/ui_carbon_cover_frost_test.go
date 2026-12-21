@@ -165,3 +165,79 @@ func TestCarbonWidgetDeckCompactHeader(t *testing.T) {
 }
 
 func absWidget(x float32) float32 { return max(x, -x) }
+
+func TestCarbonSignalScanUsesTrackMetadata(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := portraitTestApp(lang == "ar")
+			a.settings.AppTheme = carbonThemeID
+			a.settings.CarbonFullscreen = carbonSignalScan
+			a.pal = a.themePalette(carbonThemeID, true)
+			tr := *a.pl.Current()
+			album := "Late Rotation"
+			if lang == "ar" {
+				album = "بعد منتصف الليل"
+			}
+			tr.Album.Name = album
+			art := a.art.original.cover
+			tile := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Background(ui.Hex("#ffffff"))
+			}, 48, 48)
+			tile.Frame()
+			art.matrixSource = tile.Image()
+			r := ui.NewTesterWith(func(c *ui.Context) {
+				w, h := c.Size()
+				a.carbonFocusArt(c, &tr, art, w, h)
+			}, 1440, 850, ui.TesterOptions{Dark: true})
+			r.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				r.SetDirection(ui.RightToLeft)
+			}
+			for _, withArt := range []bool{true, false} {
+				if !withArt {
+					art = nil
+					r.SetSize(600, 680)
+				}
+				r.Frame()
+				heading, ok := r.AccessByRole(ui.RoleHeading, tr.Name)
+				subtitle, found := r.AccessByRole(ui.RoleText, album)
+				if !ok || !found || heading.Bounds.H <= 0 || subtitle.Bounds.H <= 0 || subtitle.Bounds.Y <= heading.Bounds.Y {
+					t.Fatalf("Signal track and album labels missing or misordered: %+v / %+v", heading, subtitle)
+				}
+				count := 0
+				for _, node := range r.AccessAll() {
+					if node.Name == tr.Name {
+						count++
+					}
+					if node.Role == ui.RoleHeading && node.Name == "Signal" {
+						t.Fatal("placeholder heading is still present")
+					}
+				}
+				if count != 1 {
+					t.Fatalf("track title shown %d times", count)
+				}
+			}
+			tr.Album.Name = "  "
+			r.Frame()
+			if _, found := r.Access(album); found {
+				t.Fatal("album subtitle still appears without metadata")
+			}
+		})
+	}
+}
+
+func TestCarbonFullscreenLyricInkHierarchy(t *testing.T) {
+	a := portraitTestApp(false)
+	p := a.themePalette(carbonThemeID, true)
+	bed := p.identity.nowPlaying
+	context, unsung := carbonFocusSecondaryInk(p.text, p.muted, bed, false)
+	activeContrast, contextContrast, unsungContrast := paletteContrast(p.text, bed), paletteContrast(context, bed), paletteContrast(unsung, bed)
+	if activeContrast < 7 || contextContrast < 4.5 || unsungContrast < 3 || !(activeContrast > contextContrast*1.8 && contextContrast > unsungContrast) {
+		t.Fatalf("insufficient active/context/unsung hierarchy: %.2f / %.2f / %.2f", activeContrast, contextContrast, unsungContrast)
+	}
+	hcContext, hcUnsung := carbonFocusSecondaryInk(p.text, p.muted, bed, true)
+	if hcContext != p.text || hcUnsung != p.muted {
+		t.Fatal("custom dimming applied in high contrast")
+	}
+}
