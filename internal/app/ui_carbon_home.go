@@ -111,13 +111,33 @@ func (a *app) carbonHome(c *ui.Context) {
 		}
 		if grid && width >= 780 {
 			fw := width * .42
+			shown := min(4, len(rest))
+			own := make([]int, 0, 1)
+			for _, i := range rest {
+				item := items[i]
+				if item.List == nil {
+					continue
+				}
+				for j := 0; j < min(16, len(a.mine)); j++ {
+					if a.mine[j].ID == item.List.ID {
+						own = append(own, i)
+						break
+					}
+				}
+				if len(own) > 0 {
+					break
+				}
+			}
 			ui.Row(c.Key("modules")).FillWidth().Gap(gap).AlignItems(ui.Stretch).Children(func() {
 				showFeature(fw, false)
 				if len(rest) > 0 {
 					panel := ui.Column(c.Key("short-list")).Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(4)
 					a.carbonSheet(c, panel, p.identity.raised, 10).Children(func() {
 						ui.Text(c, l10n.T("Your shortcuts")).FontSize(12).TextColor(p.muted)
-						for _, i := range rest[:min(4, len(rest))] {
+						for _, i := range rest[:shown] {
+							if len(own) > 0 && i == own[0] {
+								continue
+							}
 							a.carbonHomeRow(c.Key(items[i].ID()), &items[i])
 						}
 					})
@@ -130,14 +150,23 @@ func (a *app) carbonHome(c *ui.Context) {
 						carbonDisplay(c, ui.Text(c, count).FontSize(34).TextColor(p.identity.onSelected), count, 42)
 						ui.Text(c, l10n.T("Playlists")).FontSize(13).TextColor(p.identity.onSelected)
 					})
-					if len(rest) > 0 {
+					if len(own) > 0 {
 						a.carbonSheet(c, ui.Column(c.Key("collection")).Grow(1).Padding(10).Gap(5), p.identity.raised, 10).Children(func() {
 							ui.Text(c, l10n.T("From your library")).TextColor(p.muted).FontSize(12)
-							a.carbonHomeRow(c.Key("open"), &items[rest[0]])
+							a.carbonHomeRow(c.Key("open"), &items[own[0]])
 						})
 					}
 				})
 			})
+			rest = rest[shown:]
+			if len(own) > 0 {
+				for j, i := range rest {
+					if i == own[0] {
+						rest = append(rest[:j], rest[j+1:]...)
+						break
+					}
+				}
+			}
 		} else {
 			showFeature(width, width < 545)
 		}
