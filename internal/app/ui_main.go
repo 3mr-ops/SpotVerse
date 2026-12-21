@@ -121,6 +121,9 @@ func (a *app) view(c *ui.Context) {
 	a.spectrumWanted = false
 	a.fogSpectrum.begin()
 	a.syncFullScreen(npOpen)
+	// Use one shell for the whole build. A navigation click can change the
+	// route while the old sidebar is still being rendered.
+	blackoutShell := a.blackoutShell()
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
 		if materialExpanded && npOpen {
@@ -152,7 +155,7 @@ func (a *app) view(c *ui.Context) {
 			}
 			if materialShell {
 				a.materialDesktopRail(c)
-			} else if !a.blackoutShell() {
+			} else if !blackoutShell {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
 				if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
@@ -218,7 +221,7 @@ func (a *app) view(c *ui.Context) {
 				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
-				if a.blackoutShell() {
+				if blackoutShell {
 					a.blackoutTop(c)
 				} else if !materialShell {
 					a.pageTop(c)
@@ -226,7 +229,7 @@ func (a *app) view(c *ui.Context) {
 				if !a.materialTheme() {
 					a.playerBar(c)
 				}
-				if !materialShell && !a.blackoutShell() {
+				if !materialShell && !blackoutShell {
 					a.sidebarResizer(c)
 				}
 			})

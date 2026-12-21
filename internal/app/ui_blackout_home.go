@@ -60,7 +60,9 @@ func (a *app) blackoutTop(c *ui.Context) {
 	bar.Children(func() {
 		ui.Box(c.Key("signal")).Size(7, 7).Radius(4).Background(p.accent).Shrink(0).PassThrough()
 		ui.Text(c.Key("brand"), "SpotVerse").FontSize(15).FontWeight(760).TextColor(p.text).Shrink(0)
-		a.carbonChoice(c.Key("home"), l10n.T("Home"), true, ui.Color{})
+		current := ui.ButtonBase(c.Key("home")).MinHeight(34).Padding(3, 10).Radius(6).FocusRing(true).
+			Label(l10n.T("Made for you")).Selected(true).Current(ui.CurrentPage).Background(p.identity.raised).Border(1, p.text)
+		current.Children(func() { ui.Text(c, l10n.T("Home")).FontSize(13).SingleLine().TextColor(p.text) })
 		if a.carbonChoice(c.Key("library"), l10n.T("Your Library"), false, ui.Color{}) {
 			a.open(route{page: pagePlaylistFolders})
 		}
@@ -119,7 +121,7 @@ func (a *app) blackoutFeature(c *ui.Context, item *spotify.HomeItem, width float
 			ui.Text(c.Key("eyebrow"), label).FontSize(12).TextColor(p.muted)
 			// Keep the approved editorial headline; stream the user's real lead item below it.
 			carbonTitle(c.Key("editorial"), l10n.T("Listen after midnight."), max(29, min(72, min(width*.065, height*.175))), p.text).
-				Role(ui.RoleHeading).Level(2)
+				Role(ui.RoleHeading).Level(2).Label(l10n.T("Your shortcuts"))
 			metadataText(c.Key("feature-name"), itemName(item)).FontSize(17).MinWidth(0).SingleLine().TextColor(p.muted)
 			ui.Row(c.Key("feature-actions")).Wrap().Gap(8).Children(func() {
 				if a.carbonChoice(c.Key("play"), l10n.T("Play"), true, p.accent) && !a.homeCollectionPlaying(item) {
