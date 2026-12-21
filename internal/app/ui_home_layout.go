@@ -222,11 +222,13 @@ func (a *app) renderHomeLayout(c *ui.Context, blocks []homeLayoutBlock, pinned [
 					section(b, false, func() { a.homeRecentTracks(c) })
 				}
 			} else {
-				section(b, !material && !a.carbonActive(), func() {
+				section(b, !material && !a.carbonActive() && !a.chromeActive(), func() {
 					if material {
 						a.materialHomeStart(c)
 					} else if a.carbonActive() {
 						a.carbonHome(c)
+					} else if a.chromeActive() {
+						a.chromeHome(c)
 					} else {
 						a.shortcutGrid(c)
 					}

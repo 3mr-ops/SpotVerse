@@ -43,6 +43,7 @@ var appThemes = []appColorTheme{
 	liquidGlassTheme,
 	pixelAppTheme,
 	carbonTheme,
+	chromeTheme,
 	{dotMatrixTheme, "Dot Matrix", true, "#111315", "#1D2023", "#F6F6F1", "#FF715A", "#171719"},
 	{"signal", "Signal", true, "#171221", "#251932", "#FAF3FF", "#F8D271", "#21172A"},
 	{studioPaperTheme, "Studio Paper", false, "#FAF4E9", "#EDE2D0", "#27221D", "#833B31", "#FFFFFF"},
@@ -60,7 +61,7 @@ var appThemes = []appColorTheme{
 var selectableAppThemes = func() []appColorTheme {
 	themes := make([]appColorTheme, 0, len(appThemes)-1)
 	for _, theme := range appThemes {
-		if theme.id != studioPaperTheme {
+		if theme.id != studioPaperTheme && theme.id != chromeThemeID {
 			themes = append(themes, theme)
 		}
 	}
@@ -87,6 +88,9 @@ var appearanceThemeOptions = func() []appColorTheme {
 			theme.name = "Material 3"
 		}
 		themes = append(themes, theme)
+		if theme.id == carbonThemeID {
+			themes = append(themes, chromeTheme)
+		}
 	}
 	return themes
 }()
@@ -117,6 +121,8 @@ func (s *appColorTheme) colors() palette {
 		p.identity = &matrixIdentity
 	case carbonThemeID:
 		p.identity = &carbonIdentity
+	case chromeThemeID:
+		p.identity = &chromeIdentity
 	case pixelAppThemeID:
 		p.identity = &pixelAppIdentity
 	case "material-light":

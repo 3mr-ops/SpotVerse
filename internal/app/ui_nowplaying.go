@@ -263,6 +263,12 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
+		if a.chromePlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("chrome-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
 		if a.signalNowPlaying(w, h) {
 			a.backdropCache = backdropCache{}
 			a.signalPlayerBackdrop(c)
@@ -451,6 +457,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		if a.carbonPlayerActive(w, h) {
 			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
 			a.carbonPlayer(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.chromePlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.chromePlayer(c, tr, art, tint, w, h-extraHeader)
 			return
 		}
 		if a.signalNowPlaying(w, h) {

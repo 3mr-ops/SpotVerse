@@ -412,7 +412,7 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 	a.transportRowWithMaterialGaps(c, color, dim, on, size, materialDock, pixelDock, 5, 5)
 }
 
-func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool, outerGap, coreGap float32) {
+func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool, outerGap, coreGap float32, chrome ...bool) {
 	pl := a.pl
 	spacing := size * .5
 	if materialDock {
@@ -453,6 +453,8 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 			a.materialPageTransportCore(c, coreGap)
 		} else if pixelDock {
 			a.pixelTransportCore(c, size)
+		} else if len(chrome) > 0 && chrome[0] {
+			a.chromeLiquidTransport(c.Key("chrome-dock-core"), 32)
 		} else {
 			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
 				pl.Prev()
@@ -548,6 +550,8 @@ func (a *app) playerBar(c *ui.Context) {
 		a.materialPageDock(c, edge)
 	} else if carbonDock {
 		a.carbonPageDock(c, edge)
+	} else if a.chromeActive() {
+		a.chromeDock(c, edge)
 	} else if pixelDock {
 		a.pixelPageDock(c, edge)
 	} else if p.liquidGlassSelected() {
@@ -718,7 +722,7 @@ func (a *app) playerBar(c *ui.Context) {
 					counterWidth = 46
 				}
 			} else {
-				a.transportRow(c, p.text, p.muted, p.accent, 18, false, pixelDock)
+				a.transportRowWithMaterialGaps(c, p.text, p.muted, p.accent, 18, false, pixelDock, 5, 5, a.chromeActive())
 			}
 			if pixelDock {
 				labelInk, rail = p.muted, p.hairline
