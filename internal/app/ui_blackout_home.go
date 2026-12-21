@@ -1,0 +1,155 @@
+package app
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+	"vinyl/internal/l10n"
+	"vinyl/internal/spotify"
+)
+
+func (a *app) blackoutShell() bool {
+	return a.carbonActive() && a.route.page == pageHome && a.homeFacet == "" && a.settings.CarbonHome != carbonGridHome && a.sidebarViewport >= 900
+}
+
+// A single, cached transparent print. Never request nor process album art in
+// order to draw the hero, and do not animate or repaint the print separately.
+var blackoutPrint = sync.OnceValue(func() *ui.Bitmap {
+	const w, h = 640, 410
+	im := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 2; y < h-2; y += 5 {
+		for x := 2; x < w-2; x += 5 {
+			dx, dy := float64(x-279), float64(y-152)
+			r := math.Hypot(dx, dy)
+			angle := math.Atan2(dy, dx)
+			if r < 73 || r > 353 || angle < -.65 || angle > 2.1 {
+				continue
+			}
+			wave := math.Mod(r+11*math.Sin(angle*1.6)+7*math.Sin(float64(y)*.028), 21)
+			if wave > 11 {
+				continue
+			}
+			ink := color.NRGBA{R: 199, G: 194, B: 175, A: uint8(142 + 55*math.Cos(r*.012)*math.Cos(r*.012))}
+			for iy := -2; iy <= 2; iy++ {
+				for ix := -2; ix <= 2; ix++ {
+					if absBlackout(ix)+absBlackout(iy) <= 2 {
+						im.SetNRGBA(x+ix, y+iy, ink)
+					}
+				}
+			}
+		}
+	}
+	return ui.NewBitmap(im)
+})
+
+func absBlackout(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func (a *app) blackoutTop(c *ui.Context) {
+	p := a.pal
+	bar := ui.Row(c.Key("blackout-top")).Absolute().Top(0).Left(0).Right(0).
+		Height(topBar(c)).Background(p.bg).BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).
+		Padding(0, max(18, c.TitleBar().Right+9), 0, max(18, c.TitleBar().Left+9)).AlignItems(ui.Center).Gap(12).DragWindow()
+	bar.Children(func() {
+		ui.Box(c.Key("signal")).Size(7, 7).Radius(4).Background(p.accent).Shrink(0).PassThrough()
+		ui.Text(c.Key("brand"), "SpotVerse").FontSize(15).FontWeight(760).TextColor(p.text).Shrink(0)
+		a.carbonChoice(c.Key("home"), l10n.T("Home"), true, ui.Color{})
+		if a.carbonChoice(c.Key("library"), l10n.T("Your Library"), false, ui.Color{}) {
+			a.open(route{page: pagePlaylistFolders})
+		}
+		if a.carbonChoice(c.Key("now-playing"), l10n.T("Now Playing"), false, ui.Color{}) {
+			a.nowPlaying, a.npPane = true, a.defaultNowPlayingPane()
+			a.redraw()
+		}
+		field := ui.Row(c.Key("blackout-search")).Grow(1).MinWidth(80).MaxWidth(365).Height(30).Radius(4).
+			Background(p.sidebar).Border(1, p.hairline).AlignItems(ui.Center).PaddingX(8).Gap(6)
+		focused := c.Focused(a.searchBox)
+		if focused {
+			field.Border(1, p.accent)
+		}
+		field.Children(func() {
+			identityIcon(c, iconSearch).Size(13, 13).TextColor(p.muted)
+			a.sidebarSearchInput(c)
+		})
+		a.suggest(c, field, focused)
+		ui.Box(c).Grow(1).MinWidth(0)
+		if iconButton(c.Key("blackout-settings"), iconSettings, 16, p.text, l10n.T("Settings")).Clicked() {
+			a.openSettings()
+		}
+	})
+}
+
+func (a *app) blackoutFeature(c *ui.Context, item *spotify.HomeItem, width float32, resume bool) {
+	p := a.pal
+	_, h := c.Size()
+	compact := width < 600
+	height := min(float32(540), max(float32(276), h*.51))
+	if compact {
+		height = min(340, height)
+	}
+	frame := ui.Box(c).FillWidth().Height(height).Clip().Background(p.bg.Mix(p.sidebar, .64))
+	if c.Preferences().HighContrast {
+		frame.Border(1, p.text)
+	}
+	frame.Children(func() {
+		if !c.Preferences().HighContrast && !compact {
+			ui.Box(c.Key("print-bed")).Absolute().End(0).Top(0).Bottom(0).Width(width * .54).Background(p.sidebar).PassThrough()
+			ui.Image(c.Key("graphic"), blackoutPrint()).Absolute().End(0).Top(0).Bottom(0).Width(width * .54).Fit(ui.Cover).PassThrough().AccessHidden(true)
+			signal := min(50, height*.115)
+			ui.Box(c.Key("print-signal")).Absolute().End(width*.17).Top(height*.16).Size(signal, signal).Radius(signal * .5).Background(p.accent.Mix(p.bg, .26)).PassThrough()
+		}
+		cw := width * .48
+		if compact {
+			cw = width - 24
+		}
+		inset := min(34, width*.035)
+		ui.Column(c.Key("blackout-copy")).Absolute().Start(inset).Top(0).Bottom(0).Width(max(155, cw-inset)).
+			AlignItems(ui.Start).Justify(ui.Center).Gap(15).Children(func() {
+			label := l10n.T("Featured collection")
+			if resume {
+				label = l10n.T("Jump back in")
+			}
+			ui.Text(c.Key("eyebrow"), label).FontSize(12).TextColor(p.muted)
+			// Keep the approved editorial headline; stream the user's real lead item below it.
+			carbonTitle(c.Key("editorial"), l10n.T("Listen after midnight."), max(29, min(72, min(width*.065, height*.175))), p.text).
+				Role(ui.RoleHeading).Level(2)
+			metadataText(c.Key("feature-name"), itemName(item)).FontSize(17).MinWidth(0).SingleLine().TextColor(p.muted)
+			ui.Row(c.Key("feature-actions")).Wrap().Gap(8).Children(func() {
+				if a.carbonChoice(c.Key("play"), l10n.T("Play"), true, p.accent) && !a.homeCollectionPlaying(item) {
+					a.playItem(item)
+				}
+				if a.carbonChoice(c.Key("browse"), l10n.T("Browse"), false, ui.Color{}) {
+					a.open(route{page: pageBrowse})
+				}
+			})
+		})
+	})
+}
+
+func (a *app) blackoutCard(c *ui.Context, item *spotify.HomeItem) {
+	p := a.pal
+	name := itemName(item)
+	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).FillWidth().Height(68).MinWidth(0).Padding(7).Gap(9).Radius(4).Background(p.sidebar).FocusRing(true).Label(name).Tooltip(name)
+	if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		ui.Box(c.Key("album")).Size(52, 52).Shrink(0).Children(func() { a.itemArt(c.Key("art"), item, 120, 4) })
+		ui.Column(c.Key("labels")).Grow(1).MinWidth(0).Gap(3).Children(func() {
+			metadataText(c, name).FontSize(13).FontWeight(700).SingleLine().MinWidth(0).TextColor(p.text)
+			ui.Text(c, l10n.T("Browse")).FontSize(11).SingleLine().MinWidth(0).TextColor(p.muted)
+		})
+		_, next := navChevrons(c)
+		ui.Icon(c.Key("open"), next).Size(10, 10).TextColor(p.muted).PassThrough().AccessHidden(true).Shrink(0)
+	})
+	if b.Clicked() {
+		a.openItem(item)
+	}
+}

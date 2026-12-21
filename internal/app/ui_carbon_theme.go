@@ -76,6 +76,10 @@ func (a *app) carbonSettingsStack(c *ui.Context) bool {
 
 func (a *app) carbonPageDock(c *ui.Context, e ui.Element) {
 	p := a.pal
+	if a.blackoutShell() {
+		e.Background(p.sidebar).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+		return
+	}
 	e.Background(p.bg).Children(func() {
 		panel := ui.Box(c.Key("carbon-lower-frame")).Absolute().Start(8).End(8).Top(3).Bottom(6).PassThrough()
 		a.carbonSheet(c, panel, p.identity.raised, 20)

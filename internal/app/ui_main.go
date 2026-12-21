@@ -152,7 +152,7 @@ func (a *app) view(c *ui.Context) {
 			}
 			if materialShell {
 				a.materialDesktopRail(c)
-			} else {
+			} else if !a.blackoutShell() {
 				side := ui.Column(c).Width(a.sidebarSize()).Clip()
 				if a.matrixActive() {
 					a.matrixSidebarFrame(c, side)
@@ -218,13 +218,15 @@ func (a *app) view(c *ui.Context) {
 				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
-				if !materialShell {
+				if a.blackoutShell() {
+					a.blackoutTop(c)
+				} else if !materialShell {
 					a.pageTop(c)
 				}
 				if !a.materialTheme() {
 					a.playerBar(c)
 				}
-				if !materialShell {
+				if !materialShell && !a.blackoutShell() {
 					a.sidebarResizer(c)
 				}
 			})

@@ -12,6 +12,9 @@ import (
 )
 
 func (a *app) sidebarSize() float32 {
+	if a.blackoutShell() {
+		return 0
+	}
 	if a.materialShell() {
 		return materialRailWidth(a.sidebarViewport)
 	}

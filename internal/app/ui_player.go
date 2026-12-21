@@ -457,7 +457,14 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
 				pl.Prev()
 			}
-			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
+			play := ui.Element{}
+			if a.blackoutShell() {
+				play = ui.ButtonBase(c.Key("play")).Size(37, 37).Center().Radius(19).Background(a.pal.accent).TextColor(a.pal.onAccent).FocusRing(true).Label(l10n.T("Play/Pause"))
+				play.Children(func() { playPause(c.Key("beat"), play, pl.Playing(), 15) })
+			} else {
+				play = playButton(c.Key("play"), pl.Playing(), size*1.25, color)
+			}
+			if play.Clicked() {
 				pl.TogglePlay()
 			}
 			if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
@@ -605,7 +612,7 @@ func (a *app) playerBar(c *ui.Context) {
 	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
 	titleRoom := max(0, usable-rightWidth-transportWidth)
 	centeredDock := false
-	if materialDock && usable >= minTransport+2*rightWidth {
+	if (materialDock || a.blackoutShell()) && usable >= minTransport+2*rightWidth {
 		// Equal wings, independently of long titles or optional utilities.
 		prefWing := max(rightWidth, min(225, (usable-minTransport)/2))
 		transportWidth = min(materialMainDockTransportLimit(available), max(minTransport, usable-2*prefWing))

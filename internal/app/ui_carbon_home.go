@@ -107,6 +107,10 @@ func (a *app) carbonHome(c *ui.Context) {
 			carbonTitle(c, l10n.T("Your shortcuts"), min(36, width*.09), p.text).Role(ui.RoleHeading).Level(2)
 		}
 		showFeature := func(featureWidth float32, compact bool) {
+			if !grid {
+				a.blackoutFeature(c.Key("lead"), &items[hero], featureWidth, ok && resume.ID() == items[hero].ID())
+				return
+			}
 			a.carbonFeature(c.Key("lead"), &items[hero], featureWidth, grid, compact, ok && resume.ID() == items[hero].ID())
 		}
 		if grid && width >= 780 {
@@ -174,6 +178,15 @@ func (a *app) carbonHome(c *ui.Context) {
 			cols := min(len(rest), max(1, int(width/145)))
 			if !grid {
 				cols = min(cols, 4)
+			}
+			if !grid && width >= 600 {
+				ui.Text(c.Key("tonight"), l10n.T("More for you")).FontSize(12).TextColor(p.muted)
+				ui.Grid(c.Key("blackout-cards")).FillWidth().Columns(cols).Gap(10).Children(func() {
+					for _, i := range rest {
+						a.blackoutCard(c.Key(items[i].ID()), &items[i])
+					}
+				})
+				return
 			}
 			shelf := ui.Column(c.Key("shelf")).FillWidth().Gap(8).Padding(10)
 			a.carbonSheet(c, shelf, p.identity.raised, 10).Children(func() {

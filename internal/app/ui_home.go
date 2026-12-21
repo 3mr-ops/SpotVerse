@@ -136,9 +136,13 @@ func (a *app) homePage(c *ui.Context) {
 			if matrix {
 				a.matrixHome(c.Key("matrix-home"))
 			}
-			a.homeChips(c)
-			if all && a.carbonActive() && !layout.editing {
-				a.carbonHomePicker(c)
+			if a.blackoutShell() && !layout.editing {
+				ui.Row(c.Key("blackout-home-tools")).FillWidth().Wrap().Gap(14).AlignItems(ui.Center).Children(func() { a.homeChips(c); a.carbonHomePicker(c) })
+			} else {
+				a.homeChips(c)
+				if all && a.carbonActive() && !layout.editing {
+					a.carbonHomePicker(c)
+				}
 			}
 		}
 		if all && layout.editing {
