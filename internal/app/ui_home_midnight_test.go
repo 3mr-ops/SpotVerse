@@ -153,7 +153,7 @@ func TestMidnightDeskHomeResponsive(t *testing.T) {
 			a.settings.AppTheme = ""
 			v.Frame()
 			if v.HasText(l10n.T("Your shortcuts")) || !v.HasText("Synthetic shelf") ||
-				!v.HasText(l10n.T("Recently played")+" \u00b7 "+l10n.T("Songs")) {
+				!v.HasText(l10n.T("Recently played")) || v.HasText(l10n.T("Recently played")+" \u00b7 "+l10n.T("Songs")) {
 				t.Fatal("default composition accidentally changed")
 			}
 		})

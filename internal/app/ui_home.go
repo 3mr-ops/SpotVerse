@@ -237,7 +237,7 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 	countWidth, countGap := float32(104), float32(22)
 	group := ui.Column(c.Key("home-recent-tracks")).Gap(3).Margin(18, 0, 12, 0)
 	group.Children(func() {
-		ui.Text(c, l10n.T("Recently played")+" · "+l10n.T("Songs")).FontSize(19).FontWeight(700).Margin(0, 0, 6, 0)
+		ui.Text(c, l10n.T("Recently played")).Role(ui.RoleHeading).Level(2).FontSize(19).FontWeight(700).Margin(0, 0, 6, 0)
 		for i := range tracks {
 			tr := &tracks[i]
 			const rowHeight, coverSize, titleSize = 43, 30, 13

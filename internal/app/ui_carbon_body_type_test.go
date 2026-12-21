@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"testing"
 
@@ -42,8 +44,8 @@ func TestCarbonBodyGeistAssetAndNativeFallback(t *testing.T) {
 	t.Run("Latin uses the actual new face", func(t *testing.T) {
 		testLanguage(t, "en")
 		body := a.mainWindowTypeface()
-		if !strings.HasPrefix(body, carbonBodyFamily+", ") || strings.Contains(body, carbonDisplayFamily) {
-			t.Fatalf("Carbon default body is not Geist: %q", body)
+		if !strings.HasPrefix(body, carbonLocalHeadlineFamilies+", "+carbonBodyFamily+", ") || strings.Contains(body, carbonDisplayFamily) {
+			t.Fatalf("Carbon body does not prefer the installed Headline with Geist fallback: %q", body)
 		}
 		const sample = "Wavy Wi 0123456789 · Letter spacing"
 		geist, _, _ := advance(sample, body, "en")
@@ -149,5 +151,41 @@ func TestCarbonLyricLocalHeadlineStack(t *testing.T) {
 	}
 	if got := carbonLyricFamily("A quiet evening", fallback); got != carbonLocalHeadlineFamilies+", "+plain {
 		t.Fatalf("Latin lyrics do not try the system headline first: %s", got)
+	}
+}
+
+// Opt in only on the workstation where Headline is actually installed.
+func TestCarbonUsesInstalledHeadline(t *testing.T) {
+	if os.Getenv("SPOTVERSE_EXPECT_NTYPE") != "1" {
+		t.Skip("local Headline installation not required")
+	}
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings.AppTheme, a.pal.identity = carbonThemeID, &carbonIdentity
+	name := ""
+	for _, f := range ui.FontFamilies() {
+		for _, candidate := range strings.Split(carbonLocalHeadlineFamilies, ", ") {
+			if !f.Registered && strings.EqualFold(f.Name, candidate) {
+				name = f.Name
+				break
+			}
+		}
+	}
+	if name == "" {
+		t.Fatal("Windows did not expose an installed Headline family to the text renderer")
+	}
+	const sample = "Recently played Wide Waves 012345"
+	img := func(family string) []byte {
+		v := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Background(ui.Hex("#111111")).Children(func() {
+				ui.Text(c, sample).Font(family).FontSize(28).FontWeight(500).TextColor(ui.Hex("#f5f2ed"))
+			})
+		}, 760, 70)
+		v.Frame()
+		return v.Image().Pix
+	}
+	actual, installed, geist := img(a.mainWindowTypeface()), img(name), img(carbonBodyFamily+", "+appFont())
+	if !bytes.Equal(actual, installed) || bytes.Equal(actual, geist) {
+		t.Fatal("Carbon rendered a different face instead of installed Headline")
 	}
 }

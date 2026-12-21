@@ -34,7 +34,7 @@ var registerCarbonBody = sync.OnceValue(func() bool {
 	return true
 })
 
-// Put Geist first for its Latin and Cyrillic glyphs. The text engine
+// Use Headline when installed, with Geist as the bundled solid fallback. The text engine
 // resolves missing Arabic, CJK and mixed runs from the existing stack
 // and then the platform. Keep these full stack strings constant per locale.
 func (a *app) mainWindowTypeface() string {
@@ -47,13 +47,13 @@ func (a *app) mainWindowTypeface() string {
 	}
 	switch base {
 	case appFontSystem:
-		return carbonBodyFamily + ", " + appFontSystem
+		return carbonLocalHeadlineFamilies + ", " + carbonBodyFamily + ", " + appFontSystem
 	case appFontJapanese:
 		return carbonBodyFamily + ", " + appFontJapanese
 	case appFontArabic:
 		return carbonBodyFamily + ", " + appFontArabic
 	default:
-		return carbonBodyFamily + ", " + appFontDefault
+		return carbonLocalHeadlineFamilies + ", " + carbonBodyFamily + ", " + appFontDefault
 	}
 }
 
@@ -117,7 +117,7 @@ func carbonDisplay(c *ui.Context, text ui.Element, content string, size float32)
 
 func carbonHeadlineTypeface(c *ui.Context, e ui.Element, content string) ui.Element {
 	if !c.Preferences().HighContrast && carbonDisplaySupported(content) && registerQuoteTypefaces() == nil {
-		return e.Font(quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
+		return e.Font(carbonLocalHeadlineFamilies + ", " + quotePlexMonoFamily + ", " + appFont()).FontWeight(500)
 	}
 	return e
 }

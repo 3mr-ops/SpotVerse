@@ -73,7 +73,7 @@ func (a *app) homeLayoutBlocks(sections []spotify.HomeSection) []homeLayoutBlock
 	blocks = append(blocks,
 		homeLayoutBlock{id: homePinnedID, title: l10n.T("Pinned folders")},
 		homeLayoutBlock{id: homeShortcutsID, title: l10n.T("Your shortcuts"), legacyHidden: a.settings.HideHomeShortcuts},
-		homeLayoutBlock{id: homeSongsID, title: l10n.T("Recently played") + " · " + l10n.T("Songs"), legacyHidden: a.settings.HideHomeShortcuts},
+		homeLayoutBlock{id: homeSongsID, title: l10n.T("Recently played"), legacyHidden: a.settings.HideHomeShortcuts},
 	)
 	recent := false
 	for i := range sections {
