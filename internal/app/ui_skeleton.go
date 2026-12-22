@@ -51,23 +51,43 @@ func (s shimmer) in(c *ui.Context) shimmer {
 
 // paint fills r, its corners rounded by radius, as a block of the skeleton.
 func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
-	if s.still || r.W <= 0 {
+	travel := s.span + shimmerBand
+	if s.still || !(r.W > 0) || !(r.H > 0) || !(s.span > 0) || r.X >= travel || r.X+r.W <= -shimmerBand {
 		p.Fill(r, s.base, radius)
 		return
 	}
 	at := time.Duration(p.Now().UnixNano() % int64(shimmerPeriod))
+	// The right edge of the moving band first touches this bone when
+	// t*travel reaches r.X. Wake a refresh early without changing the
+	// wall-clock phase or gradient; a narrow bone needn't repaint for
+	// the whole window's sweep.
+	entry := time.Duration(float64(shimmerSweep) * float64(max(0, r.X)) / float64(travel))
+	wake := func(wait time.Duration) {
+		const lead = time.Second / 60
+		if wait <= lead {
+			p.AnimationFrameRate(activePaintFPS)
+		} else {
+			p.After(wait - lead)
+		}
+	}
 	if at >= shimmerSweep {
 		p.Fill(r, s.base, radius)
-		p.After(shimmerPeriod - at)
+		wake(shimmerPeriod - at + entry)
+		return
+	}
+	t := float32(at) / float32(shimmerSweep)
+	x := -shimmerBand/2 + t*travel
+	if x+shimmerBand/2 < r.X {
+		p.Fill(r, s.base, radius)
+		wake(entry - at)
+		return
+	}
+	if x-shimmerBand/2 > r.X+r.W {
+		p.Fill(r, s.base, radius)
+		wake(shimmerPeriod - at + entry)
 		return
 	}
 	p.AnimationFrameRate(activePaintFPS)
-	t := float32(at) / float32(shimmerSweep)
-	x := -shimmerBand/2 + t*(s.span+shimmerBand)
-	if x+shimmerBand/2 < r.X || x-shimmerBand/2 > r.X+r.W {
-		p.Fill(r, s.base, radius)
-		return
-	}
 	// The band's place along the block, which it may lie partly beyond.
 	along := func(x float32) float32 { return (x - r.X) / r.W }
 	p.FillGradient(r, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{

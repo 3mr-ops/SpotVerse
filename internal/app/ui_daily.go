@@ -97,7 +97,11 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 	card.Children(func() {
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 			spin := &a.dailySpin
-			if spin.step(p.Now(), turn) && !still {
+			if p.Preferences().ReduceMotion {
+				// Freeze the visible record angle even on incidental paints;
+				// resume from it without integrating the reduced interval.
+				spin.speed, spin.last = 0, p.Now()
+			} else if spin.step(p.Now(), turn) {
 				p.AnimationFrameRate(activePaintFPS)
 			}
 			// Where the record turns: at the right, in its sleeve's stack.
@@ -323,12 +327,17 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 		} else if playing && !b.Hovered() {
 			accent := a.pal.accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
-				lv, live := a.pl.Levels()
-				a.dailyBars.step(p.Now(), lv, live)
-				drawBars(p, r, &a.dailyBars, 4, accent, 2.5)
-				if !p.Preferences().ReduceMotion && (live || a.dailyBars.group(0, player.Bands) > 0.01) {
-					p.AnimationFrameRate(activePaintFPS)
+				if p.Preferences().ReduceMotion {
+					// Keep the indicator still even when another painter runs.
+					a.dailyBars.last = p.Now()
+				} else {
+					lv, live := a.pl.Levels()
+					a.dailyBars.step(p.Now(), lv, live)
+					if live || a.dailyBars.group(0, player.Bands) > 0.01 {
+						p.AnimationFrameRate(activePaintFPS)
+					}
 				}
+				drawBars(p, r, &a.dailyBars, 4, accent, 2.5)
 			})
 		} else {
 			icon := iconPlay
