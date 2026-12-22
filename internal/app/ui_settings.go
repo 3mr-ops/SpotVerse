@@ -105,6 +105,9 @@ func (a *app) settingsPage(c *ui.Context) {
 			if runtime.GOOS == "windows" {
 				sections = append(sections, "Taskbar player")
 				icons = append(icons, iconTaskbarPlayer)
+			} else if runtime.GOOS == "darwin" {
+				sections = append(sections, "Menu bar player")
+				icons = append(icons, iconTaskbarPlayer)
 			}
 			sectionButtons := func() {
 				for i, title := range sections {
@@ -895,6 +898,17 @@ func (a *app) settingsPage(c *ui.Context) {
 			if query != "" {
 				if runtime.GOOS == "windows" {
 					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius"} {
+						label := l10n.T(key)
+						row(label, "", func() {
+							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
+								a.settingsQuery = ""
+								a.openTaskbarSettings()
+							}
+						})
+					}
+				}
+				if runtime.GOOS == "darwin" {
+					for _, key := range []string{"Menu bar player", "Show menu bar player"} {
 						label := l10n.T(key)
 						row(label, "", func() {
 							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
