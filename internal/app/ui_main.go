@@ -102,10 +102,10 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
-	if !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
+	if !a.tour.open && !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
 		a.localHotkeys(c, root)
 	}
-	if !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.friendListenOwnsSpace(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
+	if !a.tour.open && !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.friendListenOwnsSpace(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -266,6 +266,7 @@ func (a *app) view(c *ui.Context) {
 		a.listeningConsoleView(c)
 		a.lyricQuoteStudio(c)
 		a.trackMomentsView(c)
+		a.onboardingTourView(c)
 	})
 	// The main view owns the worker. Spectrum demands it directly; visible
 	// Fog needs an actual accelerated paint, not merely a saved preference.
@@ -299,7 +300,7 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
-	if a.listeningConsole || a.lyricQuote.open || a.trackMoments.open {
+	if a.tour.open || a.listeningConsole || a.lyricQuote.open || a.trackMoments.open {
 		return
 	}
 	key := accelerator(ui.InputEvent{Mods: quickActionsMods, Key: ui.KeyK})
@@ -539,7 +540,7 @@ func (a *app) sidebar(c *ui.Context) {
 		if collapsed {
 			a.sidebarDisclosure(c.Key("toggle-sidebar"))
 			search := l10n.T("Search")
-			if iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, search).AlignSelf(ui.Center).FocusRing(true).Tooltip(search).Clicked() {
+			if a.tour.anchor(tourSearch, iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, search).AlignSelf(ui.Center).FocusRing(true).Tooltip(search)).Clicked() {
 				a.focusSearch()
 			}
 			if a.sidebarHasLibrary() {
@@ -552,7 +553,7 @@ func (a *app) sidebar(c *ui.Context) {
 			}
 		} else {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
-				field := ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center)
+				field := a.tour.anchor(tourSearch, ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center))
 				focused := c.Focused(a.searchBox)
 				if a.y2kActive() {
 					a.y2kWindow(c, field, p.identity.raised)
@@ -595,7 +596,7 @@ func (a *app) sidebar(c *ui.Context) {
 		})
 
 		if collapsed {
-			if iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center).Clicked() {
+			if a.tour.anchor(tourSettings, iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center)).Clicked() {
 				a.openSettings()
 			}
 		} else {
@@ -604,7 +605,7 @@ func (a *app) sidebar(c *ui.Context) {
 			a.glassHighlight(profile, p.hover)
 			profile.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.accountRow(c) })
-				if iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings")).Clicked() {
+				if a.tour.anchor(tourSettings, iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings"))).Clicked() {
 					a.openSettings()
 				}
 			})
@@ -643,6 +644,9 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
 	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	if r.page == pageHome {
+		a.tour.anchor(tourLibrary, b)
+	}
 	if p.identity != nil {
 		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
 	}

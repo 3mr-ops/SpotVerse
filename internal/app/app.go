@@ -59,6 +59,7 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	tour             onboardingTour
 	coverPreview     listCoverPreview
 	win              *mygo.Window
 	notch            *notch
@@ -544,6 +545,9 @@ func Run(translationAssets fs.FS) error {
 	}
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		if shotHook == nil && !a.settings.OnboardingTourCompleted {
+			a.tour.begin()
+		}
 		a.lyricsEndpointText = a.settings.LyricsEndpoint
 		if os.Getenv("MYGO_LOCALE") == "" {
 			mygo.App.SetLocale(a.settings.Language)

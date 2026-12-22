@@ -13,6 +13,9 @@ import (
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
 type settings struct {
+	// OnboardingTourCompleted persists completion or dismissal of the first-use tour.
+	OnboardingTourCompleted bool `json:"onboardingTourCompleted"`
+
 	// Language is empty to follow the system, or zh-Hans / zh-Hant / en / it / ja.
 	Language             string `json:"language"`
 	LyricsProvider       string `json:"lyricsProvider,omitempty"`
@@ -197,9 +200,16 @@ func loadSettings() settings {
 	s.m2mInstalled = m2mReady()
 	if path, err := settingsPath(); err == nil {
 		if b, err := os.ReadFile(path); err == nil {
+			// An existing settings file predates the tour unless it explicitly records an unfinished tour.
+			s.OnboardingTourCompleted = true
 			json.Unmarshal(b, &s)
+		} else if !os.IsNotExist(err) {
+			// An unreadable profile is not evidence that this is a first launch.
+			s.OnboardingTourCompleted = true
 		}
 		s.path = path
+	} else {
+		s.OnboardingTourCompleted = true
 	}
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"

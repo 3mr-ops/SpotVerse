@@ -41,6 +41,7 @@ func (a *app) materialCommandBar(c *ui.Context) {
 			ui.Text(c, "SpotVerse").FontSize(15).FontWeight(750).TextColor(p.text).Margin(0, 6)
 			field := ui.Row(c.Key("material-search")).Height(34).Grow(1).MinWidth(0).MaxWidth(620).PaddingX(13).Gap(8).
 				AlignItems(ui.Center)
+			a.tour.anchor(tourSearch, field)
 			a.materialContainer(c, field, a.materialTone(materialContainerHigh), 17)
 			focused := c.Focused(a.searchBox)
 			if focused {
@@ -57,7 +58,7 @@ func (a *app) materialCommandBar(c *ui.Context) {
 				a.materialCompanionTrigger(c)
 			}
 			ui.Box(c).Width(142).Children(func() { a.accountRow(c) })
-			if iconButton(c.Key("material-settings"), iconSettings, 17, p.text, l10n.T("Settings")).FocusRing(true).Clicked() {
+			if a.tour.anchor(tourSettings, iconButton(c.Key("material-settings"), iconSettings, 17, p.text, l10n.T("Settings")).FocusRing(true)).Clicked() {
 				a.openSettings()
 			}
 		})

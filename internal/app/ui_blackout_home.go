@@ -137,6 +137,7 @@ func (a *app) blackoutTop(c *ui.Context) {
 		ui.Text(c.Key("brand"), "SpotVerse").FontSize(15).FontWeight(760).TextColor(p.text).Shrink(0)
 		current := ui.ButtonBase(c.Key("home")).MinHeight(34).Padding(3, 10).Radius(6).FocusRing(true).
 			Label(l10n.T("Made for you")).Selected(true).Current(ui.CurrentPage).Background(p.identity.raised).Border(1, p.text)
+		a.tour.anchor(tourLibrary, current)
 		current.Children(func() { ui.Text(c, l10n.T("Home")).FontSize(13).SingleLine().TextColor(p.text) })
 		if a.carbonChoice(c.Key("library"), l10n.T("Your Library"), false, ui.Color{}) {
 			a.open(route{page: pagePlaylistFolders})
@@ -147,6 +148,7 @@ func (a *app) blackoutTop(c *ui.Context) {
 		}
 		field := ui.Row(c.Key("blackout-search")).Grow(1).MinWidth(80).MaxWidth(365).Height(30).Radius(4).
 			Background(p.sidebar).Border(1, p.hairline).AlignItems(ui.Center).PaddingX(8).Gap(6)
+		a.tour.anchor(tourSearch, field)
 		focused := c.Focused(a.searchBox)
 		if focused {
 			field.Border(1, p.accent)
@@ -157,7 +159,7 @@ func (a *app) blackoutTop(c *ui.Context) {
 		})
 		a.suggest(c, field, focused)
 		ui.Box(c).Grow(1).MinWidth(0)
-		if iconButton(c.Key("blackout-settings"), iconSettings, 16, p.text, l10n.T("Settings")).Clicked() {
+		if a.tour.anchor(tourSettings, iconButton(c.Key("blackout-settings"), iconSettings, 16, p.text, l10n.T("Settings"))).Clicked() {
 			a.openSettings()
 		}
 	})

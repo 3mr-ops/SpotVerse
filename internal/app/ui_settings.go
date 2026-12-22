@@ -696,6 +696,12 @@ func (a *app) settingsPage(c *ui.Context) {
 			}
 
 			sectionGroup(settingsSystem, l10n.T("System settings"), func() {
+				row(l10n.T("SpotVerse tour"), l10n.T("Learn where to find the main controls."), func() {
+					if motionButton(c.Key("onboarding-replay"), l10n.T("Replay tour")).FocusRing(true).Clicked() {
+						a.tour.begin()
+						c.AnimationFrame()
+					}
+				})
 				label := l10n.T("Track listening stats")
 				enabled := !s.DisableStats
 				row(label, l10n.T("Listening history is stored on this device for stats only."), func() {

@@ -739,7 +739,7 @@ func (a *app) playerBar(c *ui.Context) {
 		// Controls over the progress.
 		const seekOverlap = 4
 		seekTop := float32(-seekOverlap)
-		transport := ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch)
+		transport := a.tour.anchor(tourTransport, ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch))
 		if blackoutDock || a.chromeActive() {
 			seekTop = 7
 		} else if materialDock {
@@ -786,7 +786,7 @@ func (a *app) playerBar(c *ui.Context) {
 		})
 
 		// Keep enough room for every control actually shown.
-		right := ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4)
+		right := a.tour.anchor(tourTools, ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4))
 		if centeredDock {
 			right.Basis(titleRoom).Width(titleRoom)
 		} else if !compact {
