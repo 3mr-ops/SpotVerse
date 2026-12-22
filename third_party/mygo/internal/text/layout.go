@@ -474,8 +474,10 @@ type System struct {
 	// system forgot its layouts (Generation).
 	made, gen uint64
 
-	glyphs map[glyphKey]*atlasEntry
-	places map[placeKey]placement
+	// shadowScratch is used only while mu is held, on shadow cache misses.
+	shadowScratch *shadowScratch
+	glyphs        map[glyphKey]*atlasEntry
+	places        map[placeKey]placement
 	// runs holds joined glyphs (GlyphRun).
 	runs  map[runKey]*atlasEntry
 	masks map[uint64]*atlasEntry
@@ -601,6 +603,7 @@ func New() *System {
 func (s *System) Reuse() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.shadowScratch = nil
 	if s.lang != "" {
 		s.lang = ""
 		s.gen++
@@ -763,6 +766,7 @@ func closeWhenUnreachable(s *System) {
 // after.
 func (s *System) CloseEngine() {
 	s.mu.Lock()
+	s.shadowScratch = nil
 	f := s.closeNow
 	s.closeNow = nil
 	s.mu.Unlock()
@@ -1008,6 +1012,7 @@ func (s *System) Preload() {
 
 // forgetAll lets go of the fonts and what refers to them.
 func (s *System) forgetAll(f fontForgetter) {
+	s.shadowScratch = nil
 	s.gen++
 	s.clearLayouts()
 	clear(s.marks)
@@ -1023,6 +1028,7 @@ func (s *System) forgetAll(f fontForgetter) {
 func (s *System) Forget() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.shadowScratch = nil
 	if f, ok := s.eng.(fontForgetter); ok {
 		s.forgetAll(f)
 	}
@@ -1033,6 +1039,9 @@ func (s *System) Forget() {
 func (s *System) EndFrame() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.shadowScratch != nil && s.frame-s.shadowScratch.used >= 60 {
+		s.shadowScratch = nil
+	}
 	for k, f := range s.recent {
 		// Windows take turns: a mask drawn again within a few frames is
 		// probably drawn by every frame of its window.
@@ -1070,6 +1079,7 @@ func (s *System) EndFrame() {
 func (s *System) ReleaseShaping() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.shadowScratch = nil
 	if k, ok := s.eng.(shapingKeeper); ok {
 		k.releaseShaping()
 	}
