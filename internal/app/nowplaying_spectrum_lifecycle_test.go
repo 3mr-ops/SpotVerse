@@ -50,7 +50,7 @@ func TestNowPlayingSpectrumCapturesOnlyWhenVisible(t *testing.T) {
 	if a.spectrum != nil || ctx.Err() != context.Canceled {
 		t.Fatal("hidden Now Playing kept the audio monitor alive")
 	}
-	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil {
+	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil || a.spectrumVisual.blocked != nil {
 		t.Fatal("hidden visualizer retained an interpolation owner")
 	}
 	if !a.pl.Playing() {
@@ -70,12 +70,27 @@ func TestNowPlayingSpectrumCapturesOnlyWhenVisible(t *testing.T) {
 	if !a.spectrumVisual.have || a.spectrumVisual.owner.meter != meter {
 		t.Fatal("restored visual did not use a fresh worker owner")
 	}
+	// Pause on the real shell after an active visual owner, using the
+	// same pause-only local action as the cover-motion fixture.
+	if !a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch()) {
+		t.Fatal("could not pause synthetic local playback")
+	}
+	view.Frame()
+	if a.spectrum != nil || ctx.Err() != context.Canceled || a.spectrumVisual != (spectrumVisualState{}) {
+		t.Fatal("pause retained the visualizer worker or packet state")
+	}
+	a.pl.Hold(time.Second)
+	meter, ctx = seedSpectrumMeter(a)
+	view.Frame()
+	if a.spectrum != meter || !a.spectrumVisual.have || a.spectrumVisual.owner.meter != meter {
+		t.Fatal("resume did not use a new valid worker owner")
+	}
 	view.SetPreferences(ui.Preferences{ReduceMotion: true})
 	view.Frame()
 	if a.spectrum != nil || ctx.Err() != context.Canceled {
 		t.Fatal("Reduce Motion kept audio spectrum capture alive")
 	}
-	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil {
+	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil || a.spectrumVisual.blocked != nil {
 		t.Fatal("Reduce Motion retained an interpolation owner")
 	}
 	a.nowPlaying = false

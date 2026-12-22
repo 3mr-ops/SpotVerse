@@ -232,14 +232,27 @@ func (s *spectrumVisualState) bandsAt(now time.Time) [4]float32 {
 // a short active tail spans the next 20ms packet without extra capture.
 func (s *spectrumVisualState) observe(now time.Time, owner spectrumVisualOwner, sample *spectrumSample) (bands [4]float32, have, fast bool) {
 	if s.owner != owner {
-		previous := s.owner
+		previous, blocked := s.owner, s.blocked
 		s.reset()
 		s.owner = owner
-		if previous.meter != nil && previous.meter == owner.meter && (previous.track != owner.track || previous.epoch != owner.epoch) {
-			// The same audio worker can continue across tracks. Do not seed
-			// the new visual with its already-published preceding sample.
-			s.blocked = sample
+		if previous.meter != nil && previous.meter == owner.meter {
+			if previous.track != owner.track || previous.epoch != owner.epoch {
+				// The same audio worker can continue across tracks. Do not seed
+				// the new visual with its already-published preceding sample.
+				s.blocked = sample
+			} else {
+				// Switching the visible style cannot make a preceding track's
+				// rejected packet valid for the same current track and worker.
+				s.blocked = blocked
+			}
 		}
+	}
+	// Once the worker publishes a different packet, or the rejected packet
+	// ages beyond freshness, release that pointer. An expired packet still
+	// cannot seed the display because the freshness check below rejects it.
+	if s.blocked != nil && (sample != nil && sample != s.blocked ||
+		!s.blocked.at.IsZero() && now.Sub(s.blocked.at) > spectrumVisualFresh) {
+		s.blocked = nil
 	}
 	if sample != nil && sample != s.blocked && sample != s.last && (sample.at.IsZero() || now.Sub(sample.at) <= spectrumVisualFresh) {
 		s.last = sample
