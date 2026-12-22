@@ -207,13 +207,13 @@ func noteLines(md string, max int) []string {
 }
 
 // appVersion is the user-facing release label.
-var PrivatePreview bool // set before app startup for the isolated Windows preview
+const releaseVersion = "1.3.0"
 
 func appVersion() string {
 	if PrivatePreview {
 		return "Preview"
 	}
-	return "1.2 Official"
+	return releaseVersion
 }
 
 // aboutRows are the settings' 关于: the version, and updating. row is the

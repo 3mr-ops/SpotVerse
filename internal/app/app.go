@@ -514,7 +514,7 @@ func Run(translationAssets fs.FS) error {
 	} else {
 		mygo.App.SetName("Vinyl Lyrics")
 	}
-	mygo.App.SetVersion("1.2.5")
+	mygo.App.SetVersion(releaseVersion)
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {

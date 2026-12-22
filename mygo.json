@@ -2,7 +2,7 @@
   "name": "SpotVerse",
   "identifier": "dev.margbug.vinyl.spotverse",
   "slug": "spotverse",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "out": "build.noindex",
   "resources": ["LICENSE", "licenses", "scripts/install-linux-webview.sh"],
   "macos": {
