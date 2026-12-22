@@ -27,13 +27,19 @@ const (
 )
 
 func appFont() string {
+	return appFontForPlatform(runtime.GOOS, l10n.Language())
+}
+
+// Arabic uses the embedded shaping-capable font on both desktop platforms.
+// Other macOS languages keep their existing native system font.
+func appFontForPlatform(platform, language string) string {
 	switch {
-	case runtime.GOOS == "darwin":
-		return appFontSystem
-	case l10n.Language() == l10n.LangJA:
-		return appFontJapanese
-	case l10n.Language() == l10n.LangAR:
+	case language == l10n.LangAR:
 		return appFontArabic
+	case platform == "darwin":
+		return appFontSystem
+	case language == l10n.LangJA:
+		return appFontJapanese
 	}
 	return appFontDefault
 }

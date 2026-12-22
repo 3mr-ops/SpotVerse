@@ -406,7 +406,7 @@ func (d *desk) lyrics(c *ui.Context) {
 		main, under = deskTitle(tr.Name), tr.ArtistNames()
 	}
 	fade.n = len(main.words)
-	fade.primary, fade.joined = main.words, lyricDirection(main.text) == ui.RightToLeft
+	fade.primary, fade.joined = main.words, lyricContainsStrongRTL(main.text)
 	rows := layout(lines, cur, main, under)
 	w, h := c.Size()
 	showTitle := tr != nil && cur >= 0 && a.settings.DeskTrackTitle
@@ -498,7 +498,7 @@ func deskPaintSizes(c *ui.Context, rows []deskRow, title string, desired, width,
 
 func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
 	row.breaks = row.breaks[:0]
-	row.joined = lyricDirection(row.text) == ui.RightToLeft
+	row.joined = lyricContainsStrongRTL(row.text)
 	aa, _ := c.MeasureText(0, ui.Span{Text: "aa", Size: row.size, Weight: 800})
 	asa, _ := c.MeasureText(0, ui.Span{Text: "a a", Size: row.size, Weight: 800})
 	row.space = max(0, asa-aa)
@@ -540,7 +540,7 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 	switch {
 	case row.joined && row.words != nil:
 		e := deskShadow(ui.RichText(c.Key(deskBit{row.line, row.text, -2})).Direction(lyricDirection(row.text)).
-			Width(width).TextAlign(row.justify).FontSize(row.size).FontWeight(800).PassThrough())
+			Width(width).TextAlign(deskParagraphAlignment(row.justify, c.Direction(), lyricDirection(row.text))).FontSize(row.size).FontWeight(800).PassThrough())
 		e.Children(func() {
 			for i, word := range row.words {
 				ui.Text(c.Key(i), word.Text).TextColor(row.color(i))
@@ -551,7 +551,7 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 		ui.Column(c).FillWidth().Gap(deskWrapGap).PassThrough().Children(func() {
 			lo := 0
 			for r, hi := range row.breaks {
-				ui.Row(c.Key(r)).FillWidth().Direction(ui.LeftToRight).Justify(row.justify).Gap(0).PassThrough().Children(func() {
+				ui.Row(c.Key(r)).FillWidth().Direction(ui.LeftToRight).Justify(deskParagraphAlignment(row.justify, c.Direction(), ui.LeftToRight)).Gap(0).PassThrough().Children(func() {
 					for i := lo; i < hi; i++ {
 						wd := row.words[i]
 						word := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, i}), wd.Text).FontSize(row.size).FontWeight(800).

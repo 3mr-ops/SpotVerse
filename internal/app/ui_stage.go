@@ -215,14 +215,19 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 // opacity fade.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
 	dir := lyricDirection(l.Text)
+	mixed := lyricMixedStrongDirections(l.Text)
 	font := ""
 	if dir == ui.RightToLeft {
-		font = "IBM Plex Sans Arabic, system-ui"
+		font = appFontArabic
+	} else if mixed {
+		font = appFontDefault
+	}
+	if dir == ui.RightToLeft || mixed {
 		f = min(f, max(24, h*0.085))
 	}
-	// A mixed-direction sentence needs paragraph shaping to keep its embedded
-	// phrases in order. Separate boxes would reorder those phrases.
-	if c.Preferences().ReduceMotion || len(l.Words) == 0 || (dir == ui.RightToLeft && mixedStageWords(l.Words)) {
+	// Any mixed-direction sentence needs paragraph shaping, even if its
+	// first strong run is Latin. Separate word boxes reorder embedded Arabic.
+	if c.Preferences().ReduceMotion || len(l.Words) == 0 || mixed {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
 			Center().PaddingX(w * 0.11).Opacity(fade).PassThrough().Children(func() {
 			ui.Text(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
@@ -243,15 +248,6 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 			a.stageWord(c.Key(i), word, shapes[i], pos, f, font, accent)
 		}
 	})
-}
-
-func mixedStageWords(words []lyrics.Word) bool {
-	for _, word := range words {
-		if !arabicLyric(word.Text) && strings.ContainsFunc(word.Text, unicode.IsLetter) {
-			return true
-		}
-	}
-	return false
 }
 
 func arabicLyric(text string) bool {
