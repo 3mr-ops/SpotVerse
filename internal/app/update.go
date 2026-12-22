@@ -206,8 +206,12 @@ func noteLines(md string, max int) []string {
 	return out
 }
 
-// appVersion is the user-facing release label.
+// releaseVersion is shared by the app and its version label.
 const releaseVersion = "1.3.0"
+
+var PrivatePreview bool // set before app startup for the isolated Windows preview
+
+// appVersion is the user-facing release label.
 
 func appVersion() string {
 	if PrivatePreview {
