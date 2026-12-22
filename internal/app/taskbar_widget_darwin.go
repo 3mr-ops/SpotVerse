@@ -25,7 +25,7 @@ func (a *app) syncTaskbarWidget() {
 	if a.win == nil || a.pl == nil || a.tray != nil {
 		return
 	}
-	t, err := mygo.NewTray(mygo.TrayOptions{ID: "player", Icon: trayIcon, IconIsTemplate: true, ToolTip: appName})
+	t, err := mygo.NewTray(mygo.TrayOptions{ID: "player", Icon: trayTemplateIcon, IconIsTemplate: true, ToolTip: appName})
 	if err != nil {
 		log.Printf("menu bar player: %v", err)
 		return

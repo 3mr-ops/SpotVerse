@@ -44,7 +44,7 @@ Vynero's approved B mark is the original SVG in `resources/brand/vynero-mark.svg
 
 - master and tiny SVG → `resources/icon.svg` and `resources/icon-small.svg`
 - 1024px PNG / ICO → `resources/icon.png` / `resources/icon.ico`
-- 128px PNG → `internal/app/brand.png`; 32px template → `internal/app/tray.png`
+- 128px PNG → `internal/app/brand.png`; 32px color PNG → `internal/app/tray.png`; 32px monochrome template → `internal/app/tray-template.png`
 - 1024px dock layer → `AppIcon.icon/Assets/record.png`; 256px PNG → `docs/icon.png`
 - 512px PNG / master SVG → `resources/vynero.png` / `resources/vynero.svg`
 

@@ -50,10 +50,28 @@ func TestVyneroBrandAssetGeometry(t *testing.T) {
 		}
 	}
 	colored(readPNG(brandPNG, 128), 128)
+	trayColor := readPNG(trayIcon, 32)
+	if pix(trayColor, 0, 0).A != 0 || pix(trayColor, 16, 2) != (color.NRGBA{0x79, 0x05, 0x1f, 255}) {
+		t.Fatal("colored tray loses burgundy field or transparency")
+	}
+	// At 16pt / 32px, the antialiased cream spindle blends at the pixel edge.
+	if c := pix(trayColor, 16, 15); c.R < 230 || c.G < 200 || c.B < 190 || c.A != 255 {
+		t.Fatalf("colored tray spindle washed out: %v", c)
+	}
+	for _, os := range []string{"windows", "linux", "darwin"} {
+		raw, template := brandTrayArtwork(os)
+		if os == "darwin" {
+			if !template || !bytes.Equal(raw, trayTemplateIcon) {
+				t.Fatal("macOS tray needs its native contrast template")
+			}
+		} else if template || !bytes.Equal(raw, trayIcon) {
+			t.Fatalf("%s tray needs the color mark", os)
+		}
+	}
 	if brandBitmap() == nil || brandBitmap() != brandBitmap() {
 		t.Fatal("brand cache failed")
 	}
-	tray := readPNG(trayIcon, 32)
+	tray := readPNG(trayTemplateIcon, 32)
 	if pix(tray, 0, 0).A != 0 || pix(tray, 16, 15).A != 0 || pix(tray, 16, 2) != (color.NRGBA{0, 0, 0, 255}) {
 		t.Fatal("invalid tray template alpha silhouette")
 	}

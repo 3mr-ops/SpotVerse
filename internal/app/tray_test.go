@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The SpotVerse tray icon needs a visible mark and transparent corners.
+// The Vynero tray icon needs a visible mark and transparent corners.
 func TestTrayIconHasVisibleColorAndTransparency(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(trayIcon))
 	if err != nil {

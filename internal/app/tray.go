@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"runtime"
 
 	"github.com/egoist/mygo"
 
@@ -15,12 +16,25 @@ import (
 //go:embed tray.png
 var trayIcon []byte
 
+// trayTemplateIcon is the black-and-transparent macOS menu bar variant.
+//
+//go:embed tray-template.png
+var trayTemplateIcon []byte
+
+func brandTrayArtwork(goos string) ([]byte, bool) {
+	if goos == "darwin" {
+		return trayTemplateIcon, true
+	}
+	return trayIcon, false
+}
+
 // newTray puts the app in the notification area, where it stays while its
 // window is closed: a click shows the window, a right click the player's
 // controls and a way to quit. It returns nil where there is none.
 func (a *app) newTray() *mygo.Tray {
 	name := l10n.T("Vynero")
-	t, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: trayIcon, IconIsTemplate: true, ToolTip: name})
+	icon, template := brandTrayArtwork(runtime.GOOS)
+	t, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: icon, IconIsTemplate: template, ToolTip: name})
 	if err != nil {
 		log.Printf("tray: %v", err)
 		return nil
