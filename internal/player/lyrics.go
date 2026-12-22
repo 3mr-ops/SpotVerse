@@ -99,6 +99,10 @@ func traditional() bool { return l10n.Language() == l10n.LangZHTW }
 // foreign-language lyrics with NetEase's Chinese translation (converted to
 // Traditional characters when the effective interface language is zh-TW).
 func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.Track) (string, string, error)) []lyrics.Line {
+	if track.Episode {
+		return lines
+	}
+	lines = stripLyricsIntro(track, lines)
 	zhTW := traditional()
 	if lyrics.Chinese(lines) {
 		if zhTW {
@@ -116,7 +120,7 @@ func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.
 		log.Printf("lyrics: translation of %s: %v", track.ID, err)
 		return lines
 	}
-	if tl := lyrics.Build(synced, translation, ""); slices.ContainsFunc(tl, func(l lyrics.Line) bool { return l.Translation != "" }) && sameWords(lines, tl) {
+	if tl := stripLyricsIntro(track, lyrics.Build(synced, translation, "")); slices.ContainsFunc(tl, func(l lyrics.Line) bool { return l.Translation != "" }) && sameWords(lines, tl) {
 		if zhTW {
 			lyrics.ToTraditionalTranslations(tl)
 		}
