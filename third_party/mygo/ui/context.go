@@ -658,6 +658,25 @@ func (c *context) AnimationFrame() {
 	c.rt.frameAhead()
 }
 
+// PacedAnimationFrame asks for another full view build at a paced animation
+// rate while something in the layout or semantics changes. As for
+// Painter.AnimationFrameRate, the rate uses even display refresh divisors;
+// it follows a slower or unknown display instead of waiting for a faster
+// one. Other input, explicit invalidation, and uncapped view animations keep
+// their normal priority. Paint-only animation has its own independent pace.
+// Call only during motion, respecting preferences, and stop at rest.
+func (c *context) PacedAnimationFrame(fps float32) {
+	rt := c.rt
+	if pacedSemanticEvery(rt.host.refreshRate(), fps) <= 1 {
+		c.AnimationFrame()
+		return
+	}
+	if rt.semanticBase.IsZero() {
+		rt.semanticBase = c.now
+	}
+	rt.semanticRate = max(rt.semanticRate, fps)
+}
+
 // DisableAnimations makes the values that animate in this frame
 // (AnimateTo, Animate, Spring), the element transitions and the pages of
 // routers go to their targets at once, as SwiftUI's disablesAnimations:

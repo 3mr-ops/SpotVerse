@@ -520,6 +520,11 @@ type engine struct {
 	// when the repaint timer asked for the next (framesAtOnce).
 	repaintRate float32
 	repaintFull bool
+	// The opt-in paced full-build request survives paint-only frames until
+	// a full build updates it. Unlike redraw/paceEvery, it never makes an
+	// unrelated paint or input wait for its own next semantic deadline.
+	semanticRate              float32
+	semanticBase, semanticDue time.Time
 	// drawn are the Draw and DrawOver callbacks of the last frame painted
 	// that asked to be painted again (paintPart), and untracked tells that
 	// something else asked, or that painting the parts alone would not do:
@@ -782,6 +787,9 @@ func (rt *engine) runFrame() {
 	rt.inFrame = true
 	defer rt.endFrame()
 
+	if rt.semanticRate != 0 || !rt.semanticDue.IsZero() || !rt.semanticBase.IsZero() {
+		rt.beginPacedSemanticBuild()
+	}
 	rt.buildAsked, rt.lookDue, rt.viewMoved = false, false, false
 	rt.frame++
 	rt.input = false
@@ -1094,7 +1102,10 @@ func (rt *engine) frameTime() time.Time {
 // the animation frames of windows out of sight.
 func (rt *engine) next() {
 	rt.redraw, rt.repaintDue, rt.held = false, time.Time{}, false
-	moving := rt.animating || rt.repainting || !rt.repaintAt.IsZero()
+	if rt.semanticRate != 0 || !rt.semanticDue.IsZero() || !rt.semanticBase.IsZero() {
+		rt.schedulePacedSemanticBuild()
+	}
+	moving := rt.animating || rt.repainting || !rt.repaintAt.IsZero() || !rt.semanticDue.IsZero()
 	switch {
 	case moving && rt.host.occluded():
 		rt.held = true
@@ -1115,7 +1126,10 @@ func (rt *engine) next() {
 	default:
 		rt.pace(0)
 	}
-	rt.host.repaintTimer(rt.repaintDue)
+	if !rt.semanticDue.IsZero() && !rt.repainting && !rt.host.occluded() && !rt.host.framesAtOnce() {
+		rt.host.requestFrame()
+	}
+	rt.armPacedRepaintTimer()
 }
 
 // pace has the frames that only paint again come at fps frames a second,
@@ -1136,6 +1150,11 @@ func (rt *engine) pace(fps float32) {
 		}
 	}
 	rt.paceEvery = every
+	if !rt.semanticDue.IsZero() {
+		// Keep the surface's refresh opportunities available to the paced
+		// build, even if a different painter asks to draw less often.
+		rate = 0
+	}
 	if rate != rt.paceRate {
 		rt.paceRate = rate
 		rt.host.setFrameRate(rate)
@@ -1160,8 +1179,23 @@ func (rt *engine) paceSkips() bool {
 // leaves it due: it builds the view anew, in case the event changed what
 // the view shows.
 func (rt *engine) repaintNow() {
+	requested := false
 	if !rt.repaintDue.IsZero() && !rt.now().Before(rt.repaintDue.Add(-time.Millisecond)) {
 		rt.repaintDue = time.Time{}
+		requested = true
+	}
+	if !rt.semanticDue.IsZero() && rt.host.framesAtOnce() {
+		if rt.host.occluded() {
+			rt.held = true
+		} else if rt.pacedSemanticReady() {
+			requested = true
+		} else if !requested {
+			// A previously armed timer may have fired before a newly
+			// requested deadline. Do not lose that later request.
+			rt.armPacedRepaintTimer()
+		}
+	}
+	if requested {
 		rt.host.requestFrame()
 	}
 }
@@ -1173,6 +1207,25 @@ func (rt *engine) surfaceFrame() {
 	if rt.holdFrame() {
 		return
 	}
+	if !rt.semanticDue.IsZero() && !rt.buildAsked && !rt.input {
+		if rt.pacedSemanticReady() {
+			// A planned semantic update is a new build, not a repaint.
+			rt.pacedAt, rt.pacedNext = rt.now(), time.Time{}
+			rt.runFrame()
+			return
+		}
+		if !rt.lookDue && (!rt.redraw || !rt.repaintDue.IsZero()) {
+			// No paced build or painter is due at this refresh. In
+			// particular a Painter.After timer must not paint early.
+			rt.frameAt = time.Time{}
+			if rt.host.framesAtOnce() {
+				rt.armPacedRepaintTimer()
+			} else {
+				rt.host.requestFrame()
+			}
+			return
+		}
+	}
 	if rt.paceSkips() {
 		rt.frameAt = time.Time{}
 		if rt.host.framesAtOnce() {
@@ -1181,7 +1234,7 @@ func (rt *engine) surfaceFrame() {
 			hz := rt.host.refreshRate()
 			rt.repaintDue = rt.pacedAt.Add(time.Duration(float64(rt.paceEvery) * float64(time.Second) / float64(hz)))
 			rt.pacedNext = rt.repaintDue
-			rt.host.repaintTimer(rt.repaintDue)
+			rt.armPacedRepaintTimer()
 			return
 		}
 		// The display's next refresh asks again; the frame waited for

@@ -537,6 +537,21 @@ func (_handle *Context) OpenURLThen(url string, done func(err error)) {
 	_ctx.OpenURLThen(url, done)
 }
 
+// PacedAnimationFrame asks for another full view build at a paced animation
+// rate while something in the layout or semantics changes. As for
+// Painter.AnimationFrameRate, the rate uses even display refresh divisors;
+// it follows a slower or unknown display instead of waiting for a faster
+// one. Other input, explicit invalidation, and uncapped view animations keep
+// their normal priority. Paint-only animation has its own independent pace.
+// Call only during motion, respecting preferences, and stop at rest.
+func (_handle *Context) PacedAnimationFrame(fps float32) {
+	_ctx := _handle.build()
+	if _ctx == nil {
+		return
+	}
+	_ctx.PacedAnimationFrame(fps)
+}
+
 // Preferences returns the settings of the desktop that controls follow.
 // A frame follows their changes.
 func (_handle *Context) Preferences() Preferences {
