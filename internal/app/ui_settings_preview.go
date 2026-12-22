@@ -119,7 +119,7 @@ func (a *app) settingsEffectPreview(c *ui.Context, effect string) {
 			draw.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, 12, 3, p.accent)
 			draw.Fill(ui.Rect{X: head - 2.5, Y: cy - 2.5, W: 5, H: 5}, white.Mix(p.accent, .15), 2.5)
 			if f.redraw {
-				draw.After(time.Second / 24)
+				draw.AnimationFrameRate(activePaintFPS)
 			}
 		})
 	case "fog":

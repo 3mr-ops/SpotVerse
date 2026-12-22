@@ -157,7 +157,7 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		switch {
 		case smoking > 0.01 && (pl.Playing() || smoking < 1):
-			p.After(time.Second / 30)
+			p.AnimationFrameRate(activePaintFPS)
 		case pl.Playing() && !st.active && dur > 0:
 			// Again when the fill has moved a pixel of the screen, which
 			// takes a good part of a second, rather than every frame.
