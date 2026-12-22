@@ -202,7 +202,7 @@ validateGenerated();
 if(args.has('--check')){
  for(const [name,body] of files){
    const path=resolve(docs,name);
-   if(!existsSync(path)||readFileSync(path,'utf8').replace(/^\\uFEFF/,'').replace(/\\r\\n/g,'\\n')!==body)fail('Outdated generated file: '+name);
+   if(!existsSync(path)||readFileSync(path,'utf8').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')!==body)fail('Outdated generated file: '+name);
  }
 }else{
  for(const [name,body] of files)writeFileSync(resolve(docs,name),body,'utf8');
