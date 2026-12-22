@@ -2,6 +2,14 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.0
+
+- Added a first-use tour and visually distinct theme previews.
+- Expanded Arabic interface localization and mixed-script lyric handling.
+- Reduced redundant cover motion, software gradient and glass rendering work.
+- Improved macOS menu-bar and optional offline translation integration.
+- Prepared a bilingual release site. Native platform validation is tracked separately.
+
 ## 0.4.50
 
 - 新增（Windows）：鼠标停在任务栏的 MySpotify 按钮上，预览图下面多了「上一首」「播放 / 暂停」「下一首」三个按钮，不用打开窗口就能切歌，和 Mac 上 Dock 图标的菜单一样。用 Spotify Connect 控制别的设备时也能用；没有歌在放时按钮变灰；图标跟着任务栏的深色或浅色走。感谢 @enricoottavoita 的贡献（#77、#80）
