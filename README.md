@@ -17,7 +17,7 @@ Optional offline translation is available from Settings > Lyrics. It requires a 
 - Local listening statistics, playlist folders, queue controls, and onboarding.
 - Separate private Preview and release builds; no public performance claim based on simulated tests alone.
 
-A refreshed screenshot gallery and verified downloads are pending. Existing images in the project history predate this rebrand; they are not current Vynero promotional captures. The existing artwork is temporary until the logo is selected.
+A refreshed screenshot gallery and verified downloads are pending. Existing images in the project history predate this rebrand; they are not current Vynero promotional captures. The final Vynero logo is based on the approved B original vector; see resources/brand.
 
 ## Source and credits
 

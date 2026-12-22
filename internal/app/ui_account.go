@@ -520,6 +520,7 @@ func (a *app) signedOutPage(c *ui.Context) {
 	p := a.pal
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(10).Children(func() {
+		brandMark(c.Key("signed-out-brand"), 68)
 		ui.Text(c, l10n.T("Could not connect to Spotify")).FontSize(20).FontWeight(700)
 		ui.Text(c, l10n.T("Sign in to listen. Free accounts can play full songs too.")).FontSize(13).TextColor(p.muted).Margin(0, 0, 8, 0)
 		if pillButton(c.Key("login"), iconUser, l10n.T("Sign in to Spotify"), p.accent, p.onAccent).Clicked() {

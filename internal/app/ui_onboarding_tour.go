@@ -236,6 +236,7 @@ func (a *app) onboardingTourView(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("%d", s.step+1)).Direction(ui.LeftToRight).FontSize(15).
 					FontWeight(750).TextColor(p.onAccent)
 			})
+			brandMark(c.Key("tour-brand"), 25)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, l10n.T("Vynero quick tour")).FontSize(12).FontWeight(650).TextColor(p.text)
 				ui.Text(c, fmt.Sprintf("%d / %d", s.step+1, len(onboardingSteps))).Direction(ui.LeftToRight).

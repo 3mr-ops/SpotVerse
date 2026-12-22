@@ -40,10 +40,20 @@ The macOS app and dmg use MyGo's own packaging command (run it on a Mac; the out
 go tool mygo build
 ```
 
-The icons are all drawn by `tools/icons.py` (on Windows, with Pillow, using headless Edge to render the SVGs). `resources/icon.svg`/`icon.png` is the program's icon; `icon-small.svg` is a simplified version for 16–24 pixels (two grooves, thicker); `icon.ico` combines the two by size. `internal/app/tray.png` is the template icon for the tray and the Mac menu bar (only black and transparent: drawn white automatically on a dark Windows taskbar, tinted by macOS itself). `AppIcon.icon` is the Icon Composer document for the Mac Dock (light and dark backgrounds, `macos.icon` in `mygo.json`; it's compiled in only when `mygo build` runs on a Mac with Xcode 26, otherwise falling back to an `.icns` made from `icon.png`). After changing the icon or version, run `python tools/icons.py` first, then regenerate `rsrc_windows_amd64.syso`, which holds the icon, version information and manifest (also change the version in `mygo.json`):
+Vynero's approved B mark is the original SVG in `resources/brand/vynero-mark.svg`. `vynero-mark-small.svg` makes only the grooves and spindle slightly thicker for 16–24 px; the silhouette stays exact. The bilingual lockups have outlines from the existing OFL Source Serif 4 Display and IBM Plex Sans Arabic SemiBold. `tools/Export-VyneroBrand.ps1` renders SVG paths with Windows WPF and exports PNG, ICO, template and ICNS variants without opening a browser or app. For a reproducible refresh, run it and copy its outputs to the following source locations:
 
-```
-go run github.com/tc-hib/go-winres@v0.3.3 simply --icon resources/icon.ico --manifest gui --product-name Vynero --file-description Vynero --product-version 1.3.0 --file-version 1.3.0 --original-filename Vynero.exe --arch amd64 --out rsrc
+- master and tiny SVG → `resources/icon.svg` and `resources/icon-small.svg`
+- 1024px PNG / ICO → `resources/icon.png` / `resources/icon.ico`
+- 128px PNG → `internal/app/brand.png`; 32px template → `internal/app/tray.png`
+- 1024px dock layer → `AppIcon.icon/Assets/record.png`; 256px PNG → `docs/icon.png`
+- 512px PNG / master SVG → `resources/vynero.png` / `resources/vynero.svg`
+
+The native macOS build uses `AppIcon.icon`, with `resources/icon.png` as the older-Xcode ICNS fallback. The Windows resource definition preserves the exact validated original GUI manifest and updates only the app logo/version metadata. Regenerate on Windows from the repository root:
+
+```powershell
+pwsh -File tools/Export-VyneroBrand.ps1
+# Copy the rendered files as listed above before regenerating resources.
+go-winres make --in resources/brand/windows-resources.json --arch amd64 --out rsrc
 ```
 
 ### Releasing

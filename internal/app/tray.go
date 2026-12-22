@@ -20,7 +20,7 @@ var trayIcon []byte
 // controls and a way to quit. It returns nil where there is none.
 func (a *app) newTray() *mygo.Tray {
 	name := l10n.T("Vynero")
-	t, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: trayIcon, ToolTip: name})
+	t, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: trayIcon, IconIsTemplate: true, ToolTip: name})
 	if err != nil {
 		log.Printf("tray: %v", err)
 		return nil

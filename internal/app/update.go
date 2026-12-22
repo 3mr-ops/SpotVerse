@@ -223,7 +223,7 @@ func appVersion() string {
 func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func())) {
 	p := a.pal
 	u := &a.upd
-	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() {})
+	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() { brandMark(c.Key("about-brand"), 44) })
 	row(l10n.T("Credits"), l10n.T("Original project and third-party notices are included with the source."), func() {})
 	switch {
 	case !u.enabled:

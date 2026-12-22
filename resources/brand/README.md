@@ -1,0 +1,7 @@
+# Vynero visual identity
+
+The selected B vinyl mark is newly drawn original vector artwork: a solid burgundy record (#79051F), cream (#FFF7E9) rounded V, two interrupted concentric groove rings and separate spindle circle. The SVG has transparent exterior padding, no raster sources, no embedded font. The normal master is `vynero-mark.svg`; the small master only thickens the groove strokes and spindle circle for 16–24px.
+
+The light and dark bilingual lockups have the exact wordmark `Vynero` and Arabic `ڤاينيرو` (U+06A4 VEH), shaped using the existing Source Serif 4 Display and IBM Plex Sans Arabic SemiBold font files. Their glyph outlines are exported as paths, not new font binaries. Font notices remain in `licenses/SourceSerif4-OFL.txt` and `licenses/IBMPlexSansArabic-OFL.txt`. No independent third-party provider mark was redrawn.
+
+`windows-resources.json` combines the app-owned prepared multi-size icon and the original validated GUI manifest. `vynero.icns` is an offline PNG-based ICNS container for native integration, not evidence that a Mac package has been run or signed. See `DEVELOPMENT.en.md` and `tools/Export-VyneroBrand.ps1` for the deterministic Windows rendering/export workflow.
