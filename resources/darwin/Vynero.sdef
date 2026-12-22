@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
-<!-- What MySpotify plays, for scripts to read (#28): internal/app/script_darwin.go
+<!-- What Vynero plays, for scripts to read (#28): internal/app/script_darwin.go
      answers the keys. Its codes are Music's where Music has the same property.
-     Only get, of the standard suite: the others, as save, MySpotify has nothing for. -->
-<dictionary title="MySpotify Terminology">
-	<suite name="MySpotify Suite" code="MySp" description="What MySpotify plays.">
+     Only get, of the standard suite: the others, as save, Vynero has nothing for. -->
+<dictionary title="Vynero Terminology">
+	<suite name="Vynero Suite" code="MySp" description="What Vynero plays.">
 		<command name="get" code="coregetd" description="Get the data for an object.">
 			<cocoa class="NSGetCommand"/>
 			<direct-parameter type="specifier" description="the object for the command"/>
 			<result type="any" description="the reply for the command"/>
 		</command>
-		<class name="application" code="capp" description="MySpotify.">
+		<class name="application" code="capp" description="Vynero.">
 			<cocoa class="NSApplication"/>
 			<property name="player state" code="pPlS" type="player state" access="r" description="Whether it plays: stopped while nothing is loaded.">
 				<cocoa key="scriptPlayerState"/>

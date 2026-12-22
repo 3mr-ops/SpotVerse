@@ -221,7 +221,7 @@ func (b *Backend) startEnvironment(o *platform.WindowOptions) error {
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	userData := filepath.Join(dir, sanitize(b.name), "WebView2")
+	userData := webViewDataFolder(dir, b.name, b.storageName)
 	_ = os.MkdirAll(userData, 0o755)
 	language := ""
 	if len(b.languages) > 0 {
@@ -265,4 +265,12 @@ func sanitize(name string) string {
 		return "MyGo"
 	}
 	return string(out)
+}
+
+// Keep existing browser profiles when the visible application is renamed.
+func webViewDataFolder(root, visibleName, storageName string) string {
+	if storageName == "" {
+		storageName = visibleName
+	}
+	return filepath.Join(root, sanitize(storageName), "WebView2")
 }

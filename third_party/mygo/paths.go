@@ -89,16 +89,16 @@ func defaultPath(name PathName) (path string, create bool, err error) {
 		return dir, false, err
 	case PathUserData:
 		dir, err := os.UserConfigDir()
-		return filepath.Join(dir, App.Name()), true, err
+		return filepath.Join(dir, App.StorageName()), true, err
 	case PathCache:
 		dir, err := os.UserCacheDir()
-		return filepath.Join(dir, App.Name()), true, err
+		return filepath.Join(dir, App.StorageName()), true, err
 	case PathLogs:
 		if runtime.GOOS == "darwin" {
-			return filepath.Join(home, "Library", "Logs", App.Name()), true, nil
+			return filepath.Join(home, "Library", "Logs", App.StorageName()), true, nil
 		}
 		dir, err := os.UserConfigDir()
-		return filepath.Join(dir, App.Name(), "logs"), true, err
+		return filepath.Join(dir, App.StorageName(), "logs"), true, err
 	case PathTemp:
 		return os.TempDir(), false, nil
 	case PathResources:

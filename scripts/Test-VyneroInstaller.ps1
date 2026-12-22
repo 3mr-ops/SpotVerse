@@ -2,13 +2,13 @@
 param([Parameter(Mandatory)][string] $Setup, [Parameter(Mandatory)][string] $Sandbox, [switch] $TestM2M, [switch] $TestPreview)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Setup).Path
-if ([IO.Path]::GetFileName($exe) -cne 'SpotVerse-Installer-Smoke.exe') { throw 'Use the test-identity installer.' }
+if ([IO.Path]::GetFileName($exe) -cne 'Vynero-Installer-Smoke.exe') { throw 'Use the test-identity installer.' }
 $base = (Resolve-Path -LiteralPath $Sandbox).Path
 if ((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Test workspace cannot be linked.' }
 $root = Join-Path $base ('installer-smoke-' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $root 'Test Application'
 $profile = Join-Path $root 'test-profile.txt'
-$appName = if ($TestPreview) { 'SpotVersePreview.exe' } else { 'SpotVerse.exe' }
+$appName = if ($TestPreview) { 'VyneroPreview.exe' } else { 'Vynero.exe' }
 $app = Join-Path $install $appName
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpotVerse.Installer.Smoke.1_is1'
 if (Test-Path -LiteralPath $entry) { throw 'A previous installer test is still registered.' }
@@ -22,12 +22,12 @@ for ($cycle=1; $cycle -le 2; $cycle++) {
  if ($TestM2M -and $p.ExitCode -eq 0) {
    $lines = [IO.File]::ReadAllText($log)
    $expect = if ($cycle -eq 1) { 'model task selected' } else { 'model task not selected' }
-   if (!$lines.Contains("SpotVerse integration check: $expect")) { throw "Unexpected model task selection on cycle $cycle" }
+   if (!$lines.Contains("Vynero integration check: $expect")) { throw "Unexpected model task selection on cycle $cycle" }
    if ($lines.Contains('--install-m2m-translation')) { throw 'Silent setup launched the interactive model download.' }
  }
  if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $app)) { throw "Test install failed on cycle $cycle ($($p.ExitCode))." }
  $arp = Get-ItemProperty -LiteralPath $entry
- if ($arp.DisplayName -ne 'SpotVerse Installer Test' -or $arp.InstallLocation.TrimEnd('\') -ne $install) { throw 'Unexpected Installed apps registration.' }
+ if ($arp.DisplayName -ne 'Vynero Installer Test' -or $arp.InstallLocation.TrimEnd('\') -ne $install) { throw 'Unexpected Installed apps registration.' }
  if ($arp.UninstallString -notmatch '^"([^"]+)"$') { throw 'Expected a direct graphical uninstaller command.' }
  $uninstall = (Resolve-Path -LiteralPath $Matches[1]).Path
  if ([IO.Path]::GetDirectoryName($uninstall) -ne $install -or [IO.Path]::GetFileName($uninstall) -notmatch '^unins\d{3}\.exe$') { throw 'Uninstaller is outside the test application folder.' }
@@ -43,13 +43,13 @@ for ($cycle=1; $cycle -le 2; $cycle++) {
 if ($TestPreview) {
  $regular = Join-Path $root 'Regular App Sentinel'
  New-Item -ItemType Directory -Path $regular | Out-Null
- $sentinel = Join-Path $regular 'SpotVerse.exe'
- Set-Content -LiteralPath $sentinel -Value 'preserve regular SpotVerse'
+ $sentinel = Join-Path $regular 'Vynero.exe'
+ Set-Content -LiteralPath $sentinel -Value 'preserve regular Vynero'
  $log = Join-Path $root 'blocked-regular.log'
  $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$regular+'"'),('/LOG="'+$log+'"'))
  $p = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
  if ($p.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $regular $appName)) -or (Test-Path -LiteralPath $entry)) { throw 'Preview installer should refuse the regular app folder.' }
- if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve regular SpotVerse') { throw 'Preview touched the regular app sentinel.' }
+ if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve regular Vynero') { throw 'Preview touched the regular app sentinel.' }
  Write-Host 'Regular app folder rejected with no changes or registration.'
 }
 Write-Host 'Graphical installer package passed install/uninstall/reinstall checks.'

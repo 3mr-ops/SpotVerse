@@ -20,7 +20,7 @@ func (a *app) paperHome(c *ui.Context) {
 	feature, ok := a.paperFeature()
 	ui.Column(c).FillWidth().Gap(14).Margin(0, 0, 20, 0).Children(func() {
 		ui.Row(c.Key("imprint")).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Text(c, "SPOTVERSE").FontSize(11).FontWeight(800).LetterSpacing(1.8).TextColor(p.accent).Direction(ui.LeftToRight)
+			ui.Text(c, "VYNERO").FontSize(11).FontWeight(800).LetterSpacing(1.8).TextColor(p.accent).Direction(ui.LeftToRight)
 			ui.Box(c).Grow(1).Height(1).Background(p.hairline)
 		})
 		titleSize := float32(48)

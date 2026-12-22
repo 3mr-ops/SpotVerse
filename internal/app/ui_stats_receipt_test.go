@@ -189,7 +189,7 @@ func assertListeningReceiptGeometry(t *testing.T, r listeningReceipt) ui.Rect {
 	head, timeLabel, timeValue := find(r.title), find(r.timeLabel), find(r.heard)
 	dateLabel, dateValue := find(r.datesLabel), find(r.dates)
 	countLabel, countValue := find(r.playsLabel), find(r.plays)
-	scope, credit := find(r.scope), find("SpotVerse")
+	scope, credit := find(r.scope), find("Vynero")
 	if head.Y+head.H >= timeLabel.Y || timeLabel.Y+timeLabel.H >= timeValue.Y ||
 		timeValue.Y+timeValue.H >= min(dateLabel.Y, dateValue.Y) ||
 		max(dateLabel.Y+dateLabel.H, dateValue.Y+dateValue.H) >= min(countLabel.Y, countValue.Y) ||

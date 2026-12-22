@@ -101,7 +101,7 @@ func TestLyricQuoteNativePNG(t *testing.T) {
 					t.Fatalf("quote or credit contrast %.2f below 7:1", ratio)
 				}
 			}
-			if i == 2 && scaleFrame.HasText("SpotVerse") {
+			if i == 2 && scaleFrame.HasText("Vynero") {
 				t.Fatal("disabled watermark still rendered")
 			}
 		})

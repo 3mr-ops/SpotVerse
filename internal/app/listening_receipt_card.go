@@ -339,7 +339,7 @@ func drawListeningReceipt(c *ui.Context, r listeningReceipt) {
 				if dir != creditDir {
 					align = ui.Start
 				}
-				ui.Text(c, "SpotVerse").Direction(creditDir).TextAlign(align).FillWidth().
+				ui.Text(c, appName).Direction(creditDir).TextAlign(align).FillWidth().
 					SingleLine().Font(quoteFont).FontSize(11).FontWeight(700).TextColor(accent)
 			})
 		})

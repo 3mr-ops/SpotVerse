@@ -197,7 +197,7 @@ func (a *app) friendPicksView(c *ui.Context, friend string) {
 		}
 		ui.Text(c.Key("section-title"), l10n.T("Shared playlists")).
 			Role(ui.RoleHeading).Level(2).FontSize(20).FontWeight(700)
-		ui.Text(c, l10n.T("Paste a playlist link or pick one already known to SpotVerse. This saves it locally, not to your Spotify library.")).
+		ui.Text(c, l10n.T("Paste a playlist link or pick one already known to Vynero. This saves it locally, not to your Spotify library.")).
 			TextColor(p.muted).FontSize(13).FillWidth()
 		if !v.playlistEditing {
 			if motionPrimaryButton(c.Key("add-friend-playlist"), l10n.T("Add friend playlist")).FocusRing(true).Clicked() {
@@ -273,7 +273,7 @@ func (s friendPick) kindLabel() string {
 	}
 }
 
-// Titles are hints from pages and results SpotVerse already has. Saving or
+// Titles are hints from pages and results Vynero already has. Saving or
 // viewing the shelf never fetches a preview, artist, friend profile or art.
 func (a *app) friendPickTitle(pick friendPick) (title, artist string) {
 	switch pick.Kind {
@@ -336,7 +336,7 @@ func (a *app) friendPickRow(c *ui.Context, friend string, pick friendPick) {
 			ui.Row(c.Key("actions")).FillWidth().AlignItems(ui.Center).Wrap().Gap(5).Children(func() {
 				dest, valid := pick.destination()
 				if pick.Kind != "playlist" {
-					open := l10n.T("Open in SpotVerse")
+					open := l10n.T("Open in Vynero")
 					if motionPrimaryButton(c.Key("open-app"), open).Label(open+": "+label).Disabled(!valid).Clicked() &&
 						valid && a.friendPicksActive(friend) {
 						a.open(dest)

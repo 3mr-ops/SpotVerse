@@ -2,7 +2,7 @@
 param([string] $Go = 'go', [string] $Cache, [string] $ModuleCache)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$profileName = 'spotverse-smoke-' + [guid]::NewGuid().ToString('N')
+$profileName = 'vynero-smoke-' + [guid]::NewGuid().ToString('N')
 $profilePath = Join-Path ([IO.Path]::GetTempPath()) $profileName
 $checks = @(
  'TestHomeShelvesScrollIndependently'
@@ -39,8 +39,8 @@ try {
  $missing = @($checks | Where-Object { $found -notcontains $_ })
  if ($missing.Count) { throw ('Expected tests missing: ' + ($missing -join ', ')) }
  & $Go test -count=1 -timeout=90s -run $pattern -v ./internal/app
- if ($LASTEXITCODE -ne 0) { throw 'The SpotVerse smoke suite failed.' }
- Write-Host ("Passed all {0} automated SpotVerse checks." -f $checks.Count)
+ if ($LASTEXITCODE -ne 0) { throw 'The Vynero smoke suite failed.' }
+ Write-Host ("Passed all {0} automated Vynero checks." -f $checks.Count)
 } finally {
  foreach ($key in $variables) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
  Pop-Location

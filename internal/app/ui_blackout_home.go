@@ -134,7 +134,7 @@ func (a *app) blackoutTop(c *ui.Context) {
 		Padding(0, max(18, c.TitleBar().Right+9), 0, max(18, c.TitleBar().Left+9)).AlignItems(ui.Center).Gap(12).DragWindow()
 	bar.Children(func() {
 		ui.Box(c.Key("signal")).Size(7, 7).Radius(4).Background(p.accent).Shrink(0).PassThrough()
-		ui.Text(c.Key("brand"), "SpotVerse").FontSize(15).FontWeight(760).TextColor(p.text).Shrink(0)
+		ui.Text(c.Key("brand"), l10n.T("Vynero")).FontSize(15).FontWeight(760).TextColor(p.text).Shrink(0)
 		current := ui.ButtonBase(c.Key("home")).MinHeight(34).Padding(3, 10).Radius(6).FocusRing(true).
 			Label(l10n.T("Made for you")).Selected(true).Current(ui.CurrentPage).Background(p.identity.raised).Border(1, p.text)
 		a.tour.anchor(tourLibrary, current)

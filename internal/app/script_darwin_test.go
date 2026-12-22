@@ -13,10 +13,10 @@ import (
 	"vinyl/internal/spotify"
 )
 
-// The keys MySpotify.sdef names are the ones serveScripts answers: one
+// The keys Vynero.sdef names are the ones serveScripts answers: one
 // renamed on a side only, scripts get an error, or a record short a field.
 func TestScriptKeys(t *testing.T) {
-	b, err := os.ReadFile("../../resources/darwin/MySpotify.sdef")
+	b, err := os.ReadFile("../../resources/darwin/Vynero.sdef")
 	if err != nil {
 		t.Fatal(err)
 	}

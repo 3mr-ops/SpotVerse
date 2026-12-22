@@ -5,7 +5,7 @@ set -euo pipefail
 
 fail(){ printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == Darwin ]] || fail "run on an actual Mac"
-[[ $# == 2 ]] || fail "usage: $0 '/path/to/SpotVerse.app' 'expected release version'"
+[[ $# == 2 ]] || fail "usage: $0 '/path/to/Vynero.app' 'expected release version'"
 bundle="$1"
 version="${2#v}"
 [[ "$bundle" == *.app && -d "$bundle" ]] || fail "not an app bundle"

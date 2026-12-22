@@ -53,7 +53,7 @@ func TestMaterialCommandShell(t *testing.T) {
 				return v
 			}
 			wide := makeView(w)
-			if !a.materialShell() || !wide.HasText("SpotVerse") {
+			if !a.materialShell() || !wide.HasText(l10n.T("Vynero")) {
 				t.Fatal("the desktop Material title row is missing")
 			}
 			saveTestFrame(t, wide, "material-shell-wide-"+lang+".png")
@@ -108,7 +108,7 @@ func TestMaterialCommandShell(t *testing.T) {
 			wide.SetSize(w, h)
 			wide.Frame()
 			narrow := makeView(mainWindowMinWidth)
-			if a.materialShell() || narrow.HasText("SpotVerse") || !narrow.HasText(pl.Name) {
+			if a.materialShell() || narrow.HasText(l10n.T("Vynero")) || !narrow.HasText(pl.Name) {
 				t.Fatal("the shortest desktop width did not retain the compact sidebar")
 			}
 			saveTestFrame(t, narrow, "material-shell-narrow-"+lang+".png")
@@ -168,7 +168,7 @@ func TestMaterialDesktopDockSpansRail(t *testing.T) {
 					next := r("Next", ui.RoleButton)
 					repeat := r("Repeat", ui.RoleButton)
 					scrub := r("Playback position", ui.RoleSlider)
-					axis := play.X+play.W/2-float32(w)/2
+					axis := play.X + play.W/2 - float32(w)/2
 					if axis < -1 || axis > 1 || shuffle.X+shuffle.W > prev.X || prev.X+prev.W > play.X ||
 						play.X+play.W > next.X || next.X+next.W > repeat.X || scrub.Y <= play.Y ||
 						(!rtl && (info.X > 40 || volume.X < float32(w)-60)) ||

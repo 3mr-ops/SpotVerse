@@ -10,7 +10,7 @@ import (
 	"vinyl/internal/l10n"
 )
 
-// trayIcon keeps the SpotVerse mark readable at notification-area sizes.
+// trayIcon keeps the Vynero mark readable at notification-area sizes.
 //
 //go:embed tray.png
 var trayIcon []byte
@@ -19,7 +19,7 @@ var trayIcon []byte
 // window is closed: a click shows the window, a right click the player's
 // controls and a way to quit. It returns nil where there is none.
 func (a *app) newTray() *mygo.Tray {
-	name := appName
+	name := l10n.T("Vynero")
 	t, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: trayIcon, ToolTip: name})
 	if err != nil {
 		log.Printf("tray: %v", err)

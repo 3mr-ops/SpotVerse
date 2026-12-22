@@ -23,7 +23,7 @@ if(!$lock) { throw 'Another translation setup is still running.' }
 if ((Test-Path -LiteralPath (Join-Path $InstallDirectory 'serve.py') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $InstallDirectory 'python\python.exe') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $InstallDirectory 'models\en_ar\model\model.bin') -PathType Leaf)) {
-    'Offline translation is already installed. Open SpotVerse.'
+    'Offline translation is already installed. Open Vynero.'
     exit 0
 }
 
@@ -91,4 +91,4 @@ foreach ($model in $models) {
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'serve-translation.py') -Destination (Join-Path $stage 'serve.py')
 [IO.Directory]::Move($stage, $InstallDirectory)
-'Offline translation is ready. Restart SpotVerse to use it.'
+'Offline translation is ready. Restart Vynero to use it.'

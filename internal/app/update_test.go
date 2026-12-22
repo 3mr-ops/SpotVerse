@@ -184,12 +184,12 @@ func TestUpdateDisabled(t *testing.T) {
 		t.Fatal("a copy that cannot update checked")
 	}
 	tt := updateSettingsTester(a)
-	for _, s := range []string{"This copy cannot update itself", "Open downloads"} {
+	for _, s := range []string{"This copy cannot update itself", "Use an updated Vynero package from your verified release source."} {
 		if !tt.HasText(s) {
 			t.Fatalf("no %q", s)
 		}
 	}
-	if tt.HasText("Check automatically") {
+	if tt.HasText("Check automatically") || tt.HasText("Open downloads") {
 		t.Fatal("自动检查更新 shows where nothing updates")
 	}
 }

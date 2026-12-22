@@ -443,7 +443,16 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 // appName is the name the app shows.
-const appName = "SpotVerse"
+const appName = "Vynero"
+
+// runtimeAppNames separates the public brand from the shared private storage
+// and instance names. Existing users retain both normal and Preview profiles.
+func runtimeAppNames(preview bool) (display, storage string) {
+	if preview {
+		return appName + " Preview", "SpotVerse Preview"
+	}
+	return appName, "Vinyl Lyrics"
+}
 
 func (a *app) isRemote() bool {
 	if state := a.connect; state != nil && state.isRemoteActive() {
@@ -509,12 +518,12 @@ func Run(translationAssets fs.FS) error {
 		a.fogSpectrum.reset()
 		a.syncSpectrum(false)
 	}()
-	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
-	if PrivatePreview {
-		mygo.App.SetName("SpotVerse Preview")
-	} else {
-		mygo.App.SetName("Vinyl Lyrics")
-	}
+	// Preserve the existing profile, WebView2 sign-in and single-instance
+	// lock across the display-name change. These private storage identities
+	// intentionally remain unchanged; no account data is moved or copied.
+	displayName, storageName := runtimeAppNames(PrivatePreview)
+	mygo.App.SetName(displayName)
+	mygo.App.SetStorageName(storageName)
 	mygo.App.SetVersion(releaseVersion)
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.

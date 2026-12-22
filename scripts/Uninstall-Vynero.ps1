@@ -1,13 +1,15 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
-param([string]$InstallDirectory, [switch]$RemoveUserData = $true)
+param([string]$InstallDirectory, [switch]$RemoveUserData)
 
 $ErrorActionPreference = 'Stop'
+# The private profile is deliberately shared with prior releases. Never purge it here.
+if ($RemoveUserData) { throw 'Shared compatibility profile and translation data are retained. This uninstaller removes only the selected app files.' }
 if ([string]::IsNullOrWhiteSpace($InstallDirectory)) { $InstallDirectory = $PSScriptRoot }
 $install = (Resolve-Path -LiteralPath $InstallDirectory).Path
-$exe = Join-Path $install 'SpotVerse.exe'
+$exe = Join-Path $install 'Vynero.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf) -or
-    !(Test-Path -LiteralPath (Join-Path $install 'SpotVerse-logo.svg') -PathType Leaf)) {
-    throw 'Select the extracted SpotVerse release folder.'
+    !(Test-Path -LiteralPath (Join-Path $install 'Vynero-logo.svg') -PathType Leaf)) {
+    throw 'Select the extracted Vynero release folder.'
 }
 
 if ((Test-Path -LiteralPath (Join-Path $install '.git')) -or
@@ -39,48 +41,19 @@ function Remove-OwnedPath([string]$Path) {
         return
     }
     if ($WhatIfPreference) {
-        $null = $PSCmdlet.ShouldProcess($item.FullName, 'Remove SpotVerse files or saved data')
+        $null = $PSCmdlet.ShouldProcess($item.FullName, 'Remove Vynero files or saved data')
         return
     }
     Remove-Item -LiteralPath $item.FullName -Recurse -Force -Confirm:$false
 }
 
-if (Test-LinkedPath $install) { throw 'SpotVerse must be uninstalled from its actual folder.' }
-$profile = Join-Path $env:APPDATA 'Vinyl Lyrics'
-$local = Join-Path $env:LOCALAPPDATA 'SpotVerse'
+if (Test-LinkedPath $install) { throw 'Vynero must be uninstalled from its actual folder.' }
+# Only the selected portable folder is eligible, never shared profile/runtime data.
 $runtimes = @((Join-Path $install 'LibreTranslate'))
-if ($RemoveUserData) { $runtimes += Join-Path $local 'LibreTranslate' }
-$custom = $null
-$pointer = Join-Path $profile 'translation-runtime.txt'
-$reference = Join-Path $install 'support\serve-translation.py'
-if ($RemoveUserData -and (Test-Path -LiteralPath $pointer -PathType Leaf) -and !(Test-LinkedPath $pointer)) {
-    $saved = (Get-Content -LiteralPath $pointer -Raw).Trim()
-    if ([IO.Path]::IsPathRooted($saved) -and $saved -match '^[A-Za-z]:[\\/]') {
-        $path = [IO.Path]::GetFullPath($saved).TrimEnd('\', '/')
-        if ($path -notin $runtimes -and (Test-Path -LiteralPath $path -PathType Container)) {
-            $serve = Join-Path $path 'serve.py'
-            $python = Join-Path $path 'python\python.exe'
-            $owned = (Test-Path -LiteralPath $serve -PathType Leaf) -and
-                (Test-Path -LiteralPath $python -PathType Leaf) -and
-                (Test-Path -LiteralPath $reference -PathType Leaf) -and
-                !(Test-LinkedPath $serve) -and !(Test-LinkedPath $python) -and !(Test-LinkedPath $reference) -and
-                ((Get-FileHash -LiteralPath $serve).Hash -eq (Get-FileHash -LiteralPath $reference).Hash)
-            if ($owned) {
-                $custom = $path
-                $runtimes += $path
-            } else {
-                Write-Warning "Custom translation folder could not be verified and will be kept: $path"
-            }
-        }
-    }
-}
-
-$action = 'Uninstall SpotVerse, keeping preferences, sign-in, and downloaded translation files'
-if ($RemoveUserData) { $action = 'Uninstall SpotVerse, including local preferences, sign-in, and translation data' }
-if ($custom) { $action += " and the custom runtime at $custom (other copies may also use it)" }
+$action = 'Uninstall Vynero, keeping preferences, sign-in, and shared downloaded translation files'
 if (!$WhatIfPreference -and !$PSCmdlet.ShouldProcess($exe, $action)) { return }
 if (!$WhatIfPreference) {
-    foreach ($process in @(Get-Process SpotVerse -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)) {
+    foreach ($process in @(Get-Process Vynero -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)) {
         if ($process.CloseMainWindow()) { $null = $process.WaitForExit(2500) }
         if (!$process.HasExited) { Stop-Process -Id $process.Id; $null = $process.WaitForExit(4000) }
     }
@@ -111,7 +84,7 @@ function Remove-OwnRegistry([string]$Target, [string]$Directory) {
             if (!$item) { continue }
             foreach ($value in $item.GetValueNames()) {
                 if ($value -and (Test-OwnCommand $item.GetValue($value) $Target) -and
-                    $PSCmdlet.ShouldProcess("$startup\$value", 'Remove SpotVerse startup entry')) {
+                    $PSCmdlet.ShouldProcess("$startup\$value", 'Remove Vynero startup entry')) {
                     Remove-ItemProperty -LiteralPath $startup -Name $value -ErrorAction Stop
                     $approval = "$base\Explorer\StartupApproved\$kind"
                     if (Get-ItemProperty -LiteralPath $approval -Name $value -ErrorAction SilentlyContinue) {
@@ -120,24 +93,24 @@ function Remove-OwnRegistry([string]$Target, [string]$Directory) {
                 }
             }
         }
-        foreach ($class in @('spotverse','vinyl-lyrics','Applications\SpotVerse.exe')) {
+        foreach ($class in @('vynero','spotverse','vinyl-lyrics','Applications\Vynero.exe')) {
             $key = "$hive\Software\Classes\$class"
             $command = Get-Item -LiteralPath "$key\shell\open\command" -ErrorAction SilentlyContinue
             if ($command -and (Test-OwnCommand $command.GetValue('') $Target) -and
-                $PSCmdlet.ShouldProcess($key, 'Remove SpotVerse file or protocol registration')) {
+                $PSCmdlet.ShouldProcess($key, 'Remove Vynero file or protocol registration')) {
                 Remove-Item -LiteralPath $key -Recurse -Force -Confirm:$false
             }
         }
         foreach ($subkey in @('Software\Microsoft\Windows\CurrentVersion\Uninstall','Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
             $uninstallRoot = "$hive\$subkey"
             foreach ($entry in @(Get-ChildItem -LiteralPath $uninstallRoot -ErrorAction SilentlyContinue)) {
-                if ($entry.GetValue('DisplayName') -ne 'SpotVerse') { continue }
+                if ($entry.GetValue('DisplayName') -ne 'Vynero') { continue }
                 $location = [string]$entry.GetValue('InstallLocation', '')
-                $uninstaller = Join-Path $Directory 'Uninstall-SpotVerse.ps1'
+                $uninstaller = Join-Path $Directory 'Uninstall-Vynero.ps1'
                 $own = ($location.TrimEnd('\','/') -eq $Directory) -or
                     (Test-OwnCommand $entry.GetValue('DisplayIcon') $Target) -or
                     (Test-OwnCommand $entry.GetValue('UninstallString') $uninstaller)
-                if ($own -and $PSCmdlet.ShouldProcess($entry.PSPath, 'Remove SpotVerse uninstall registration')) {
+                if ($own -and $PSCmdlet.ShouldProcess($entry.PSPath, 'Remove Vynero uninstall registration')) {
                     Remove-Item -LiteralPath $entry.PSPath -Recurse -Force -Confirm:$false
                 }
             }
@@ -160,21 +133,9 @@ foreach ($folder in $shortcutFolders | Where-Object { $_ -and (Test-Path -Litera
     }
 }
 
-if ($custom) {
-    foreach ($name in @('python', 'models', 'serve.py')) { Remove-OwnedPath (Join-Path $custom $name) }
-    Remove-OwnedPath "$custom.setup.lock"
-    if ((Test-Path -LiteralPath $custom) -and !(Get-ChildItem -LiteralPath $custom -Force | Select-Object -First 1)) {
-        Remove-OwnedPath $custom
-    }
-}
-if ($RemoveUserData) {
-    foreach ($target in @($profile, $local, (Join-Path $env:LOCALAPPDATA 'Vinyl Lyrics'))) {
-        Remove-OwnedPath $target
-    }
-}
-foreach ($name in @('SpotVerse.exe', 'SpotVerse-source.zip', 'SpotVerse-logo.png',
-    'SpotVerse-logo.svg', 'Setup Offline Translation.cmd', 'Uninstall SpotVerse.cmd',
-    'Uninstall-SpotVerse.ps1', 'README.txt', 'LICENSE', 'licenses', 'support', 'LibreTranslate')) {
+foreach ($name in @('Vynero.exe', 'Vynero-source.zip', 'Vynero-logo.png',
+    'Vynero-logo.svg', 'Setup Offline Translation.cmd', 'Uninstall Vynero.cmd',
+    'Uninstall-Vynero.ps1', 'README.txt', 'LICENSE', 'licenses', 'support', 'LibreTranslate')) {
     Remove-OwnedPath (Join-Path $install $name)
 }
 if (Test-Path -LiteralPath $install) {
@@ -185,4 +146,4 @@ if (Test-Path -LiteralPath $install) {
         Write-Warning "The install folder still contains other files and was kept: $install"
     }
 }
-if (!$WhatIfPreference -and !(Test-Path -LiteralPath $exe -PathType Leaf)) { Write-Host 'SpotVerse was uninstalled.' }
+if (!$WhatIfPreference -and !(Test-Path -LiteralPath $exe -PathType Leaf)) { Write-Host 'Vynero was uninstalled.' }

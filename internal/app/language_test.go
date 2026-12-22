@@ -356,7 +356,7 @@ func TestArabicNewControlLabels(t *testing.T) {
 		"Center taskbar player", "Center", "Highlight color", "Save image as.",
 		"Zoom in", "Zoom out", "Translating lyrics.",
 		"Offline translation could not start.",
-		"Offline translation is already starting in another SpotVerse instance.",
+		"Offline translation is already starting in another Vynero instance.",
 		"Offline translation port is already in use. No new worker was started.",
 		"Offline translation setup could not finish. Details are in translation.log.",
 		"Offline translation could not start. Details are in translation.log.",

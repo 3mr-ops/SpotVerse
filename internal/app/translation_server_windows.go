@@ -39,7 +39,7 @@ func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string
 		if lock != 0 {
 			windows.CloseHandle(lock)
 		}
-		status("Offline translation is already starting in another SpotVerse instance.", false)
+		status("Offline translation is already starting in another Vynero instance.", false)
 		return
 	}
 	if err != nil {
@@ -160,11 +160,11 @@ func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (str
 		return "", fmt.Errorf("LOCALAPPDATA is unavailable")
 	}
 	dir := filepath.Join(local, "SpotVerse", "LibreTranslate")
-	stage, err := os.MkdirTemp("", "spotverse-setup-")
+	stage, err := os.MkdirTemp("", "vynero-setup-")
 	if err != nil {
 		return "", err
 	}
-	for _, name := range []string{"install-spotverse-translation.ps1", "serve-translation.py"} {
+	for _, name := range []string{"install-vynero-translation.ps1", "serve-translation.py"} {
 		body, err := fs.ReadFile(assets, "scripts/"+name)
 		if err != nil {
 			_ = os.RemoveAll(stage)
@@ -177,7 +177,7 @@ func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (str
 	}
 	defer os.RemoveAll(stage)
 	powershell := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := exec.Command(powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-spotverse-translation.ps1"), "-InstallDirectory", dir)
+	cmd := exec.Command(powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(stage, "install-vynero-translation.ps1"), "-InstallDirectory", dir)
 	cmd.Stdout, cmd.Stderr = output, output
 	done, err := startTranslationJob(ctx, cmd)
 	if err != nil {

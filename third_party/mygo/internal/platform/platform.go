@@ -241,7 +241,8 @@ type ExitBackend interface {
 
 // AppOptions configures Backend.Init.
 type AppOptions struct {
-	Name string
+	Name        string
+	StorageName string // stable data identity; empty uses Name
 	// ActivationPolicy is "regular" (default), "accessory" or "prohibited".
 	// Only meaningful on macOS.
 	ActivationPolicy string

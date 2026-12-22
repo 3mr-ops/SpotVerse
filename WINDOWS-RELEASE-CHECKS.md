@@ -1,6 +1,6 @@
-# SpotVerse Windows release checks
+# Vynero Windows release checks
 
-Run `powershell -NoProfile -File .\scripts\Test-SpotVerseSmoke.ps1` from a clean Windows checkout with the project's Go toolchain. The smoke script uses a disposable profile, refuses to pass if any named test is missing, and fails when a test fails. It does not open the installed app or sign into Spotify.
+Run `powershell -NoProfile -File .\scripts\Test-VyneroSmoke.ps1` from a clean Windows checkout with the project's Go toolchain. The smoke script uses a disposable profile, refuses to pass if any named test is missing, and fails when a test fails. It does not open the installed app or sign into Spotify.
 
 Before shipping a candidate, run the smoke suite plus the existing full test workflow. Then launch the actual Windows candidate with a test profile and check:
 1. Start a playlist, see its button switch to Pause, pause it, and resume the same playlist.

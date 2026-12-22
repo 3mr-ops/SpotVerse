@@ -216,7 +216,7 @@ func (a *app) onboardingTourView(c *ui.Context) {
 	step := onboardingSteps[s.step]
 	p := a.pal
 	high := c.Preferences().HighContrast
-	ui.DialogBase(c.Key("spotverse-onboarding-tour"), &s.open, func(backdrop, panel ui.Element) {
+	ui.DialogBase(c.Key("vynero-onboarding-tour"), &s.open, func(backdrop, panel ui.Element) {
 		if !s.open {
 			return
 		}
@@ -226,7 +226,7 @@ func (a *app) onboardingTourView(c *ui.Context) {
 		panel.Absolute().Left(geom.x).Top(geom.y).Width(geom.width).Height(geom.height).
 			Direction(c.Direction()).Font(appFont()).Padding(17).Radius(19).Gap(10).
 			Background(p.bg).Border(1, p.text.Alpha(.52)).
-			Label(l10n.T("SpotVerse quick tour"))
+			Label(l10n.T("Vynero quick tour"))
 		if high {
 			panel.Border(2, p.text)
 		}
@@ -237,7 +237,7 @@ func (a *app) onboardingTourView(c *ui.Context) {
 					FontWeight(750).TextColor(p.onAccent)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, l10n.T("SpotVerse quick tour")).FontSize(12).FontWeight(650).TextColor(p.text)
+				ui.Text(c, l10n.T("Vynero quick tour")).FontSize(12).FontWeight(650).TextColor(p.text)
 				ui.Text(c, fmt.Sprintf("%d / %d", s.step+1, len(onboardingSteps))).Direction(ui.LeftToRight).
 					FontSize(12).TextColor(p.text)
 			})

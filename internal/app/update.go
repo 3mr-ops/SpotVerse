@@ -13,15 +13,13 @@ import (
 	"vinyl/internal/l10n"
 )
 
-// MySpotify updates itself with MyGo's signed updates. mygo build signs each
+// Vynero updates itself with MyGo's signed updates. mygo build signs each
 // platform's archive and manifest with the release key, and they go up with
 // the GitHub release; mygo.json names the repository and holds the public
 // key. The app reads its platform's manifest in the latest release, and
 // downloads, checks and swaps in a newer version, then starts it. A build of
 // go build, or a copy where it cannot write (still in the disk image), can
 // only point to the releases page.
-
-const releasesPage = "https://github.com/3mr-ops/SpotVerse/releases"
 
 type updateStage int
 
@@ -225,19 +223,13 @@ func appVersion() string {
 func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func())) {
 	p := a.pal
 	u := &a.upd
-	row(appName+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() {
-		ui.Link(c, "GitHub", "https://github.com/3mr-ops/SpotVerse")
-	})
-	row(l10n.T("Credits"), "", func() {
-		ui.Text(c, "Discord: 0amr").FontSize(13).TextColor(p.text)
-	})
+	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() {})
+	row(l10n.T("Credits"), l10n.T("Original project and third-party notices are included with the source."), func() {})
 	switch {
 	case !u.enabled:
-		row(l10n.T("This copy cannot update itself"), l10n.T("Built from source or installed in a read-only location, such as a DMG. Download the new version from GitHub."), func() {
-			ui.Link(c, l10n.T("Open downloads"), releasesPage)
-		})
+		row(l10n.T("This copy cannot update itself"), l10n.T("Use an updated Vynero package from your verified release source."), func() {})
 	case u.stage == updateAvailable:
-		row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". MySpotify will restart during the update."), func() {
+		row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), func() {
 			if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
 				a.installUpdate()
 			}
@@ -250,11 +242,11 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 			})
 		}
 	case u.stage == updateDownloading:
-		row(l10n.T("Downloading ")+u.found.Version, fmt.Sprintf(l10n.T("%d%%. MySpotify will restart when ready."), int(u.progress*100)), func() {
+		row(l10n.T("Downloading ")+u.found.Version, fmt.Sprintf(l10n.T("%d%%. Vynero will restart when ready."), int(u.progress*100)), func() {
 			ui.Progress(c, u.progress).Width(140)
 		})
 	case u.stage == updateReady:
-		row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart MySpotify to use it"), func() {
+		row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart Vynero to use it"), func() {
 			if motionPrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
 				u.relaunch()
 			}
@@ -304,7 +296,7 @@ func (a *app) updateBadge(c *ui.Context) {
 	p := a.pal
 	text := l10n.T("New version  [2]") + u.found.Version
 	b := ui.ButtonBase(c.Key("update-badge")).Height(30).PaddingX(10).Radius(9).AlignItems(ui.Center).Justify(ui.Start).
-		Label(text).Tooltip(l10n.T("Open settings to update MySpotify")).FocusRing(false)
+		Label(text).Tooltip(l10n.T("Open settings to update Vynero")).FocusRing(false)
 	if b.Hovered() {
 		b.Background(p.hover)
 	}

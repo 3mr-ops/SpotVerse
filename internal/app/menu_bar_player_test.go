@@ -30,12 +30,12 @@ func TestMenuBarPlayerItems(t *testing.T) {
 			gotVolume := float64(-1)
 			count := 0
 			actions := menuBarPlayerActions{toggle: func() { count++ }, setVolume: func(v float64) { gotVolume = v }}
-			idle := menuBarPlayerItems("SpotVerse", menuBarPlayerState{}, actions)
+			idle := menuBarPlayerItems("Vynero", menuBarPlayerState{}, actions)
 			if !find(idle, l10n.T("Play")).Disabled || !find(idle, l10n.T("Decrease volume")).Disabled || !find(idle, l10n.T("Not playing")).Disabled {
 				t.Fatal("Idle state should disable playback and lower volume.")
 			}
 			s := menuBarPlayerState{hasTrack: true, playing: true, title: "Fixture song", artists: "Fixture artist", volume: .96}
-			active := menuBarPlayerItems("SpotVerse", s, actions)
+			active := menuBarPlayerItems("Vynero", s, actions)
 			p := find(active, l10n.T("Pause"))
 			if p.Disabled || !find(active, s.title).Disabled || !find(active, s.artists).Disabled {
 				t.Fatal("Playback menu should expose controls and noninteractive metadata.")
@@ -56,7 +56,7 @@ func TestMenuBarPlayerItems(t *testing.T) {
 			}
 			s.playing = false
 			s.volume = 1
-			paused := menuBarPlayerItems("SpotVerse", s, actions)
+			paused := menuBarPlayerItems("Vynero", s, actions)
 			if find(paused, l10n.T("Play")).Disabled || !find(paused, l10n.T("Increase volume")).Disabled {
 				t.Fatal("Paused or max-volume state incorrect.")
 			}

@@ -158,7 +158,7 @@ $envOverrides = [ordered]@{
 try {
     Assert-PlainPath $root
     if ((& git rev-parse --show-toplevel).Replace('/', '\') -ne $root -or $LASTEXITCODE) {
-        throw 'Not at the SpotVerse checkout root.'
+        throw 'Not at the Vynero checkout root.'
     }
     Assert-Commit
     $goExe = (Get-Command -CommandType Application $Go | Select-Object -First 1).Source

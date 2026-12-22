@@ -1,40 +1,24 @@
-<p align="center"><img src="resources/spotverse.png" width="104" alt="SpotVerse logo"></p>
-<h1 align="center">SpotVerse</h1>
+# Vynero
 
-SpotVerse is an unofficial Windows Spotify player based on [MySpotify](https://github.com/margbug01/MySpotify). It adds automatic Arabic lyric translation, a taskbar player, desktop lyrics, and customizable Now Playing artwork.
+Vynero is an unofficial desktop Spotify player. It adds lyric translations, desktop lyrics, an optional taskbar or menu-bar player, visualizers and custom themes. Spotify is unaffiliated with this project.
 
-## Get started
+## Windows private testing
 
-1. Download the Windows x64 Setup executable from [SpotVerse releases](https://github.com/3mr-ops/SpotVerse/releases).
-2. Run Setup, then open **SpotVerse** from Start. Windows WebView2 is required.
+Use the verified portable Windows x64 ZIP from your authorized release source; extract it to a new folder and open `Vynero.exe`. Windows WebView2 is required. No installer is needed. A renamed release is not a license to publish or redistribute until native, playback and provider-rights checks pass.
 
-3. Sign in to Spotify. The first run downloads the offline translation runtime and models in the background. Setup needs internet access and about 2 GB of free disk space.
+Existing profiles are retained deliberately for compatibility. The display name is changed, but private storage identifiers remain stable. The separate private Preview still uses its existing isolated profile. No sign-in tokens or credentials are copied or migrated by the rebrand.
 
-To uninstall the Setup version, open **Settings → Apps → Installed apps → SpotVerse → Uninstall**. This removes the app and its shortcut but preserves your saved data. Older ZIP releases are portable and are not registered in Installed apps.
+Optional offline translation is available from Settings > Lyrics. It requires a separately approved model/runtime download. It is not required for initial launch. The portable uninstaller removes selected app files and keeps the shared profile, sign-in state and downloaded model data.
 
 ## Features
 
-- Synchronized lyrics with fallback providers, translated subtitles, and an optional Focused style with eased word glow and scaling.
-- Desktop lyrics with a song and artist header, plus a configurable taskbar player and mini player.
-- Themes with cover-art colors, Liquid Glass, and alternate Now Playing artwork.
-- Smart Shuffle recommendations, search suggestions, a customizable sidebar, and optional local listening stats.
-- all types of customization, from themes to lyrics to visualizers to colrors to liquid glass, all in one software.
+- Synchronized and desktop lyrics, translation options and lyric quotes.
+- Custom themes, album art and multiple visualizers, with Arabic RTL support.
+- Local listening statistics, playlist folders, queue controls, and onboarding.
+- Separate private Preview and release builds; no public performance claim based on simulated tests alone.
 
-## Screenshots
-
-[Open the full-size screenshots](https://3mr-ops.github.io/SpotVerse/gallery.html).
-
-| Cassette · VOGUE | Compact Disc · Flower In A Hurricane |
-| --- | --- |
-| ![VOGUE playing in Cassette mode](docs/spotverse/vogue-cassette.png) | ![Flower In A Hurricane playing in Compact Disc mode](docs/spotverse/flower-compact-disc.png) |
-
-| Turntable · TOXIC | Stage · TOXIC |
-| --- | --- |
-| ![TOXIC playing in Turntable mode](docs/spotverse/toxic-turntable.png) | ![TOXIC playing in Stage mode](docs/spotverse/toxic-stage.png) |
+A refreshed screenshot gallery and verified downloads are pending. Existing images in the project history predate this rebrand; they are not current Vynero promotional captures. The existing artwork is temporary until the logo is selected.
 
 ## Source and credits
 
-The original MySpotify project and its contributors provide the foundation. SpotVerse credits include **Discord: 0amr**.
-for any problems/suggestions feel free to start a ticket. or hit me up via discord @0amr
-
-SpotVerse is released under the [AGPL-3.0 license](LICENSE). Third-party notices are in [licenses](licenses). Spotify is unaffiliated with this project.
+See [source provenance and compatibility notes](SOURCE-PROVENANCE.md). The upstream project and contributors remain credited; all existing copyright and license notices are preserved. Vynero is released under the [AGPL-3.0 license](LICENSE); third-party notices are in [licenses](licenses). Offer exact corresponding source with any distributed binary.

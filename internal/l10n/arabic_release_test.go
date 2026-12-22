@@ -78,7 +78,7 @@ func TestArabicReleaseCatalogCoverage(t *testing.T) {
 }
 
 // MyGo's native menu and control catalog otherwise falls back to English.
-// SpotVerse overrides it in ar.json rather than changing the vendored
+// Vynero overrides it in ar.json rather than changing the vendored
 // toolkit files. Ensure interface and accessibility placeholders survive.
 func TestArabicNativeControlCatalog(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "third_party", "mygo", "internal", "l10n", "messages", "en.json"))
@@ -128,7 +128,7 @@ func TestArabicNativeControlCatalog(t *testing.T) {
 		if got := lib.Format(loc, "copy", nil); got != "\u0646\u0633\u062e" {
 			t.Errorf("%s native Copy = %q", loc, got)
 		}
-		if got := lib.Format(loc, "menuQuitApp", map[string]any{"app": "SpotVerse"}); got != "\u0625\u0646\u0647\u0627\u0621 SpotVerse" {
+		if got := lib.Format(loc, "menuQuitApp", map[string]any{"app": "Vynero"}); got != "\u0625\u0646\u0647\u0627\u0621 Vynero" {
 			t.Errorf("%s native Quit = %q", loc, got)
 		}
 	}

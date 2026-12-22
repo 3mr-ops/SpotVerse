@@ -71,7 +71,7 @@ func (a *app) setMenu() {
 			a.redraw()
 		}
 	}
-	name := appName
+	name := l10n.T("Vynero")
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("About %s"), name)},
 		{Label: l10n.T("Check for Updates…"), Click: run(func() {

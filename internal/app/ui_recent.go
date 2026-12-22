@@ -210,7 +210,7 @@ func (a *app) notePlayedFrom() {
 }
 
 // Connect's current playlist may have started on another device or before
-// SpotVerse opened. Resolve the playlist by its explicit context URI, never
+// Vynero opened. Resolve the playlist by its explicit context URI, never
 // by matching tracks, even if a different playlist was just requested.
 func (a *app) noteObservedPlaylist(id string) {
 	if len(a.playedFrom) > 0 && a.playedFrom[0].ID() == id {
@@ -340,14 +340,14 @@ func (a *app) recentPage(c *ui.Context) {
 				a.artistRow(c, a.recentArtists)
 			}
 			ui.Box(c).Height(16)
-			title(c, fmt.Sprintf(l10n.T("In %s"), appName))
+			title(c, fmt.Sprintf(l10n.T("In %s"), l10n.T("Vynero")))
 		})
 	}
 	if len(a.played) == 0 {
 		top, bottom := a.insets(c)
 		ui.Column(c).Grow(1).Padding(top+pageGap, pagePad, bottom, pagePad).Children(func() {
 			header(c)
-			a.centered(c, fmt.Sprintf(l10n.T("Songs you listen to in %s appear here"), appName), nil)
+			a.centered(c, fmt.Sprintf(l10n.T("Songs you listen to in %s appear here"), l10n.T("Vynero")), nil)
 		})
 		return
 	}

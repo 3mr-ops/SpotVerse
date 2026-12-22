@@ -1,4 +1,4 @@
-# SpotVerse macOS release checks
+# Vynero macOS release checks
 
 A Windows-built Mach-O is build evidence only. Public shipping requires the exact frozen integrated commit and successful native checks on macOS, with both Apple silicon and Intel hardware if both are advertised. No sign-in tokens, test profiles, captures, translation downloads, machine-specific paths, or temporary credentials belong in the release archives.
 
@@ -7,7 +7,7 @@ A Windows-built Mach-O is build evidence only. Public shipping requires the exac
 1. Choose one release version and synchronize the Git tag, `mygo.json` bundle version, the in-app About version, website version and download names. Do not silently use the old 1.0.0 bundle/1.2.5 app mismatch.
 2. Run the existing full regression and smoke gates on Windows, plus native macOS Go tests (use separate disposable profiles and no accounts). For build-only comparison, `CGO_ENABLED=0 go tool mygo build -platform darwin/universal -skip-dmg -skip-notarize -skip-build-command` can run from a clean source checkout; it does not prove macOS runtime quality.
 3. Build the final release candidate on a Mac with the authorized Developer ID, verify the signature, notarize and staple the ticket to the app through Apple's standard process. Do not disable Gatekeeper or treat ad-hoc signing as distributable signing. Verify that the Xcode-built AppIcon and all bundle assets are present; Windows cross-building cannot reliably compile the modern AppIcon.
-4. Zip the final notarized `.app` on macOS with `ditto -c -k --sequesterRsrc --keepParent '/path/to/SpotVerse.app' 'SpotVerse-macOS-universal.zip'`, then extract a fresh copy to check the executable permission, both Mach-O slices, version, Arabic declaration and notarization with `bash scripts/Test-SpotVerseMacCandidate.sh '/path/to/extracted/SpotVerse.app' 'expected-version'`. This script performs a read-only packaging assessment and does not launch anything.
+4. Zip the final notarized `.app` on macOS with `ditto -c -k --sequesterRsrc --keepParent '/path/to/Vynero.app' 'Vynero-macOS-universal.zip'`, then extract a fresh copy to check the executable permission, both Mach-O slices, version, Arabic declaration and notarization with `bash scripts/Test-VyneroMacCandidate.sh '/path/to/extracted/Vynero.app' 'expected-version'`. This script performs a read-only packaging assessment and does not launch anything.
 5. The corresponding source for the exact shipped binary must be offered alongside its AGPL-licensed distribution. Verify file hashes, no private/session data, and website links to the very same verified assets. Keep unpublished previews distinguishable from releases.
 
 ## Actual Mac experience gate (record pass/fail/not run)

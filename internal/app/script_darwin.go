@@ -7,8 +7,8 @@ import (
 )
 
 // serveScripts lets AppleScript read what plays (#28), as Music's scripts
-// do: tell application "MySpotify" to get {player state, player position,
-// player rate, current track}. resources/darwin/MySpotify.sdef names the
+// do: tell application "Vynero" to get {player state, player position,
+// player rate, current track}. resources/darwin/Vynero.sdef names the
 // properties; Cocoa asks the application for each by its key, on the main
 // thread, where the player is read.
 func (a *app) serveScripts() {

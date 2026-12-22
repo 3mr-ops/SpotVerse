@@ -425,7 +425,7 @@ func (a *app) exportLyricQuote(card lyricQuoteCard, save bool) {
 	go func() {
 		var msg string
 		if save {
-			saved, err := saveLocalPNG(win, title, "SpotVerse-lyric-quote.png", func() ([]byte, error) {
+			saved, err := saveLocalPNG(win, title, "Vynero-lyric-quote.png", func() ([]byte, error) {
 				return lyricQuotePNG(card)
 			})
 			if err != nil {

@@ -35,12 +35,12 @@ var lyricQuotePalettes = []lyricQuotePalette{
 
 var quoteAlbumPalette = len(lyricQuotePalettes)
 
-const quoteMono = "SpotVerse Quote Mono, " + quoteFont
+const quoteMono = "Vynero Quote Mono, " + quoteFont
 
 func init() {
 	// This open font is already shipped by our x/image dependency; no OS
 	// font or web download determines how an exported card looks.
-	_ = ui.RegisterFont(gomonobold.TTF, "SpotVerse Quote Mono")
+	_ = ui.RegisterFont(gomonobold.TTF, "Vynero Quote Mono")
 }
 
 var lyricQuoteAlignments = []string{"Style alignment", "Leading edge", "Centered", "Trailing edge"}
@@ -81,7 +81,7 @@ func (card lyricQuoteCard) resolvedStyle() lyricQuoteStyle {
 
 func (card lyricQuoteCard) watermarkText() string {
 	if card.mark {
-		return "SpotVerse"
+		return "Vynero"
 	}
 	return card.watermark
 }
@@ -188,7 +188,7 @@ func (s *lyricQuoteState) customization(c *ui.Context, p palette, tint ui.Color)
 
 	ui.Text(c, l10n.T("Quote watermark")).FontSize(12).TextColor(p.muted)
 	ui.Row(c.Key("marks")).FillWidth().Wrap().Gap(5).Children(func() {
-		for i, key := range []string{"SpotVerse", "No watermark", "Custom text"} {
+		for i, key := range []string{"Vynero", "No watermark", "Custom text"} {
 			btn := motionButton(c.Key(i), l10n.T(key)).Role(ui.RoleRadio).Checked(s.watermarkMode == i)
 			if s.watermarkMode == i {
 				btn.Border(1, p.accent)

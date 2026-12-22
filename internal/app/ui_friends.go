@@ -213,7 +213,7 @@ func (a *app) friendsPage(c *ui.Context) {
 		creators, names := a.libraryFriendCreators()
 		a.heading(c, l10n.T("Friends"), "")
 		ui.Row(c.Key("scope")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Margin(0, 0, 12, 0).Children(func() {
-			ui.Text(c, l10n.T("SpotVerse shows saved profiles and creators from your library. Open Spotify to see your following list.")).
+			ui.Text(c, l10n.T("Vynero shows saved profiles and creators from your library. Open Spotify to see your following list.")).
 				Grow(1).MinWidth(0).TextColor(p.muted).FontSize(14)
 			if id := a.friendPicksAccount(); validFriendID(id) &&
 				motionButton(c.Key("open-own-profile"), l10n.T("Open my Spotify profile")).FocusRing(true).Clicked() {

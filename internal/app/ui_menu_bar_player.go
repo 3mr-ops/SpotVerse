@@ -22,6 +22,6 @@ func (a *app) menuBarSettings(c *ui.Context, p palette) {
 				a.changed()
 			}
 		})
-		ui.Text(c, l10n.T("Use the macOS menu bar to control playback without opening SpotVerse.")).FontSize(13).TextColor(p.muted)
+		ui.Text(c, l10n.T("Use the macOS menu bar to control playback without opening Vynero.")).FontSize(13).TextColor(p.muted)
 	})
 }

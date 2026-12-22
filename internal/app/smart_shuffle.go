@@ -87,7 +87,7 @@ func (a *app) smartShuffleButton(c *ui.Context, ink, accent ui.Color, side float
 	tip := label
 	available := a.smartShuffleAvailable()
 	if !available && (a.isRemote() || a.spotifyOwnsUpNext()) {
-		tip = l10n.T("Smart Shuffle requires a SpotVerse-managed queue")
+		tip = l10n.T("Smart Shuffle requires a Vynero-managed queue")
 	}
 	active := available && a.pl.SmartShuffleActive()
 	if active {

@@ -2,7 +2,7 @@
 
 [简体中文](DEVELOPMENT.md) · **English**
 
-How MySpotify is built, released and debugged. To just use it, the [README](README.md) is enough.
+How Vynero is built, released and debugged. To just use it, the [README](README.md) is enough.
 
 ## How it works
 
@@ -31,7 +31,7 @@ Needs Go 1.27.3 or later, and no cgo.
 
 ```
 go test ./...
-CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui -s -w" -o outputs/MySpotify.exe .
+CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui -s -w" -o outputs/Vynero.exe .
 ```
 
 The macOS app and dmg use MyGo's own packaging command (run it on a Mac; the output is in `build.noindex/darwin-arm64/`, and `-skip-dmg` makes only the app):
@@ -43,7 +43,7 @@ go tool mygo build
 The icons are all drawn by `tools/icons.py` (on Windows, with Pillow, using headless Edge to render the SVGs). `resources/icon.svg`/`icon.png` is the program's icon; `icon-small.svg` is a simplified version for 16–24 pixels (two grooves, thicker); `icon.ico` combines the two by size. `internal/app/tray.png` is the template icon for the tray and the Mac menu bar (only black and transparent: drawn white automatically on a dark Windows taskbar, tinted by macOS itself). `AppIcon.icon` is the Icon Composer document for the Mac Dock (light and dark backgrounds, `macos.icon` in `mygo.json`; it's compiled in only when `mygo build` runs on a Mac with Xcode 26, otherwise falling back to an `.icns` made from `icon.png`). After changing the icon or version, run `python tools/icons.py` first, then regenerate `rsrc_windows_amd64.syso`, which holds the icon, version information and manifest (also change the version in `mygo.json`):
 
 ```
-go run github.com/tc-hib/go-winres@v0.3.3 simply --icon resources/icon.ico --manifest gui --product-name MySpotify --file-description MySpotify --product-version 0.4.50 --file-version 0.4.50 --original-filename MySpotify.exe --arch amd64 --out rsrc
+go run github.com/tc-hib/go-winres@v0.3.3 simply --icon resources/icon.ico --manifest gui --product-name Vynero --file-description Vynero --product-version 1.3.0 --file-version 1.3.0 --original-filename Vynero.exe --arch amd64 --out rsrc
 ```
 
 ### Releasing
@@ -56,20 +56,20 @@ macOS arm64 / amd64, Windows amd64 and Linux amd64 are packaged at once on a Mac
 4. Package in a clean working tree:
 
    ```sh
-   MYGO_UPDATER_PRIVATE_KEY="$(cat "$HOME/Library/Application Support/mygo/update-keys/MySpotify/mygo-update.key")" \
+   # Configure only an authorized signing key and new verified release identity; no legacy key reuse.
      go tool mygo build -platform darwin/arm64,darwin/amd64,windows/amd64,linux/amd64
    ```
 
-5. Create a `v<version>` release on GitHub. Save it as a draft first, upload all the attachments, and after checking them publish it and set it as Latest. The app reads the manifest in the latest release and can't see drafts, so it never finds a manifest whose archive hasn't finished uploading.
-   - `build.noindex/darwin-arm64/`: the dmg (renamed to `MySpotify-<version>-macos-arm64.dmg`), `vinyl-<version>-darwin-arm64.tar.gz`, `*.delta`, `update-darwin-arm64.json`
-   - `build.noindex/darwin-amd64/`: the dmg (renamed to `MySpotify-<version>-macos-amd64.dmg`), `vinyl-<version>-darwin-amd64.tar.gz`, `*.delta` (when earlier versions exist), `update-darwin-amd64.json`
-   - `build.noindex/windows-amd64/`: put the program files in this folder and a `README.txt` into `MySpotify-<version>-windows-amd64/` and zip it under the same name; add `vinyl-<version>-windows-amd64.tar.gz`, `*.delta`, `update-windows-amd64.json`
+5. After release gates and authorization, create a `v<version>` release on the verified project repository. Save it as a draft first, upload all the attachments, and after checking them publish it and set it as Latest. The app reads the manifest in the latest release and can't see drafts, so it never finds a manifest whose archive hasn't finished uploading.
+   - `build.noindex/darwin-arm64/`: the dmg (renamed to `Vynero-<version>-macos-arm64.dmg`), `vynero-<version>-darwin-arm64.tar.gz`, `*.delta`, `update-darwin-arm64.json`
+   - `build.noindex/darwin-amd64/`: the dmg (renamed to `Vynero-<version>-macos-amd64.dmg`), `vynero-<version>-darwin-amd64.tar.gz`, `*.delta` (when earlier versions exist), `update-darwin-amd64.json`
+   - `build.noindex/windows-amd64/`: put the program files in this folder and a `README.txt` into `Vynero-<version>-windows-amd64/` and zip it under the same name; add `vynero-<version>-windows-amd64.tar.gz`, `*.delta`, `update-windows-amd64.json`
 
 Linux attachments include the `.deb`, `.tar.gz`, `update-linux-amd64.json` and `install-linux-webview.sh`; the install script also ships in the app's resources. Desktop users install the dependencies separately.
 
 `*.delta` files are incremental packages from the previous few versions to this one. `mygo build` reads the published versions and makes them automatically, and the app prefers them when updating.
 
-The public key is in `updates` in `mygo.json`. The private key stays only on the Mac used for releases, with permissions 600, and never goes in the repository. If it's lost, installed apps can't receive further updates; if someone else gets it, they can push any code to every user. Keep another copy in a password manager.
+No public update key or release endpoint is configured for this candidate. After authorization, the public key belongs in `updates` in `mygo.json`. The private key stays only on the Mac used for releases, with permissions 600, and never goes in the repository. If it's lost, installed apps can't receive further updates; if someone else gets it, they can push any code to every user. Keep another copy in a password manager.
 
 Logs (including stack traces from crashes) go to `vinyl.log` in the settings folder. Past 1 MB it's moved to `vinyl.log.1` and a new one starts.
 

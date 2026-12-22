@@ -143,7 +143,7 @@ func (a *app) listeningReceiptDialog(c *ui.Context) {
 			preview := func(previewWidth float32) {
 				note := "Only dates, listening time and play count are included."
 				if v.content != int(receiptTotals) {
-					note = "Rankings use only the listening recorded by SpotVerse on this device."
+					note = "Rankings use only the listening recorded by Vynero on this device."
 				}
 				cardHeight := float32(v.card.height())
 				width := max(float32(1), min(previewWidth, max(float32(146), (h-265)*receiptWidth/cardHeight)))
@@ -179,7 +179,7 @@ func (a *app) saveListeningReceipt(receipt listeningReceipt) {
 	a.statsView.receiptSaving = true
 	win, title := a.win, l10n.T("Save receipt PNG")
 	go func() {
-		saved, err := saveLocalPNG(win, title, "SpotVerse-listening-receipt.png", func() ([]byte, error) {
+		saved, err := saveLocalPNG(win, title, "Vynero-listening-receipt.png", func() ([]byte, error) {
 			return listeningReceiptPNG(receipt)
 		})
 		a.post(func() {

@@ -19,7 +19,7 @@ import (
 
 const (
 	friendListenHost       = "api.listenbrainz.org"
-	friendListenUserAgent  = "SpotVerse-ListenTimes/1.0 (https://github.com/3mr-ops/SpotVerse)"
+	friendListenUserAgent  = "Vynero-ListenTimes/1.0"
 	friendListenCount      = 5
 	friendListenBodyLimit  = 64 << 10
 	friendListenLookback   = 7 * 24 * time.Hour

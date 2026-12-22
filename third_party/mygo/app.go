@@ -48,18 +48,19 @@ const (
 // Application controls the event loop and the lifecycle of the process.
 // Use the App singleton.
 type Application struct {
-	mu        sync.Mutex
-	name      string
-	version   string
-	policy    ActivationPolicy
-	dmabuf    DMABUFRenderer
-	running   bool
-	ready     bool
-	readyCh   chan struct{}
-	whenReady []func()
-	menu      *Menu
-	menuSet   bool
-	paths     map[PathName]string
+	mu          sync.Mutex
+	name        string
+	storageName string // stable on-disk and instance identity
+	version     string
+	policy      ActivationPolicy
+	dmabuf      DMABUFRenderer
+	running     bool
+	ready       bool
+	readyCh     chan struct{}
+	whenReady   []func()
+	menu        *Menu
+	menuSet     bool
+	paths       map[PathName]string
 	// stateStore is the WindowStateStore, or nil for the file.
 	stateStore WindowStateStore
 	finished   sync.Once
@@ -138,6 +139,7 @@ func (a *Application) Run() error {
 	b := backend()
 	if err := b.Init(appHandler{}, platform.AppOptions{
 		Name:             a.Name(),
+		StorageName:      a.StorageName(),
 		ActivationPolicy: string(a.ActivationPolicy()),
 		DMABUFRenderer:   string(a.dmabuf),
 		Background:       devBackground,
@@ -415,6 +417,27 @@ func (a *Application) Name() string {
 func (a *Application) SetName(name string) {
 	a.mu.Lock()
 	a.name = name
+	a.mu.Unlock()
+}
+
+// StorageName returns the stable private-data and instance name. By default
+// it is the display name. A renamed app may keep its existing storage and
+// single-instance identity without presenting the old name in native UI.
+func (a *Application) StorageName() string {
+	a.mu.Lock()
+	name := a.storageName
+	a.mu.Unlock()
+	if name != "" {
+		return name
+	}
+	return a.Name()
+}
+
+// SetStorageName sets the existing stable data/instance name before Run and
+// RequestSingleInstanceLock. Passing an empty string restores the default.
+func (a *Application) SetStorageName(name string) {
+	a.mu.Lock()
+	a.storageName = name
 	a.mu.Unlock()
 }
 

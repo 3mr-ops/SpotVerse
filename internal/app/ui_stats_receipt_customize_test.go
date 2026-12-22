@@ -103,7 +103,7 @@ func TestListeningTimeCapsuleRetiredAndReceiptCustomizationENAR(t *testing.T) {
 			}
 			open("Receipt content", "Top tracks")
 			if len(r.card.rows) != 5 || r.card.rankLabel != l10n.T("Top tracks") || r.rankReady != ([2]bool{true, false}) ||
-				!view.HasText(l10n.T("Rankings use only the listening recorded by SpotVerse on this device.")) {
+				!view.HasText(l10n.T("Rankings use only the listening recorded by Vynero on this device.")) {
 				t.Fatalf("track opt-in did not preview real local data: %+v", r.card)
 			}
 			open("Receipt length", "Top 10")

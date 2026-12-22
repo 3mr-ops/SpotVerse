@@ -76,7 +76,7 @@ func TestOnboardingTourNativeENAR(t *testing.T) {
 						if lang == "ar" && l10n.T(onboardingSteps[step].summary) == onboardingSteps[step].summary {
 							t.Fatal("Arabic instruction not localized")
 						}
-						dialog, ok := v.AccessByRole(ui.RoleDialog, l10n.T("SpotVerse quick tour"))
+						dialog, ok := v.AccessByRole(ui.RoleDialog, l10n.T("Vynero quick tour"))
 						if !ok || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 || dialog.Bounds.X < 0 || dialog.Bounds.Y < 0 ||
 							dialog.Bounds.X+dialog.Bounds.W > 1240.5 || dialog.Bounds.Y+dialog.Bounds.H > 820.5 {
 							t.Fatalf("dialog inaccessible or outside viewport: %+v", dialog.Bounds)
@@ -139,7 +139,7 @@ func TestOnboardingTourReplayKeyboardAndCompact(t *testing.T) {
 	a.settingsQuery = "tour"
 	v := ui.NewTesterWith(a.view, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, HighContrast: true, TextScale: 1.15}})
 	v.Frame()
-	if v.HasText(l10n.T("SpotVerse quick tour")) || a.tour.open {
+	if v.HasText(l10n.T("Vynero quick tour")) || a.tour.open {
 		t.Fatal("existing user interrupted")
 	}
 	click(t, v, l10n.T("Replay tour"))

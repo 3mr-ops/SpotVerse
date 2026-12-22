@@ -694,12 +694,12 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 			})
 			if a.settingsSection == settingsControls && query == "" {
-				ui.Text(c, l10n.T("Modifier combinations and function keys work globally. Single keys stay in SpotVerse unless enabled above. Esc cancels.")).
+				ui.Text(c, l10n.T("Modifier combinations and function keys work globally. Single keys stay in Vynero unless enabled above. Esc cancels.")).
 					FontSize(12).TextColor(settingsSecondary).LineHeight(1.4).Margin(2, 4, 0, 4)
 			}
 
 			sectionGroup(settingsSystem, l10n.T("System settings"), func() {
-				row(l10n.T("SpotVerse tour"), l10n.T("Learn where to find the main controls."), func() {
+				row(l10n.T("Vynero tour"), l10n.T("Learn where to find the main controls."), func() {
 					if motionButton(c.Key("onboarding-replay"), l10n.T("Replay tour")).FocusRing(true).Clicked() {
 						a.tour.begin()
 						c.AnimationFrame()

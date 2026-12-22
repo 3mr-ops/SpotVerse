@@ -63,7 +63,7 @@ func appID() string {
 	if info, ok := packageInfo(); ok && info.Identifier != "" {
 		return info.Identifier
 	}
-	return App.Name()
+	return App.StorageName()
 }
 
 // devRelaunchCode is the exit code with which a development build asks

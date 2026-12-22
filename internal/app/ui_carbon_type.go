@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	carbonDisplayFamily = "SpotVerse Doto"
-	carbonBodyFamily    = "SpotVerse Geist Sans"
+	carbonDisplayFamily = "Vynero Doto"
+	carbonBodyFamily    = "Vynero Geist Sans"
 )
 
 // Original upstream Doto. See licenses/README.txt for its pinned source and OFL.

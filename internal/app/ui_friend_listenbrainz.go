@@ -171,7 +171,7 @@ func (a *app) friendListenSummary(c *ui.Context, friend string) {
 				}
 			})
 			if v.editing || v.username != "" {
-				ui.Text(c.Key("public-notice"), l10n.T("Only use a username your friend shared. ListenBrainz histories are public and can arrive late. Refresh sends only this public username. SpotVerse shows listen times and never shares what you play.")).
+				ui.Text(c.Key("public-notice"), l10n.T("Only use a username your friend shared. ListenBrainz histories are public and can arrive late. Refresh sends only this public username. Vynero shows listen times and never shares what you play.")).
 					FillWidth().MinWidth(0).TextColor(p.muted).FontSize(13)
 			}
 			if v.editing {

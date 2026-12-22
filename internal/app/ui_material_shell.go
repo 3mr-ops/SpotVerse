@@ -38,7 +38,7 @@ func (a *app) materialCommandBar(c *ui.Context) {
 			if len(a.forward) > 0 && iconButton(c.Key("forward"), forwardIcon, 17, p.muted, l10n.T("Forward")).FocusRing(true).Clicked() {
 				a.goForward()
 			}
-			ui.Text(c, "SpotVerse").FontSize(15).FontWeight(750).TextColor(p.text).Margin(0, 6)
+			ui.Text(c, l10n.T("Vynero")).FontSize(15).FontWeight(750).TextColor(p.text).Margin(0, 6)
 			field := ui.Row(c.Key("material-search")).Height(34).Grow(1).MinWidth(0).MaxWidth(620).PaddingX(13).Gap(8).
 				AlignItems(ui.Center)
 			a.tour.anchor(tourSearch, field)

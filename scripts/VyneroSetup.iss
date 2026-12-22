@@ -1,5 +1,5 @@
 #ifndef SpotVersion
-  #define SpotVersion "1.2.2"
+  #define SpotVersion "1.3.0"
 #endif
 #ifndef SpotPayload
   #define SpotPayload "..\dist\windows-x64"
@@ -8,32 +8,30 @@
   #define SpotOutput "..\dist"
 #endif
 #ifdef SpotTest
-  #define SpotName "SpotVerse Installer Test"
+  #define SpotName "Vynero Installer Test"
   #define SpotID "SpotVerse.Installer.Smoke.1"
-  #define SpotFile "SpotVerse-Installer-Smoke"
+  #define SpotFile "Vynero-Installer-Smoke"
 #elif defined(SpotPreview)
-  #define SpotName "SpotVerse Preview"
+  #define SpotName "Vynero Preview"
   #define SpotID "SpotVerse.Preview.Overnight"
-  #define SpotFile "SpotVerse-" + SpotVersion + "-windows-x64-preview-setup"
+  #define SpotFile "Vynero-" + SpotVersion + "-windows-x64-preview-setup"
 #else
-  #define SpotName "SpotVerse"
+  #define SpotName "Vynero"
   #define SpotID "SpotVerse.3mr-ops"
-  #define SpotFile "SpotVerse-" + SpotVersion + "-windows-x64-setup"
+  #define SpotFile "Vynero-" + SpotVersion + "-windows-x64-setup"
 #endif
 
 #ifdef SpotPreview
-  #define SpotExe "SpotVersePreview.exe"
+  #define SpotExe "VyneroPreview.exe"
 #else
-  #define SpotExe "SpotVerse.exe"
+  #define SpotExe "Vynero.exe"
 #endif
 
 [Setup]
 AppId={#SpotID}
 AppName={#SpotName}
 AppVersion={#SpotVersion}
-AppPublisher=SpotVerse
-AppPublisherURL=https://github.com/3mr-ops/SpotVerse
-AppSupportURL=https://github.com/3mr-ops/SpotVerse/issues
+AppPublisher=Vynero
 DefaultDirName={localappdata}\Programs\{#SpotName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
@@ -53,8 +51,9 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Files]
-Source: "{#SpotPayload}\SpotVerse.exe"; DestDir: "{app}"; DestName: "{#SpotExe}"; Flags: ignoreversion
+Source: "{#SpotPayload}\Vynero.exe"; DestDir: "{app}"; DestName: "{#SpotExe}"; Flags: ignoreversion
 Source: "{#SpotPayload}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SpotPayload}\SOURCE-PROVENANCE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SpotPayload}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [Icons]
@@ -75,8 +74,9 @@ Name: "m2m"; Description: "Download offline lyrics translation (M2M100, about 54
 function PreviewFolderError(Directory: String): String;
 begin
   Result := '';
-  if FileExists(AddBackslash(Directory) + 'SpotVerse.exe') then
-    Result := 'That folder already contains regular SpotVerse. Choose a separate folder for SpotVerse Preview.';
+  if FileExists(AddBackslash(Directory) + 'Vynero.exe') or
+     FileExists(AddBackslash(Directory) + 'SpotVerse.exe') then
+    Result := 'That folder already contains a regular install. Choose a separate folder for Vynero Preview.';
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -111,9 +111,9 @@ begin
   if CurStep = ssInstall then
   begin
     if WizardIsTaskSelected('m2m') then
-      Log('SpotVerse integration check: model task selected')
+      Log('Vynero integration check: model task selected')
     else
-      Log('SpotVerse integration check: model task not selected');
+      Log('Vynero integration check: model task not selected');
   end;
 #endif
   if (CurStep = ssPostInstall) and (not WizardSilent) and WizardIsTaskSelected('m2m') then
@@ -123,7 +123,7 @@ begin
     Started := Exec(ExpandConstant('{app}\{#SpotExe}'), '--install-m2m-translation',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     if not Started or (ResultCode <> 0) then
-      MsgBox('SpotVerse is installed. The optional translation download did not finish. You can try again from Settings > Lyrics.', mbInformation, MB_OK);
+      MsgBox('Vynero is installed. The optional translation download did not finish. You can try again from Settings > Lyrics.', mbInformation, MB_OK);
   end;
 end;
 #endif

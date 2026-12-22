@@ -126,9 +126,9 @@ func TestFriendPicksWorkflowEnglishArabic(t *testing.T) {
 			if len(copied) != 1 || copied[0] != canonical || len(opened) != 1 || opened[0] != canonical {
 				t.Fatalf("explicit actions did not use only the canonical link: %v %v", copied, opened)
 			}
-			click(t, tt, l10n.T("Open in SpotVerse")+": Cached song title")
+			click(t, tt, l10n.T("Open in Vynero")+": Cached song title")
 			if a.route.page != pageTrack || a.route.track != song || len(a.loadingTr) != 0 || len(a.loadingCr) != 0 || a.pl.Current() != nil {
-				t.Fatal("SpotVerse open lost exact route, unnecessarily refetched or started playback")
+				t.Fatal("Vynero open lost exact route, unnecessarily refetched or started playback")
 			}
 			a.back()
 			tt.Frame()

@@ -168,7 +168,7 @@ func (a *app) y2kDesktopTitle(c *ui.Context, height float32) {
 	case pageListen:
 		page = "Song ID"
 	}
-	label := "SpotVerse  /  " + l10n.T(page)
+	label := l10n.T("Vynero") + "  /  " + l10n.T(page)
 	ui.Row(c.Key("workstation-chrome-caption")).Absolute().Top(0).Left(max(42, c.TitleBar().Left)).
 		Right(max(42, c.TitleBar().Right)).Height(height).Center().PassThrough().AccessHidden(true).Children(func() {
 		metadataText(c, label).SingleLine().MinWidth(0).FontSize(13).FontWeight(750).TextColor(a.pal.text)
