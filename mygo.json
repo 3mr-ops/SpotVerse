@@ -7,6 +7,7 @@
   "resources": ["LICENSE", "licenses", "scripts/install-linux-webview.sh"],
   "macos": {
     "icon": "AppIcon.icon",
+    "minimumSystemVersion": "13.0",
     "infoPlist": {
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "it", "ja", "ar"],
