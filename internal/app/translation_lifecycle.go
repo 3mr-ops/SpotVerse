@@ -61,7 +61,8 @@ func (a *app) syncTranslationDemand() {
 		tr.failed = false
 		tr.lastM2M = m2m
 	}
-	local := bundledTranslationSupported && managedTranslationEndpoint(endpoint)
+	managed := managedTranslationEndpoint(endpoint)
+	local := bundledTranslationSupported && managed
 	if !wanted || !local || (tr.cycle != nil && tr.cycle.m2m != m2m) {
 		if tr.cycle != nil {
 			tr.cycle.cancel()
@@ -69,7 +70,10 @@ func (a *app) syncTranslationDemand() {
 		tr.ready, tr.failed = false, false
 		a.translationSetup = ""
 	}
-	a.pl.SetLyricsTranslationDemand(wanted, !local || tr.ready)
+	if wanted && managed && !bundledTranslationSupported {
+		a.translationSetup = "Offline translation could not start."
+	}
+	a.pl.SetLyricsTranslationDemand(wanted, !managed || tr.ready)
 	if wanted && local && tr.cycle == nil && !tr.failed {
 		a.beginBundledTranslation(tr, m2m)
 	}

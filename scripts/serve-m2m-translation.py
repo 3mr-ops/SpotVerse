@@ -7,6 +7,20 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+
+# The Mac launcher owns this process and passes a pipe whose write end
+# closes automatically on app exit/crash. No PID polling or unrelated
+# process termination. This is armed before loading the model.
+if sys.platform == "darwin" and os.environ.get("SPOTVERSE_PARENT_FD") == "3":
+    import threading
+    def watch_parent():
+        try:
+            os.read(3, 1)
+        except OSError:
+            pass
+        os._exit(0)
+    threading.Thread(target=watch_parent, daemon=True).start()
+
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "2"
 os.environ["MKL_NUM_THREADS"] = "2"
@@ -91,6 +105,8 @@ def main():
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            if sys.platform == "darwin" and os.environ.get("SPOTVERSE_WORKER_NONCE"):
+                self.send_header("X-SpotVerse-Worker", os.environ["SPOTVERSE_WORKER_NONCE"])
             self.end_headers()
             self.wfile.write(data)
         def do_GET(self):

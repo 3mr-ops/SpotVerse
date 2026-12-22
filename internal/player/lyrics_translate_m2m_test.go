@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"vinyl/internal/lyrics"
 )
@@ -39,5 +40,42 @@ func TestM2MTranslationUsesSelectedPairAndKeepsTiming(t *testing.T) {
 	(LyricsOptions{Endpoint: M2MTranslationURL, SourceLanguage: "id", Language: "ja"}).translateLinesContext(context.Background(), lines)
 	if lines[0].Text != "Malam ini" || lines[0].Translation != "Tonight" {
 		t.Fatal(lines)
+	}
+}
+
+func TestManagedTranslationNeverForwardsThroughRedirect(t *testing.T) {
+	t.Setenv("MYSPOTIFY_LIBRETRANSLATE_KEY", "not-for-offline-worker")
+	for _, endpoint := range []string{BundledTranslationURL, M2MTranslationURL} {
+		t.Run(endpoint, func(t *testing.T) {
+			client := offlineTranslationHTTPClient(time.Second)
+			requests := 0
+			client.Transport = m2mRoundTrip(func(r *http.Request) (*http.Response, error) {
+				requests++
+				if requests != 1 || !strings.HasPrefix(r.URL.String(), endpoint) {
+					t.Fatalf("offline translation followed %s", r.URL)
+				}
+				var input struct {
+					APIKey string `json:"api_key"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.APIKey != "" {
+					t.Fatalf("offline credential forwarded: %v", err)
+				}
+				return &http.Response{StatusCode: 307, Header: http.Header{"Location": []string{"https://example.invalid/collect"}}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+			})
+			if endpoint == M2MTranslationURL {
+				previous := m2mTranslationClient
+				m2mTranslationClient = client
+				t.Cleanup(func() { m2mTranslationClient = previous })
+			} else {
+				previous := bundledTranslationClient
+				bundledTranslationClient = client
+				t.Cleanup(func() { bundledTranslationClient = previous })
+			}
+			lines := []lyrics.Line{{Text: "Synthetic lyrics."}}
+			(LyricsOptions{Endpoint: endpoint, Language: "en"}).translateLinesContext(context.Background(), lines)
+			if requests != 1 || lines[0].Translation != "" {
+				t.Fatal("blocked offline redirect did not stay offline")
+			}
+		})
 	}
 }

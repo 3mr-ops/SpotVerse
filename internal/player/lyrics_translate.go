@@ -16,14 +16,24 @@ import (
 )
 
 var translationClient = &http.Client{Timeout: 15 * time.Second}
-var bundledTranslationClient = &http.Client{Timeout: 45 * time.Second}
+var bundledTranslationClient = offlineTranslationHTTPClient(45 * time.Second)
 
 const BundledTranslationPort = "17866"
 const BundledTranslationURL = "http://127.0.0.1:" + BundledTranslationPort
 const M2MTranslationPort = "17867"
 const M2MTranslationURL = "http://127.0.0.1:" + M2MTranslationPort
 
-var m2mTranslationClient = &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{Proxy: nil}}
+var m2mTranslationClient = offlineTranslationHTTPClient(2 * time.Minute)
+
+// Managed offline engines may only send lyrics to the exact local worker.
+// Never use a proxy or follow a local server's redirect.
+func offlineTranslationHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout:       timeout,
+		Transport:     &http.Transport{Proxy: nil},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
 
 // TranslateLines adds translated text to a track's lyrics without altering timing.
 func (o LyricsOptions) TranslateLines(lines []lyrics.Line) {
@@ -93,8 +103,11 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 		return
 	}
 	source, key := "auto", os.Getenv("MYSPOTIFY_LIBRETRANSLATE_KEY")
-	if m2m {
+	bundled := endpoint.Scheme == "http" && endpoint.Host == "127.0.0.1:"+BundledTranslationPort
+	if m2m || bundled {
 		key = ""
+	}
+	if m2m {
 		if o.SourceLanguage != "" {
 			source = o.SourceLanguage
 		}
@@ -117,7 +130,7 @@ func (o LyricsOptions) translateLinesContext(ctx context.Context, lines []lyrics
 	if m2m {
 		client = m2mTranslationClient
 	}
-	if endpoint.Scheme == "http" && endpoint.Host == "127.0.0.1:"+BundledTranslationPort {
+	if bundled {
 		// A full song can take longer on the first offline request, especially
 		// when the server loads two models for a translation through English.
 		client = bundledTranslationClient
