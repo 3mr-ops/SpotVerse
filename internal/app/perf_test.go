@@ -72,6 +72,9 @@ func TestNowPlayingFrameBudget(t *testing.T) {
 // go, so that the backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
+	// coverApp disables motion for unrelated cover-gesture tests. This
+	// test explicitly exercises the animated crossfade.
+	tt.SetPreferences(ui.Preferences{})
 	a.art.art[regularCoverRequest("a", 640)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
 	a.art.art[regularCoverRequest("b", 640)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
 	q := a.pl.Queue()
@@ -150,6 +153,9 @@ func TestNowPlayingWordWait(t *testing.T) {
 // Closing Now Playing releases both canvases after its transition, and reopening draws a fresh backdrop.
 func TestNowPlayingBackdropCanvasesReleasedOnClose(t *testing.T) {
 	a, view, _ := coverApp(t)
+	// Keep the fade and close animation enabled: this test must start
+	// with both canvases alive.
+	view.SetPreferences(ui.Preferences{})
 	a.art.art[regularCoverRequest("a", 640)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
 	a.art.art[regularCoverRequest("b", 640)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
 	queue := a.pl.Queue()

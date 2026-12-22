@@ -176,3 +176,94 @@ func TestFogCachedUniformPixels(t *testing.T) {
 		}
 	}
 }
+
+// Exercise the actual app backdrop wrapper, not just the cache's booleans. A
+// paused track change may fade normally, but reduced motion goes directly to
+// the exact target and the software Fog fallback never drifts while playing.
+func TestBackdropCrossfadeRespectsMotionPreferences(t *testing.T) {
+	for _, fog := range []bool{false, true} {
+		t.Run(fmt.Sprintf("software-fog=%t", fog), func(t *testing.T) {
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.Fog = fog
+			a.settings.FogSpeed = 1
+			first, second := &artwork{tint: ui.RGB(200, 40, 40)}, &artwork{tint: ui.RGB(40, 40, 200)}
+			art := first
+			paints := 0
+			v := ui.NewTesterWith(func(c *ui.Context) {
+				// Count builds separately; the image equality checks also
+				// catch repaint-only work changing the visible pixels.
+				paints++
+				a.backdrop(c, art, art.tint)
+			}, 72, 48, ui.TesterOptions{Dark: true, RefreshHz: 180, Now: time.Unix(700, 0)})
+			initial := bytes.Clone(v.Image().Pix)
+			old := a.backdropCache.canvas
+			if old == nil || v.FramePending() || a.pl.Playing() {
+				t.Fatal("paused initial software backdrop did not rest")
+			}
+			art = second
+			v.Frame()
+			if a.backdropCache.before != old || a.backdropCache.canvas == nil || !v.FramePending() {
+				t.Fatal("ordinary song switch did not retain previous canvas and ask for motion")
+			}
+			onset := bytes.Clone(v.Image().Pix)
+			v.Advance(backdropFade / 4)
+			middle := bytes.Clone(v.Image().Pix)
+			if bytes.Equal(middle, onset) || a.backdropCache.before != old || !v.FramePending() {
+				t.Fatal("fade did not visibly interpolate while retaining source")
+			}
+			v.Advance(backdropFade)
+			final := bytes.Clone(v.Image().Pix)
+			if bytes.Equal(final, middle) || bytes.Equal(final, initial) || a.backdropCache.before != nil || v.FramePending() {
+				t.Fatal("fade failed to reach a different stable target and release source")
+			}
+			t.Logf("normal-motion software fog=%t: source, interpolated and destination pixels differ", fog)
+			assertStill := func(label string) {
+				t.Helper()
+				before := paints
+				pixels := bytes.Clone(v.Image().Pix)
+				drift := a.backdropCache.drift
+				v.Advance(time.Second)
+				if paints != before || !bytes.Equal(pixels, v.Image().Pix) || a.backdropCache.drift != drift || v.FramePending() || a.backdropCache.before != nil {
+					t.Fatalf("%s did not rest", label)
+				}
+			}
+			assertStill("completed fade")
+			// Explicit OS reduced motion: no retained old canvas, no frame
+			// request and exact same endpoints as the animated path.
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			art = first
+			v.Frame()
+			if !bytes.Equal(v.Image().Pix, initial) || a.backdropCache.before != nil || v.FramePending() {
+				t.Fatal("reduced-motion switch did not go straight to source endpoint")
+			}
+			art = second
+			v.Frame()
+			if !bytes.Equal(v.Image().Pix, final) || a.backdropCache.before != nil || v.FramePending() {
+				t.Fatal("reduced-motion switch did not go straight to target endpoint")
+			}
+			assertStill("reduced-motion target")
+			// Hiding an in-flight transition must stop work; after the full
+			// wall duration the restored view is at the final target.
+			v.SetPreferences(ui.Preferences{})
+			art = first
+			v.Frame()
+			if a.backdropCache.before == nil {
+				t.Fatal("restored normal-motion switch did not begin fading")
+			}
+			v.SetWindowHidden(true)
+			v.Advance(backdropFade + 100*time.Millisecond)
+			v.SetWindowHidden(false)
+			v.Frame()
+			if !bytes.Equal(v.Image().Pix, initial) || a.backdropCache.before != nil || v.FramePending() {
+				t.Fatal("restored window retained stale transition")
+			}
+			assertStill("restored completed switch")
+			// Software renderer must remain stationary even if playback is
+			// active and Fog speed nonzero. GPU motion is covered separately.
+			a.pl.Hold(time.Second)
+			v.Frame()
+			assertStill("software fallback during play")
+		})
+	}
+}
