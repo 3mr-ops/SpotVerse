@@ -1180,5 +1180,12 @@
   "Finish tour": "Finish tour",
   "Tour sounds off": "Tour sounds off",
   "Tour sounds on": "Tour sounds on",
-  "Could not save your tour preference.": "Could not save your tour preference."
+  "Could not save your tour preference.": "Could not save your tour preference.",
+  "Menu bar player": "Menu bar player",
+  "Show menu bar player": "Show menu bar player",
+  "Use the macOS menu bar to control playback without opening SpotVerse.": "Use the macOS menu bar to control playback without opening SpotVerse.",
+  "Increase volume": "Increase volume",
+  "Decrease volume": "Decrease volume",
+  "Menu bar player could not start.": "Menu bar player could not start.",
+  "macOS offline translation requires M2M100. Download and enable it in Settings.": "macOS offline translation requires M2M100. Download and enable it in Settings."
 }
