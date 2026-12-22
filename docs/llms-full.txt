@@ -1,12 +1,13 @@
 # SpotVerse
 
-Independent Windows Spotify player with synchronized lyrics, automatic Arabic translation, a desktop lyrics window and a customizable taskbar player.
+Independent, open-source desktop music player with synchronized lyrics, flexible artwork and themes, desktop player controls and English/Arabic interface options. Based on MySpotify; not affiliated with Spotify. Platform availability and package details are shown only for verified releases.
 
-- [Overview](https://3mr-ops.github.io/SpotVerse/)
-- [Setup](https://3mr-ops.github.io/SpotVerse/setup.html)
-- [Lyrics](https://3mr-ops.github.io/SpotVerse/desktop-lyrics.html)
-- [Taskbar](https://3mr-ops.github.io/SpotVerse/taskbar.html)
-- [FAQ](https://3mr-ops.github.io/SpotVerse/faq.html)
-- [Beta source](https://github.com/3mr-ops/SpotVerse/tree/spotverse-1.0-beta)
+- [English overview](https://3mr-ops.github.io/SpotVerse/)
+- [Arabic overview](https://3mr-ops.github.io/SpotVerse/ar.html)
+- [Downloads and requirements](https://3mr-ops.github.io/SpotVerse/#download)
+- [Real application screenshots](https://3mr-ops.github.io/SpotVerse/#gallery)
+- [FAQ and account considerations](https://3mr-ops.github.io/SpotVerse/#faq)
+- [Source](https://github.com/3mr-ops/SpotVerse)
+- [Releases](https://github.com/3mr-ops/SpotVerse/releases)
 
-The first launch downloads the translation runtime and models. The taskbar player has appearance, placement, and visibility controls. Listening stats are optional and stored on the device.
+Spotify playback and services require Internet access. Translation behavior, taskbar integration, and other features differ by platform. There is no verified live Spotify Friend Activity integration in SpotVerse.

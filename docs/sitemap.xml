@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://3mr-ops.github.io/SpotVerse/</loc></url><url><loc>https://3mr-ops.github.io/SpotVerse/setup.html</loc></url><url><loc>https://3mr-ops.github.io/SpotVerse/desktop-lyrics.html</loc></url><url><loc>https://3mr-ops.github.io/SpotVerse/taskbar.html</loc></url><url><loc>https://3mr-ops.github.io/SpotVerse/faq.html</loc></url><url><loc>https://3mr-ops.github.io/SpotVerse/gallery.html</loc></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url><loc>https://3mr-ops.github.io/SpotVerse/</loc><xhtml:link rel="alternate" hreflang="en" href="https://3mr-ops.github.io/SpotVerse/"/><xhtml:link rel="alternate" hreflang="ar" href="https://3mr-ops.github.io/SpotVerse/ar.html"/></url>
+<url><loc>https://3mr-ops.github.io/SpotVerse/ar.html</loc><xhtml:link rel="alternate" hreflang="en" href="https://3mr-ops.github.io/SpotVerse/"/><xhtml:link rel="alternate" hreflang="ar" href="https://3mr-ops.github.io/SpotVerse/ar.html"/></url>
+</urlset>
