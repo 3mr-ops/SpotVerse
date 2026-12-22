@@ -21,7 +21,7 @@ const (
 	portraitMinWidth    = 350
 	portraitEnterWidth  = 675
 	portraitExitWidth   = 715
-	glowFrame           = time.Second / 30
+	portraitGlowFPS     = 90
 )
 
 func portraitForWidth(w float32, was bool) bool {
@@ -155,16 +155,17 @@ type portraitGlowCache struct {
 	canvas              *ui.Canvas
 	c1, c2              ui.Color
 	phase, paintedPhase float32
-	last, painted       time.Time
+	last                time.Time
+	paintedGPU          bool
 }
 
-func (g *portraitGlowCache) draw(p *ui.Painter, r ui.Rect, c1, c2 ui.Color, move, reduced bool) {
+func (g *portraitGlowCache) draw(p *ui.Painter, r ui.Rect, c1, c2 ui.Color, move, reduced, gpu bool) {
 	now := p.Now()
-	gpu := p.Accelerated()
 	if reduced {
 		g.phase = 0
 	}
-	if gpu && move && !reduced && !g.last.IsZero() {
+	animating := gpu && move && !reduced
+	if animating && !g.last.IsZero() {
 		g.phase += float32(math.Min(math.Max(now.Sub(g.last).Seconds(), 0), 0.08)) * 0.8
 	}
 	g.last = now
@@ -174,13 +175,15 @@ func (g *portraitGlowCache) draw(p *ui.Painter, r ui.Rect, c1, c2 ui.Color, move
 			g.canvas = nil
 		}
 	}
-	repaint := g.canvas == nil || g.c1 != c1 || g.c2 != c2 ||
-		(gpu && ((!move && g.paintedPhase != g.phase && reduced) || (move && !reduced && now.Sub(g.painted) >= glowFrame-2*time.Millisecond)))
+	// Pace at the window's evenly spaced display rate. An independent elapsed
+	// gate would skip every other paint on a 120 Hz display at a 90 fps target.
+	repaint := g.canvas == nil || g.c1 != c1 || g.c2 != c2 || g.paintedGPU != gpu ||
+		(gpu && (animating || reduced) && g.paintedPhase != g.phase)
 	if repaint {
 		if g.canvas == nil {
 			g.canvas = ui.NewCanvas(w, h)
 		}
-		g.c1, g.c2, g.painted, g.paintedPhase = c1, c2, now, g.phase
+		g.c1, g.c2, g.paintedGPU, g.paintedPhase = c1, c2, gpu, g.phase
 		g.canvas.Draw(p, func(cp *ui.Painter) {
 			box := ui.Rect{W: float32(w), H: float32(h)}
 			if gpu {
@@ -194,8 +197,8 @@ func (g *portraitGlowCache) draw(p *ui.Painter, r ui.Rect, c1, c2 ui.Color, move
 		})
 	}
 	p.Image(g.canvas.Bitmap(), r, ui.FillBox)
-	if gpu && move && !reduced {
-		p.After(glowFrame)
+	if animating {
+		p.AnimationFrameRate(portraitGlowFPS)
 	}
 }
 
@@ -211,6 +214,7 @@ func artworkGlowGeometry(side, height float32) (hero, lyricTop float32) {
 // Hover controls float over the art rather than reflowing the synced lyrics.
 func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	prefs := c.Preferences()
+	visible := !c.WindowHidden()
 	contrast := prefs.HighContrast
 	side := w
 	hero, lyricTop := artworkGlowGeometry(side, h)
@@ -247,7 +251,7 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				// cover and the lyrics. No second blur, border, or background.
 				ui.Box(c.Key("cover-lit-squircle")).Absolute().Left(0).Right(0).Top(lyricTop * .53).Bottom(0).PassThrough().
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						a.portraitGlow.draw(p, r, glow, halo, a.pl.Playing(), prefs.ReduceMotion)
+						a.portraitGlow.draw(p, r, glow, halo, visible && a.pl.Playing(), prefs.ReduceMotion, p.Accelerated())
 					})
 			}
 			if bm := bitmap(art); bm != nil {
