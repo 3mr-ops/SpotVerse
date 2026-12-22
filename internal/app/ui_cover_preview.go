@@ -67,7 +67,7 @@ func (a *app) coverPreviewLayer(c *ui.Context) {
 		return
 	}
 	if t < 1 {
-		c.After(12 * time.Millisecond)
+		c.PacedAnimationFrame(activePaintFPS)
 	}
 	dialog := true
 	ui.DialogBase(c.Key("album-cover-preview"), &dialog, func(backdrop, panel ui.Element) {
@@ -131,7 +131,11 @@ func (a *app) coverPreviewLayer(c *ui.Context) {
 	})
 	if !dialog && d.closing.IsZero() {
 		d.closing, d.progress = now, t
-		c.After(12 * time.Millisecond)
+		if reduced {
+			c.After(time.Millisecond)
+		} else {
+			c.PacedAnimationFrame(activePaintFPS)
+		}
 	}
 }
 func (a *app) saveListCover(title, source string) {

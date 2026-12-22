@@ -835,11 +835,23 @@ func (d *desk) wordColors(c *ui.Context, l *lyrics.Line, pos time.Duration, play
 	if tint == white {
 		ahead = white.Alpha(0.5)
 	}
-	// Words light up smoothly enough at 25 frames a second; sung, they rest.
-	// Shown ahead through a break, they wait for the first.
-	if playing && pos < l.Words[len(l.Words)-1].End {
-		until := time.Duration(float64(l.Words[0].Start-pos) / d.a.pl.Rate())
-		c.After(max(40*time.Millisecond, until))
+	// Build the actual word colors only while playback changes them; a
+	// silent gap waits in wall time for the next word. Keep the existing
+	// reduced-motion cadence rather than forcing rapid semantic builds.
+	pl := d.a.pl
+	if playing {
+		if c.Preferences().ReduceMotion {
+			if wait, ok := wordsWait(l, pos, pl.Rate()); ok {
+				c.After(wait)
+			}
+		} else if pl.Ready() && !pl.Loading() {
+			moving, next := lyricWordMotion(l.Words, pos, 0, false)
+			if moving {
+				c.PacedAnimationFrame(activePaintFPS)
+			} else if next > 0 {
+				c.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
+			}
+		}
 	}
 	return func(i int) ui.Color {
 		wd := l.Words[i]
