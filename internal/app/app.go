@@ -262,6 +262,7 @@ type app struct {
 	miniScrub             scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
 	spectrum              *spectrumMeter
+	spectrumVisual        spectrumVisualState
 	spectrumWanted        bool // current main view built an explicit Spectrum effect
 	fogSpectrum           fogSpectrumDemand
 	turntableAccent       ui.Color

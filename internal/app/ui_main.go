@@ -272,6 +272,9 @@ func (a *app) view(c *ui.Context) {
 	// Fog needs an actual accelerated paint, not merely a saved preference.
 	spectrumEligible := npOpen && !c.WindowHidden() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion
 	fogWanted := a.fogSpectrum.finish(spectrumEligible)
+	if !a.spectrumWanted {
+		a.spectrumVisual.reset() // Fog may retain the worker without an explicit visual.
+	}
 	a.syncSpectrum(spectrumEligible && (a.spectrumWanted || fogWanted))
 	if a.toast != "" {
 		c.Toast(a.toast)

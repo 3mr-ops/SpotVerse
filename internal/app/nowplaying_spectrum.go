@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
 	"vinyl/internal/shazam"
+	"vinyl/internal/spotify"
 )
 
 // fogSpectrumDemand pairs this view's Fog element with an observation from
@@ -75,6 +76,7 @@ type spectrumSample struct {
 
 func (a *app) syncSpectrum(active bool) {
 	if !active || !shazam.CanRecord {
+		a.spectrumVisual.reset()
 		if a.spectrum != nil {
 			a.spectrum.cancel()
 			a.spectrum = nil
@@ -188,40 +190,129 @@ func (a *app) visualizerSelector(c *ui.Context) {
 
 var iconSpectrum = strokeIcon(`<path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/>`)
 
+// Spectrum's visual clock is independent of audio capture. Windows polls
+// loopback packets every 20ms and the worker publishes smoothed envelopes;
+// interpolate only between observed envelopes, never synthesize audio motion.
+const spectrumVisualInterval = 20 * time.Millisecond
+const spectrumVisualFresh = 225 * time.Millisecond
+const spectrumVisualFPS = 90
+
+type spectrumVisualOwner struct {
+	meter      *spectrumMeter
+	track      *spotify.Track
+	epoch      uint64
+	mode       string
+	background bool
+}
+
+type spectrumVisualState struct {
+	owner         spectrumVisualOwner
+	last, blocked *spectrumSample
+	from, target  [4]float32
+	started       time.Time
+	have          bool
+}
+
+func (s *spectrumVisualState) reset() { *s = spectrumVisualState{} }
+
+func (s *spectrumVisualState) bandsAt(now time.Time) [4]float32 {
+	if s.started.IsZero() || !now.Before(s.started.Add(spectrumVisualInterval)) {
+		return s.target
+	}
+	k := float32(max(0, now.Sub(s.started))) / float32(spectrumVisualInterval)
+	var bands [4]float32
+	for i := range bands {
+		bands[i] = s.from[i] + (s.target[i]-s.from[i])*k
+	}
+	return bands
+}
+
+// observe returns the displayed bands (if any) and whether a recent real
+// change calls for fast animation. Identical envelopes do not retarget;
+// a short active tail spans the next 20ms packet without extra capture.
+func (s *spectrumVisualState) observe(now time.Time, owner spectrumVisualOwner, sample *spectrumSample) (bands [4]float32, have, fast bool) {
+	if s.owner != owner {
+		previous := s.owner
+		s.reset()
+		s.owner = owner
+		if previous.meter != nil && previous.meter == owner.meter && (previous.track != owner.track || previous.epoch != owner.epoch) {
+			// The same audio worker can continue across tracks. Do not seed
+			// the new visual with its already-published preceding sample.
+			s.blocked = sample
+		}
+	}
+	if sample != nil && sample != s.blocked && sample != s.last && (sample.at.IsZero() || now.Sub(sample.at) <= spectrumVisualFresh) {
+		s.last = sample
+		s.blocked = nil
+		if !s.have {
+			s.from, s.target, s.have = sample.bands, sample.bands, true
+		} else if sample.bands != s.target {
+			s.from, s.target, s.started = s.bandsAt(now), sample.bands, now
+		}
+	}
+	if !s.have {
+		return bands, false, false
+	}
+	// No extra animation on silence, a stale packet, or a settled envelope.
+	return s.bandsAt(now), true, !s.started.IsZero() && now.Sub(s.started) < 2*spectrumVisualInterval
+}
+
 func (a *app) spectrumView(c *ui.Context, tint ui.Color, mode string, background bool) {
 	a.spectrumWanted = true
+	visible := !c.WindowHidden() && !c.Preferences().ReduceMotion
 	ui.Box(c.Key("live-spectrum")).Absolute().Top(0).Left(0).Bottom(0).Right(0).PassThrough().
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			if a.spectrum == nil || a.spectrum.done.Load() {
-				return
-			}
-			sample := a.spectrum.sample.Load()
-			if sample == nil {
-				p.AnimationFrame()
-				return
-			}
-			bands := sample.bands
+			// A leaving visual's paint can still be in the scene during its
+			// transition; never let it revive a replaced owner or worker.
+			expected := mode
 			if mode == "mosaic" {
-				drawSpectrumMosaic(p, r, bands)
-				p.AnimationFrame()
+				expected = "spectrum"
+			}
+			if !visible || !a.spectrumWanted || !a.pl.Playing() || a.isRemote() || a.lyricsVisualizerMode() != expected {
 				return
 			}
-			const columns = 24
-			step := r.W / columns
-			gain, opacity := float32(0.82), float32(0.72)
-			if background {
-				gain, opacity = 0.42, 0.18
+			if a.spectrum == nil || a.spectrum.done.Load() {
+				a.spectrumVisual.reset()
+				return
 			}
-			for i := range columns {
-				f := float32(i) * 3 / (columns - 1)
-				j := min(2, int(f))
-				level := bands[j] + (bands[j+1]-bands[j])*(f-float32(j))
-				h := max(1, r.H*gain*level)
-				y := r.Y + r.H - h
-				p.Fill(ui.Rect{X: r.X + float32(i)*step + 1, Y: y, W: max(1, step-2), H: h}, tint.Alpha(opacity), 2)
-			}
-			p.AnimationFrame()
+			owner := spectrumVisualOwner{meter: a.spectrum, track: a.pl.Current(), epoch: a.pl.LocalPlaybackEpoch(), mode: mode, background: background}
+			a.spectrumVisual.paint(p, r, tint, owner, a.spectrum.sample.Load())
 		})
+}
+
+func (s *spectrumVisualState) paint(p *ui.Painter, r ui.Rect, tint ui.Color, owner spectrumVisualOwner, sample *spectrumSample) {
+	bands, have, fast := s.observe(p.Now(), owner, sample)
+	if have {
+		drawSpectrumBands(p, r, tint, owner.mode, owner.background, bands)
+	}
+	if fast {
+		p.AnimationFrameRate(spectrumVisualFPS)
+	} else {
+		// No movement to interpolate: check the latest immutable sample at
+		// the capture cadence instead of burning every display refresh.
+		p.After(spectrumVisualInterval)
+	}
+}
+
+func drawSpectrumBands(p *ui.Painter, r ui.Rect, tint ui.Color, mode string, background bool, bands [4]float32) {
+	if mode == "mosaic" {
+		drawSpectrumMosaic(p, r, bands)
+		return
+	}
+	const columns = 24
+	step := r.W / columns
+	gain, opacity := float32(0.82), float32(0.72)
+	if background {
+		gain, opacity = 0.42, 0.18
+	}
+	for i := range columns {
+		f := float32(i) * 3 / (columns - 1)
+		j := min(2, int(f))
+		level := bands[j] + (bands[j+1]-bands[j])*(f-float32(j))
+		h := max(1, r.H*gain*level)
+		y := r.Y + r.H - h
+		p.Fill(ui.Rect{X: r.X + float32(i)*step + 1, Y: y, W: max(1, step-2), H: h}, tint.Alpha(opacity), 2)
+	}
 }
 
 // Draw a dark mask above each column so bright cells expose the actual cover.

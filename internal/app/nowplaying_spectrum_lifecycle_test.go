@@ -36,6 +36,9 @@ func TestNowPlayingSpectrumCapturesOnlyWhenVisible(t *testing.T) {
 	if a.spectrum != meter || ctx.Err() != nil {
 		t.Fatal("visible visualizer lost its worker")
 	}
+	if !a.spectrumVisual.have || a.spectrumVisual.owner.meter != meter {
+		t.Fatal("visible visualizer did not render its real inert sample")
+	}
 	// Blur is not obscuring: keep a meter shown beside another active app.
 	view.SetWindowActive(false)
 	view.Frame()
@@ -46,6 +49,9 @@ func TestNowPlayingSpectrumCapturesOnlyWhenVisible(t *testing.T) {
 	view.Frame()
 	if a.spectrum != nil || ctx.Err() != context.Canceled {
 		t.Fatal("hidden Now Playing kept the audio monitor alive")
+	}
+	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil {
+		t.Fatal("hidden visualizer retained an interpolation owner")
 	}
 	if !a.pl.Playing() {
 		t.Fatal("hiding the visualizer interrupted playback")
@@ -61,10 +67,16 @@ func TestNowPlayingSpectrumCapturesOnlyWhenVisible(t *testing.T) {
 	if a.spectrum != meter || ctx.Err() != nil {
 		t.Fatal("restoring Now Playing did not retain visible spectrum demand")
 	}
+	if !a.spectrumVisual.have || a.spectrumVisual.owner.meter != meter {
+		t.Fatal("restored visual did not use a fresh worker owner")
+	}
 	view.SetPreferences(ui.Preferences{ReduceMotion: true})
 	view.Frame()
 	if a.spectrum != nil || ctx.Err() != context.Canceled {
 		t.Fatal("Reduce Motion kept audio spectrum capture alive")
+	}
+	if a.spectrumVisual.have || a.spectrumVisual.owner.meter != nil {
+		t.Fatal("Reduce Motion retained an interpolation owner")
 	}
 	a.nowPlaying = false
 	_, ctx = seedSpectrumMeter(a)
