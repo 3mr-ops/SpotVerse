@@ -618,7 +618,7 @@ func (a *app) homePlayingBars(c *ui.Context) {
 		var phase float64
 		if !preferences.ReduceMotion && !a.homeLayout.preview {
 			phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
-			p.AnimationFrameRate(24)
+			p.AnimationFrameRate(activePaintFPS)
 		}
 		x, baseline := r.X+(r.W-16)/2, r.Y+(r.H+12)/2
 		for i := range 4 {

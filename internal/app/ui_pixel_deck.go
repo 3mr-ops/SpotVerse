@@ -119,9 +119,9 @@ func (a *app) pixelDeckPlatter(c *ui.Context, plate float32, cover *ui.Bitmap, t
 			if !reduced {
 				angle = float32(a.pl.Position()%etchedSpinPeriod) * 360 / float32(etchedSpinPeriod)
 				// Paint this drawing only. Lyrics, rack and controls keep
-				// their existing timing rather than rebuilding at 60 Hz.
+				// their existing timing rather than rebuilding for each paint.
 				if !hidden && a.nowPlaying && a.pl.Playing() && a.pl.Ready() {
-					p.AnimationFrameRate(60)
+					p.AnimationFrameRate(activePaintFPS)
 				}
 			}
 			p.Transform(ui.Rotation(angle), cx, cy, func() {

@@ -195,7 +195,7 @@ func (a *app) blackoutFeature(c *ui.Context, item *spotify.HomeItem, width float
 				f := smoothWordRamp(float32(paint.Now().Sub(from)) / float32(blackoutFade))
 				if f < 1 {
 					drawBlackoutPrint(paint, prev, r, 1-f)
-					paint.AnimationFrameRate(60)
+					paint.AnimationFrameRate(activePaintFPS)
 				}
 				drawBlackoutPrint(paint, print, r, f)
 			})

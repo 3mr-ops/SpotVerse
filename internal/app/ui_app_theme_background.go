@@ -87,5 +87,5 @@ func (m *appThemeBackgroundMotion) paint(p *ui.Painter, r ui.Rect, radius float3
 	eased := t * t * (3 - 2*t)
 	m.shown = m.from.Mix(m.target, eased)
 	p.Fill(r, m.shown, radius)
-	p.AnimationFrameRate(60)
+	p.AnimationFrameRate(activePaintFPS)
 }

@@ -290,13 +290,13 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 
 // Only the visible rotating drawing asks for its frames. Playback state,
 // lyrics, input, and the rest of the app no longer rebuild for a record's
-// animation. Match 60Hz with even display divisors; never quantize its angle.
+// animation. Use even display divisors; never quantize its angle.
 func (a *app) coverSpinAngle(p *ui.Painter, period time.Duration, active, hidden bool) float32 {
 	if !active || p.Preferences().ReduceMotion {
 		return 0
 	}
 	if !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
-		p.AnimationFrameRate(60)
+		p.AnimationFrameRate(activePaintFPS)
 	}
 	return float32(a.pl.Position()%period) * 360 / float32(period)
 }
