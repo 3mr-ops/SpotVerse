@@ -71,7 +71,7 @@ function validateManifest(strict){
     if(missing.length)fail('Release site BLOCKED: '+missing.join('; '));
   }
 }
-validateManifest(args.has('--release-ready'));
+validateManifest(args.has('--release-ready') || approvedRelease());
 
 const icons={
  lyrics:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M7.5 8h9M7.5 12h7M7.5 16h9"/>',
