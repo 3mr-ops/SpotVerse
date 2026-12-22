@@ -38,7 +38,14 @@ func m2mRuntimeDir() string {
 }
 
 func macM2MPython(dir string) string { return filepath.Join(dir, "python", "bin", "python3.12") }
-func m2mReady() bool                 { return macM2MRuntimeReady(m2mRuntimeDir(), runtime.GOARCH) }
+func m2mReady() bool {
+	dir := m2mRuntimeDir()
+	if !macM2MRuntimeReady(dir, runtime.GOARCH) {
+		return false
+	}
+	info, err := os.Stat(macM2MPython(dir))
+	return err == nil && info.Mode().Perm()&0111 != 0
+}
 
 func macM2MLock(parent, name string) (*os.File, error) {
 	if err := os.MkdirAll(parent, 0700); err != nil {
@@ -67,6 +74,11 @@ func macTranslationCommand(ctx context.Context, dir string, output io.Writer, pr
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
+		// Ask the Go process handle first so an already-reaped child is
+		// never treated as another process with a recycled numeric PID.
+		if err := cmd.Process.Signal(syscall.Signal(0)); err != nil {
+			return err
+		}
 		err := unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
 		if errors.Is(err, unix.ESRCH) {
 			return os.ErrProcessDone
@@ -80,7 +92,7 @@ func macTranslationCommand(ctx context.Context, dir string, output io.Writer, pr
 	return cmd
 }
 
-func installM2MTranslation(ctx context.Context, assets fs.FS) error {
+func installM2MTranslation(ctx context.Context, assets fs.FS) (result error) {
 	if m2mReady() {
 		return nil
 	}
@@ -111,7 +123,12 @@ func installM2MTranslation(ctx context.Context, assets fs.FS) error {
 	if err != nil {
 		return err
 	}
-	defer logFile.Close()
+	defer func() {
+		if result != nil {
+			fmt.Fprintln(logFile, "M2M100 setup failed:", result)
+		}
+		logFile.Close()
+	}()
 	fmt.Fprintln(logFile, "M2M100 macOS setup started:", time.Now().Format(time.RFC3339))
 	stage, err := os.MkdirTemp(parent, ".m2m-stage-")
 	if err != nil {
@@ -252,7 +269,9 @@ func runM2MTranslation(ctx context.Context, status func(string, bool)) {
 		return
 	}
 	token := hex.EncodeToString(nonce[:])
-	cmd := macTranslationCommand(ctx, dir, output, macM2MPython(dir), "-I", "-B", "-u", filepath.Join(dir, "serve.py"), port)
+	workerCtx, cancelWorker := context.WithCancel(ctx)
+	defer cancelWorker()
+	cmd := macTranslationCommand(workerCtx, dir, output, macM2MPython(dir), "-I", "-B", "-u", filepath.Join(dir, "serve.py"), port)
 	cmd.ExtraFiles = []*os.File{read}
 	cmd.Env = append(cmd.Env, "SPOTVERSE_PARENT_FD=3", "SPOTVERSE_WORKER_NONCE="+token)
 	if err := cmd.Start(); err != nil {
@@ -268,6 +287,8 @@ func runM2MTranslation(ctx context.Context, status func(string, bool)) {
 	defer client.CloseIdleConnections()
 	tick := time.NewTicker(400 * time.Millisecond)
 	defer tick.Stop()
+	startup := time.NewTimer(3 * time.Minute)
+	defer startup.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -277,6 +298,16 @@ func runM2MTranslation(ctx context.Context, status func(string, bool)) {
 		case err := <-done:
 			if ctx.Err() == nil {
 				log.Printf("M2M macOS worker: %v", err)
+				fail()
+			}
+			return
+		case <-startup.C:
+			// No forever-polling if a model hangs or an unexpected service
+			// occupies the port after preflight. Reap only our own worker.
+			cancelWorker()
+			write.Close()
+			<-done
+			if ctx.Err() == nil {
 				fail()
 			}
 			return
@@ -292,6 +323,7 @@ func runM2MTranslation(ctx context.Context, status func(string, bool)) {
 			if response.StatusCode != http.StatusOK || response.Header.Get("X-SpotVerse-Worker") != token {
 				continue
 			}
+			startup.Stop()
 			status("", true)
 			err = <-done
 			if ctx.Err() == nil {
