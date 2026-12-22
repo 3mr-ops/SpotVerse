@@ -243,9 +243,15 @@ func (a *app) blackoutFeature(c *ui.Context, item *spotify.HomeItem, width float
 func (a *app) blackoutCard(c *ui.Context, item *spotify.HomeItem) {
 	p := a.pal
 	name := itemName(item)
-	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).FillWidth().Height(68).MinWidth(0).Padding(7).Gap(9).Radius(4).Background(p.sidebar).FocusRing(true).Label(name).Tooltip(name)
+	b := ui.ButtonBase(c).Row().AlignItems(ui.Center).FillWidth().Height(68).MinWidth(0).Padding(7).Gap(9).Radius(4).FocusRing(true).Label(name).Tooltip(name)
+	bg := p.sidebar
 	if b.Hovered() {
-		b.Background(p.hover)
+		bg = p.hover
+	}
+	if c.Preferences().ReduceMotion {
+		b.Background(bg)
+	} else {
+		b.Background(b.AnimateColor("blackout-hover", bg, ui.Animation{Duration: 140 * time.Millisecond}))
 	}
 	b.Children(func() {
 		ui.Box(c.Key("album")).Size(52, 52).Shrink(0).Children(func() { a.itemArt(c.Key("art"), item, 120, 4) })
