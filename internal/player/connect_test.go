@@ -84,9 +84,18 @@ func TestConnectInterceptsControls(t *testing.T) {
 	p.SetVolume(.4)
 	p.ToggleShuffle()
 	p.CycleRepeat()
+	// A delayed end event while paused must not advance the remote queue.
 	p.ended()
-	if len(actions) != 10 || p.Current().ID != "original" || p.out != nil {
-		t.Fatalf("controls escaped routing: %v", actions)
+	want := []string{"play", "toggle", "skip_next", "skip_prev", "skip_prev", "seek", "volume", "shuffle", "repeat"}
+	if !slices.Equal(actions, want) || p.Current().ID != "original" || p.out != nil {
+		t.Fatalf("paused controls escaped routing: %v", actions)
+	}
+	// A genuine end during playback still belongs to the Connect controller.
+	p.playing = true
+	p.ended()
+	want = append(want, "advance")
+	if !slices.Equal(actions, want) || p.Current().ID != "original" || p.out != nil {
+		t.Fatalf("playing controls escaped routing: %v", actions)
 	}
 }
 
