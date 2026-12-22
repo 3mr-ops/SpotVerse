@@ -22,8 +22,8 @@ import (
 // The experimental fog (settings.Fog) makes it alive, as NetEase's mobile
 // player's is: fog of the cover's color, billowing as it rises slowly
 // through a deep shade of it, with specks of dust glinting in it, brighter
-// and thicker with the bass. A shader paints it into a canvas, half the
-// window across on the GPU, thirty times a second while the music plays;
+// and thicker with the bass. A shader paints it into a canvas, a third of the
+// window across on the GPU, refresh-aligned while the music plays;
 // the CPU paints it still. Paused, the fog glides to a stop, and the
 // canvas stays as it is.
 //
@@ -174,8 +174,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 var fogShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile(fogSource) })
 
-// backdropFrame is how often the fog is painted while it moves.
+// backdropFrame is the integration fallback for the first step or a long gap.
+// backdropFPS requests refresh-aligned active painting only on accelerated renderers.
 const backdropFrame = time.Second / 60
+const backdropFPS = 90
 
 // backdropFade is how long another song's backdrop takes to fade in.
 const backdropFade = 700 * time.Millisecond
@@ -183,17 +185,19 @@ const backdropFade = 700 * time.Millisecond
 // backdropCache is the backdrop as last painted, and where the fog's
 // drift and its pulse are.
 type backdropCache struct {
-	canvas *ui.Canvas
-	before *ui.Canvas // the song before's, fading out over it
-	fadeAt time.Time  // when it began to
-	art    *artwork
-	tint   ui.Color
-	fog    bool
-	at     time.Time // when it was painted
-	drift  float64   // the clouds' time, in seconds, which stops on pause
-	speed  float64   // how fast drift goes: 1 playing, 0 paused
-	level  barState
-	last   time.Time
+	canvas                    *ui.Canvas
+	before                    *ui.Canvas // the song before's, fading out over it
+	fadeAt                    time.Time  // when it began to
+	art                       *artwork
+	tint                      ui.Color
+	fog                       bool
+	gpu                       bool
+	paintedDrift, paintedBass float32
+	fogUniforms               fogUniformCache
+	drift                     float64 // the clouds' time, in seconds, which stops on pause
+	speed                     float64 // how fast drift goes: 1 playing, 0 paused
+	level                     barState
+	last                      time.Time
 }
 
 // backdrop paints the backdrop behind Now Playing, still or fog.
@@ -201,7 +205,8 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 	pl := a.pl
 	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
 	motion := min(1, max(0, a.settings.FogSpeed))
-	animated := fog && !still && motion > 0
+	visible := !c.WindowHidden()
+	animated := fog && !still && visible && motion > 0
 	var fogGeneration uint64
 	var services ui.Services
 	if animated {
@@ -209,32 +214,16 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		services = c.Services()
 	}
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-		// The CPU, drawing the fog for want of a GPU, paints far fewer
-		// pixels, and those once a song: the fog stays still.
 		gpu := p.Accelerated()
-		div := float32(8)
-		if fog && gpu {
-			div = 3
-		}
-		cw, ch := int(r.W/div)+1, int(r.H/div)+1
-		bd := &a.backdropCache
-		if bd.canvas != nil {
-			if w, h := bd.canvas.Size(); w != cw || h != ch {
-				bd.canvas, bd.before = nil, nil
-			}
-		}
-		now := p.Now()
-		if bd.canvas != nil && (bd.art != art || bd.tint != tint) {
-			// Another song: the last one's stays as it was, fading out.
-			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
-		}
 		moving := animated && gpu
 		if fogGeneration != 0 && a.fogSpectrum.fromPaint(fogGeneration, moving) {
 			services.Invalidate()
 		}
 		var lv [player.Bands]float32
 		live := false
-		if moving && pl.Playing() && a.spectrum != nil && !a.spectrum.done.Load() {
+		playing := pl.Playing()
+		hasSpectrum := a.spectrum != nil && !a.spectrum.done.Load()
+		if moving && playing && hasSpectrum {
 			if sample := a.spectrum.sample.Load(); sample != nil && time.Since(sample.at) < 225*time.Millisecond {
 				live = true
 				for i := range lv {
@@ -242,44 +231,84 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 				}
 			}
 		}
-		moved := bd.step(now, pl.Playing() && moving, lv, live, motion)
-		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
-		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
-			if bd.canvas == nil {
-				bd.canvas = ui.NewCanvas(cw, ch)
-			}
-			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
-			bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35) * float32(motion)
-			var pal coverPalette
-			if art != nil && art.pal != nil {
-				pal = *art.pal
-			} else {
-				pal = tintPalette(tint)
-			}
-			bd.canvas.Draw(p, func(cp *ui.Painter) {
-				box := ui.Rect{W: float32(cw), H: float32(ch)}
-				if fog {
-					drawFog(cp, box, pal, float32(bd.drift), bass, false)
-				} else {
-					drawBackdrop(cp, box, art, pal)
-				}
-			})
-		}
-		p.Image(bd.canvas.Bitmap(), r, ui.FillBox)
-		if bd.before != nil {
-			if k := float32(now.Sub(bd.fadeAt)) / float32(backdropFade); k < 1 {
-				// Eased out, as it fades.
-				k = 1 - (1-k)*(1-k)*(1-k)
-				p.ImageRegion(bd.before.Bitmap(), ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(1 - k)})
-				p.AnimationFrame()
-			} else {
-				bd.before = nil
-			}
-		}
-		if moved || moving && pl.Playing() && a.spectrum != nil && !a.spectrum.done.Load() {
-			p.After(backdropFrame)
-		}
+		a.backdropCache.draw(p, r, art, tint, fog, gpu, moving, visible && !still, playing, lv, live, motion)
 	})
+}
+
+// draw owns cached pixels and refresh-aligned motion. gpu/moving are separate:
+// software and WARP never animate, but their existing still Fog remains visible.
+func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color, fog, gpu, moving, fade, playing bool, lv [player.Bands]float32, live bool, motion float64) {
+	div := float32(8)
+	if fog && gpu {
+		div = 3
+	}
+	cw, ch := int(r.W/div)+1, int(r.H/div)+1
+	if bd.canvas != nil {
+		if w, h := bd.canvas.Size(); w != cw || h != ch {
+			bd.canvas, bd.before = nil, nil
+		}
+	}
+	now := p.Now()
+	if bd.canvas != nil && (bd.art != art || bd.tint != tint) {
+		if fade {
+			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
+		} else {
+			bd.before = nil
+		}
+	}
+	moved := false
+	if moving {
+		// Pause glides to rest while the visual is still allowed to animate.
+		moved = bd.step(now, playing, lv, live, motion)
+		if !moved && !playing {
+			bd.level = barState{}
+		}
+	} else {
+		// Hidden, disabled or static rendering stops immediately. Preserve
+		// drift, not stale velocity or a decaying audio sample that could
+		// keep requesting paints in the next view or fallback renderer.
+		bd.speed, bd.level, bd.last = 0, barState{}, now
+	}
+	drift := float32(bd.drift)
+	bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35) * float32(motion)
+	if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || bd.gpu != gpu || fog && (drift != bd.paintedDrift || bass != bd.paintedBass) {
+		if bd.canvas == nil {
+			bd.canvas = ui.NewCanvas(cw, ch)
+		}
+		bd.art, bd.tint, bd.fog, bd.gpu = art, tint, fog, gpu
+		bd.paintedDrift, bd.paintedBass = drift, bass
+		var pal coverPalette
+		if art != nil && art.pal != nil {
+			pal = *art.pal
+		} else {
+			pal = tintPalette(tint)
+		}
+		bd.canvas.Draw(p, func(cp *ui.Painter) {
+			box := ui.Rect{W: float32(cw), H: float32(ch)}
+			if fog {
+				bd.fogUniforms.draw(cp, box, pal, drift, bass, false, 0)
+			} else {
+				drawBackdrop(cp, box, art, pal)
+			}
+		})
+	}
+	p.Image(bd.canvas.Bitmap(), r, ui.FillBox)
+	if !fade {
+		bd.before = nil
+	}
+	if bd.before != nil {
+		if k := float32(now.Sub(bd.fadeAt)) / float32(backdropFade); k < 1 {
+			// Eased out, as it fades.
+			k = 1 - (1-k)*(1-k)*(1-k)
+			p.ImageRegion(bd.before.Bitmap(), ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(1 - k)})
+			p.AnimationFrame()
+		} else {
+			bd.before = nil
+		}
+	}
+	if moving && (moved || playing) {
+		p.AnimationFrameRate(backdropFPS)
+	}
 }
 
 // step moves the drift and the pulse on to now, and reports whether
@@ -345,6 +374,41 @@ func drawFogWithRadius(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass f
 		"Pos1": [2]float32{0.25 + pal.p1[0]*0.35, pal.p1[1]},
 		"Pos2": [2]float32{0.45 + pal.p2[0]*0.45, pal.p2[1]},
 	}})
+}
+
+// fogUniformCache reuses the palette conversion and typed uniform storage
+// across active frames. Color uses the same sRGB/wide-gamut conversion as
+// map uniforms, preserving shader inputs; only Time and Bass normally change.
+// This object is owned by one backdrop/view, never shared across windows.
+type fogUniformCache struct {
+	palette coverPalette
+	values  *shader.Values
+}
+
+var fogUniforms = sync.OnceValue(func() [11]shader.Uniform {
+	s := fogShader()
+	return [11]shader.Uniform{s.Uniform("Time"), s.Uniform("Bass"), s.Uniform("Still"), s.Uniform("Deep1"), s.Uniform("Fog1"), s.Uniform("Deep2"), s.Uniform("Fog2"), s.Uniform("Deep3"), s.Uniform("Fog3"), s.Uniform("Pos1"), s.Uniform("Pos2")}
+})
+
+func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool, radius float32) {
+	u := fogUniforms()
+	if f.values == nil || f.palette != pal {
+		if f.values == nil {
+			f.values = fogShader().NewValues()
+		}
+		f.palette = pal
+		d1, f1 := fogColors(pal.c1, pal)
+		d2, f2 := fogColors(pal.c2, pal)
+		d3, f3 := fogColors(pal.c3, pal)
+		f.values.Color(u[3], d1).Color(u[4], f1).Color(u[5], d2).Color(u[6], f2).Color(u[7], d3).Color(u[8], f3)
+		f.values.Vec2(u[9], 0.25+pal.p1[0]*0.35, pal.p1[1]).Vec2(u[10], 0.45+pal.p2[0]*0.45, pal.p2[1])
+	}
+	var s float32
+	if still {
+		s = 1
+	}
+	f.values.Float(u[0], drift).Float(u[1], min(bass, 1)).Float(u[2], s)
+	fogShader().Draw(p, r, shader.Options{Radius: radius, Values: f.values})
 }
 
 // fogColors returns the deep shade behind the fog and the fog's own for
