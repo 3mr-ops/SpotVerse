@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://3mr-ops.github.io/SpotVerse/sitemap.xml
