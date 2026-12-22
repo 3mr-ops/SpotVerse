@@ -60,15 +60,25 @@ func TestSpinningCoversDoNotBuildFramesWithoutAPlaybackClock(t *testing.T) {
 			out := &momentFixtureOutput{playing: true, at: 12 * time.Second}
 			a.pl.AttachFixtureOutput(out)
 			v.Frame()
+			// Allow the tonearm's transition to settle, then verify the
+			// rotating pixels move on the playback clock without timed view builds.
+			v.Advance(650 * time.Millisecond)
 			start := bytes.Clone(v.Image().Pix)
 			advancing := builds
+			moving := 0
+			prev := start
 			for range 24 {
 				out.at += time.Second / 60
 				v.Advance(time.Second / 60)
+				pix := v.Image().Pix
+				if !bytes.Equal(prev, pix) {
+					moving++
+				}
+				prev = bytes.Clone(pix)
 			}
-			t.Logf("after playback resumes: %d view builds in %v", builds-advancing, observe)
-			if builds-advancing < 12 || bytes.Equal(start, v.Image().Pix) {
-				t.Error("spinning did not resume with the actual playback clock")
+			t.Logf("after playback resumes: %d moving samples/24, %d view builds in %v", moving, builds-advancing, observe)
+			if builds != advancing || moving < 20 || bytes.Equal(start, v.Image().Pix) {
+				t.Error("spinning should move at paint cadence without rebuilding the view")
 			}
 
 			if !a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch()) {
@@ -106,10 +116,17 @@ func TestSpinningCoversDoNotBuildFramesWithoutAPlaybackClock(t *testing.T) {
 			a.pl.MirrorConnect(tr, 5*time.Second, true)
 			v.SetPreferences(ui.Preferences{})
 			v.Frame()
+			v.Advance(650 * time.Millisecond)
 			remote := builds
-			v.Advance(observe)
-			if !a.pl.IsRemote() || builds-remote < 12 {
-				t.Error("mirrored playback stopped refreshing its visualizer")
+			pending := 0
+			for range 24 {
+				if v.FramePending() {
+					pending++
+				}
+				v.Advance(time.Second / 60)
+			}
+			if !a.pl.IsRemote() || builds != remote || pending < 20 {
+				t.Errorf("mirrored playback visualizer: %d pending opportunities, %d builds", pending, builds-remote)
 			}
 		})
 	}

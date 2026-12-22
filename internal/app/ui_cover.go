@@ -281,38 +281,24 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 			}
 			if flat && shine > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-					glareShader().Draw(p, r, shader.Options{Radius: 16, Uniforms: map[string]any{
-						"Center": [2]float32{gx, gy}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
-					}})
+					paintCoverGlare(p, r, gx, gy, shine)
 				})
 			}
 		})
 	})
 }
 
-// recordCenterImage assumes a circular clip on its parent. The cover is
-// cropped once by that clip; a second rounded mask at a fractional scale
-// creates two antialiased edges and a visible pale seam.
-func recordCenterImage(c *ui.Context, cover *ui.Bitmap, opacity float32) {
-	if cover == nil || opacity <= 0 {
-		return
+// Only the visible rotating drawing asks for its frames. Playback state,
+// lyrics, input, and the rest of the app no longer rebuild for a record's
+// animation. Match 60Hz with even display divisors; never quantize its angle.
+func (a *app) coverSpinAngle(p *ui.Painter, period time.Duration, active, hidden bool) float32 {
+	if !active || p.Preferences().ReduceMotion {
+		return 0
 	}
-	img := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-		Fit(ui.Cover).PassThrough().AccessHidden(true)
-	if opacity < 1 {
-		img.Opacity(opacity)
+	if !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
+		p.AnimationFrameRate(60)
 	}
-}
-
-const coverSpinFrame = time.Second / 60
-
-func (a *app) scheduleCoverSpin(c *ui.Context) {
-	// Playing is the requested state. Until a local or mirrored output
-	// supplies a clock, Position is fixed. The playback change that attaches
-	// the output already invalidates the view and restarts the motion.
-	if a.pl.Playing() && a.pl.Ready() {
-		c.After(coverSpinFrame)
-	}
+	return float32(a.pl.Position()%period) * 360 / float32(period)
 }
 
 // styledCover keeps the album art and playback interactions in each presentation.
@@ -330,29 +316,7 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 	case "disc":
 		a.compactDiscCover(c, art, in, track)
 	case "vinyl":
-		angle := float32(0)
-		if track && !c.Preferences().ReduceMotion {
-			const period = 7400 * time.Millisecond
-			position := a.pl.Position().Truncate(coverSpinFrame)
-			angle = 360 * float32(position%period) / float32(period)
-			a.scheduleCoverSpin(c)
-		}
-		record := ui.Box(c.Key("vinyl")).Fill().Center().Clip().Cache().Rotate(angle)
-		record.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(r, ui.Hex("#111117"), r.W/2)
-			for i := 1; i < 13; i++ {
-				inset := r.W * float32(i) * .017
-				p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
-					ui.Hex("#292932"), (r.W-2*inset)/2, 1)
-			}
-		}).Children(func() {
-			label := size * .48
-			ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
-				Children(func() { recordCenterImage(c, art, in) })
-			hole := size * .023
-			ui.Box(c.Key("vinyl-center")).Absolute().Left((size-hole)/2).Top((size-hole)/2).
-				Size(hole, hole).Radius(hole / 2).Background(ui.Hex("#17191d")).PassThrough().AccessHidden(true)
-		})
+		a.vinylCover(c, art, size, in, track)
 	default:
 		artImage(c, art, 16, in)
 	}
@@ -373,7 +337,8 @@ func LayerEffect(pos vec2) vec4 {
 
 func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, track bool) {
 	ui.Box(c).Fill().Direction(ui.LeftToRight).Children(func() {
-		deck := ui.Image(c.Key("deck"), turntableBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
+		asset := turntableDeck()
+		deck := ui.Image(c.Key("deck"), asset.original).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
 		if track {
 			accent := a.turntableAccent
 			if accent == (ui.Color{}) {
@@ -384,24 +349,31 @@ func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, tr
 				a.turntableAccent = accent
 			}
 			accent = deck.AnimateColor("deck-tint", accent, ui.Animation{Duration: 320 * time.Millisecond})
-			deck.Effect(a.turntableTintEffect.forColor(turntableTint(), accent))
+			deck.Effect(turntablePhotoEffect{gpu: a.turntableTintEffect.forColor(turntableTint(), accent), asset: asset, tint: accent})
 		}
 		if turntableRecordBitmap() != nil {
 			const period = 7400 * time.Millisecond
-			angle := float32(0)
-			if track && !c.Preferences().ReduceMotion {
-				angle = float32(a.pl.Position()%period) * 360 / float32(period)
-				a.scheduleCoverSpin(c)
-			}
+			hidden := c.WindowHidden()
 			label := size * 0.286
 			record := size * 2 * platterRadius
 			ui.Box(c.Key("platter-record")).Absolute().Left(size*platterX-record/2).Top(size*platterY-record/2).
-				Size(record, record).Cache().Rotate(angle).Children(func() {
-				ui.Image(c, turntableRecordBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+				Size(record, record).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				angle := a.coverSpinAngle(p, period, track, hidden)
+				p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+					p.ImageRegion(turntableRecordBitmap(), ui.Rect{}, r, ui.ImageOptions{})
+				})
 			})
 			if art != nil {
-				ui.Image(c.Key("platter-label"), art).Absolute().Left(size*platterX-label/2).Top(size*platterY-label/2).
-					Size(label, label).Fit(ui.Cover).Radius(label / 2).Rotate(angle).Opacity(in)
+				ui.Box(c.Key("platter-label")).Absolute().Left(size*platterX-label/2).Top(size*platterY-label/2).
+					Size(label, label).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					angle := a.coverSpinAngle(p, period, track, hidden)
+					w, h := art.Size()
+					p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+						p.Clip(r, r.W*.5, func() {
+							p.ImageRegion(art, ui.Rect{}, coverRect(r, float32(w), float32(h)), ui.ImageOptions{Tint: white.Alpha(in)})
+						})
+					})
+				})
 			}
 			spindle := size * 0.015
 			ui.Box(c).Absolute().Left(size*platterX-spindle/2).Top(size*platterY-spindle/2).

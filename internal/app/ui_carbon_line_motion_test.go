@@ -61,7 +61,7 @@ func TestCarbonLyricDiagonalMask(t *testing.T) {
 // Seeks and reduced motion cut straight to the lyric, and a natural adjacent cue starts the new glyph on time.
 func TestCarbonLyricCueTransition(t *testing.T) {
 	carbonReadyMask.Store(carbonDiagonalMasks())
-	for _, hz := range []int{60, 120} {
+	for _, hz := range []int{60, 120, 180} {
 		for _, lang := range []string{"en", "ar"} {
 			t.Run(lang+"-"+strconv.Itoa(hz)+"Hz", func(t *testing.T) {
 				testLanguage(t, lang)
@@ -114,8 +114,11 @@ func TestCarbonLyricCueTransition(t *testing.T) {
 						t.Fatalf("late lyric at %v", out.position)
 					}
 				}
-				if len(seenFrames) < 11 {
-					t.Fatalf("outgoing sweep produced fewer than 11 distinct lyric frames in the 240ms sweep at simulated %dHz: %d", hz, len(seenFrames))
+				// Require cadence to scale with the simulated display,
+				// rather than passing 120/180Hz with just the 60Hz floor.
+				minFrames := int(float64(hz)*carbonCueSweep.Seconds()) - 3
+				if len(seenFrames) < minFrames {
+					t.Fatalf("outgoing sweep produced fewer than %d distinct lyric frames in %v at simulated %dHz: %d", minFrames, carbonCueSweep, hz, len(seenFrames))
 				}
 				t.Logf("%d distinct outgoing lyric frames in 240ms at simulated %dHz", len(seenFrames), hz)
 				if !a.carbonLyricMotion.reveal || a.carbonLyricMotion.index != 1 {

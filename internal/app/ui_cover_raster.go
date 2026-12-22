@@ -39,26 +39,25 @@ type compactDiscRasters struct{ blank, printed coverFaceRaster }
 
 func (a *app) compactDiscCover(c *ui.Context, art *ui.Bitmap, in float32, track bool) {
 	disc := ui.Box(c.Key("disc")).Fill()
-	if track && !c.Preferences().ReduceMotion {
-		const period = 5200 * time.Millisecond
-		position := a.pl.Position().Truncate(coverSpinFrame)
-		disc.Rotate(360 * float32(position%period) / float32(period))
-		a.scheduleCoverSpin(c)
-	}
+	hidden := c.WindowHidden()
+	const period = 5200 * time.Millisecond
 	cache := ui.Local(disc, "disc-face-raster", func() compactDiscRasters { return compactDiscRasters{} })
 	disc.Draw(func(p *ui.Painter, r ui.Rect) {
-		if art == nil || in < 1 {
-			bmp := cache.blank.bitmap(p, r, nil, ui.Color{}, func(cp *ui.Painter, box ui.Rect) {
-				paintCompactDiscFace(cp, box, nil)
-			})
-			p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
-		}
-		if art != nil && in > 0 {
-			bmp := cache.printed.bitmap(p, r, art, ui.Color{}, func(cp *ui.Painter, box ui.Rect) {
-				paintCompactDiscFace(cp, box, art)
-			})
-			p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(in)})
-		}
+		angle := a.coverSpinAngle(p, period, track, hidden)
+		p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+			if art == nil || in < 1 {
+				bmp := cache.blank.bitmap(p, r, nil, ui.Color{}, func(cp *ui.Painter, box ui.Rect) {
+					paintCompactDiscFace(cp, box, nil)
+				})
+				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+			}
+			if art != nil && in > 0 {
+				bmp := cache.printed.bitmap(p, r, art, ui.Color{}, func(cp *ui.Painter, box ui.Rect) {
+					paintCompactDiscFace(cp, box, art)
+				})
+				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(in)})
+			}
+		})
 	})
 }
 
@@ -93,4 +92,49 @@ func paintCompactDiscFace(p *ui.Painter, r ui.Rect, art *ui.Bitmap) {
 		p.Fill(ring, ui.Hex("#cdd8e1").Alpha(.35), ring.W/2)
 		p.Stroke(ring, white.Alpha(.65), ring.W/2, 1)
 	})
+}
+
+// The record face and its cover label are one cached image as before. Paint
+// the rotation instead of rebuilding its layout for every musical frame.
+func (a *app) vinylCover(c *ui.Context, art *ui.Bitmap, size, in float32, track bool) {
+	record := ui.Box(c.Key("vinyl")).Fill()
+	hidden := c.WindowHidden()
+	cache := ui.Local(record, "vinyl-face-raster", func() compactDiscRasters { return compactDiscRasters{} })
+	const period = 7400 * time.Millisecond
+	record.Draw(func(p *ui.Painter, r ui.Rect) {
+		angle := a.coverSpinAngle(p, period, track, hidden)
+		p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+			if art == nil || in < 1 {
+				bmp := cache.blank.bitmap(p, r, nil, ui.Color{}, func(cp *ui.Painter, box ui.Rect) { paintVinylFace(cp, box, nil) })
+				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+			}
+			if art != nil && in > 0 {
+				bmp := cache.printed.bitmap(p, r, art, ui.Color{}, func(cp *ui.Painter, box ui.Rect) { paintVinylFace(cp, box, art) })
+				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(in)})
+			}
+		})
+	})
+	// Keep the spindle's semantic key for tests and input geometry. The
+	// physical center is painted in paintVinylFace.
+	hole := size * .023
+	ui.Box(c.Key("vinyl-center")).Absolute().Left((size-hole)/2).Top((size-hole)/2).
+		Size(hole, hole).PassThrough().AccessHidden(true)
+}
+
+func paintVinylFace(p *ui.Painter, r ui.Rect, art *ui.Bitmap) {
+	side := min(r.W, r.H)
+	cx, cy := r.X+r.W*.5, r.Y+r.H*.5
+	square := func(s float32) ui.Rect { return ui.Rect{X: cx - s*.5, Y: cy - s*.5, W: s, H: s} }
+	p.Fill(square(side), ui.Hex("#111117"), side*.5)
+	for i := 1; i < 13; i++ {
+		q := side * (1 - 2*float32(i)*.017)
+		p.Stroke(square(q), ui.Hex("#292932"), q*.5, 1)
+	}
+	label := square(side * .48)
+	p.Fill(label, ui.Hex("#353842"), label.W*.5)
+	if art != nil {
+		p.Clip(label, label.W*.5, func() { p.Image(art, label, ui.Cover) })
+	}
+	hole := side * .023
+	p.Fill(square(hole), ui.Hex("#17191d"), hole*.5)
 }
