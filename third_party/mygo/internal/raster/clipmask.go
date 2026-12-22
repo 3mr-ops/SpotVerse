@@ -29,6 +29,10 @@ func ClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectangle) *
 		mc.shape = newShape(c.Rect, scene.Corners(c.Rect, c.Radii, c.Continuous))
 		mc.transform = c.Transform
 		mc.inverse, mc.valid = c.Transform.Inverse()
+		if mc.valid && mc.transform.Set {
+			bound := newTransformedCover(&mc.shape, mc.transform, mc.inverse)
+			mc.coverInner, mc.coverProjective = bound.inner, bound.projective
+		}
 		mc.mask, mc.masked = newClipMasking(c), c.Masks()
 		b := c.Rect
 		if c.Transform.Set {
@@ -71,6 +75,8 @@ type maskClip struct {
 	shape
 	transform, inverse scene.Affine
 	valid              bool
+	coverInner         scene.Rect
+	coverProjective    bool
 	mask               clipMasking
 	masked             bool
 	// x0, x1, y0 and y1 bound the frame pixels the clip covers at all.
@@ -122,7 +128,7 @@ func (m *clipMasker) row(_, y int) {
 			if !c.transform.Set && !c.masked && x >= slo && x < shi {
 				continue
 			}
-			cov *= transformedCoverage(&c.shape, c.transform, c.inverse, wx, wy)
+			cov *= cachedTransformedCoverage(&c.shape, c.transform, c.inverse, c.coverInner, c.coverProjective, wx, wy)
 			if c.masked && cov > 0 {
 				cov *= c.mask.atFrame(c.transform, c.inverse, wx, wy)
 			}

@@ -97,18 +97,19 @@ func TestTransformedFastPathsDrawTheGeneralPixels(t *testing.T) {
 	white, ink := scene.Color{R: 255, G: 255, B: 255, A: 255}, scene.Color{R: 15, G: 23, B: 42, A: 90}
 	box := scene.Rect{X: 30, Y: 24, W: 120, H: 84}
 	ops := map[string]scene.Op{
-		"image":         {Kind: scene.OpImage, Rect: box, Src: scene.Rect{W: 37, H: 23}, Image: img, Opacity: 0.45},
-		"image 1:1":     {Kind: scene.OpImage, Rect: scene.Rect{X: 30, Y: 24, W: 37, H: 23}, Src: scene.Rect{W: 37, H: 23}, Image: img},
-		"image flipped": {Kind: scene.OpImage, Rect: scene.Rect{X: 30, Y: 24, W: 35, H: 21}, Src: scene.Rect{X: 36, Y: 22, W: -35, H: -21}, Image: img, Opacity: 0.6},
-		"image rounded": {Kind: scene.OpImage, Rect: box, Src: scene.Rect{X: 2, Y: 1, W: 30, H: 20}, Image: img, Radii: scene.Uniform(14)},
-		"image cont":    {Kind: scene.OpImage, Rect: box, Src: scene.Rect{W: 37, H: 23}, Image: img, Radii: scene.Uniform(14), Continuous: true},
-		"fill border":   {Kind: scene.OpFill, Rect: box, Color: white, Radii: scene.Uniform(14), Border: scene.Uniform(1.5), BorderColor: ink},
-		"fill cont":     {Kind: scene.OpFill, Rect: box, Color: white, Radii: scene.Uniform(20), Continuous: true},
-		"shadow":        {Kind: scene.OpShadow, Rect: scene.Rect{X: 30, Y: 34, W: 120, H: 84}, Cast: box, Radii: scene.Uniform(14), CastRadii: scene.Uniform(14), Blur: 28, Color: ink},
-		"shadow cont":   {Kind: scene.OpShadow, Rect: box, Cast: box, Radii: scene.Uniform(14), CastRadii: scene.Uniform(14), Continuous: true, Blur: 9, Color: ink},
-		"shadow sharp":  {Kind: scene.OpShadow, Rect: scene.Rect{X: 28, Y: 22, W: 120, H: 84}, Cast: box, Blur: 0.5, Color: ink},
-		"shadow uncast": {Kind: scene.OpShadow, Rect: box, Radii: scene.Uniform(8), Blur: 12, Color: ink},
-		"shadow inset":  {Kind: scene.OpShadow, Inset: true, Rect: scene.Rect{X: 36, Y: 30, W: 108, H: 72}, Cast: box, Radii: scene.Uniform(10), CastRadii: scene.Uniform(14), Blur: 16, Color: ink},
+		"image":           {Kind: scene.OpImage, Rect: box, Src: scene.Rect{W: 37, H: 23}, Image: img, Opacity: 0.45},
+		"image 1:1":       {Kind: scene.OpImage, Rect: scene.Rect{X: 30, Y: 24, W: 37, H: 23}, Src: scene.Rect{W: 37, H: 23}, Image: img},
+		"image flipped":   {Kind: scene.OpImage, Rect: scene.Rect{X: 30, Y: 24, W: 35, H: 21}, Src: scene.Rect{X: 36, Y: 22, W: -35, H: -21}, Image: img, Opacity: 0.6},
+		"image pixelated": {Kind: scene.OpImage, Rect: box, Src: scene.Rect{W: 37, H: 23}, Image: img, Pixelated: true, Opacity: .85},
+		"image rounded":   {Kind: scene.OpImage, Rect: box, Src: scene.Rect{X: 2, Y: 1, W: 30, H: 20}, Image: img, Radii: scene.Uniform(14)},
+		"image cont":      {Kind: scene.OpImage, Rect: box, Src: scene.Rect{W: 37, H: 23}, Image: img, Radii: scene.Uniform(14), Continuous: true},
+		"fill border":     {Kind: scene.OpFill, Rect: box, Color: white, Radii: scene.Uniform(14), Border: scene.Uniform(1.5), BorderColor: ink},
+		"fill cont":       {Kind: scene.OpFill, Rect: box, Color: white, Radii: scene.Uniform(20), Continuous: true},
+		"shadow":          {Kind: scene.OpShadow, Rect: scene.Rect{X: 30, Y: 34, W: 120, H: 84}, Cast: box, Radii: scene.Uniform(14), CastRadii: scene.Uniform(14), Blur: 28, Color: ink},
+		"shadow cont":     {Kind: scene.OpShadow, Rect: box, Cast: box, Radii: scene.Uniform(14), CastRadii: scene.Uniform(14), Continuous: true, Blur: 9, Color: ink},
+		"shadow sharp":    {Kind: scene.OpShadow, Rect: scene.Rect{X: 28, Y: 22, W: 120, H: 84}, Cast: box, Blur: 0.5, Color: ink},
+		"shadow uncast":   {Kind: scene.OpShadow, Rect: box, Radii: scene.Uniform(8), Blur: 12, Color: ink},
+		"shadow inset":    {Kind: scene.OpShadow, Inset: true, Rect: scene.Rect{X: 36, Y: 30, W: 108, H: 72}, Cast: box, Radii: scene.Uniform(10), CastRadii: scene.Uniform(14), Blur: 16, Color: ink},
 	}
 	maps := map[string]scene.Affine{
 		"subpixel":    scene.Translation(0.37, -0.26),

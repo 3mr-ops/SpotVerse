@@ -55,6 +55,8 @@ type clip struct {
 	transform, inverse scene.Affine
 	valid              bool
 	round              bool
+	coverInner         scene.Rect
+	coverProjective    bool
 	// masked tells that mask masks the clip too (scene.ClipShape.Masks).
 	masked bool
 	mask   clipMasking
@@ -381,6 +383,10 @@ func (r *renderer) render(dst *Image, s *scene.Scene, area image.Rectangle, boun
 			c := clip{shape: newShape(cs.Rect, radii), round: hasRadii(radii), spans: -1}
 			c.transform = cs.Transform
 			c.inverse, c.valid = cs.Transform.Inverse()
+			if c.valid && c.transform.Set {
+				bound := newTransformedCover(&c.shape, c.transform, c.inverse)
+				c.coverInner, c.coverProjective = bound.inner, bound.projective
+			}
 			if c.masked = cs.Masks(); c.masked {
 				c.mask = newClipMasking(&cs)
 			}
@@ -459,7 +465,7 @@ func (r *renderer) clipCoverage(x, y int) float32 {
 			if !c.valid {
 				return 0
 			}
-			cov *= transformedCoverage(&c.shape, c.transform, c.inverse, px, py)
+			cov *= cachedTransformedCoverage(&c.shape, c.transform, c.inverse, c.coverInner, c.coverProjective, px, py)
 		} else if c.round {
 			cov *= coverage(&c.shape, px, py)
 		} else {

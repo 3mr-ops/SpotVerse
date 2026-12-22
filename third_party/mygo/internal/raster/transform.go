@@ -29,6 +29,24 @@ func transformedCoverage(s *shape, m, inv scene.Affine, x, y float32) float32 {
 		return coverage(s, x, y)
 	}
 	lx, ly := inv.Point(x, y)
+	return transformedCoverageAt(s, m, inv, x, y, lx, ly)
+}
+
+// For projective maps VectorAt maps both points each time. The caller has
+// already computed the center with the same Point arithmetic. Reusing its
+// exact float32 values avoids repeated divisions, without changing samples.
+func vectorFromMappedCenter(inv scene.Affine, x, y, lx, ly, dx, dy float32) (float32, float32) {
+	if inv.G == 0 && inv.H == 0 {
+		return inv.VectorAt(x, y, dx, dy)
+	}
+	px, py := inv.Point(x+dx, y+dy)
+	return px - lx, py - ly
+}
+
+func transformedCoverageAt(s *shape, m, inv scene.Affine, x, y, lx, ly float32) float32 {
+	if !inv.Set {
+		return coverage(s, x, y)
+	}
 	if m.Perspective() && m.W(lx, ly) <= 0 {
 		return 0
 	}
@@ -36,8 +54,8 @@ func transformedCoverage(s *shape, m, inv scene.Affine, x, y float32) float32 {
 	if s.continuous {
 		d, _ = s.contDist(lx, ly)
 	}
-	rx, ry := inv.VectorAt(x, y, 0.5, 0.5)
-	sx, sy := inv.VectorAt(x, y, 0.5, -0.5)
+	rx, ry := vectorFromMappedCenter(inv, x, y, lx, ly, .5, .5)
+	sx, sy := vectorFromMappedCenter(inv, x, y, lx, ly, .5, -.5)
 	reach := max(abs(rx)+abs(ry), abs(sx)+abs(sy)) * 2
 	if d < -reach {
 		return 1
@@ -75,19 +93,30 @@ var generalTransforms bool
 // test: a shape scaled or moved, as a transition leaves it, draws its
 // interior at the cost of mapping a point.
 type transformedCover struct {
-	s      *shape
-	m, inv scene.Affine
-	inner  scene.Rect
+	s          *shape
+	m, inv     scene.Affine
+	inner      scene.Rect
+	projective bool
 }
 
 func newTransformedCover(s *shape, m, inv scene.Affine) transformedCover {
 	c := transformedCover{s: s, m: m, inv: inv}
-	if generalTransforms || !inv.Set || m.Perspective() || inv.Perspective() {
+	if generalTransforms || !inv.Set {
 		return c
 	}
-	rx, ry := inv.VectorAt(0, 0, 0.5, 0.5)
-	sx, sy := inv.VectorAt(0, 0, 0.5, -0.5)
-	reach := max(abs(rx)+abs(ry), abs(sx)+abs(sy)) * 2
+	var reach float32
+	if m.Perspective() || inv.Perspective() {
+		var ok bool
+		reach, ok = projectiveInteriorReach(s.r, m, inv)
+		if !ok {
+			return c
+		}
+		c.projective = true
+	} else {
+		rx, ry := inv.VectorAt(0, 0, 0.5, 0.5)
+		sx, sy := inv.VectorAt(0, 0, 0.5, -0.5)
+		reach = max(abs(rx)+abs(ry), abs(sx)+abs(sy)) * 2
+	}
 	var corner float32
 	for i, rad := range s.radii {
 		if s.continuous {
@@ -105,19 +134,68 @@ func newTransformedCover(s *shape, m, inv scene.Affine) transformedCover {
 	return c
 }
 
+// A projective map's local displacement for (dx,dy) has numerator
+// (A-lx*G)*dx+(C-lx*H)*dy, and the analogous y component, divided
+// by W(x+dx,y+dy). For the two half-pixel diagonals we can bound the
+// sum of the components using the shape's local bounds. The device
+// center's W must also be >= .5 before we use this bound, so the
+// denominator cannot approach the horizon. Keep a factor-of-two guard
+// and several pixels of margin for the bounded float32 arithmetic.
+// Unusual large, near-horizon or ill-conditioned maps use the original
+// exact per-pixel distance/edge sampling.
+func projectiveInteriorReach(r scene.Rect, m, inv scene.Affine) (float32, bool) {
+	const bound = 8192
+	if m.Behind || inv.Behind || abs(inv.G) > .004 || abs(inv.H) > .004 ||
+		abs(inv.A) > 8 || abs(inv.B) > 8 || abs(inv.C) > 8 || abs(inv.D) > 8 ||
+		abs(inv.X) > 32768 || abs(inv.Y) > 32768 {
+		return 0, false
+	}
+	lx := max(abs(r.X), abs(r.X+r.W))
+	ly := max(abs(r.Y), abs(r.Y+r.H))
+	if lx > bound || ly > bound {
+		return 0, false
+	}
+	gh := abs(inv.G) + abs(inv.H)
+	den := .5 - .5*gh
+	if den < .49 {
+		return 0, false
+	}
+	num := abs(inv.A) + abs(inv.B) + abs(inv.C) + abs(inv.D) + (lx+ly)*gh
+	return 2*num/den + 4, true
+}
+
+func projectiveInteriorPixel(m, inv scene.Affine, x, y, lx, ly float32) bool {
+	const bound = 8192
+	return abs(x) <= bound && abs(y) <= bound && inv.W(x, y) >= .5 && m.W(lx, ly) > 0
+}
+
 // at returns transformedCoverage(c.s, c.m, c.inv, x, y), given lx and ly,
 // what c.inv maps (x, y) to.
 func (c *transformedCover) at(x, y, lx, ly float32) float32 {
-	if c.covers(lx, ly) {
+	if c.covers(lx, ly) && (!c.projective || projectiveInteriorPixel(c.m, c.inv, x, y, lx, ly)) {
 		return 1
 	}
-	return transformedCoverage(c.s, c.m, c.inv, x, y)
+	return transformedCoverageAt(c.s, c.m, c.inv, x, y, lx, ly)
 }
 
 // covers reports whether the shape covers whole the pixel whose center
 // c.inv maps to (lx, ly), as far as c's interior tells.
 func (c *transformedCover) covers(lx, ly float32) bool {
 	return lx > c.inner.X && lx < c.inner.X+c.inner.W && ly > c.inner.Y && ly < c.inner.Y+c.inner.H
+}
+
+// A transformed clip reuses the same conservative bound as a transformed
+// draw. It computes the mapped center once, including for edge samples.
+func cachedTransformedCoverage(s *shape, m, inv scene.Affine, inner scene.Rect, projective bool, x, y float32) float32 {
+	if !inv.Set {
+		return coverage(s, x, y)
+	}
+	lx, ly := inv.Point(x, y)
+	if lx > inner.X && lx < inner.X+inner.W && ly > inner.Y && ly < inner.Y+inner.H &&
+		(!projective || projectiveInteriorPixel(m, inv, x, y, lx, ly)) {
+		return 1
+	}
+	return transformedCoverageAt(s, m, inv, x, y, lx, ly)
 }
 
 // linearImage draws the pixels of an image operation that sampleOp would
@@ -221,7 +299,7 @@ func (r *renderer) transformed(op *scene.Op, px scene.EffectPixels, b *scene.Bac
 	var sx, sy, du, dv float32
 	if image != nil {
 		sx, sy = op.Src.W/op.Rect.W, op.Src.H/op.Rect.H
-		if affine {
+		if affine && op.Pixelated {
 			ax, ay := inv.VectorAt(0, 0, 1, 0)
 			bx, by := inv.VectorAt(0, 0, 0, 1)
 			du, dv = (abs32(ax)+abs32(bx))*abs32(sx), (abs32(ay)+abs32(by))*abs32(sy)
@@ -338,9 +416,11 @@ func (r *renderer) transformed(op *scene.Op, px scene.EffectPixels, b *scene.Bac
 					continue
 				}
 				du, dv := du, dv
-				if !affine {
-					ax, ay := inv.VectorAt(wx, wy, 1, 0)
-					bx, by := inv.VectorAt(wx, wy, 0, 1)
+				// Bilinear and video sampling do not read the footprint.
+				// Only the pixel-art filter needs these derivatives.
+				if !affine && op.Pixelated {
+					ax, ay := vectorFromMappedCenter(inv, wx, wy, lx, ly, 1, 0)
+					bx, by := vectorFromMappedCenter(inv, wx, wy, lx, ly, 0, 1)
 					du, dv = (abs32(ax)+abs32(bx))*abs32(sx), (abs32(ay)+abs32(by))*abs32(sy)
 				}
 				c := sampleOp(op, op.Src.X+(lx-op.Rect.X)*sx, op.Src.Y+(ly-op.Rect.Y)*sy, du, dv)
