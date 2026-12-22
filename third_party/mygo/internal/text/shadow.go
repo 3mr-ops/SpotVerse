@@ -42,21 +42,35 @@ func blurBitmap(b bitmap, sigma float32) bitmap {
 			kernel[i] /= sum
 		}
 		tmp := make([]float32, w*h)
-		blur := func(dst, src []float32, n, step, lines, across int) {
-			for l := range lines {
-				for i := range n {
-					var v float32
-					for k, kv := range kernel {
-						if j := i + k - pad; j >= 0 && j < n {
-							v += src[l*across+j*step] * kv
-						}
-					}
-					dst[l*across+i*step] = v
+		// The padded rows and columns are zero, so ignore taps outside the
+		// source rectangle. Each pixel still accumulates the same nonzero
+		// taps in ascending kernel order, with the original float32 arithmetic.
+		for y := pad; y < pad+b.h; y++ {
+			src, dst := cov[y*w:(y+1)*w], tmp[y*w:(y+1)*w]
+			for x := range w {
+				lo, hi := max(pad, x-pad), min(pad+b.w, x+pad+1)
+				var v float32
+				for j, c := range src[lo:hi] {
+					v += c * kernel[lo+j-x+pad]
+				}
+				dst[x] = v
+			}
+		}
+		// Convolve vertically by traversing complete, contiguous source rows
+		// instead of walking strided columns. Per-pixel tap order stays the
+		// same, so the resulting coverage, including rounding, is unchanged.
+		clear(cov)
+		for y := range h {
+			dst := cov[y*w : (y+1)*w]
+			lo, hi := max(pad, y-pad), min(pad+b.h, y+pad+1)
+			for j := lo; j < hi; j++ {
+				kv := kernel[j-y+pad]
+				src := tmp[j*w : (j+1)*w]
+				for x, c := range src {
+					dst[x] += c * kv
 				}
 			}
 		}
-		blur(tmp, cov, w, 1, h, w) // rows
-		blur(cov, tmp, h, w, w, 1) // columns
 	}
 	pix := make([]byte, w*h)
 	for i, c := range cov {
