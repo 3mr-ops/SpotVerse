@@ -274,11 +274,12 @@ type app struct {
 	miniPage              int
 	miniExpanded          bool
 	taskbarWidget         *mygo.Window
+	taskbarLyricsWindow   *mygo.Window
 	taskbarRegionRadius   uintptr
 	taskbarSizing         bool
 	taskbarScrub          scrubState
 	taskbarColorOpen      bool
-	taskbarRefresh        bool
+	taskbarRefreshTimer   *time.Timer
 	taskbarPausedAt       time.Time
 	taskbarTab            int
 	taskbarThemeGroup     int
@@ -411,6 +412,9 @@ func (a *app) redraw() {
 	}
 	if a.taskbarWidget != nil {
 		a.taskbarWidget.Invalidate()
+	}
+	if a.taskbarLyricsWindow != nil {
+		a.taskbarLyricsWindow.Invalidate()
 	}
 }
 
@@ -705,6 +709,15 @@ func Run(translationAssets fs.FS) error {
 	sleepWakeOff := mygo.Power.OnResume(a.sleepTimerResume)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.taskbarRefreshTimer != nil {
+			a.taskbarRefreshTimer.Stop()
+			a.taskbarRefreshTimer = nil
+		}
+		if a.taskbarLyricsWindow != nil {
+			w := a.taskbarLyricsWindow
+			a.taskbarLyricsWindow = nil
+			w.Close()
+		}
 		sleepWakeOff()
 		a.cancelSleepTimer()
 		a.stopTranslation()

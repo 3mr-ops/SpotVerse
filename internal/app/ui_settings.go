@@ -897,11 +897,15 @@ func (a *app) settingsPage(c *ui.Context) {
 			}
 			if query != "" {
 				if runtime.GOOS == "windows" {
-					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius"} {
+					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius", "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor"} {
 						label := l10n.T(key)
 						row(label, "", func() {
 							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
 								a.settingsQuery = ""
+								switch key {
+								case "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor":
+									a.taskbarTab = 1
+								}
 								a.openTaskbarSettings()
 							}
 						})

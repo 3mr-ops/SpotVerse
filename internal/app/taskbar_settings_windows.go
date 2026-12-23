@@ -172,7 +172,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	cards := make([]settingsCard, 0, 4)
 	defer func() {
 		if a.taskbarTab != 0 {
-			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Volume")
+			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Taskbar lyrics", "Volume")
 		}
 		settingsCards(c, a.settingsContentWidth(c), cards)
 	}()
@@ -387,6 +387,9 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				}
 			})
 		}
+	})
+	card("Taskbar lyrics", func() {
+		a.taskbarLyricsPlacementSettings(c.Key("taskbar-lyrics"), p)
 	})
 	card("Volume", func() {
 		volume := a.volume

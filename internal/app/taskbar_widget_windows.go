@@ -278,32 +278,50 @@ func (a *app) syncTaskbarWidget() {
 			a.taskbarWidget = nil
 			w.Close()
 		}
-		return
-	}
-	hasTrack := a.pl.Current() != nil
-	now := time.Now()
-	if !hasTrack || a.pl.Playing() {
-		a.taskbarPausedAt = time.Time{}
-	} else if a.taskbarPausedAt.IsZero() {
-		a.taskbarPausedAt = now
-	}
-	if a.settings.taskbarHiddenForPlayback(hasTrack, a.taskbarPausedAt, now) {
-		a.hideTaskbarWidget()
 	} else {
-		a.placeTaskbarWidget()
+		hasTrack := a.pl.Current() != nil
+		now := time.Now()
+		if !hasTrack || a.pl.Playing() {
+			a.taskbarPausedAt = time.Time{}
+		} else if a.taskbarPausedAt.IsZero() {
+			a.taskbarPausedAt = now
+		}
+		if a.settings.taskbarHiddenForPlayback(hasTrack, a.taskbarPausedAt, now) {
+			a.hideTaskbarWidget()
+		} else {
+			a.placeTaskbarWidget()
+		}
 	}
-	if a.taskbarRefresh {
+	// Independent lyrics may be enabled with the player switched off.
+	a.syncTaskbarLyricsStrip()
+	if !a.settings.MiniTaskbar && !a.settings.TaskbarLyrics {
+		if a.taskbarRefreshTimer != nil {
+			a.taskbarRefreshTimer.Stop()
+			a.taskbarRefreshTimer = nil
+		}
 		return
 	}
-	a.taskbarRefresh = true
-	time.AfterFunc(100*time.Millisecond, func() {
+	if a.taskbarRefreshTimer != nil {
+		return
+	}
+	interval := 250 * time.Millisecond
+	if a.settings.MiniTaskbar {
+		interval = 100 * time.Millisecond
+	}
+	// Compare timer identities on the main thread: a queued callback from
+	// a disabled strip must not interrupt a newly enabled strip's timer.
+	var timer *time.Timer
+	timer = time.AfterFunc(interval, func() {
 		mygo.RunOnMain(func() {
-			a.taskbarRefresh = false
+			if a.taskbarRefreshTimer != timer {
+				return
+			}
+			a.taskbarRefreshTimer = nil
 			a.syncTaskbarWidget()
 		})
 	})
+	a.taskbarRefreshTimer = timer
 }
-
 func (a *app) hideTaskbarWidget() {
 	if a.taskbarWidget != nil {
 		taskbarShow.Call(a.taskbarWidget.NativeHandle(), 0)
