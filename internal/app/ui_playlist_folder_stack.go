@@ -51,10 +51,20 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 	card.Children(func() {
 		covers, n, front := a.folderGalleryStack(f, known)
 		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(look.radius).Clip().PassThrough().AccessHidden(true)
+		// The Home shelf has at most twelve cards. Keep each static, self-contained
+		// artwork stack as one reusable scene layer during scroll. Live glass
+		// still samples its moving backdrop, so only cache the artwork in that case.
+		liveGlass := !high && !prefs.ReduceTransparency && a.pal.liquidGlassSelected() && a.settings.GlassIntensity > 0
+		home := a.route.page == pageHome && !a.homeLayout.preview
+		// Software rasterization of an extra layer is more expensive than direct drawing.
+		cacheHome := home && a.folders.homeFolderAccelerated
+		if cacheHome && !liveGlass && n > 0 {
+			bed.Cache()
+		}
 		switch {
 		case a.y2kActive():
 			a.y2kWindow(c, bed, look.top)
-		case !high && !prefs.ReduceTransparency && a.pal.liquidGlassSelected() && a.settings.GlassIntensity > 0:
+		case liveGlass:
 			a.folderGlassBed(bed, front.art, look.edge)
 		default:
 			bed.Gradient(look.top, look.bottom, 173).Border(1, look.edge)
@@ -65,7 +75,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			x, y, over := card.PointerPosition()
 			b, cb := bed.Bounds(), card.Bounds()
 			target := -1
-			if over {
+			if over && !(home && a.folders.homeScrollMoving) {
 				target = folderSleeveAt(b, cb.X+x, cb.Y+y, n, rtl)
 			}
 			for i := range n {
@@ -96,8 +106,16 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 				covers[0] = sharper
 			}
 			bed.Children(func() {
-				ui.Box(c.Key("covers-layer")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough().
-					Draw(func(p *ui.Painter, r ui.Rect) { paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts) })
+				layer := ui.Box(c.Key("covers-layer")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough().
+					Draw(func(p *ui.Painter, r ui.Rect) {
+						if home {
+							a.folders.homeFolderAccelerated = p.Accelerated()
+						}
+						paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts)
+					})
+				if cacheHome && liveGlass {
+					layer.Cache()
+				}
 			})
 		}
 		if a.chromeActive() && !high && !prefs.ReduceTransparency {

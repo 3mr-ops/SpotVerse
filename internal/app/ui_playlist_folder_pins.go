@@ -54,6 +54,10 @@ func (a *app) homeFolderShelf(c *ui.Context, folders []playlistFolder) {
 	slots := min(12, max(1, int((w+gap)/178)))
 	pages := (len(folders) + slots - 1) / slots
 	v := &a.folders
+	// A pointer standing still over a moving shelf is not an intentional
+	// artwork hover. Do not start a bounce during scroll-driven frames.
+	v.homeScrollMoving = a.pageScroll.Scrolling() || (v.homeScrollSeen && v.homeScrollY != a.pageScroll.Y)
+	v.homeScrollSeen, v.homeScrollY = true, a.pageScroll.Y
 	v.homePage = min(pages-1, max(0, v.homePage))
 	start := slots * v.homePage
 	selected := folders[start:min(len(folders), start+slots)]

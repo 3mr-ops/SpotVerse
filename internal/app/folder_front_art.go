@@ -47,7 +47,14 @@ func folderFrontLoader(load coverArtworkLoader) coverArtworkLoader {
 		if !ok {
 			return nil, nil, fmt.Errorf("invalid folder-front cover key")
 		}
-		return load(dir, key, source)
+		bmp, img, err := load(dir, key, source)
+		// The upgraded bitmap is still owned by this loader goroutine. Prepare
+		// its bounded blurred companion before it reaches the UI thread, so
+		// appearing in the Home shelf does not start a synchronous blur.
+		if err == nil && bmp != nil {
+			bmp.Frosted()
+		}
+		return bmp, img, err
 	}
 }
 

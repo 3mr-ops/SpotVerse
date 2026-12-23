@@ -24,6 +24,9 @@ type playlistFolderView struct {
 	members                           folderMemberBrowser
 	link                              folderPlaylistLinkView
 	homePage                          int
+	homeScrollY                       float32
+	homeScrollSeen, homeScrollMoving  bool
+	homeFolderAccelerated             bool
 	returnCard                        int
 	setup                             folderSetupDraft
 	setupReturnFocus, createNameFocus bool
