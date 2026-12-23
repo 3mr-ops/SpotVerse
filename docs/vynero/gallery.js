@@ -15,6 +15,7 @@
     const format = new Intl.NumberFormat(document.documentElement.lang === "ar" ? "ar" : "en", {useGrouping:false});
     let layoutChosen = false;
     const narrow = window.matchMedia("(max-width: 700px)");
+    const hasRealCaptures = !!grid.querySelector(".real-capture");
     const compact = state => {
       grid.classList.toggle("is-compact", state);
       toggle.setAttribute("aria-pressed", String(state));
@@ -36,8 +37,8 @@
     group.addEventListener("change", update);
     reset.addEventListener("click", () => {search.value = "";group.value = "all";update();search.focus();});
     toggle.addEventListener("click", () => {layoutChosen=true;compact(toggle.getAttribute("aria-pressed") !== "true");});
-    narrow.addEventListener("change", e => { if (!layoutChosen) compact(e.matches); });
-    compact(narrow.matches);
+    narrow.addEventListener("change", e => { if (!layoutChosen) compact(e.matches && !hasRealCaptures); });
+    compact(narrow.matches && !hasRealCaptures);
     update();
     controls.hidden = false;
   });

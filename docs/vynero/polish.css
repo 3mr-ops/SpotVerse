@@ -108,3 +108,20 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 @media(max-width:700px){.section{padding-block:46px}.section-head{margin-block-end:22px}.section-head h2{font-size:clamp(2rem,8vw,3rem)}.gallery-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}.gallery-filter-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.filter-field,.filter-field:last-child{flex-basis:auto}.gallery-filter-actions{align-items:center;gap:8px}.gallery-result{flex-basis:100%}.capture-grid{gap:10px}.capture-grid.is-compact{grid-template-columns:minmax(0,1fr)}.capture-grid.is-compact .preview-card{grid-template-columns:100px minmax(0,1fr);gap:10px;padding:10px}.capture-grid:not(.is-compact){grid-template-columns:1fr}.capture-grid .preview-card{padding:11px;gap:10px}.capture-grid .capture-status{min-block-size:94px}.capture-grid.is-compact .capture-status{min-block-size:80px}.hero{padding-block-start:36px}.preview-board{border-radius:20px;padding:21px;gap:17px}.preview-top img{inline-size:48px;block-size:48px}.private-banner{display:grid;gap:5px;margin-block-start:14px}.private-banner strong{white-space:normal}.private-banner p{font-size:.81rem}.editorial-entry{grid-template-columns:auto minmax(0,1fr);gap:10px}.editorial-status{grid-column:2;text-align:start;max-inline-size:100%}.pending-release{padding:12px}.platform-top{flex-wrap:wrap}.strip{padding-block:15px}.bento .card{padding:20px}}
 @media(max-width:440px){.header-actions .cta{display:none}.header-inner{padding-block:7px}.nav{gap:20px}.hero h1{font-size:clamp(2.75rem,12.5vw,4rem)}[dir=rtl] .hero h1{font-size:clamp(2.4rem,10vw,3.8rem)}.actions .cta{inline-size:100%;min-block-size:48px}.capture-grid.is-compact .preview-card{grid-template-columns:84px minmax(0,1fr)}.capture-grid.is-compact .capture-status{padding:6px}.capture-name strong{font-size:1rem}.view-button{padding-inline:10px}.gallery-progress strong{white-space:normal}.hero-progress-track{margin-block:9px 6px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* Real, user-supplied Windows preview captures. Compact mode remains an option. */
+.gallery-progress .filled { overflow:hidden }
+.gallery-progress .filled > span { display:block;block-size:100%;border-radius:inherit;background:#a4d5ba }
+.capture-grid .real-capture { aspect-ratio:16/9;align-self:start;display:grid;place-items:center;min-inline-size:0;background:#101213;border-radius:11px;border:1px solid #474e4e;overflow:hidden;text-decoration:none }
+.capture-grid .real-capture img { display:block;inline-size:100%;block-size:auto;max-block-size:100%;object-fit:contain;aspect-ratio:auto;border:0;border-radius:0 }
+.capture-grid .real-capture.portrait img { inline-size:auto;block-size:100%;max-inline-size:100%;max-block-size:none;object-fit:contain }
+.capture-grid .real-capture:hover { border-color:#a4d5ba }
+.capture-badge { display:block;color:#a4d5ba;font-size:.73rem;margin-block-start:5px;text-align:start }
+.capture-grid.is-compact .real-capture { align-self:center;aspect-ratio:16/10 }
+.hero-capture { align-self:center;min-inline-size:0 }
+.hero-capture .real-capture { display:block;aspect-ratio:1800/968;border:1px solid #474e4e;border-radius:15px;overflow:hidden }
+.hero-capture img { display:block;inline-size:100%;block-size:auto;aspect-ratio:1800/968;object-fit:contain;border-radius:0 }
+.hero-capture figcaption { margin-top:1px }
+.supplemental-gallery { margin-block-start:24px }
+.supplemental-grid { margin-block-start:17px }
+@media(max-width:700px){.hero-capture .real-capture{border-radius:11px}.capture-grid .real-capture{aspect-ratio:16/9}}
