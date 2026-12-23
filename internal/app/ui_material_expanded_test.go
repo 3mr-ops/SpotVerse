@@ -43,8 +43,13 @@ func materialExpandedFixture(rtl bool) (*app, *findTestOutput) {
 	return a, out
 }
 
-func materialExpandedTester(a *app, w, h int, rtl, still bool) *ui.Tester {
-	v := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{
+func materialExpandedTester(a *app, w, h int, rtl, still bool, inspect ...func(*ui.Context)) *ui.Tester {
+	v := ui.NewTesterWith(func(c *ui.Context) {
+		a.view(c)
+		for _, look := range inspect {
+			look(c)
+		}
+	}, w, h, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: still},
 		Now:         time.Unix(1_700_000_000, 0),
 	})
@@ -71,7 +76,12 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 				t.Run(fmt.Sprint(dims[0]), func(t *testing.T) {
 					w, h := float32(dims[0]), float32(dims[1])
 					a, out := materialExpandedFixture(rtl)
-					v := materialExpandedTester(a, dims[0], dims[1], rtl, true)
+					var dockCover ui.Rect
+					v := materialExpandedTester(a, dims[0], dims[1], rtl, true, func(c *ui.Context) {
+						if !a.nowPlaying && c.Resolve(a.npDockCover).Valid() {
+							dockCover = a.npDockCover.Bounds(c)
+						}
+					})
 					high := rtl && dims[0] == mainWindowMinWidth
 					if high {
 						v.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true})
@@ -101,11 +111,39 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 						}
 						return el
 					}
-					click(t, v, l10n.T("Open Now Playing"))
-					if !a.nowPlaying || a.npPane != paneMaterialCover || !a.materialExpandedActive(w, h) || v.HasText(active) {
-						t.Fatal("ordinary dock click did not open the cover-only Material sheet")
+					// Click the actual bound artwork, not the separate Lyrics button
+					// or the track text beside it. The current line must show at once.
+					if dockCover.W <= 0 || dockCover.H <= 0 {
+						t.Fatal("actual dock artwork has no layout")
+					}
+					trackID, playhead, playing := a.pl.Current().ID, out.position, a.pl.Playing()
+					v.ClickAt(dockCover.X+dockCover.W/2, dockCover.Y+dockCover.H/2)
+					v.Frame()
+					v.Advance(600 * time.Millisecond)
+					v.Frame()
+					lyricsLabel := l10n.T("Lyrics")
+					if !a.nowPlaying || a.npPane != paneLyrics || !a.materialExpandedActive(w, h) || !v.HasText(active) ||
+						a.pl.Current().ID != trackID || out.position != playhead || a.pl.Playing() != playing {
+						t.Fatal("dock artwork did not open the current live lyrics without changing playback")
+					}
+					dockLyricsCover := rect(l10n.T("Album cover"))
+					line := rect(active)
+					if !access(lyricsLabel, ui.RoleToggleButton).Checked || line.Y+line.H > dockLyricsCover.Y+1 {
+						t.Fatalf("direct lyric entry did not reserve space for the active line: %+v / %+v", line, dockLyricsCover)
+					}
+					// The cover-only sheet remains a deliberate action in the player.
+					click(t, v, lyricsLabel)
+					v.Frame()
+					v.Advance(600 * time.Millisecond)
+					v.Frame()
+					if a.npPane != paneMaterialCover || v.HasText(active) || access(lyricsLabel, ui.RoleToggleButton).Checked ||
+						a.pl.Current().ID != trackID || out.position != playhead || a.pl.Playing() != playing {
+						t.Fatal("explicit Lyrics toggle did not retain the cover-only view")
 					}
 					cover := rect(l10n.T("Album cover"))
+					if dockLyricsCover.W > cover.W-26 {
+						t.Fatalf("cover-only view did not enlarge the artwork: %+v / %+v", dockLyricsCover, cover)
+					}
 					title := rect(name)
 					seek := access(l10n.T("Playback position"), ui.RoleSlider).Bounds
 					volume := access(l10n.T("Volume"), ui.RoleSlider).Bounds
@@ -144,7 +182,7 @@ func TestMaterialExpandedAppPlayer(t *testing.T) {
 					v.Advance(600 * time.Millisecond)
 					v.Frame()
 					lyricCover := rect(l10n.T("Album cover"))
-					line := rect(active)
+					line = rect(active)
 					if a.npPane != paneLyrics || !access(label, ui.RoleToggleButton).Checked ||
 						lyricCover.W > cover.W-26 || line.Y+line.H > lyricCover.Y+1 {
 						t.Fatalf("lyrics did not get their own space above a smaller cover: %+v / %+v", line, lyricCover)
@@ -280,8 +318,16 @@ func TestMaterialDefaultVisualizerKeepsCurrentLyrics(t *testing.T) {
 			if !ok || len(lines) < 2 {
 				t.Fatal("missing fixture lyrics")
 			}
-			// Explicit selection in the cover-only sheet enters lyrics without
-			// asking for a different track. The ordinary dock opening is unchanged.
+			if a.npPane != paneLyrics || !v.HasText(lines[1].Text) {
+				t.Fatal("dock did not open existing lyrics")
+			}
+			click(t, v, l10n.T("Lyrics"))
+			v.Frame()
+			if a.npPane != paneMaterialCover || v.HasText(lines[1].Text) {
+				t.Fatal("could not intentionally enter the cover-only sheet")
+			}
+			// Explicitly reselecting the default visualizer in cover-only also
+			// opens lyrics without asking for a different track.
 			a.chooseVisualizer("album")
 			v.Frame()
 			v.Advance(time.Second)
@@ -305,5 +351,27 @@ func TestMaterialDefaultVisualizerKeepsCurrentLyrics(t *testing.T) {
 				t.Fatalf("default return lost lyrics or scroll: %d / %v", a.npPane, a.lyricScroll.Y)
 			}
 		})
+	}
+}
+
+func TestMaterialDockEntryPreservesExplicitLyricsView(t *testing.T) {
+	for _, tc := range []struct {
+		mode  string
+		stage bool
+		want  int
+	}{
+		{"", true, paneStage},
+		{materialDeckMode, false, paneLyrics},
+	} {
+		a, _ := materialExpandedFixture(false)
+		a.settings.LyricsVisualizer = tc.mode
+		a.settings.LyricsStage = tc.stage
+		v := materialExpandedTester(a, 1280, 800, false, true)
+		id := a.pl.Current().ID
+		click(t, v, l10n.T("Open Now Playing"))
+		v.Frame()
+		if !a.nowPlaying || a.npPane != tc.want || a.pl.Current().ID != id || a.materialExpandedActive(1280, 800) {
+			t.Fatalf("explicit Stage or visualizer choice changed on dock entry: %v / %d", tc, a.npPane)
+		}
 	}
 }

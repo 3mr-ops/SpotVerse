@@ -731,7 +731,10 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 			})
 			if info.Clicked() {
-				a.nowPlaying, a.npPane = true, a.defaultNowPlayingPane()
+				// The dock artwork opens live lyrics just like the adjacent
+				// lyrics shortcut, even in Material's expanded player.
+				// The explicit in-player toggle still offers the cover-only pane.
+				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
