@@ -315,5 +315,223 @@
       "altAr": "Nothing — Widget Deck — لقطة فعلية من نسخة ويندوز التجريبية السابقة"
     }
   },
-  "note": "Windows early-access preview; actual prior Windows preview screenshots included with privacy and selected lyric redactions; no approved macOS download; real-display 90 FPS and sample-accurate gapless playback not independently verified."
+  "note": "Windows early-access preview; actual prior Windows preview screenshots included with privacy and selected lyric redactions; no approved macOS download; real-display 90 FPS and sample-accurate gapless playback not independently verified.",
+  "taskbar_renderer_previews": {
+    "theme-blue-hour-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-blue-hour-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "3226f2910b36828018d28efdb80be8450f5e7951a8361e58663b66bdcf4fb4b2",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-blue-hour-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-blue-hour-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "8a9883ac5d1883dd668f0eeb3a79e296ae6ac15239023131adc68df875b1744f",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-chrome-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-chrome-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "48f9be06b171710aced247081a9672e178a67489a536cdec78ab1ba85ec73f37",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-chrome-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-chrome-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "177b7cd61480122a4bfe0b255f8bb1bc2ad253d744f9a307c9738f6bf0e02bb5",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-frosted-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-frosted-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "6bed3096beff674fa22e87fc9310d639874f434219396b1385511f61cead2e3d",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-frosted-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-frosted-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "2a1931f32bebc56034824c5b6e54a48173e3a6cb0720c969671bcc0534e99c0b",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-material-dark-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-material-dark-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "c37515a0a618c541139f9602647c2f56b8174b20826fbe3891b2567d6fd6862a",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-material-dark-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-material-dark-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "16433797ae7e2eb8ef5f704629607fc0ed9e123519a00973ed6f47800a06d68b",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-material-light-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-material-light-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "c8263f74411b5bdf118f2e8acb0e4a61226e62d26b919f6e40203c5486ec9080",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-material-light-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-material-light-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "c6d64644b8300c1e11183e6740c0a5a99d999d912dedce33f224d962f9e60bc1",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-midnight-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-midnight-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "0e5c326e7378c53de5fdf071d8d49e286e308151fe074661aee74616e7d15c6d",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-midnight-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-midnight-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "6b2c63143449e120a4159b41adadf67f1fedce2cc6f2b33f992b1da4d4d9215a",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-nothing-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-nothing-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "fc291cc8d8162daf55a2b6c10b0bec4ee338256b5e0a8bcacd425d4fe06b7acc",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-nothing-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-nothing-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "e2f3d7be79469e1df49d99c0956d633657d95d819b20f05c0fac910ec34d0882",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-pixel-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-pixel-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "58f5faaf1989e4c3f06f04a7a86e4197aa10ed3f4d96f529431a90fc5f0e4510",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-pixel-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-pixel-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "964339c42a6c395940428061c80d23fd8231a38aa8385edeb56b405ffac24a6b",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-signal-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-signal-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "ed90410eceb3d346a33ac5bda2ac2f16a62c4532c5e8abdd3028406a4004fdc1",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-signal-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-signal-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "f4c0fc9c5101c1fca462cdf12d5203aab0f0433883c31e49d9439336c15789ad",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-simple-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-simple-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "fc90800c617d6e6eadb7171c11b54688ca457087902dfb2de6e8f455fd56c96d",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-simple-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-simple-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "3a739cf4b200e7e5f405567c2e58f6a687551ba53fbb577deaf1c6ef09b1f345",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-velvet-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-velvet-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "6c4295b819e7ac3adae4cd2252f47d58ba985dff906d4d62736b392837b472b2",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-velvet-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-velvet-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "a10326a3a1a388c472be5f49fa9f91b691abbea04999c48c75b28afcd37ff07e",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-y2k-horizontal": {
+      "file": "vynero/rendered-players/v1.3.1/theme-y2k-horizontal.png",
+      "width": 368,
+      "height": 46,
+      "sha256": "cf94f9cbe9fd59f4a3f6ac90b9e0663695032c1ef2bf061dc672b89be3aafabf",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "horizontal",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    },
+    "theme-y2k-vertical": {
+      "file": "vynero/rendered-players/v1.3.1/theme-y2k-vertical.png",
+      "width": 46,
+      "height": 368,
+      "sha256": "1bb9b058136d86185b5349919641e3ed3152d85c3e8e454e9f130d1593517540",
+      "source": "Real Vynero taskbar renderer test fixture, synthetic track metadata, 1.3.1 preview appearance design",
+      "orientation": "vertical",
+      "source_commit": "c151b3767c91b9e2490abe5529f25ca13703cc87"
+    }
+  }
 }
