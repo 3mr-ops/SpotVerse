@@ -2,7 +2,12 @@
 
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"image"
+	"image/color"
+	"sync"
+)
 
 // Independent player appearances. They intentionally do not consult AppTheme.
 type taskbarConceptSpec struct {
@@ -41,23 +46,98 @@ func conceptTaskbarColors(theme, paletteID, custom string, resolved ui.Color) (t
 		return taskbarStyle{}, false
 	}
 	accent, buttonInk := ui.Hex(spec.accent), ui.Hex(spec.buttonInk)
-	// Named preset colors remain stable unless the taskbar color selector is
-	// explicitly overridden. No app theme selection or cover refresh changes it.
-	if paletteID != "" && paletteID != "theme-default" || custom != "" {
+	surface, body, edge := ui.Hex(spec.surface), ui.Hex(spec.body), ui.Hex(spec.edge)
+	tinted := paletteID != "" && paletteID != "theme-default" || custom != ""
+	if tinted {
 		accent = resolved
-		// Choose a legible contrasting control glyph independent of the app.
-		if 299*int(accent.R)+587*int(accent.G)+114*int(accent.B) > 140000 {
+		// The palette colors the complete appearance, not just its button.
+		// Retain the preset's lightness hierarchy and contrast while allowing
+		// the chosen hue to dominate even the light or very dark surfaces.
+		surface = taskbarTone(surface, accent, .92)
+		body = taskbarTone(body, accent, .92)
+		edge = taskbarTone(edge, accent, .85)
+		if taskbarLuma(accent) > 140 {
 			buttonInk = ui.Hex("#151821")
 		} else {
 			buttonInk = ui.Hex("#FFFFFF")
 		}
 	}
-	return taskbarStyle{
-		surface: ui.Hex(spec.surface), body: ui.Hex(spec.body), edge: ui.Hex(spec.edge),
-		accent: accent, ink: ui.Hex(spec.ink), button: accent, buttonInk: buttonInk,
-	}, true
+	return taskbarStyle{surface: surface, body: body, edge: edge, accent: accent, ink: ui.Hex(spec.ink), button: accent, buttonInk: buttonInk, tinted: tinted}, true
 }
 
+func taskbarLuma(c ui.Color) float32 {
+	return .299*float32(c.R) + .587*float32(c.G) + .114*float32(c.B)
+}
+
+// Colorize to approximately the source tone's luminance instead of mixing
+// a bright raw accent into a dark theme or a dark accent into a light one.
+func taskbarTone(base, accent ui.Color, amount float32) ui.Color {
+	target, actual := taskbarLuma(base), taskbarLuma(accent)
+	tone := accent
+	if actual > target && actual > 0 {
+		tone = accent.Mix(ui.Hex("#000000"), 1-target/actual)
+	} else if actual < target && actual < 255 {
+		tone = accent.Mix(ui.Hex("#FFFFFF"), (target-actual)/(255-actual))
+	}
+	return base.Mix(tone, amount)
+}
+
+func taskbarDetail(s taskbarStyle, hex string, amount float32) ui.Color {
+	base := ui.Hex(hex)
+	if s.tinted {
+		return taskbarTone(base, s.accent, amount)
+	}
+	return base
+}
+
+// Two immutable dot textures, shared by every size and preview. One image
+// brush per frame instead of issuing hundreds of individual paint commands.
+var nothingTaskbarOverlay struct {
+	once                 sync.Once
+	horizontal, vertical *ui.Bitmap
+}
+
+func nothingDotTexture(vertical bool) *ui.Bitmap {
+	nothingTaskbarOverlay.once.Do(func() {
+		create := func(vertical bool) *ui.Bitmap {
+			w, h := 480, 60
+			if vertical {
+				w, h = h, w
+			}
+			im := image.NewNRGBA(image.Rect(0, 0, w, h))
+			for y := 2; y < h-2; y += 5 {
+				for x := 2; x < w-2; x += 5 {
+					f := float32(x) / float32(w-1)
+					if vertical {
+						f = float32(y) / float32(h-1)
+					}
+					// Dense on the right, steadily fading toward the left.
+					a := uint8(105*f*f + .5)
+					if a == 0 {
+						continue
+					}
+					im.SetNRGBA(x, y, color.NRGBA{242, 239, 235, a})
+					im.SetNRGBA(x+1, y, color.NRGBA{242, 239, 235, a / 2})
+					im.SetNRGBA(x, y+1, color.NRGBA{242, 239, 235, a / 2})
+				}
+			}
+			return ui.NewBitmap(im)
+		}
+		nothingTaskbarOverlay.horizontal = create(false)
+		nothingTaskbarOverlay.vertical = create(true)
+	})
+	if vertical {
+		return nothingTaskbarOverlay.vertical
+	}
+	return nothingTaskbarOverlay.horizontal
+}
+
+func drawConceptTaskbarOverlay(p *ui.Painter, r ui.Rect, theme string, radius float32) {
+	if theme != "theme-nothing" || r.W < 3 || r.H < 3 {
+		return
+	}
+	p.Clip(r, min(radius, min(r.W, r.H)/2), func() { p.Image(nothingDotTexture(r.H > r.W), r, ui.FillBox) })
+}
 func taskbarAppearanceRadius(theme string, value *float64) float32 {
 	if spec, ok := taskbarConcept(theme); ok && value == nil {
 		return spec.radius
@@ -123,25 +203,12 @@ func drawConceptTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbar
 			} else {
 				p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 2, W: r.W - 8, H: 1.3}, s.accent.Alpha(.65), 0)
 			}
-		case "theme-nothing":
-			// Status motif limited to a small quiet region, not over metadata.
-			x, y := r.X+r.W*.49, r.Y+r.H*.5
-			if vertical {
-				x, y = r.X+r.W*.5, r.Y+r.H*.12
-			}
-			for row := -2; row <= 2; row++ {
-				for col := -2; col <= 2; col++ {
-					p.Fill(ui.Rect{X: x + float32(col)*4, Y: y + float32(row)*4, W: 1.2, H: 1.2}, s.ink.Alpha(.12), .6)
-				}
-			}
-			// A static red accent dot, not a misleading playback indicator.
-			p.Fill(ui.Rect{X: x - 2, Y: y - 2, W: 4, H: 4}, s.accent, 2)
 		case "theme-chrome":
 			inner := ui.Rect{X: r.X + 2, Y: r.Y + 2, W: r.W - 4, H: r.H - 4}
-			p.Stroke(inner, ui.Hex("#DBE0E7").Alpha(.75), max(0, radius-2), 1)
-			p.Stroke(ui.Rect{X: r.X + 3.4, Y: r.Y + 3.4, W: r.W - 6.8, H: r.H - 6.8}, ui.Hex("#262C36"), max(0, radius-3), .75)
+			p.Stroke(inner, taskbarDetail(s, "#DBE0E7", .70).Alpha(.75), max(0, radius-2), 1)
+			p.Stroke(ui.Rect{X: r.X + 3.4, Y: r.Y + 3.4, W: r.W - 6.8, H: r.H - 6.8}, taskbarDetail(s, "#262C36", .82), max(0, radius-3), .75)
 		case "theme-y2k":
-			p.Line(r.X+4, r.Y+2, r.X+r.W-4, r.Y+2, 1.1, ui.Hex("#F1F8FF"))
+			p.Line(r.X+4, r.Y+2, r.X+r.W-4, r.Y+2, 1.1, taskbarDetail(s, "#F1F8FF", .70))
 			p.Line(r.X+4, r.Y+r.H-2, r.X+r.W-4, r.Y+r.H-2, 1.1, s.edge)
 		case "theme-signal":
 			if vertical {
@@ -150,9 +217,18 @@ func drawConceptTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbar
 				p.Fill(ui.Rect{X: r.X + 5, Y: r.Y + r.H - 3, W: r.W - 10, H: 1.2}, s.accent.Alpha(.8), 1)
 			}
 		case "theme-velvet":
-			for i := 0; i < 10; i++ {
-				d := float32(i) / 9
-				p.Line(r.X+r.W*d-r.H*.22, r.Y+r.H, r.X+r.W*d+r.H*.22, r.Y, .65, s.ink.Alpha(.06))
+			if vertical {
+				n := max(8, min(64, int(r.H/7)))
+				for i := 0; i <= n; i++ {
+					y := r.Y + r.H*float32(i)/float32(n)
+					p.Line(r.X, y+r.W*.22, r.X+r.W, y-r.W*.22, .8, s.ink.Alpha(.12))
+				}
+			} else {
+				n := max(8, min(64, int(r.W/7)))
+				for i := 0; i <= n; i++ {
+					x := r.X + r.W*float32(i)/float32(n)
+					p.Line(x-r.H*.22, r.Y+r.H, x+r.H*.22, r.Y, .8, s.ink.Alpha(.12))
+				}
 			}
 		}
 	})
@@ -165,6 +241,9 @@ func taskbarConceptTransport(e ui.Element, theme string, s taskbarStyle) ui.Elem
 		return e
 	}
 	e = e.Radius(taskbarButtonRadius(theme)).Background(s.ink.Alpha(.10))
+	if s.tinted {
+		e = e.Background(s.body.Mix(s.accent, .26).Mix(s.ink, .08))
+	}
 	if theme == "theme-chrome" {
 		e = e.Border(1, s.edge.Alpha(.7))
 	}
@@ -187,11 +266,11 @@ func taskbarConceptKey(e ui.Element, theme string, s taskbarStyle, active bool) 
 			}
 			q := ui.Rect{X: r.X + (r.W-d)/2, Y: r.Y + (r.H-d)/2, W: d, H: d}
 			p.FillGradient(q, ui.LinearGradient{Angle: 140, Stops: []ui.GradientStop{
-				{Color: ui.Hex("#F7FAFF"), At: 0}, {Color: ui.Hex("#727B86"), At: .30},
-				{Color: ui.Hex("#DEE4EC"), At: .56}, {Color: ui.Hex("#454D58"), At: 1},
+				{Color: taskbarDetail(s, "#F7FAFF", .80), At: 0}, {Color: taskbarDetail(s, "#727B86", .80), At: .30},
+				{Color: taskbarDetail(s, "#DEE4EC", .80), At: .56}, {Color: taskbarDetail(s, "#454D58", .80), At: 1},
 			}}, d/2)
 			m := float32(2.5)
-			p.Fill(ui.Rect{X: q.X + m, Y: q.Y + m, W: d - 2*m, H: d - 2*m}, ui.Hex("#171B23"), d/2-m)
+			p.Fill(ui.Rect{X: q.X + m, Y: q.Y + m, W: d - 2*m, H: d - 2*m}, taskbarDetail(s, "#171B23", .80), d/2-m)
 		})
 		// Both chrome transport states use light glyphs on the dark hub.
 		e = e.TextColor(ui.Hex("#F7FAFF"))

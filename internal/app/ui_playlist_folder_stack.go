@@ -56,6 +56,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 		// still samples its moving backdrop, so only cache the artwork in that case.
 		liveGlass := !high && !prefs.ReduceTransparency && a.pal.liquidGlassSelected() && a.settings.GlassIntensity > 0
 		home := a.route.page == pageHome && !a.homeLayout.preview
+		a.requestMissingFolderStackCover(c, bed, f, known)
 		// Software rasterization of an extra layer is more expensive than direct drawing.
 		cacheHome := home && a.folders.homeFolderAccelerated
 		if cacheHome && !liveGlass && n > 0 {

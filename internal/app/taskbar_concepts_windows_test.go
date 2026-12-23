@@ -28,8 +28,8 @@ func TestTaskbarThemeConceptsIndependent(t *testing.T) {
 			t.Fatalf("theme preset coupled to track: %s", spec.id)
 		}
 		custom := taskbarWidgetColors(spec.id, "theme-default", "#3479D9", ui.Hex("#FF0000"))
-		if custom.accent != ui.Hex("#3479D9") || custom.body != first.body {
-			t.Fatalf("explicit color not correctly isolated: %s", spec.id)
+		if custom.accent != ui.Hex("#3479D9") || custom.body == first.body || custom.surface == first.surface || custom.edge == first.edge {
+			t.Fatalf("explicit color did not tint all surfaces: %s", spec.id)
 		}
 	}
 }
@@ -132,5 +132,50 @@ func TestTaskbarThemeConceptsSelectionDoesNotChangeApp(t *testing.T) {
 	view.Frame()
 	if a.settings.TaskbarTheme != "theme-chrome" {
 		t.Fatal("app theme change changed selected taskbar appearance")
+	}
+}
+
+func TestTaskbarThemeConceptFullColorPalette(t *testing.T) {
+	for _, spec := range taskbarConcepts {
+		a := taskbarWidgetColors(spec.id, "cover", "", ui.Hex("#E44555"))
+		b := taskbarWidgetColors(spec.id, "cover", "", ui.Hex("#3979EA"))
+		if a.surface == b.surface || a.body == b.body || a.edge == b.edge || a.button == b.button || !a.tinted || !b.tinted {
+			t.Fatalf("cover palette did not change each surface of %s", spec.id)
+		}
+		for _, s := range []taskbarStyle{a, b} {
+			if d := taskbarLuma(s.body) - taskbarLuma(ui.Hex(spec.body)); d < -2 || d > 2 {
+				t.Fatalf("changed %s tone hierarchy: %.2f", spec.id, d)
+			}
+		}
+	}
+}
+
+func TestNothingTaskbarOverlayFadesLeft(t *testing.T) {
+	for _, dims := range [][2]int{{368, 46}, {46, 368}} {
+		vertical := dims[1] > dims[0]
+		v := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Background(ui.Hex("#161616")).DrawOver(func(p *ui.Painter, r ui.Rect) { drawConceptTaskbarOverlay(p, r, "theme-nothing", 10) })
+		}, dims[0], dims[1])
+		v.Frame()
+		im := v.Image()
+		var left, right int
+		for y := 5; y < dims[1]-5; y++ {
+			for x := 5; x < dims[0]-5; x++ {
+				p := im.RGBAAt(x, y)
+				axis, span := x, dims[0]
+				if vertical {
+					axis, span = y, dims[1]
+				}
+				if axis < span/4 {
+					left += max(0, int(p.R)-22)
+				}
+				if axis >= 3*span/4 {
+					right += max(0, int(p.R)-22)
+				}
+			}
+		}
+		if right <= 5*max(1, left) {
+			t.Fatalf("dot sweep did not fade to leading edge (%v): %d vs %d", dims, left, right)
+		}
 	}
 }

@@ -133,6 +133,11 @@ func (a *app) albumVisualizerScope(c *ui.Context) {
 
 func (a *app) chooseVisualizer(mode string) {
 	a.settings.LyricsVisualizer = mode
+	// Selecting the default visualizer explicitly from the open Material
+	// cover sheet should show the lyrics, not leave the cover-only pane.
+	if a.nowPlaying && a.npPane == paneMaterialCover && a.materialTheme() && (mode == "album" || mode == "") {
+		a.npPane, a.lyricAt = paneLyrics, -2
+	}
 	if mode == artworkGlowMode {
 		a.npPane = paneLyrics
 		a.settings.LyricsStage = false

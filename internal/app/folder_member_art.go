@@ -116,6 +116,10 @@ func fetchMemberFolderCover(ctx context.Context, parent *http.Client, source str
 		return nil, fmt.Errorf("unrecognized folder cover identity")
 	}
 	approved, _, _ := strings.Cut(key, "#")
+	return fetchApprovedFolderCover(ctx, parent, approved)
+}
+
+func fetchApprovedFolderCover(ctx context.Context, parent *http.Client, approved string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, approved, nil)
 	if err != nil || req.URL.Scheme != "https" {
 		return nil, fmt.Errorf("invalid approved folder cover URL")

@@ -266,3 +266,44 @@ func TestMaterialExpandedGateLeavesExplicitModesAlone(t *testing.T) {
 		t.Fatal("the implicit Material sheet leaked into another theme")
 	}
 }
+
+func TestMaterialDefaultVisualizerKeepsCurrentLyrics(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			rtl := lang == "ar"
+			a, _ := materialExpandedFixture(rtl)
+			v := materialExpandedTester(a, 1280, 800, rtl, true)
+			click(t, v, l10n.T("Open Now Playing"))
+			before := a.pl.Current().ID
+			lines, ok := a.pl.Lyrics()
+			if !ok || len(lines) < 2 {
+				t.Fatal("missing fixture lyrics")
+			}
+			// Explicit selection in the cover-only sheet enters lyrics without
+			// asking for a different track. The ordinary dock opening is unchanged.
+			a.chooseVisualizer("album")
+			v.Frame()
+			v.Advance(time.Second)
+			v.Frame()
+			if a.npPane != paneLyrics || !v.HasText(lines[1].Text) || a.pl.Current().ID != before {
+				t.Fatal("default visualizer did not present the already loaded lyrics")
+			}
+			// Switch into an explicit visualizer and back with a stale scroll
+			// from the previous geometry; keep the same song and playing status.
+			a.chooseVisualizer(materialDeckMode)
+			v.Frame()
+			v.Advance(600 * time.Millisecond)
+			v.Frame()
+			a.lyricScroll.Y = 9000
+			a.lyricAt = 1
+			a.chooseVisualizer("album")
+			v.Frame()
+			v.Advance(time.Second)
+			v.Frame()
+			if a.npPane != paneLyrics || a.pl.Current().ID != before || a.lyricScroll.Y > 1000 || !v.HasText(lines[1].Text) {
+				t.Fatalf("default return lost lyrics or scroll: %d / %v", a.npPane, a.lyricScroll.Y)
+			}
+		})
+	}
+}

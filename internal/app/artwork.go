@@ -48,6 +48,7 @@ type artCache struct {
 	now               func() time.Time
 	original          activeOriginalArt
 	folderCoverLoader coverArtworkLoader
+	folderStackLoader coverArtworkLoader
 	swept             time.Time
 	dir               string // where the covers fetched are kept on disk, "" to keep none
 }

@@ -13,6 +13,7 @@ import (
 type taskbarStyle struct {
 	surface, body, edge, accent, ink ui.Color
 	button, buttonInk                ui.Color
+	tinted                           bool
 }
 
 var taskbarThemes = func() []struct{ id, label string } {
@@ -227,7 +228,9 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 							ui.Row(c).Direction(ui.LeftToRight).FillWidth().Height(27).PaddingX(4).Gap(4).AlignItems(ui.Center).
 								Draw(func(p *ui.Painter, r ui.Rect) {
 									drawTaskbarSurface(p, r, theme.id, style, min(float32(10), taskbarAppearanceRadius(theme.id, nil)))
-								}).
+								}).DrawOver(func(p *ui.Painter, r ui.Rect) {
+								drawConceptTaskbarOverlay(p, r, theme.id, min(float32(10), taskbarAppearanceRadius(theme.id, nil)))
+							}).
 								Children(func() {
 									ui.Box(c).Size(17, 17).Radius(min(float32(4), taskbarArtRadius(theme.id))).Shrink(0).
 										LinearGradient(ui.LinearGradient{Angle: 140, From: style.accent.Mix(ui.Hex("#A7ADB7"), 0.35), To: ui.Hex("#303640")})
@@ -249,7 +252,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 					})
 					if b.Clicked() {
 						s.TaskbarTheme = theme.id
-						if _, ok := taskbarConcept(theme.id); ok && (s.TaskbarPalette == "" || s.TaskbarPalette == "cover") && s.TaskbarColor == "" {
+						if _, ok := taskbarConcept(theme.id); ok && s.TaskbarPalette == "" && s.TaskbarColor == "" {
 							s.TaskbarPalette = "theme-default"
 						}
 						a.changed()

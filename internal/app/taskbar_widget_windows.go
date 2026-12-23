@@ -597,7 +597,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 	}
 	ui.Column(c).Direction(ui.LeftToRight).Absolute().Top(0).Bottom(0).Left(0).Right(0).
 		Padding(7, 3).Gap(6).AlignItems(ui.Center).Radius(radius).Clip().Background(ui.Transparent).
-		Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarSurface(p, r, theme, style, radius) }).
+		Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarSurface(p, r, theme, style, radius) }).DrawOver(func(p *ui.Painter, r ui.Rect) { drawConceptTaskbarOverlay(p, r, theme, radius) }).
 		Children(func() {
 			if mode == "timeline" {
 				a.sideTaskbarTimeline(c, style, title)
@@ -787,7 +787,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 	}
 	widget.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawTaskbarSurface(p, r, a.settings.TaskbarTheme, style, radius)
-	}).Children(func() {
+	}).DrawOver(func(p *ui.Painter, r ui.Rect) { drawConceptTaskbarOverlay(p, r, theme, radius) }).Children(func() {
 		title, artist := l10n.T("Not playing"), ""
 		if preview && track == nil {
 			title, artist = appName, l10n.T("Taskbar preview")

@@ -236,14 +236,15 @@ type app struct {
 
 	materialCompanion materialCompanionState
 
-	lyricAt       int
-	lyricTrack    string
-	lyricRows     lyricRows
-	lyricEstimate lyricEstimate
-	queueList     ui.ListState
-	queueCovers   queueCoverState
-	queueFinder   queueFinder
-	queueAt       int // the row of the queue pane last scrolled to, -1 while it is hidden
+	lyricAt             int
+	lyricTrack          string
+	materialLyricLayout bool
+	lyricRows           lyricRows
+	lyricEstimate       lyricEstimate
+	queueList           ui.ListState
+	queueCovers         queueCoverState
+	queueFinder         queueFinder
+	queueAt             int // the row of the queue pane last scrolled to, -1 while it is hidden
 
 	scrub          float64
 	scrubbing      bool

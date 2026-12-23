@@ -56,6 +56,17 @@ func (a *app) view(c *ui.Context) {
 		// restores that player's familiar lyrics pane.
 		a.npPane = paneLyrics
 	}
+	// A different lyrics viewport cannot reuse the previous visualizer's
+	// measured scroll position. Recenter the current lyric even while paused.
+	materialLyrics := a.nowPlaying && a.npPane == paneLyrics && materialExpanded
+	if a.materialLyricLayout != materialLyrics {
+		a.materialLyricLayout = materialLyrics
+		a.lyricAt = -2
+		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
+		if a.nowPlaying && a.npPane == paneLyrics {
+			c.AnimationFrame()
+		}
+	}
 	a.keepSleepTimer()
 	if (a.queueFinder.open || a.queueFinder.highlight) && (!a.nowPlaying || a.npPane != paneQueue) {
 		a.queueFinder.clear()
