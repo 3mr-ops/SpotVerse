@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -63,6 +64,13 @@ func (a *app) homeFolderShelf(c *ui.Context, folders []playlistFolder) {
 	selected := folders[start:min(len(folders), start+slots)]
 	count := min(slots, len(folders))
 	size := max(0, min(178, (w-float32(count-1)*gap)/float32(count)))
+	if !a.homeLayout.preview && !a.homeLayout.editing {
+		v.homeFolderRaster.beginShelf(selected, size)
+		v.homeFolderRaster.moving = v.homeScrollMoving
+		if v.homeScrollMoving {
+			c.After(100 * time.Millisecond)
+		}
+	}
 	known := a.knownFolderPlaylists()
 	account := v.account
 	ui.Column(c.Key("home-folder-shelf")).FillWidth().Gap(8).Margin(0, 0, 20, 0).Children(func() {

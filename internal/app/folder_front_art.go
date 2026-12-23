@@ -128,6 +128,9 @@ func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolde
 	tagged := key + folderFrontKey
 	upgrade := cache.art[tagged]
 	if upgrade == nil {
+		if a.route.page == pageHome && a.folders.homeScrollMoving {
+			return nil
+		}
 		// One low-priority request max, and none while normal cover work is
 		// active. Completed art already causes the UI to check again.
 		if len(cache.busy) != 0 {

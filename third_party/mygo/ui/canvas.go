@@ -53,6 +53,19 @@ func (cv *Canvas) Draw(p *Painter, fn func(cp *Painter)) {
 	cv.drawn(p)
 }
 
+// DrawAtScale is Draw with the canvas's physical pixels addressed in DIPs at
+// scale pixels per DIP. It lets an explicit retained texture use the same
+// image mip levels, masks, and shadow radii as a DPI-scaled window without
+// rebuilding a scene during every repaint. The bitmap still draws in pixels.
+func (cv *Canvas) DrawAtScale(p *Painter, scale float32, fn func(cp *Painter)) {
+	if scale <= 0 {
+		scale = 1
+	}
+	cv.paint(p, scale, cv.img.W, cv.img.H, fn)
+	cv.keep()
+	cv.drawn(p)
+}
+
 // keep has the canvas's scene keep the bitmaps of the glyphs and masks it
 // draws, in atlases of its own (scene.Scene.Own). A renderer draws a
 // canvas from its scene whenever it has not its texture: one made anew,

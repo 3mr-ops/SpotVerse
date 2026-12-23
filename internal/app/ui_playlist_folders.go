@@ -26,7 +26,7 @@ type playlistFolderView struct {
 	homePage                          int
 	homeScrollY                       float32
 	homeScrollSeen, homeScrollMoving  bool
-	homeFolderAccelerated             bool
+	homeFolderRaster                  homeFolderRasterCache
 	returnCard                        int
 	setup                             folderSetupDraft
 	setupReturnFocus, createNameFocus bool

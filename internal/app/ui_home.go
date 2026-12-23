@@ -99,6 +99,12 @@ func (a *app) homePage(c *ui.Context) {
 	midnight := a.settings.AppTheme == "midnight" && all
 	materialHome := a.materialTheme() && all
 	layout := a.homeLayoutState()
+	a.folders.homeFolderRaster.beginFrame()
+	defer func() {
+		if !a.folders.homeFolderRaster.shelf {
+			a.folders.homeFolderRaster = homeFolderRasterCache{}
+		}
+	}()
 	if all && layout.snap {
 		// Editing replaces whole sections, not their card motion. Commit the
 		// structure in one frame so the outgoing shelves cannot overlap.
@@ -119,6 +125,13 @@ func (a *app) homePage(c *ui.Context) {
 		pageKey = "home-inline-edit"
 	}
 	page := ui.Scroll(c.Key(pageKey)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0)
+	if all && !layout.editing && len(pinned) > 0 {
+		page.Draw(func(p *ui.Painter, _ ui.Rect) {
+			if !a.folders.homeScrollMoving {
+				a.folders.homeFolderRaster.warmOne(p)
+			}
+		})
+	}
 	if !layout.editing {
 		page.PopoverMenu(a.homeLayoutMenu, a.frostedContextMenu())
 	}

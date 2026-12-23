@@ -412,6 +412,9 @@ type pageSpot struct {
 // leave keeps where the page is scrolled, for going back to it, and has the
 // next start at its top.
 func (a *app) leave() {
+	if a.route.page == pageHome {
+		a.folders.homeFolderRaster = homeFolderRasterCache{}
+	}
 	if a.route.page == pageFriends {
 		a.resetFriendListenView()
 	}

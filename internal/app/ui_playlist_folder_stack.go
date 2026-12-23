@@ -51,17 +51,11 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 	card.Children(func() {
 		covers, n, front := a.folderGalleryStack(f, known)
 		bed := ui.Box(c.Key("sleeves")).FillWidth().AspectRatio(1).Radius(look.radius).Clip().PassThrough().AccessHidden(true)
-		// The Home shelf has at most twelve cards. Keep each static, self-contained
-		// artwork stack as one reusable scene layer during scroll. Live glass
-		// still samples its moving backdrop, so only cache the artwork in that case.
+		// Preserve the bed's original live material and edge. Only the static
+		// artwork/blurred flap are flattened into a retained local texture.
 		liveGlass := !high && !prefs.ReduceTransparency && a.pal.liquidGlassSelected() && a.settings.GlassIntensity > 0
-		home := a.route.page == pageHome && !a.homeLayout.preview
+		home := a.route.page == pageHome && !a.homeLayout.preview && !a.homeLayout.editing
 		a.requestMissingFolderStackCover(c, bed, f, known)
-		// Software rasterization of an extra layer is more expensive than direct drawing.
-		cacheHome := home && a.folders.homeFolderAccelerated
-		if cacheHome && !liveGlass && n > 0 {
-			bed.Cache()
-		}
 		switch {
 		case a.y2kActive():
 			a.y2kWindow(c, bed, look.top)
@@ -93,6 +87,8 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 				lifts[i] = card.AnimateTo(folderLiftKey(i), to, anim)
 			}
 		}
+		flap := !high && !prefs.ReduceTransparency
+		static := home && a.folders.homeFolderRaster.shelf && n > 0 && lifts == [3]float32{}
 		if n == 0 {
 			bed.Center().Children(func() {
 				ink := look.placeholder
@@ -106,18 +102,49 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 			if sharper := a.folderFrontArtwork(c, bed, f, front, known[front.uri]); sharper != nil {
 				covers[0] = sharper
 			}
+			scale := c.PixelScale()
+			art := folderRasterArt{covers: covers, n: n, rtl: rtl, high: high, flap: flap,
+				top: look.top, bottom: look.bottom, glint: look.glint, edge: look.flapEdge}
+			var layerBounds ui.Rect
+			var paintedLayer ui.Rect
+			var painted bool
 			bed.Children(func() {
-				layer := ui.Box(c.Key("covers-layer")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough().
-					Draw(func(p *ui.Painter, r ui.Rect) {
-						if home {
-							a.folders.homeFolderAccelerated = p.Accelerated()
-						}
-						paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts)
-					})
-				if cacheHome && liveGlass {
-					layer.Cache()
-				}
+				layer := ui.Box(c.Key("covers-layer")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough()
+				layerBounds = layer.Bounds()
+				layer.Draw(func(p *ui.Painter, r ui.Rect) {
+					if static {
+						// DrawOver combines this exact inner rect with the
+						// flap's outer rect, without changing either footprint.
+						paintedLayer, painted = r, true
+						return
+					}
+					paintFolderGallerySleeves(p, r, covers, n, rtl, high, lifts)
+				})
 			})
+			if static {
+				bounds := bed.Bounds()
+				if bounds.W <= 0 || bounds.H <= 0 {
+					// Layout bounds become available on the following frame.
+					// Use the measured shelf's proposed width first, to warm
+					// cards before they travel into the viewport.
+					bounds.W, bounds.H = a.folders.homeFolderRaster.cardSize, a.folders.homeFolderRaster.cardSize
+				}
+				if layerBounds.W <= 0 || layerBounds.H <= 0 {
+					layerBounds = bounds
+					if !liveGlass && !a.y2kActive() {
+						layerBounds = ui.Rect{X: bounds.X + 1, Y: bounds.Y + 1, W: max(0, bounds.W-2), H: max(0, bounds.H-2)}
+					}
+				}
+				measuredInner := folderRasterInner(bounds, layerBounds)
+				a.folders.homeFolderRaster.request(f.ID, art, bounds, measuredInner, scale)
+				bed.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if painted {
+						measuredInner = folderRasterInner(r, paintedLayer)
+						painted = false
+					}
+					a.folders.homeFolderRaster.paint(p, f.ID, art, r, measuredInner, scale)
+				})
+			}
 		}
 		if a.chromeActive() && !high && !prefs.ReduceTransparency {
 			bed.Children(func() {
@@ -125,7 +152,7 @@ func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spot
 				chromeTrim(trim, look.radius, false)
 			})
 		}
-		if !high && !prefs.ReduceTransparency {
+		if flap && !static {
 			bed.DrawOver(func(p *ui.Painter, r ui.Rect) { paintFolderFrontFlap(p, r, covers, n, rtl, lifts, look) })
 		}
 		metadataText(c.Key("name"), f.Name).FontSize(14.5).FontWeight(460).SingleLine().MinWidth(0).
