@@ -260,6 +260,23 @@ func drawTaskbarLyric(c *ui.Context, line lyrics.Line, pos time.Duration, alpha,
 func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	a.taskbarLyricsPlacementSettings(c.Key("placement"), p)
 	s := &a.settings
+	if s.TaskbarLyrics {
+		status := a.taskbarLyricsStatus
+		if status == "" {
+			lines, loaded := a.pl.Lyrics()
+			status = taskbarLyricDataStatus(true, a.pl.Current() != nil, loaded, lines)
+			if status == "" {
+				status = "Waiting for taskbar placement."
+			}
+		}
+		ui.Text(c, l10n.T(status)).FontSize(12).TextColor(p.muted)
+		if status == "No lyrics were returned for this song." && motionButton(c.Key("retry-taskbar-lyrics"), l10n.T("Retry lyrics")).Clicked() {
+			if a.pl.RetryMissingLyrics() {
+				a.setTaskbarLyricsStatus("Loading lyrics.")
+				a.redraw()
+			}
+		}
+	}
 	choose := func(label string, options []struct{ id, label string }, value *string) {
 		ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(700).TextColor(p.text)
 		ui.Row(c.Key(label)).Gap(6).Wrap().Children(func() {

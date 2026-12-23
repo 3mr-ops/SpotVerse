@@ -1884,6 +1884,16 @@ func (p *Player) ReloadLyrics() {
 	p.refreshLyrics()
 }
 
+// RetryMissingLyrics retries a finished empty result on explicit user action.
+// Never discard an existing lyric result or overlap a pending lookup.
+func (p *Player) RetryMissingLyrics() bool {
+	if p.track == nil || p.track.ID == "" || p.track.Episode || !p.lyricsLoaded || len(p.lyrics) != 0 {
+		return false
+	}
+	p.refreshLyrics()
+	return true
+}
+
 func (p *Player) refreshLyrics() {
 	p.cancelLyricsTranslation()
 	p.lyricsGen++

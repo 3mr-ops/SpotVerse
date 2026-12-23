@@ -212,3 +212,28 @@ func TestTaskbarLyricsWindowAllowsNativePlacement(t *testing.T) {
 		t.Fatalf("unexpected window size: %dx%d", opts.Width, opts.Height)
 	}
 }
+
+func TestTaskbarLyricReadinessReasons(t *testing.T) {
+	synced := []lyrics.Line{{Text: "Fixture", At: time.Second, End: 2 * time.Second}}
+	for _, tc := range []struct {
+		enabled, track, loaded bool
+		lines                  []lyrics.Line
+		want                   string
+	}{
+		{false, true, true, synced, "Taskbar lyrics are disabled."},
+		{true, false, false, nil, "Waiting for a song."},
+		{true, true, false, nil, "Loading lyrics."},
+		{true, true, true, nil, "No lyrics were returned for this song."},
+		{true, true, true, []lyrics.Line{{Text: "Unsynced", Unsynced: true}}, "This song has no synchronized lyrics."},
+		{true, true, true, synced, ""},
+	} {
+		if got := taskbarLyricDataStatus(tc.enabled, tc.track, tc.loaded, tc.lines); got != tc.want {
+			t.Fatalf("status %q want %q", got, tc.want)
+		}
+	}
+	bar, screen, player := taskbarRect{0, 1032, 1920, 1080}, taskbarRect{0, 0, 1920, 1080}, taskbarRect{0, 1036, 390, 1082}
+	frame, ok := taskbarLyricsFrame(bar, screen, player, 96, 800, 30)
+	if !ok || !containsTaskbarFrame(bar, frame) || taskbarRectsOverlap(frame, player) {
+		t.Fatalf("reported 800px strip geometry failed: %v %v", frame, ok)
+	}
+}

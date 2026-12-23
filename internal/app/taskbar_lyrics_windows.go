@@ -136,8 +136,40 @@ func (a *app) taskbarLyricsWindowOptions(width, height, dpi int32) mygo.WindowOp
 	}
 }
 
+// Describe the exact first lyric-data gate rather than leaving an enabled
+// overlay mysteriously absent. The native placement gates follow separately.
+func taskbarLyricDataStatus(enabled, hasTrack, loaded bool, lines []lyrics.Line) string {
+	if !enabled {
+		return "Taskbar lyrics are disabled."
+	}
+	if !hasTrack {
+		return "Waiting for a song."
+	}
+	if !loaded {
+		return "Loading lyrics."
+	}
+	if len(lines) == 0 {
+		return "No lyrics were returned for this song."
+	}
+	if !timed(lines) {
+		return "This song has no synchronized lyrics."
+	}
+	return ""
+}
+
+func (a *app) setTaskbarLyricsStatus(status string) {
+	if a.taskbarLyricsStatus == status {
+		return
+	}
+	a.taskbarLyricsStatus = status
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
 func (a *app) syncTaskbarLyricsStrip() {
 	if !a.settings.TaskbarLyrics {
+		a.setTaskbarLyricsStatus("Taskbar lyrics are disabled.")
 		if a.taskbarLyricsWindow != nil {
 			w := a.taskbarLyricsWindow
 			a.taskbarLyricsWindow = nil
@@ -145,13 +177,15 @@ func (a *app) syncTaskbarLyricsStrip() {
 		}
 		return
 	}
-	lines, _ := a.pl.Lyrics()
-	if a.pl.Current() == nil || !timed(lines) {
+	lines, loaded := a.pl.Lyrics()
+	if status := taskbarLyricDataStatus(true, a.pl.Current() != nil, loaded, lines); status != "" {
+		a.setTaskbarLyricsStatus(status)
 		a.hideTaskbarLyricsStrip()
 		return
 	}
 	bar := taskbarLyricsBar(a.settings.TaskbarLyricsDisplay)
 	if bar == 0 {
+		a.setTaskbarLyricsStatus("Selected taskbar is unavailable.")
 		a.hideTaskbarLyricsStrip()
 		return
 	}
@@ -159,6 +193,7 @@ func (a *app) syncTaskbarLyricsStrip() {
 	bounds, valid := taskbarBounds(bar)
 	screen, screenOK := taskbarLyricsScreen(bar)
 	if shown == 0 || !valid || !screenOK {
+		a.setTaskbarLyricsStatus("Selected taskbar is hidden.")
 		a.hideTaskbarLyricsStrip()
 		return
 	}
@@ -168,6 +203,7 @@ func (a *app) syncTaskbarLyricsStrip() {
 	}
 	foreground, _, _ := taskbarForeground.Call()
 	if taskbarFullscreen(foreground, bar, max(1, int32(dpi)*2/96)) {
+		a.setTaskbarLyricsStatus("Lyrics are hidden during fullscreen playback.")
 		a.hideTaskbarLyricsStrip()
 		return
 	}
@@ -182,6 +218,7 @@ func (a *app) syncTaskbarLyricsStrip() {
 	}
 	frame, ok := taskbarLyricsFrame(bounds, screen, playerRect, int32(dpi), a.settings.TaskbarLyricsWidth, a.settings.taskbarLyricsPositionValue())
 	if !ok {
+		a.setTaskbarLyricsStatus("No space remains on the taskbar.")
 		a.hideTaskbarLyricsStrip()
 		return
 	}
@@ -216,15 +253,18 @@ func (a *app) syncTaskbarLyricsStrip() {
 	inPlace := visible != 0 && oldOK && old == frame && taskbarIsTopmost(hwnd) == barTopmost &&
 		(prev == hwnd || (playerHWND != 0 && prev == playerHWND && taskbarPreviousDrawable(hwnd, playerHWND, barTopmost) == hwnd))
 	if inPlace {
+		a.setTaskbarLyricsStatus("Ready for synchronized lyrics.")
 		return
 	}
 	taskbarPlaceWindow(hwnd, bar, frame.left, frame.top, width, height, taskbarShowWindow)
 	// Do not leave a misplaced shell/window-manager rectangle visible if
 	// native placement failed or the bar vanished during an Explorer reload.
 	if actual, exists := taskbarBounds(hwnd); !exists || actual != frame || !taskbarAboveBar(hwnd, bar) {
+		a.setTaskbarLyricsStatus("Could not position the lyrics window.")
 		a.hideTaskbarLyricsStrip()
 		return
 	}
+	a.setTaskbarLyricsStatus("Ready for synchronized lyrics.")
 	a.taskbarLyricsWindow.Invalidate()
 }
 

@@ -1219,5 +1219,18 @@
   "Editorial Serif": "Editorial Serif",
   "Plex Mono": "Plex Mono",
   "Nothing Doto": "Nothing Doto",
-  "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.": "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars."
+  "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.": "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.",
+  "Taskbar lyrics are disabled.": "Taskbar lyrics are disabled.",
+  "Waiting for a song.": "Waiting for a song.",
+  "Loading lyrics.": "Loading lyrics.",
+  "No lyrics were returned for this song.": "No lyrics were returned for this song.",
+  "This song has no synchronized lyrics.": "This song has no synchronized lyrics.",
+  "Selected taskbar is unavailable.": "Selected taskbar is unavailable.",
+  "Selected taskbar is hidden.": "Selected taskbar is hidden.",
+  "Lyrics are hidden during fullscreen playback.": "Lyrics are hidden during fullscreen playback.",
+  "No space remains on the taskbar.": "No space remains on the taskbar.",
+  "Could not position the lyrics window.": "Could not position the lyrics window.",
+  "Ready for synchronized lyrics.": "Ready for synchronized lyrics.",
+  "Waiting for taskbar placement.": "Waiting for taskbar placement.",
+  "Retry lyrics": "Retry lyrics"
 }
