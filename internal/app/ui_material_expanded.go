@@ -41,6 +41,18 @@ func materialExpandedCoverSize(w, h float32, pane int) float32 {
 	return min(150, max(82, min(w*.15, h*.22)))
 }
 
+// A single small cached blur of the actual cover, with no saturation lift,
+// palette tint, or per-frame filtering. The existing Material controls keep their theme colors.
+func materialNeutralBackdrop(art *artwork) *ui.Bitmap {
+	if art == nil || art.matrixSource == nil {
+		return nil
+	}
+	if art.neutralBackdrop == nil {
+		art.neutralBackdrop = ui.NewBitmap(blurImageSaturation(art.matrixSource, 1))
+	}
+	return art.neutralBackdrop
+}
+
 func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) bool {
 	prefs, pane := c.Preferences(), a.npPane
 	cover := materialExpandedCoverSize(w, h, pane)
@@ -62,6 +74,16 @@ func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwor
 			{Color: wash, At: 0},
 			{Color: tone.bed, At: 1},
 		}})
+	}
+	// Paint the cached original-color blur in the sheet's underpaint, not
+	// as an absolute child: flow children must remain above it.
+	if pane == paneLyrics && !prefs.HighContrast && !prefs.ReduceTransparency {
+		if blur := materialNeutralBackdrop(art); blur != nil {
+			sheet.Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Image(blur, r, ui.FillBox)
+				p.Fill(r, ui.RGB(0, 0, 0).Alpha(.57), 0)
+			})
+		}
 	}
 	sheet.Children(func() {
 		a.materialExpandedHeader(c, top, pane)
@@ -100,7 +122,7 @@ func (a *app) materialExpandedHeader(c *ui.Context, height float32, pane int) {
 		lead, trail = trail, lead
 	}
 	ui.Row(c.Key("material-expanded-header")).Height(height).Shrink(0).DragWindow().Children(func() {
-		ui.Row(c).Absolute().Top(0).Bottom(0).Start(lead+13).End(trail+13).
+		ui.Row(c).Absolute().Top(0).Bottom(0).Start(lead + 13).End(trail + 13).
 			Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 			back, _ := navChevrons(c)
 			if iconButton(c.Key("material-sheet-close"), back, 19, white, l10n.T("Close Now Playing")).FocusRing(true).Clicked() {

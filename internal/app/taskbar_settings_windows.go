@@ -15,19 +15,25 @@ type taskbarStyle struct {
 	button, buttonInk                ui.Color
 }
 
-var taskbarThemes = [...]struct{ id, label string }{
-	{"", "Soft Glass"},
-	{"frost", "Glacier"},
-	{"midnight", "Midnight"},
-	{"pearl", "Pearl"},
-	{"ember", "Ember"},
-	{"matte-frost", "Frosted Glass"},
-	{"clear", "Transparent"},
-	{"paper", "Paper texture"},
-}
+var taskbarThemes = func() []struct{ id, label string } {
+	themes := []struct{ id, label string }{
+		{"", "Soft Glass"},
+		{"frost", "Glacier"},
+		{"midnight", "Midnight"},
+		{"pearl", "Pearl"},
+		{"ember", "Ember"},
+		{"matte-frost", "Frosted Glass"},
+		{"clear", "Transparent"},
+		{"paper", "Paper texture"},
+	}
+	for _, spec := range taskbarConcepts {
+		themes = append(themes, struct{ id, label string }{spec.id, spec.label})
+	}
+	return themes
+}()
 
 func taskbarUsesAlpha(theme string) bool {
-	return theme == "matte-frost" || theme == "clear" || theme == "paper"
+	return theme == "matte-frost" || theme == "clear" || theme == "paper" || theme == "theme-frosted"
 }
 
 var taskbarPalettes = [...]struct{ id, label, swatch string }{
@@ -38,6 +44,7 @@ var taskbarPalettes = [...]struct{ id, label, swatch string }{
 	{"rose", "Rose", "#FA9FBE"},
 	{"peach", "Peach", "#FFB587"},
 	{"mint", "Mint", "#78DEBA"},
+	{"theme-default", "Theme default", "#B8B2B4"},
 }
 
 func taskbarWidgetColors(theme, paletteID, custom string, cover ui.Color) taskbarStyle {
@@ -48,8 +55,14 @@ func taskbarWidgetColors(theme, paletteID, custom string, cover ui.Color) taskba
 			break
 		}
 	}
+	if paletteID == "theme-default" {
+		accent = cover
+	}
 	if color, ok := customThemeColor(custom); ok {
 		accent = color
+	}
+	if concept, ok := conceptTaskbarColors(theme, paletteID, custom, accent); ok {
+		return concept
 	}
 	ink := ui.Hex("#F6F7FC")
 	dark := ui.Hex("#171B27")
@@ -83,6 +96,9 @@ func drawTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbarStyle, 
 	radius := float32(10)
 	if len(radii) > 0 {
 		radius = radii[0]
+	}
+	if drawConceptTaskbarSurface(p, r, theme, s, radius) {
+		return
 	}
 	if theme == "clear" {
 		return
@@ -179,8 +195,22 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	}
 	if a.taskbarTab == 0 {
 		card("Widget theme", func() {
+			group := 0
+			if _, ok := taskbarConcept(s.TaskbarTheme); ok {
+				group = 1
+			}
+			if a.taskbarThemeGroup > 0 {
+				group = a.taskbarThemeGroup - 1
+			}
+			if segmented(c.Key("taskbar-theme-group"), &group, l10n.T("Classic"), l10n.T("Theme appearances")) {
+				a.taskbarThemeGroup = group + 1
+			}
 			ui.Row(c).Gap(10).Wrap().Children(func() {
 				for _, theme := range taskbarThemes {
+					_, concept := taskbarConcept(theme.id)
+					if concept != (group == 1) {
+						continue
+					}
 					label := l10n.T(theme.label)
 					selected := s.TaskbarTheme == theme.id
 					b := ui.ButtonBase(c.Key(theme.id)).Column().Width(120).Padding(6).Gap(7).Radius(12).Label(label)
@@ -195,15 +225,17 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 							LinearGradient(ui.LinearGradient{Angle: 140, From: ui.Hex("#606570"), To: ui.Hex("#30343C")}).
 							PaddingX(6).Center().Children(func() {
 							ui.Row(c).Direction(ui.LeftToRight).FillWidth().Height(27).PaddingX(4).Gap(4).AlignItems(ui.Center).
-								Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarSurface(p, r, theme.id, style, 6) }).
+								Draw(func(p *ui.Painter, r ui.Rect) {
+									drawTaskbarSurface(p, r, theme.id, style, min(float32(10), taskbarAppearanceRadius(theme.id, nil)))
+								}).
 								Children(func() {
-									ui.Box(c).Size(17, 17).Radius(4).Shrink(0).
+									ui.Box(c).Size(17, 17).Radius(min(float32(4), taskbarArtRadius(theme.id))).Shrink(0).
 										LinearGradient(ui.LinearGradient{Angle: 140, From: style.accent.Mix(ui.Hex("#A7ADB7"), 0.35), To: ui.Hex("#303640")})
 									ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 										ui.Box(c).FillWidth().Height(3).Radius(2).Background(style.ink.Alpha(0.84))
 										ui.Box(c).Width(14).Height(2).Radius(1).Background(style.ink.Alpha(0.44))
 									})
-									ui.Box(c).Size(16, 16).Radius(8).Shrink(0).Background(style.button).Center().Children(func() {
+									ui.Box(c).Size(16, 16).Radius(min(float32(8), taskbarButtonRadius(theme.id))).Shrink(0).Background(style.button).Center().Children(func() {
 										identityIconAt(c, iconPlay, 7).TextColor(style.buttonInk)
 									})
 								})
@@ -217,6 +249,9 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 					})
 					if b.Clicked() {
 						s.TaskbarTheme = theme.id
+						if _, ok := taskbarConcept(theme.id); ok && (s.TaskbarPalette == "" || s.TaskbarPalette == "cover") && s.TaskbarColor == "" {
+							s.TaskbarPalette = "theme-default"
+						}
 						a.changed()
 					}
 				}
@@ -302,7 +337,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	})
 	card("Taskbar position", func() {
 		a.taskbarPlacementSettings(c, p)
-		radius := float64(taskbarRadius(s.TaskbarRadius))
+		radius := float64(taskbarAppearanceRadius(s.TaskbarTheme, s.TaskbarRadius))
 		label := l10n.T("Corner radius")
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label)

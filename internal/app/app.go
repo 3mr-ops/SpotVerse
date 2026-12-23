@@ -280,6 +280,7 @@ type app struct {
 	taskbarRefresh        bool
 	taskbarPausedAt       time.Time
 	taskbarTab            int
+	taskbarThemeGroup     int
 	taskbarSettingsGroup  string
 	materialLibraryLead   materialLibraryLeadState
 	sidebarViewport       float32

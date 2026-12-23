@@ -526,7 +526,7 @@ func (a *app) placeTaskbarWidget() {
 	hwnd := a.taskbarWidget.NativeHandle()
 
 	visible, _, _ := taskbarIsVisible.Call(hwnd)
-	corner := uintptr(min(height, int32(taskbarRadius(a.settings.TaskbarRadius)*2*float32(dpi)/96+0.5)))
+	corner := uintptr(min(width, height, int32(taskbarAppearanceRadius(a.settings.TaskbarTheme, a.settings.TaskbarRadius)*2*float32(dpi)/96+0.5)))
 	if r, ok := taskbarBounds(hwnd); ok && visible != 0 &&
 		r.left == left && r.top == top && r.right-r.left == width && r.bottom-r.top == height && a.taskbarRegionRadius == corner {
 		if taskbarPlaceWindow(hwnd, bar, 0, 0, 0, 0, taskbarNoMove|taskbarNoSize) {
@@ -588,7 +588,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 	theme, mode := a.settings.TaskbarTheme, a.settings.TaskbarMode
 	style := taskbarWidgetColors(theme, a.settings.TaskbarPalette, a.settings.TaskbarColor, a.trackAccent(t, p.accent))
 	ink, muted := style.ink, style.ink.Alpha(0.68)
-	radius := min(width/2, taskbarRadius(a.settings.TaskbarRadius))
+	radius := min(width/2, taskbarAppearanceRadius(theme, a.settings.TaskbarRadius))
 	button := min(width-8, float32(27), height/6)
 	controlWidth := min(width-6, float32(31))
 	title, artist := l10n.T("Not playing"), ""
@@ -611,12 +611,18 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 					if mode != "minimal" && t != nil && a.art != nil {
 						art := a.art.get(spotify.Sized(t.Album.PicURL, 96), false)
 						sz := min(width-8, float32(34))
-						ui.Box(c).Size(sz, sz).Radius(6).Clip().Shrink(0).Background(ink.Alpha(0.12)).
-							Children(func() { artImage(c, bitmap(art), 6, 1) })
+						ui.Box(c).Size(sz, sz).Radius(taskbarArtRadius(theme)).Clip().Shrink(0).Background(ink.Alpha(0.12)).
+							Children(func() { artImage(c, bitmap(art), taskbarArtRadius(theme), 1) })
 					}
-					metadataText(c, title).FillWidth().FontSize(13).FontWeight(650).TextColor(ink).MaxLines(2)
+					titleText := metadataText(c, title).FillWidth().FontSize(13).FontWeight(650).TextColor(ink).MaxLines(2)
+					if _, ok := taskbarConcept(theme); ok {
+						titleText.TextAlign(ui.Center)
+					}
 					if mode != "minimal" && artist != "" && height >= 220 {
-						metadataText(c, artist).FillWidth().FontSize(10.5).TextColor(muted).SingleLine()
+						artistText := metadataText(c, artist).FillWidth().FontSize(10.5).TextColor(muted).SingleLine()
+						if _, ok := taskbarConcept(theme); ok {
+							artistText.TextAlign(ui.Center)
+						}
 					}
 				})
 				if info.Clicked() {
@@ -625,13 +631,18 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 			}
 			control := func(key string, icon *ui.SVG, size float32, label string) ui.Element {
 				b := iconButton(c.Key(key), icon, size, muted, label).Size(controlWidth, button).Shrink(0)
+				if key == "prev" || key == "next" {
+					b = taskbarConceptKey(b, theme, style, false)
+				}
 				if b.Hovered() {
 					b.Material(glass.Glass{Style: glass.Clear, Tint: ink.Alpha(0.15)})
 				}
 				return b
 			}
 			transport := ui.Column(c.Key("transport")).AlignItems(ui.Center).Shrink(0).Gap(2).Padding(3, 1).Radius(999)
-			if theme != "clear" || transport.Hovered() {
+			if _, ok := taskbarConcept(theme); ok {
+				transport = taskbarConceptTransport(transport, theme, style)
+			} else if theme != "clear" || transport.Hovered() {
 				transport.Material(glass.Glass{Style: glass.Clear, Tint: ink.Alpha(0.12)})
 			}
 			transport.Children(func() {
@@ -645,8 +656,9 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 					fill = fill.Mix(style.accent, 0.30)
 					play.Material(glass.Glass{Style: glass.Clear, Tint: fill})
 				}
-				play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk).
-					Children(func() { playPause(c, play, a.pl.Playing(), 12) })
+				play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk)
+				play = taskbarConceptKey(play, theme, style, true)
+				play.Children(func() { playPause(c, play, a.pl.Playing(), 12) })
 				if play.Clicked() {
 					a.pl.TogglePlay()
 				}
@@ -753,8 +765,9 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 	track := a.pl.Current()
 	p := paletteFor(c.Theme())
 	tint := a.trackAccent(track, p.accent)
-	style := taskbarWidgetColors(a.settings.TaskbarTheme, a.settings.TaskbarPalette, a.settings.TaskbarColor, tint)
-	clearSurface := a.settings.TaskbarTheme == "clear"
+	theme := a.settings.TaskbarTheme
+	style := taskbarWidgetColors(theme, a.settings.TaskbarPalette, a.settings.TaskbarColor, tint)
+	clearSurface := theme == "clear"
 	tint = style.accent
 	foreground := style.ink
 	muted := foreground.Alpha(0.68)
@@ -765,7 +778,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		padding, gap, thumbGap, buttonWidth = 6, 5, 6, 21
 	}
 	controlHeight := max(float32(17), min(float32(27), height-8))
-	radius := min(height/2, taskbarRadius(a.settings.TaskbarRadius))
+	radius := min(height/2, taskbarAppearanceRadius(theme, a.settings.TaskbarRadius))
 	widget := ui.Row(c).Direction(ui.LeftToRight).Padding(3, padding).Gap(gap).AlignItems(ui.Center).Radius(radius).Clip()
 	if preview {
 		widget.Width(width).Height(height).AlignSelf(ui.Center).Shadow(0, 8, 24, -6, style.edge.Alpha(0.7))
@@ -795,12 +808,12 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 						art = a.art.get(spotify.Sized(track.Album.PicURL, 96), false)
 					}
 					artSize := min(float32(34), height-8)
-					ui.Box(c).Size(artSize, artSize).Radius(6).Clip().Shrink(0).Background(foreground.Alpha(0.12)).
+					ui.Box(c).Size(artSize, artSize).Radius(taskbarArtRadius(theme)).Clip().Shrink(0).Background(foreground.Alpha(0.12)).
 						Children(func() {
 							if preview && bitmap(art) == nil {
 								ui.Box(c).Fill().Center().Children(func() { identityIconAt(c, iconNote, 13).TextColor(tint) })
 							} else {
-								artImage(c, bitmap(art), 6, 1)
+								artImage(c, bitmap(art), taskbarArtRadius(theme), 1)
 							}
 						})
 				}
@@ -822,11 +835,16 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		}
 		transport := ui.Row(c.Key("transport")).AlignItems(ui.Center).Shrink(0).Gap(2)
 		transport.Padding(1, 3).Radius(999)
-		if !clearSurface || transport.Hovered() {
+		if _, ok := taskbarConcept(theme); ok {
+			transport = taskbarConceptTransport(transport, theme, style)
+		} else if !clearSurface || transport.Hovered() {
 			transport.Material(glass.Glass{Style: glass.Clear, Tint: foreground.Alpha(0.12)})
 		}
 		control := func(key string, icon *ui.SVG, size, w float32, label string) ui.Element {
 			button := iconButton(c.Key(key), icon, size, muted, label).Size(w, controlHeight).Shrink(0)
+			if key == "prev" || key == "next" {
+				button = taskbarConceptKey(button, theme, style, false)
+			}
 			if button.Hovered() {
 				button.Material(glass.Glass{Style: glass.Clear, Tint: foreground.Alpha(0.15)})
 			}
@@ -843,8 +861,9 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 				fill = fill.Mix(tint, 0.30)
 				play.Material(glass.Glass{Style: glass.Clear, Tint: fill})
 			}
-			play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk).
-				Children(func() { playPause(c, play, a.pl.Playing(), 12) })
+			play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk)
+			play = taskbarConceptKey(play, theme, style, true)
+			play.Children(func() { playPause(c, play, a.pl.Playing(), 12) })
 			if play.Clicked() && !preview {
 				a.pl.TogglePlay()
 			}

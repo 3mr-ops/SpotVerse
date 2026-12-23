@@ -23,14 +23,15 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp            *ui.Bitmap
-	backdrop       *ui.Bitmap
-	matrixSource   *image.RGBA
-	tint           ui.Color      // the cover's most vivid color
-	pal            *coverPalette // its colors, for the backdrop
-	failed         bool
-	highResolution bool
-	used           time.Time // when it was last asked for
+	bmp             *ui.Bitmap
+	backdrop        *ui.Bitmap
+	neutralBackdrop *ui.Bitmap // lazy, color-faithful Material lyric background
+	matrixSource    *image.RGBA
+	tint            ui.Color      // the cover's most vivid color
+	pal             *coverPalette // its colors, for the backdrop
+	failed          bool
+	highResolution  bool
+	used            time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and
@@ -511,7 +512,9 @@ func hsv(r, g, b float64) (h, s, v float64) {
 
 // blurImage returns img shrunk and blurred, more saturated, to fill a
 // backdrop behind what plays, scaled up as smooth as it is.
-func blurImage(img image.Image) *image.RGBA {
+func blurImage(img image.Image) *image.RGBA { return blurImageSaturation(img, 1.5) }
+
+func blurImageSaturation(img image.Image, saturation float64) *image.RGBA {
 	const n = 48
 	small := shrink(img, n)
 	px := make([][3]float64, n*n)
@@ -519,7 +522,11 @@ func blurImage(img image.Image) *image.RGBA {
 		r, g, b := float64(small.Pix[4*i]), float64(small.Pix[4*i+1]), float64(small.Pix[4*i+2])
 		// More saturated, as light through colored glass.
 		l := 0.3*r + 0.59*g + 0.11*b
-		px[i] = [3]float64{l + (r-l)*1.5, l + (g-l)*1.5, l + (b-l)*1.5}
+		if saturation == 1 {
+			px[i] = [3]float64{r, g, b}
+		} else {
+			px[i] = [3]float64{l + (r-l)*saturation, l + (g-l)*saturation, l + (b-l)*saturation}
+		}
 	}
 	tmp := make([][3]float64, n*n)
 	for range 3 {
