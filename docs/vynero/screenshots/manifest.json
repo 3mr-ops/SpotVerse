@@ -1,6 +1,6 @@
 {
   "actualPreview": "v1.3.0-preview",
-  "description": "User-provided Windows Preview screenshots, with account details and selected lyric content obscured. No claims of performance qualification or current 1.3.1 visuals.",
+  "description": "User-provided Windows Preview screenshots. Private account details are obscured only where applicable; lyrics and song information remain as captured. No claims of performance qualification or current 1.3.2 visuals.",
   "captures": {
     "theme-01": {
       "file": "vynero/screenshots/theme-01.webp",
@@ -10,7 +10,7 @@
       "sha256": "fff24e95cfc691f7f7e2f7d499fa3d1823064fd6ef369a99ac2e4d0e0e241237",
       "altEn": "Simple — Appearance settings — actual prior Windows preview capture",
       "altAr": "Simple — إعدادات المظهر — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-02": {
       "file": "vynero/screenshots/theme-02.webp",
@@ -20,7 +20,7 @@
       "sha256": "c434cfcf046c2073e06329ee3ed03010d2af47cd08318b3a5cd5a6cf0da433ea",
       "altEn": "Frosted Glass — Home — actual prior Windows preview capture",
       "altAr": "Frosted Glass — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-03": {
       "file": "vynero/screenshots/theme-03.webp",
@@ -30,7 +30,7 @@
       "sha256": "55fe08eb9cbe8ff5c7c66196d409a2030eb084c01728240e3b2a28a57f415d51",
       "altEn": "Pixel Deck — Home — actual prior Windows preview capture",
       "altAr": "Pixel Deck — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-04": {
       "file": "vynero/screenshots/theme-04.webp",
@@ -40,7 +40,7 @@
       "sha256": "330ae29b46aa9998b7eb8aff90d13174f5d9ffdbb7d7ece4f1da9b6fd4efe079",
       "altEn": "Nothing — Blackout home — actual prior Windows preview capture",
       "altAr": "Nothing — الصفحة الرئيسية السوداء — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-05": {
       "file": "vynero/screenshots/theme-05.webp",
@@ -50,7 +50,7 @@
       "sha256": "2c9c6795a066f2cef9d6294a519d1e87642d20556cb793ddaf8cfc9153f6ddc5",
       "altEn": "Metallic Chrome — Home — actual prior Windows preview capture",
       "altAr": "Metallic Chrome — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-06": {
       "file": "vynero/screenshots/theme-06.webp",
@@ -60,7 +60,7 @@
       "sha256": "8096cee86639b01eda6b3e081ee59ad6392639cbce2a2d7985f3458a45ffa369",
       "altEn": "Y2K — Home — actual prior Windows preview capture",
       "altAr": "Y2K — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-07": {
       "file": "vynero/screenshots/theme-07.webp",
@@ -70,7 +70,7 @@
       "sha256": "ee9a525792771f2be0c7b06dc779ef4b21e4f20d58604dfc652b8c0d08ba831f",
       "altEn": "Signal — Home — actual prior Windows preview capture",
       "altAr": "Signal — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-08": {
       "file": "vynero/screenshots/theme-08.webp",
@@ -80,7 +80,7 @@
       "sha256": "4fbfeeb2ad56de9fee3ed7f9730ff7a814793ddfebadd52a630610f0d287c2c1",
       "altEn": "Midnight — Home — actual prior Windows preview capture",
       "altAr": "Midnight — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "theme-12": {
       "file": "vynero/screenshots/theme-12.webp",
@@ -90,17 +90,17 @@
       "sha256": "4b3c7efb628ae235406fce0c0e98e61993ec819fd2d638bbc0ce515ac3b547d2",
       "altEn": "Material 3 Dark — Home — actual prior Windows preview capture",
       "altAr": "Material 3 Dark — الصفحة الرئيسية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "visualizer-01": {
       "file": "vynero/screenshots/visualizer-01.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 123138,
-      "sha256": "5c6874aaedafc2f7f9381415efe8315143f6293a36d34c6acff9647288515475",
+      "bytes": 135104,
+      "sha256": "fd56795ded8c7214f5ae51495b3bc70abc25861051c58dce122a5b899b299e25",
       "altEn": "Album cover — Now Playing — actual prior Windows preview capture",
       "altAr": "غلاف الألبوم — قيد التشغيل — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-02": {
       "file": "vynero/screenshots/visualizer-02.webp",
@@ -110,7 +110,7 @@
       "sha256": "2604090ca92a38ec8c3cd91c1b2e6952c244e4cf2e1ff268e6c3b36950b2b4f0",
       "altEn": "Turntable — actual prior Windows preview capture",
       "altAr": "مشغل الأسطوانات — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-03": {
       "file": "vynero/screenshots/visualizer-03.webp",
@@ -120,7 +120,7 @@
       "sha256": "69fe17f92027b61d01cbb30a218a8f31ca597897abf5f8bc7d14625385733431",
       "altEn": "Cassette — actual prior Windows preview capture",
       "altAr": "الكاسيت — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-04": {
       "file": "vynero/screenshots/visualizer-04.webp",
@@ -130,7 +130,7 @@
       "sha256": "857dfb0717b8e7b21b8846afca22bd6b5a6c1b3ab5107cab81c24d95101c56a8",
       "altEn": "Vinyl record — actual prior Windows preview capture",
       "altAr": "أسطوانة فينيل — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-05": {
       "file": "vynero/screenshots/visualizer-05.webp",
@@ -140,7 +140,7 @@
       "sha256": "f7133dd95b921e2f4b94a26ae4c03dfddd2867aa918cffa1b7b4beba9ae2e1ac",
       "altEn": "CD-DVD — actual prior Windows preview capture",
       "altAr": "قرص CD-DVD — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-06": {
       "file": "vynero/screenshots/visualizer-06.webp",
@@ -150,7 +150,7 @@
       "sha256": "f5d58d079422e9fd112487e5b4a4bdb269175bc4de8059c8871588d7e3af15e7",
       "altEn": "Spectrum cover — actual prior Windows preview capture",
       "altAr": "طيف صوتي فوق الغلاف — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-07": {
       "file": "vynero/screenshots/visualizer-07.webp",
@@ -160,7 +160,7 @@
       "sha256": "6c2e031adf1438f9809eea35822d2b8ea6329779a47666d3d1122dd980156acb",
       "altEn": "Artwork wash — translated lyrics — actual prior Windows preview capture",
       "altAr": "ألوان الغلاف — كلمات مترجمة — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-09": {
       "file": "vynero/screenshots/visualizer-09.webp",
@@ -170,37 +170,37 @@
       "sha256": "fce8a439f4f194d502a19626ddb5dc845a8997c6d09134ba115d48e7eacd950d",
       "altEn": "Vertical Player — actual prior Windows preview capture",
       "altAr": "المشغل العمودي — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-10": {
       "file": "vynero/screenshots/visualizer-10.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 94610,
-      "sha256": "07909275c6ac87e5a7c2d1cf16b3d7eef0b1395cee723662b62fa40c7e5e81f6",
+      "bytes": 123060,
+      "sha256": "f306f02afc72db6b444c94aecc9d0205530ebdc232354e99a732bb8bf00b7db0",
       "altEn": "Deep Glass — actual prior Windows preview capture",
       "altAr": "Deep Glass — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-11": {
       "file": "vynero/screenshots/visualizer-11.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 78418,
-      "sha256": "fc2581ab57d39f7697787b05ff65d95e3b8f170a672def9ac871152489585c6d",
+      "bytes": 84616,
+      "sha256": "8f62c09265b079a17d2b621794d8b515cc44111e3935a61de61a20e3f5853a63",
       "altEn": "Pixel Deck — Now Playing — actual prior Windows preview capture",
       "altAr": "Pixel Deck — قيد التشغيل — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "visualizer-12": {
       "file": "vynero/screenshots/visualizer-12.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 59378,
-      "sha256": "037baa05c9b850ca5e13b11c0766f41c7815de4e1e83f993c1a580a76ffcbf6a",
+      "bytes": 74516,
+      "sha256": "6f217133140d68dc69e5c963276eebc93a4ce6bc2a8f0700d5653ab761ae9171",
       "altEn": "Material 3 — Now Playing — actual prior Windows preview capture",
       "altAr": "Material 3 — قيد التشغيل — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "folders": {
       "file": "vynero/screenshots/folders.webp",
@@ -210,17 +210,17 @@
       "sha256": "be20e460542aa9491bde6695e87070afe137a6182d85c1fffbabc93ee7b19fe4",
       "altEn": "Playlist folders — actual prior Windows preview capture",
       "altAr": "مجلدات قوائم التشغيل — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "nothing-broadcast": {
       "file": "vynero/screenshots/nothing-broadcast.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 66950,
-      "sha256": "cfad2488b384a50cfe9c16baed6617a65a36764d4fa4261269c4d386214e812d",
+      "bytes": 67506,
+      "sha256": "71d0e6d1c172848b297f0c33a759ed26e6a78e27690fb7b2b0a4faf3fc306bcb",
       "altEn": "Nothing — Broadcast Grid — actual prior Windows preview capture",
       "altAr": "Nothing — شبكة البث — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "nothing-library": {
       "file": "vynero/screenshots/nothing-library.webp",
@@ -230,7 +230,7 @@
       "sha256": "a83448a5a675951d4dc7269b86434051fc0a82d2365e35f35563ba7146111bda",
       "altEn": "Nothing — Music and recommendations — actual prior Windows preview capture",
       "altAr": "Nothing — الموسيقى والتوصيات — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; private account details obscured where applicable"
     },
     "chrome-lyrics": {
       "file": "vynero/screenshots/chrome-lyrics.webp",
@@ -240,27 +240,27 @@
       "sha256": "21dfc02af6a49cd59bc47842a840157455757d50241a008ac1f6ed22325b3f6e",
       "altEn": "Metallic Chrome — synchronized lyrics — actual prior Windows preview capture",
       "altAr": "Metallic Chrome — الكلمات المتزامنة — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "y2k-lyrics": {
       "file": "vynero/screenshots/y2k-lyrics.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 89826,
-      "sha256": "f21eb29c5f93a56e47d04481b64f33d3e336b5334637e59a719613dbf71c16a9",
+      "bytes": 104350,
+      "sha256": "8e2dd38a696854e624a5ba01b70477ac90429be983f5033788370575c863feb4",
       "altEn": "Y2K — synchronized lyrics — actual prior Windows preview capture",
       "altAr": "Y2K — الكلمات المتزامنة — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "signal-lyrics": {
       "file": "vynero/screenshots/signal-lyrics.webp",
       "width": 1800,
       "height": 968,
-      "bytes": 97368,
-      "sha256": "45043b8a86348cb6710606980d196817602bc7d1499dbd7a579014c642ffe520",
+      "bytes": 111140,
+      "sha256": "8f5966dd92d0c4142a54bc6f5dc6cb81f0ece959d610193a7cc4814c87bebdf8",
       "altEn": "Signal — synchronized lyrics — actual prior Windows preview capture",
       "altAr": "Signal — الكلمات المتزامنة — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "material-fullscreen": {
       "file": "vynero/screenshots/material-fullscreen.webp",
@@ -270,7 +270,7 @@
       "sha256": "cc72d699950d1bc2aca9abb8d711fec0ce59a0d1ee82af90974d188f289e3891",
       "altEn": "Material 3 — full-screen lyrics — actual prior Windows preview capture",
       "altAr": "Material 3 — كلمات بملء الشاشة — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "nothing-translated": {
       "file": "vynero/screenshots/nothing-translated.webp",
@@ -280,7 +280,7 @@
       "sha256": "abf05830db8c6f81d027299f158c33b7d55657b5ded89e1a5c4486a7177a6375",
       "altEn": "Nothing — Arabic lyric translation — actual prior Windows preview capture",
       "altAr": "Nothing — ترجمة الكلمات للعربية — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "nothing-frost": {
       "file": "vynero/screenshots/nothing-frost.webp",
@@ -290,7 +290,7 @@
       "sha256": "1a01c2d9f109b1fac3543b433b875b99bf4c834b5cc93b6cf6e913ce254c74db",
       "altEn": "Nothing — Frost — actual prior Windows preview capture",
       "altAr": "Nothing — Frost — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "nothing-signal-scan": {
       "file": "vynero/screenshots/nothing-signal-scan.webp",
@@ -300,7 +300,7 @@
       "sha256": "7dea6484c24203f1774dde5ad982db83e8fc02e3ecdccd22599802158e2375d7",
       "altEn": "Nothing — Signal Scan — actual prior Windows preview capture",
       "altAr": "Nothing — Signal Scan — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "nothing-blackout-grille": {
       "file": "vynero/screenshots/nothing-blackout-grille.webp",
@@ -310,7 +310,7 @@
       "sha256": "389d45c93a3c716c1e22e5a45c3d429ecdc079b9f970aa99eb20e110894f8040",
       "altEn": "Nothing — Blackout Grille — actual prior Windows preview capture",
       "altAr": "Nothing — Blackout Grille — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     },
     "nothing-widget-deck": {
       "file": "vynero/screenshots/nothing-widget-deck.webp",
@@ -320,7 +320,7 @@
       "sha256": "6edc58304953c9e29d955c63d2f848a9a553ae0adff97349b78f68dc07ca990d",
       "altEn": "Nothing — Widget Deck — actual prior Windows preview capture",
       "altAr": "Nothing — Widget Deck — لقطة فعلية من نسخة ويندوز التجريبية السابقة",
-      "capture": "Actual 1.3.0 Windows preview; privacy and selected lyric details obscured where applicable"
+      "capture": "Actual 1.3.0 Windows preview; resized and compressed only; lyrics and track information unchanged"
     }
   }
 }
