@@ -188,3 +188,27 @@ func TestTaskbarLyricsRenderer(t *testing.T) {
 		t.Fatal("renderer did not follow corrected song clock")
 	}
 }
+
+// A hidden 180x42 overlay is created at the native default origin. MyGo
+// sets SWP_NOMOVE on *all* native positions if DisableMove is true, so the
+// placement verification used to hide it at (0,0) on every poll.
+func TestTaskbarLyricsWindowAllowsNativePlacement(t *testing.T) {
+	a := newTestApp()
+	bar := taskbarRect{0, 1032, 1920, 1080}
+	screen := taskbarRect{0, 0, 1920, 1080}
+	player := taskbarRect{0, 1036, 390, 1082}
+	frame, ok := taskbarLyricsFrame(bar, screen, player, 96, 180, 3)
+	if !ok || frame != (taskbarRect{394, 1035, 574, 1077}) {
+		t.Fatalf("reported taskbar geometry: frame=%v, ok=%v", frame, ok)
+	}
+	opts := a.taskbarLyricsWindowOptions(frame.right-frame.left, frame.bottom-frame.top, 96)
+	if opts.DisableMove {
+		t.Fatal("MyGo would reject native position changes, leaving the hidden strip at its creation origin")
+	}
+	if !opts.Hidden || !opts.Frameless || !opts.Transparent || !opts.DisableResize || !opts.IgnoreMouseEvents || !opts.SkipTaskbar {
+		t.Fatalf("lyrics strip lost its click-through, noninteractive hidden-window options: %+v", opts)
+	}
+	if opts.Width != 180 || opts.Height != 42 {
+		t.Fatalf("unexpected window size: %dx%d", opts.Width, opts.Height)
+	}
+}

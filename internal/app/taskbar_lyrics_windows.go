@@ -122,6 +122,20 @@ func (a *app) hideTaskbarLyricsStrip() {
 	}
 }
 
+// MyGo enforces DisableMove by adding SWP_NOMOVE to every native
+// WM_WINDOWPOSCHANGING, including our own SetWindowPos calls. Keep native
+// movement enabled so placement and monitor changes work. IgnoreMouseEvents
+// already prevents the listener from dragging or interacting with the strip.
+func (a *app) taskbarLyricsWindowOptions(width, height, dpi int32) mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title: appName + " · " + l10n.T("Taskbar lyrics"),
+		Width: int(width * 96 / dpi), Height: int(height * 96 / dpi),
+		Hidden: true, Frameless: true, DisableShadow: true, Transparent: true,
+		DisableResize: true, SkipTaskbar: true,
+		IgnoreMouseEvents: true, Content: ui.View(a.taskbarLyricsView),
+	}
+}
+
 func (a *app) syncTaskbarLyricsStrip() {
 	if !a.settings.TaskbarLyrics {
 		if a.taskbarLyricsWindow != nil {
@@ -178,13 +192,7 @@ func (a *app) syncTaskbarLyricsStrip() {
 		}
 	}
 	if a.taskbarLyricsWindow == nil {
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: appName + " · " + l10n.T("Taskbar lyrics"),
-			Width: int(width * 96 / int32(dpi)), Height: int(height * 96 / int32(dpi)),
-			Hidden: true, Frameless: true, DisableShadow: true, Transparent: true,
-			DisableResize: true, DisableMove: true, SkipTaskbar: true,
-			IgnoreMouseEvents: true, Content: ui.View(a.taskbarLyricsView),
-		})
+		w := mygo.NewWindow(a.taskbarLyricsWindowOptions(width, height, int32(dpi)))
 		a.taskbarLyricsWindow = w
 		if taskbarDWM.Find() == nil {
 			noBorder := uint32(0xfffffffe)
