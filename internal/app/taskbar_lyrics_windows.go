@@ -232,6 +232,7 @@ const taskbarLyricFade = 220 * time.Millisecond
 
 type taskbarLyricFrame struct {
 	text  string
+	index int
 	alpha float32
 	wait  time.Duration // time on the song clock until the next visible change
 }
@@ -267,7 +268,7 @@ func taskbarLyricAt(lines []lyrics.Line, pos time.Duration, reduceMotion bool) t
 		}
 		return taskbarLyricFrame{}
 	}
-	f := taskbarLyricFrame{text: line.Text, alpha: 1, wait: end - pos}
+	f := taskbarLyricFrame{text: line.Text, index: index, alpha: 1, wait: end - pos}
 	fade := min(taskbarLyricFade, (end-line.At)/3)
 	if reduceMotion || fade <= 0 {
 		return f
@@ -290,9 +291,17 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		return
 	}
 	lines, _ := a.pl.Lyrics()
-	f := taskbarLyricAt(lines, a.pl.SongPosition(), c.Preferences().ReduceMotion)
-	if a.pl.Playing() && f.wait > 0 {
-		c.After(max(time.Millisecond, time.Duration(float64(f.wait)/max(.1, a.pl.Rate()))))
+	pos := a.pl.SongPosition()
+	f := taskbarLyricAt(lines, pos, c.Preferences().ReduceMotion)
+	var line lyrics.Line
+	if f.text != "" {
+		line = lines[f.index]
+		if next := taskbarWordBoundary(line, pos); next > 0 {
+			f.wait = min(f.wait, next)
+		}
+	}
+	if wait := taskbarLyricRepaintWait(a.pl.Playing(), a.pl.Rate(), f.wait); wait > 0 {
+		c.After(wait)
 	}
 	if f.text == "" || f.alpha <= 0 {
 		return
@@ -301,30 +310,19 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 	if w < 1 || h < 1 {
 		return
 	}
-	// The native rectangle and this clipped content are both constrained to
-	// the taskbar. On a vertical bar, rotate the line with the long axis.
-	long, short := w, h
+	cover := a.taskbarLyricArtwork(a.settings.TaskbarLyricsBackground)
 	box := ui.Box(c.Key("taskbar-lyrics-line")).Absolute().PassThrough().Center()
+	long, short := w, h
 	if h > w {
 		long, short = h, w
 		box.Size(h, w).Left((w - h) / 2).Top((h - w) / 2).Rotate(-90)
 	} else {
 		box.FillWidth().Height(h).Left(0).Top(0)
 	}
-	maxLines := 2
-	if short < 32 {
-		maxLines = 1
-	}
-	box.Clip().Padding(2, 7).Children(func() {
-		// A subtle, tight contrast wash is part of the dissolving text, not
-		// another opaque player widget, and remains click-through.
-		ui.Text(c, f.text).Direction(lyricDirection(f.text)).TextAlign(ui.Center).
-			MaxWidth(max(1, long-14)).MaxLines(maxLines).FontSize(min(16, max(11, short*.34))).FontWeight(650).
-			TextColor(ui.Hex("#FFFFFF").Alpha(f.alpha)).TextShadow(0, 1, 3, ui.Hex("#000000").Alpha(.95*f.alpha)).
-			Background(ui.Hex("#101014").Alpha(.62*f.alpha)).Radius(5).Padding(1, 5)
+	box.Clip().Children(func() {
+		drawTaskbarLyric(c, line, pos, f.alpha, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, cover)
 	})
 }
-
 func (a *app) taskbarLyricsPlacementSettings(c *ui.Context, p palette) {
 	s := &a.settings
 	label := l10n.T("Show taskbar lyrics")

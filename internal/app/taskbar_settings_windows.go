@@ -151,7 +151,7 @@ func drawTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbarStyle, 
 func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	s := &a.settings
 	cover := p.accent
-	if a.art != nil {
+	if a.art != nil && a.taskbarTab != 2 {
 		cover = a.trackAccent(a.pl.Current(), cover)
 	}
 	w, _ := c.Size()
@@ -160,24 +160,28 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(3, 0, 5, 0).Children(func() {
 		identityIconAt(c, iconTaskbarPlayer, 24).TextColor(p.accent).Shrink(0)
 		ui.Text(c, l10n.T("Taskbar player")).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1)
-		a.taskbarWidgetButton(c)
+		if a.taskbarTab != 2 {
+			a.taskbarWidgetButton(c)
+		}
 	})
-	ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
-		LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
-		Children(func() {
-			ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
-			a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
-		})
-	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"))
+	if a.taskbarTab != 2 {
+		ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
+			LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
+			Children(func() {
+				ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
+				a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
+			})
+	}
+	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"), l10n.T("Taskbar lyrics"))
 	cards := make([]settingsCard, 0, 4)
 	defer func() {
-		if a.taskbarTab != 0 {
-			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Taskbar lyrics", "Volume")
+		if a.taskbarTab == 1 {
+			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Volume")
 		}
 		settingsCards(c, a.settingsContentWidth(c), cards)
 	}()
 	card := func(label string, children func()) {
-		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme", draw: func(_ bool) {
+		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme" || label == "Taskbar lyrics", draw: func(_ bool) {
 			glyph := iconTaskbarPlayer
 			if label == "Visibility" || label == "Taskbar position" {
 				glyph = iconSidebar
@@ -193,6 +197,10 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				children()
 			})
 		}})
+	}
+	if a.taskbarTab == 2 {
+		card("Taskbar lyrics", func() { a.taskbarLyricsOptions(c.Key("taskbar-lyrics"), p) })
+		return
 	}
 	if a.taskbarTab == 0 {
 		card("Widget theme", func() {
@@ -387,9 +395,6 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				}
 			})
 		}
-	})
-	card("Taskbar lyrics", func() {
-		a.taskbarLyricsPlacementSettings(c.Key("taskbar-lyrics"), p)
 	})
 	card("Volume", func() {
 		volume := a.volume

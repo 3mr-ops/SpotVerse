@@ -176,6 +176,9 @@ type settings struct {
 
 	path         string // where they were loaded from, and are saved to
 	m2mInstalled bool   // checked at startup or after explicit setup
+
+	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
+	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
 }
 
 func (s settings) lyricsOptions() player.LyricsOptions {

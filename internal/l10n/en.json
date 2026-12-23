@@ -1200,5 +1200,17 @@
   "Increase volume": "Increase volume",
   "Decrease volume": "Decrease volume",
   "Menu bar player could not start.": "Menu bar player could not start.",
-  "macOS offline translation requires M2M100. Download and enable it in Settings.": "macOS offline translation requires M2M100. Download and enable it in Settings."
+  "macOS offline translation requires M2M100. Download and enable it in Settings.": "macOS offline translation requires M2M100. Download and enable it in Settings.",
+  "Contrast wash": "Contrast wash",
+  "Frost": "Frost",
+  "Album wash": "Album wash",
+  "Nothing dots": "Nothing dots",
+  "Velvet Room": "Velvet Room",
+  "Word highlight": "Word highlight",
+  "Word focus": "Word focus",
+  "Signal reveal": "Signal reveal",
+  "Lyrics presentation": "Lyrics presentation",
+  "Lyrics preview": "Lyrics preview",
+  "Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.": "Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.",
+  "Let the music play": "Let the music play"
 }
