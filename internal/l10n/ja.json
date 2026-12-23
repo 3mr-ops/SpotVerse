@@ -1,4 +1,6 @@
 {
+  "Interface zoom": "インターフェースの拡大率",
+  "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "システムの文字サイズに従うか、拡大率を選択します。ウィンドウに収まるよう調整されます。%s と %s で変更し、%s でシステム設定に戻ります。",
   "Vynero": "Vynero",
   "Use an updated Vynero package from your verified release source.": "確認済みの配布元から更新された Vynero パッケージを使用してください。",
   "Original project and third-party notices are included with the source.": "元のプロジェクトとサードパーティの通知はソースに含まれています。",

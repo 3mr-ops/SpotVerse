@@ -1,4 +1,6 @@
 {
+  "Interface zoom": "Interface zoom",
+  "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.",
   "Classic": "Classic", "Theme appearances": "Theme appearances",
   "Theme default": "Theme default",
   "Vynero": "Vynero",

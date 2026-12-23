@@ -63,6 +63,7 @@ type settings struct {
 	DeskStyle string `json:"deskStyle,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance            string                   `json:"appearance"`
+	Zoom                  float64                  `json:"zoom,omitempty"` // 0 follows system text size
 	CarbonFullscreen      string                   `json:"carbonFullscreen,omitempty"`
 	BlackoutArtwork       int                      `json:"blackoutArtwork,omitempty"`
 	CarbonHome            string                   `json:"carbonHome,omitempty"`
@@ -215,6 +216,7 @@ func loadSettings() settings {
 	} else {
 		s.OnboardingTourCompleted = true
 	}
+	s.Zoom = normalizeInterfaceZoom(s.Zoom)
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"
 	}

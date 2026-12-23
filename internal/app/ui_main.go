@@ -45,6 +45,7 @@ func appFontForPlatform(platform, language string) string {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.syncInterfaceZoom(c)
 	if v := &a.friends.listen; v.account != "" && !a.friendListenCurrent(v.friend) {
 		a.resetFriendListenView()
 	}
@@ -94,6 +95,8 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = p.accent.Alpha(0.3)
 	t.Font = a.mainWindowTypeface()
 	t.IconPack = effectiveIconPack(&a.settings)
+	// Whole-window zoom now applies system text scaling once, including explicit sizes.
+	t.FontSize /= systemTextZoom(c.Preferences().TextScale)
 	c.SetTheme(&t)
 
 	if a.lyricsFind.open && !a.lyricsFindAvailable(c) {
@@ -332,6 +335,7 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	a.zoomShortcuts(c)
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.focusSearch)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
 		if a.showLyricsFind(c) {
@@ -789,7 +793,7 @@ func topBar(c *ui.Context) float32 {
 	if runtime.GOOS != "darwin" {
 		// The whole edge, which the buttons fill: what sits in the strip
 		// centers on their glyphs.
-		return buttonsHeight
+		return max(c.TitleBar().Height, buttonsHeight)
 	}
 	return max(c.TitleBar().Height, topBarHeight)
 }

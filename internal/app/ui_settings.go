@@ -451,6 +451,25 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
+				zoomIn, zoomOut, zoomReset := zoomKeys()
+				row(l10n.T("Interface zoom"), fmt.Sprintf(l10n.T("Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System."), zoomIn, zoomOut, zoomReset), func() {
+					labels := []string{l10n.T("System")}
+					chosen := labels[0]
+					for _, z := range zoomSteps {
+						label := fmt.Sprintf("%.0f%%", z*100)
+						labels = append(labels, label)
+						if z == s.Zoom {
+							chosen = label
+						}
+					}
+					if ui.Select(c.Key("interface-zoom"), &chosen, labels).Label(l10n.T("Interface zoom")).Width(160).Changed() {
+						z := 0.0
+						if i := slices.Index(labels, chosen); i > 0 {
+							z = zoomSteps[i-1]
+						}
+						a.setZoom(c, z)
+					}
+				})
 				themeColorControls := func() {
 					colorsLabel := l10n.T("Theme colors")
 					row(colorsLabel, "", func() {

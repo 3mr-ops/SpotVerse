@@ -72,6 +72,10 @@ func (a *app) setMenu() {
 		}
 	}
 	name := l10n.T("Vynero")
+	showMain := &mygo.MenuItem{Label: name, Click: run(a.showMain)}
+	if runtime.GOOS == "darwin" {
+		showMain.Accelerator = "CmdOrCtrl+0"
+	}
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("About %s"), name)},
 		{Label: l10n.T("Check for Updates…"), Click: run(func() {
@@ -137,7 +141,7 @@ func (a *app) setMenu() {
 			{Role: mygo.RoleZoom, Label: l10n.T("Zoom")},
 			{Role: mygo.RoleClose, Label: l10n.T("Close")},
 			mygo.Separator(),
-			{Label: name, Accelerator: "CmdOrCtrl+0", Click: run(a.showMain)},
+			showMain,
 			{Role: mygo.RoleFront, Label: l10n.T("Bring All to Front")},
 		}},
 	}))

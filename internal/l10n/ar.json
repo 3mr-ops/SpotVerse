@@ -1,4 +1,6 @@
 {
+  "Interface zoom": "تكبير الواجهة",
+  "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "اتبع حجم نص النظام أو اختر نسبة التكبير. تتكيف الواجهة مع مساحة النافذة المتاحة. اضغط %s و%s لضبط التكبير، و%s للعودة إلى إعداد النظام.",
   "Classic": "كلاسيكي", "Theme appearances": "مظاهر السمات",
   "Theme default": "الافتراضي للسمة",
   "Vynero": "ڤاينيرو",

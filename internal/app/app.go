@@ -68,6 +68,7 @@ type app struct {
 	art              *artCache
 	pl               *player.Player
 	pal              palette
+	zoomRequested    float32 // last requested interface zoom, to grow only on a change
 	settingsSection  settingsSection
 	settingsGroup    string
 	themeColorPicker themeColorPickerState
