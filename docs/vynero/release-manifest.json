@@ -1,28 +1,28 @@
 {
   "schemaVersion": 1,
   "release": {
-    "tag": "v1.3.3-preview",
+    "tag": "v1.3.4-preview",
     "channel": "preview",
-    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.3-preview",
-    "source_commit": "c1e52a1ce1c82ca3222686e2c1903dbc22e31dea",
+    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.4-preview",
+    "source_commit": "af8fd2c01bb88b44d2c16bbe61f9ecfa1f49f96a",
     "source_archive": {
-      "file": "Vynero-1.3.3-exact-source.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.3-preview/Vynero-1.3.3-exact-source.zip",
-      "sha256": "d7b393cd7debd1e69c009697782fec38baced241b678c776e63e3b858c028b13",
-      "size_bytes": 34587396
+      "file": "Vynero-1.3.4-exact-source.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/Vynero-1.3.4-exact-source.zip",
+      "sha256": "40bdf098aab6bacff46127e70160b5b263fa5e0f3fab40d4d90d12e6d4717e46",
+      "size_bytes": 34593343
     },
-    "checksums_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.3-preview/SHA256SUMS.txt",
-    "release_manifest_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.3-preview/release-manifest.json"
+    "checksums_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/SHA256SUMS.txt",
+    "release_manifest_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/release-manifest.json"
   },
   "downloads": [
     {
       "platform": "windows",
       "architecture": "x64",
       "kind": "portable-zip",
-      "file": "Vynero-1.3.3-windows-x64-PREVIEW.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.3-preview/Vynero-1.3.3-windows-x64-PREVIEW.zip",
-      "sha256": "e4e869f0c597b04fb63b7ab09b51faf5a39ca3e6e1b3b1f4a048160f3d4f81d6",
-      "size_bytes": 20682602
+      "file": "Vynero-1.3.4-windows-x64-PREVIEW.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/Vynero-1.3.4-windows-x64-PREVIEW.zip",
+      "sha256": "d8233359da3223c7d41ac28218ce7f45a12285432adcf4119528fbe9fddba43d",
+      "size_bytes": 20685462
     }
   ],
   "screenshots": {
