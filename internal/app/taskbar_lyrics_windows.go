@@ -320,7 +320,7 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		box.FillWidth().Height(h).Left(0).Top(0)
 	}
 	box.Clip().Children(func() {
-		drawTaskbarLyric(c, line, pos, f.alpha, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, cover)
+		drawTaskbarLyric(c, line, pos, f.alpha, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, cover)
 	})
 }
 func (a *app) taskbarLyricsPlacementSettings(c *ui.Context, p palette) {

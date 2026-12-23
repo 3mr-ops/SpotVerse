@@ -116,10 +116,11 @@ func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation stri
 // Keep the active word visible even at minimum strip width. Measure using the
 // same rich-text shaper; trim neighbors only if the contiguous phrase cannot
 // fit in the available rows, preserving logical order for RTL and CJK.
-func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mode string, alpha, width, size float32, rows int) []ui.Span {
+func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mode string, alpha, width, size float32, rows int, font taskbarLyricTypeface) []ui.Span {
 	makeSpans := func(p []taskbarWordPiece) []ui.Span {
 		spans := taskbarLyricColors(p, active, mode, alpha)
 		for i := range spans {
+			spans[i].Font = font.family
 			spans[i].Size = size
 			spans[i].Weight = 650
 			if mode == "focus" && active >= 0 {
@@ -232,7 +233,7 @@ func drawTaskbarLyricSurface(p *ui.Painter, r ui.Rect, background string, alpha 
 	}
 }
 
-func drawTaskbarLyric(c *ui.Context, line lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation string, cover taskbarLyricArtwork) {
+func drawTaskbarLyric(c *ui.Context, line lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation, fontID string, cover taskbarLyricArtwork) {
 	rows := 2
 	if short < 32 {
 		rows = 1
@@ -241,8 +242,10 @@ func drawTaskbarLyric(c *ui.Context, line lyrics.Line, pos time.Duration, alpha,
 	if presentation == "focus" {
 		size = min(18, max(11, short*.39))
 	}
+	font := taskbarLyricsTypeface(c, fontID, line.Text, short)
+	size *= font.scale
 	pieces, active := taskbarWordPieces(line, pos)
-	spans := taskbarLyricPhrase(c, pieces, active, presentation, alpha, max(1, long-26), size, rows)
+	spans := taskbarLyricPhrase(c, pieces, active, presentation, alpha, max(1, long-26), size, rows, font)
 	ui.Box(c).Size(long, short).Center().Clip().Padding(2, 7).Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarLyricSurface(p, r, background, alpha, cover) }).Children(func() {
 		text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(rows).FontSize(size).FontWeight(650).TextShadow(0, 1, 3, ui.Hex("#000000").Alpha(.95*alpha))
 		if background == "clear" {
@@ -274,11 +277,15 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	}
 	choose("Lyrics background", taskbarLyricBackgrounds, &s.TaskbarLyricsBackground)
 	choose("Lyrics presentation", taskbarLyricPresentations, &s.TaskbarLyricsPresentation)
+	choose("Lyrics font", taskbarLyricFonts, &s.TaskbarLyricsFont)
+	if s.TaskbarLyricsFont == "doto" {
+		ui.Text(c, l10n.T("Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.")).FontSize(12).TextColor(p.muted)
+	}
 	ui.Text(c, l10n.T("Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.")).FontSize(12).TextColor(p.muted)
 	ui.Text(c, l10n.T("Lyrics preview")).FontSize(12).FontWeight(650).TextColor(p.muted)
 	line := lyrics.Line{Text: l10n.T("Let the music play"), At: 0, End: 4 * time.Second, Timed: true}
 	line.Words = lyrics.SpreadWords(line.Text, line.At, line.End) // static demo fixture only; not used for real lyrics
 	ui.Box(c.Key("lyrics-preview")).FillWidth().Height(62).Radius(10).Clip().Background(ui.Hex("#292B34")).Center().Children(func() {
-		drawTaskbarLyric(c, line, 1750*time.Millisecond, 1, min(360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, a.taskbarLyricArtwork(s.TaskbarLyricsBackground))
+		drawTaskbarLyric(c, line, 1750*time.Millisecond, 1, min(360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, a.taskbarLyricArtwork(s.TaskbarLyricsBackground))
 	})
 }

@@ -179,6 +179,7 @@ type settings struct {
 
 	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
 	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
+	TaskbarLyricsFont         string `json:"taskbarLyricsFont,omitempty"`
 }
 
 func (s settings) lyricsOptions() player.LyricsOptions {

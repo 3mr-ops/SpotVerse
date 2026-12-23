@@ -78,7 +78,7 @@ func TestTaskbarLyricsStyleMatrix(t *testing.T) {
 			t.Run(tag, func(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.Root().Background(ui.Hex("#363943")).Center()
-					drawTaskbarLyric(c, l, 3*time.Second, 1, 360, 42, bg.id, mode.id, cover)
+					drawTaskbarLyric(c, l, 3*time.Second, 1, 360, 42, bg.id, mode.id, "", cover)
 				}, 360, 42)
 				tt.Frame()
 				im := tt.Image()

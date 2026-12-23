@@ -1212,5 +1212,12 @@
   "Lyrics presentation": "Lyrics presentation",
   "Lyrics preview": "Lyrics preview",
   "Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.": "Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.",
-  "Let the music play": "Let the music play"
+  "Let the music play": "Let the music play",
+  "Lyrics font": "Lyrics font",
+  "Inter": "Inter",
+  "Geist Sans": "Geist Sans",
+  "Editorial Serif": "Editorial Serif",
+  "Plex Mono": "Plex Mono",
+  "Nothing Doto": "Nothing Doto",
+  "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.": "Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars."
 }
