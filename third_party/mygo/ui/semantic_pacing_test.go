@@ -305,3 +305,100 @@ func TestPacedSemanticBuildPriorityAndPaintRateRestored(t *testing.T) {
 		t.Fatalf("independent painter rate not restored after semantic idle: %v, due=%v", tt.h.frameRate, tt.rt.semanticDue)
 	}
 }
+
+// A layout channel chooses paced semantic builds without editing its
+// easing, duration, position, or creating frames at rest. Urgent input
+// still rebuilds immediately in the skipped refresh.
+func TestPacedAnimateToChannel(t *testing.T) {
+	for _, hz := range []int{90, 180} {
+		t.Run(fmt.Sprint(hz), func(t *testing.T) {
+			target, shown := float32(0), float32(0)
+			tt := newRepaintTester(func(c *context) {
+				b := coreBox(c).Size(100, 20).Label("slider")
+				shown = b.AnimateTo("position", target, Animation{Duration: 380 * time.Millisecond, Ease: CubicBezier(.25, .02, .22, 1), PacedFPS: 90})
+				b.Translate(shown, 0)
+			})
+			tt.h.hz = float32(hz)
+			target = 100
+			tt.rt.changed()
+			tt.frame(0)
+			step := time.Second / time.Duration(hz)
+			start := tt.builds
+			last := shown
+			for i := 1; i <= int(float64(hz)*.4); i++ {
+				built, more := tt.frame(step)
+				if hz == 180 && i%2 == 1 && built {
+					t.Fatalf("unpaced semantic build at %d", i)
+				}
+				if shown < last || shown > target {
+					t.Fatalf("invalid position %f after %f", shown, last)
+				}
+				last = shown
+				if !more && shown == target {
+					break
+				}
+			}
+			n := tt.builds - start
+			if n < 33 || n > 36 || shown != target {
+				t.Fatalf("cadence count %d at %dHz; settled %f", n, hz, shown)
+			}
+			if tt.h.requested.Load() || !tt.rt.semanticDue.IsZero() {
+				t.Fatal("channel requested frames at rest")
+			}
+			// Start in the other direction, hit an otherwise-skipped refresh.
+			target = 0
+			tt.rt.changed()
+			tt.frame(0)
+			tt.rt.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: 10, Y: 10})
+			if built, _ := tt.frame(step); !built {
+				t.Fatal("paced channel delayed pointer input")
+			}
+		})
+	}
+}
+
+// Four slides of identical positions and duration; build count, allocator
+// and wall time are measured over the same simulated 180Hz refreshes.
+func BenchmarkPacedPositionSequence(b *testing.B) {
+	for _, fps := range []float32{0, 90} {
+		b.Run(fmt.Sprint(fps), func(b *testing.B) {
+			var target float32
+			tt := newRepaintTester(func(c *context) {
+				stage := coreBox(c).Size(200, 100)
+				x := stage.AnimateTo("position", target, Animation{Duration: 380 * time.Millisecond, Ease: CubicBezier(.25, .02, .22, 1), PacedFPS: fps})
+				stage.Children(func() {
+					for i := range 7 {
+						offset := float32(i-3) - x
+						d := offset
+						if d < 0 {
+							d = -d
+						}
+						coreBox(c).Absolute().Top(20+d*2).Left(80+offset*25).Size(32-d*2, 48-d*2).Radius(4).Background(RGB(100, 120, 180))
+					}
+				})
+			})
+			tt.h.hz = 180
+			const step = time.Second / 180
+			first := tt.builds
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				for j := range 4 {
+					target = float32(j%2) * 2
+					if j == 0 {
+						target = 1
+					}
+					tt.rt.changed()
+					tt.frame(0)
+					for frame := 0; frame < 72; frame++ {
+						if _, more := tt.frame(step); !more {
+							tt.clock = tt.clock.Add(time.Duration(71-frame) * step)
+							break
+						}
+					}
+				}
+			}
+			b.ReportMetric(float64(tt.builds-first)/float64(b.N), "builds/sequence")
+		})
+	}
+}

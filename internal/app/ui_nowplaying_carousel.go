@@ -16,7 +16,11 @@ import (
 const coverCarouselMode = "cover-carousel"
 
 var iconCoverCarousel = strokeIcon(`<rect x="7" y="5" width="10" height="14" rx="1.5"/><path d="M5 7H2v10h3m14-10h3v10h-3"/>`)
-var carouselSlide = ui.Animation{Duration: 380 * time.Millisecond, Ease: ui.CubicBezier(.25, .02, .22, 1)}
+
+// Cover positions, hit bounds, and z-order change together. Keep the
+// proven 380ms curve, but ask for semantic builds at the existing target
+// instead of forcing a full app rebuild on every 180/240Hz refresh.
+var carouselSlide = ui.Animation{Duration: 380 * time.Millisecond, Ease: ui.CubicBezier(.25, .02, .22, 1), PacedFPS: activePaintFPS}
 
 // The carousel gives the wide listening view to the actual playback order.
 // Lyrics switches to the centered lyric reader; List keeps the native queue.
@@ -375,16 +379,16 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		card.Disabled(true).Opacity(.46)
 	}
 	card.Children(func() {
-		ui.Box(c.Key("cover")).Absolute().Top(3).Left(3).Right(3).Bottom(3).
-			Center().PassThrough().AccessHidden(true).Children(func() {
-			if bmp == nil {
-				identityIconAt(c, iconNote, 50).TextColor(d.secondary)
-			} else {
-				// Cover fit crops at the same proportion as the perspective plane.
-				ui.Image(c.Key("art"), bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.FillBox).Radius(8).
-					Opacity(1 - .17*(1-pose.emphasis))
-			}
-		})
+		if bmp == nil {
+			ui.Box(c.Key("cover")).Absolute().Top(3).Left(3).Right(3).Bottom(3).
+				Center().PassThrough().AccessHidden(true).Children(func() { identityIconAt(c, iconNote, 50).TextColor(d.secondary) })
+		} else {
+			// The same inset and rounded cover, directly on its card. A
+			// separate layout-only box per image used to rebuild on every
+			// moving frame. Keep the interactive button, not that extra layer.
+			ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+				Opacity(1 - .17*(1-pose.emphasis)).PassThrough().AccessHidden(true)
+		}
 	})
 	// Drag a visible cover or tap/click a neighboring one. The drag uses
 	// the same semantic order as the cards, including RTL; cancel restores

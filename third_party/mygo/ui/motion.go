@@ -41,6 +41,11 @@ type Animation struct {
 	// scale or a scroll. What MyGo moves itself (ScrollTo, a pose, a
 	// Transition) knows what moves, and does not read it.
 	NonMotion bool
+	// PacedFPS limits semantic (layout-changing) AnimateTo updates to a
+	// display-refresh divisor at this target. Zero keeps normal full-rate
+	// animation. Explicit input/invalidation and other full-rate animations
+	// still take priority. It changes no easing, duration or resting value.
+	PacedFPS float32
 }
 
 // Springs that settle without bouncing, with a little bounce, and with a
@@ -389,7 +394,11 @@ func (e *node) AnimateTo(key any, target float32, a Animation) float32 {
 		ch.m, ch.k, ch.c, ch.eps = a.Spring.physics()
 	}
 	if ch.moving || ch.pending {
-		e.c.AnimationFrame()
+		if a.PacedFPS > 0 {
+			e.c.PacedAnimationFrame(a.PacedFPS)
+		} else {
+			e.c.AnimationFrame()
+		}
 	} else if moving {
 		ch.rested = rt.frame
 	}

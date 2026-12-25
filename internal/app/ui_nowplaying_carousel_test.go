@@ -490,3 +490,50 @@ func BenchmarkCoverCarouselPlanes(b *testing.B) {
 		})
 	}
 }
+
+// Isolate the actual seven-cover stage, match the same start/target and
+// simulated 180Hz clock in both runs. No unrelated loading/header/dock
+// animations can hide the carousel channel's own scheduling.
+func TestCoverCarouselPacedMotion180Hz(t *testing.T) {
+	for _, fps := range []float32{0, activePaintFPS} {
+		t.Run(fmt.Sprint(fps), func(t *testing.T) {
+			a, q := carouselFixture(false)
+			old := carouselSlide
+			carouselSlide.PacedFPS = fps
+			defer func() { carouselSlide = old }()
+			builds := 0
+			d := deepGlassColors(ui.Hex("#262f45"), ui.Preferences{})
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				order, at := a.pl.PlayOrder()
+				a.coverCarouselStage(c, a.pl.Current(), a.nowPlayingCover(a.pl.Current().Album.PicURL), d, 680, 160, a.pl.Queue(), order, at, true)
+			}, 680, 200, ui.TesterOptions{RefreshHz: 180, Now: time.Unix(1000, 0)})
+			tt.Frame()
+			a.pl.Jump(4)
+			if a.pl.Playing() {
+				a.pl.TogglePlay()
+			}
+			tt.Frame()
+			start := builds
+			tt.Advance(72 * (time.Second / 180))
+			n := builds - start
+			want := 69
+			if fps > 0 {
+				want = 35
+			}
+			if n < want-2 || n > want+2 {
+				t.Fatalf("at 180Hz, %.0f target built %d frames, want near %d", fps, n, want)
+			}
+			center, ok := tt.Find(q[4].Name)
+			if !ok || carouselAbs(center.X+center.W*.5-340) > 3 {
+				t.Fatalf("failed to settle exact center: %+v", center)
+			}
+			start = builds
+			tt.Advance(time.Second)
+			if builds != start || tt.FramePending() {
+				t.Fatal("carousel did not idle after motion")
+			}
+			t.Logf("target %.0f: %d scheduled moving full builds", fps, n)
+		})
+	}
+}
