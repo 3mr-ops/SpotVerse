@@ -791,7 +791,7 @@ func (a *app) connectControl(action string, value any) bool {
 	}
 	extra := map[string]any{}
 	if action == "toggle" && target == state.client.ID && state.ref == nil && a.pl.Current() != nil {
-		extra = a.connectQueueBody(state, target, player.QueueRequest{Tracks: append([]spotify.Track(nil), a.pl.Queue()...), Start: 0})
+		extra = a.connectQueueBody(state, target, player.QueueRequest{Tracks: append([]spotify.Track(nil), a.pl.Queue()...), Start: 0, ContextURI: collectionURI(a.activeCollectionURI())})
 		order, at := a.pl.PlayOrder()
 		if at >= 0 && at < len(order) {
 			extra["options"].(map[string]any)["skip_to"] = map[string]any{"track_index": order[at]}
@@ -900,7 +900,7 @@ func (a *app) connectControl(action string, value any) bool {
 			return false
 		}
 		track := map[string]string{"uri": queue[i].URI(), "uid": queue[i].UID}
-		request := player.QueueRequest{Tracks: append([]spotify.Track(nil), queue...), Start: i}
+		request := player.QueueRequest{Tracks: append([]spotify.Track(nil), queue...), Start: i, ContextURI: collectionURI(a.activeCollectionURI())}
 		a.connectJob(func() error {
 			err := connectCommand(state.client, target, "skip_next", map[string]any{"track": track})
 			if err != nil {

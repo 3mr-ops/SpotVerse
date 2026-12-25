@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -259,5 +260,233 @@ func TestCoverCarouselMotionAndDrag(t *testing.T) {
 	tt.Frame()
 	if got != 5 {
 		t.Fatalf("precision swipe selected %d, want queue 5", got)
+	}
+}
+
+// Actual playlist row selection creates the collection and queue; selecting
+// carousel at the first track must show seven distinct, mirrored entries.
+func TestCoverCarouselRealPlaylistEntry(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a, q := carouselFixture(lang == "ar")
+			id := a.playingFrom
+			pl := a.playlists[id]
+			a.playingFrom = ""
+			a.nowPlaying = false
+			a.route = route{page: pagePlaylist, playlist: id}
+			a.settings.LyricsVisualizer = coverCarouselMode
+			tt := ui.NewTester(a.view, 1440, 840)
+			if lang == "ar" {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Frame()
+			click(t, tt, q[0].Name)
+			tt.Frame()
+			if a.playingFrom != pl.ID || a.pl.Current().ID != q[0].ID {
+				t.Fatalf("row did not actually play collection: %q, %v", a.playingFrom, a.pl.Current())
+			}
+			// The production bottom-left artwork opens the selected visualizer.
+			click(t, tt, l10n.T("Open Now Playing"))
+			if !a.nowPlaying || a.npPane != paneCarousel {
+				t.Fatal("dock artwork did not open carousel")
+			}
+			if a.pl.Playing() {
+				a.pl.TogglePlay()
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !tt.HasText(pl.Name) {
+				t.Fatalf("missing actual playlist title: %v", tt.Texts())
+			}
+			center, ok := tt.Find(q[0].Name)
+			if !ok {
+				t.Fatal("missing center")
+			}
+			for _, i := range []int{1, 2, 3, 5, 6, 7} {
+				b, found := tt.Find(q[i].Name)
+				if !found {
+					t.Fatalf("missing wrapped or forward cover %d", i)
+				}
+				if ((b.X > center.X) != (i <= 3)) != (lang == "ar") {
+					t.Fatalf("wrong side for %d: %v, center %v", i, b, center)
+				}
+			}
+			// Click a wrapped real row, without changing queue order or repeat.
+			o, at := a.pl.PlayOrder()
+			if at != 0 {
+				t.Fatal("not first slot")
+			}
+			before := append([]int(nil), o...)
+			got := -1
+			a.pl.Control = func(kind string, value any) bool {
+				if kind == "jump" {
+					got = value.(int)
+				}
+				return true
+			}
+			b, ok := tt.Find(q[7].Name)
+			if !ok {
+				t.Fatal("missing wrapped near cover")
+			}
+			x := b.X + b.W*.22
+			if lang == "ar" {
+				x = b.X + b.W*.78
+			}
+			tt.ClickAt(x, b.Y+b.H*.5)
+			tt.Frame()
+			if got != 7 {
+				t.Fatalf("wrapped clicked real queue index %d, want 7", got)
+			}
+			o, _ = a.pl.PlayOrder()
+			for i := range o {
+				if o[i] != before[i] {
+					t.Fatal("wrap changed queue order")
+				}
+			}
+			saveTestFrame(t, tt, "carousel-first-"+lang+".png")
+		})
+	}
+}
+
+func TestCoverCarouselWordHighlight(t *testing.T) {
+	testLanguage(t, "en")
+	a, _ := carouselFixture(false)
+	a.npPane = paneLyrics
+	a.settings.LyricsVisualizer = coverCarouselMode
+	l := lyrics.Line{At: time.Second, End: 5 * time.Second, Text: "Glimmer horizon above"}
+	l.Words = []lyrics.Word{{Text: "Glimmer ", Start: time.Second, End: 2 * time.Second}, {Text: "horizon ", Start: 2 * time.Second, End: 4 * time.Second}, {Text: "above", Start: 4 * time.Second, End: 5 * time.Second}}
+	// Word spans exist even on parser-derived line-timed lyrics. The
+	// previous Timed-only check incorrectly skipped these entirely.
+	a.pl.SetLyrics([]lyrics.Line{l, {At: 6 * time.Second, End: 10 * time.Second, Text: "Soft light"}})
+	a.pl.Seek(1500 * time.Millisecond)
+	tt := ui.NewTester(a.view, 1280, 720)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if !tt.HasText("Glimmer ") || !tt.HasText("horizon") {
+		t.Fatalf("timed spans not built: %v", tt.Texts())
+	}
+	// The actual raster must change on seek, not only a theoretical ramp.
+	b1 := append([]byte(nil), tt.Image().Pix...)
+	a.pl.Seek(2500 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	b2 := tt.Image()
+	if string(b1) == string(b2.Pix) {
+		t.Fatal("word color did not update along the playback clock")
+	}
+	for _, focused := range []bool{false, true} {
+		for _, reduced := range []bool{false, true} {
+			past := carouselWordOpacity(2500*time.Millisecond, l.Words[0], focused, reduced)
+			current := carouselWordOpacity(2500*time.Millisecond, l.Words[1], focused, reduced)
+			if current <= past || current <= carouselWordOpacity(0, l.Words[1], focused, reduced) {
+				t.Fatal("current word not brightest")
+			}
+		}
+	}
+	l.Timed = true
+	a.pl.SetLyrics([]lyrics.Line{l, {At: 6 * time.Second, End: 10 * time.Second, Text: "Soft light"}})
+	a.settings.LyricsStyle = "focused"
+	tt.SetPreferences(ui.Preferences{})
+	a.pl.Seek(3200 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(350 * time.Millisecond)
+	tt.Frame()
+	saveTestFrame(t, tt, "carousel-word-highlight.png")
+}
+
+func TestCoverCarouselWrapUnique(t *testing.T) {
+	for n := 1; n <= 40; n++ {
+		for anchor := -2 * n; anchor < 2*n; anchor++ {
+			lo, hi := carouselWindow(float32(anchor)+.2, n)
+			seen := map[int]bool{}
+			for virtual := lo; virtual <= hi; virtual++ {
+				p := carouselWrap(virtual, n)
+				if seen[p] {
+					t.Fatalf("duplicate queue slot %d", p)
+				}
+				seen[p] = true
+			}
+			if len(seen) != min(7, n) || !seen[carouselWrap(anchor, n)] {
+				t.Fatal("missing center or neighbors")
+			}
+		}
+	}
+}
+
+func TestCoverCarouselConnectContext(t *testing.T) {
+	a := testConnectApp(t)
+	list := &spotify.Playlist{ID: "spotify:playlist:active", Name: "Remote evening collection", Tracks: []spotify.Track{{ID: "one", Name: "Current song"}}}
+	a.playlists[list.ID] = list
+	a.playingFrom = "spotify:playlist:stale"
+	// Remote observation establishes an explicit context independently of
+	// previous local route and the sliced current-first queue.
+	a.connectEvent(spotify.ConnectEvent{Kind: "cluster", Data: json.RawMessage(`{"active_device_id":"phone","server_timestamp_ms":"2000","player_state":{"is_playing":true,"is_paused":false,"context_uri":"spotify:playlist:active","track":{"uri":"spotify:track:one","metadata":{"title":"Current song"}}}}`)})
+	if got := a.carouselContext(a.pl.Current()); got != list.Name {
+		t.Fatalf("observed remote playlist title = %q", got)
+	}
+	a.connectEvent(spotify.ConnectEvent{Kind: "cluster", Data: json.RawMessage(`{"active_device_id":"other","server_timestamp_ms":"3000","player_state":{"is_playing":true,"is_paused":false,"track":{"uri":"spotify:track:one","metadata":{"title":"Current song"}}}}`)})
+	if got := a.carouselContext(a.pl.Current()); got != l10n.T("Queue") {
+		t.Fatalf("anonymous queue borrowed stale context: %q", got)
+	}
+}
+
+// This isolates the seven-cover stage CPU rendering cost. Both designs
+// use the identical synthetic source textures and stage size, moving by a
+// tiny sub-frame offset every build so a cached idle frame cannot win.
+func BenchmarkCoverCarouselPlanes(b *testing.B) {
+	for _, old := range []bool{true, false} {
+		name := "affine"
+		if old {
+			name = "old-projective"
+		}
+		b.Run(name, func(b *testing.B) {
+			a, q := carouselFixture(false)
+			d := deepGlassColors(ui.Hex("#262f45"), ui.Preferences{})
+			d.action = white
+			phase := float32(0)
+			tt := ui.NewTester(func(c *ui.Context) {
+				width, side := float32(1356), float32(390)
+				ui.Box(c).Size(width, side+50).Clip().Children(func() {
+					for i := range 7 {
+						offset := float32(i-3) + phase
+						bmp := bitmap(a.art.getCover(q[i].Album.PicURL, 640, false))
+						if !old {
+							a.carouselCard(c, &q[i], bmp, d, width, side, offset, i, i, 3, q[3].ID, i != 3)
+							continue
+						}
+						dist := carouselAbs(offset)
+						dir := float32(1)
+						if offset < 0 {
+							dir = -1
+						}
+						near, far := min(1, dist), max(0, dist-1)
+						x := dir * side * (near*.80 + far*.50)
+						scale := 1 - .25*near - .045*min(far, 3)
+						angle := -dir * (36*near + 5*min(far, 2))
+						card := ui.Box(c.Key(i)).Absolute().Top(15).Left((width-side)*.5+x).Size(side, side).
+							Radius(12).Background(d.reader).Border(2, d.rim).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, .38)).
+							Transform(ui.Scaling(scale, scale).Then(ui.RotationY(angle)).Then(ui.Perspective(1050)))
+						card.Children(func() {
+							ui.Box(c.Key("cover")).Absolute().Top(4).Left(4).Right(4).Bottom(4).Radius(9).Clip().Center().Children(func() {
+								artImage(c, bmp, 9, 1)
+							})
+						})
+					}
+				})
+			}, 1356, 440)
+			tt.Frame()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				phase = float32(i%15) * .025
+				tt.Frame()
+				_ = tt.Image()
+			}
+		})
 	}
 }
