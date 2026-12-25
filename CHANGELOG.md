@@ -2,6 +2,14 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.5
+
+- Added artwork-to-header transitions and an animated, theme-aware playing-track marker in album and playlist rows.
+- Added Cover Carousel and centered karaoke-style word-timed lyrics, with the actual playback context and neighboring queue artwork.
+- Reworked the experimental CD Case view: a playlist/album booklet, ordered track artwork, and a switchable queue or lyrics panel.
+- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced redundant carousel motion and CD Case rendering work while retaining sharp, interactive settled artwork.
+- This is a Windows x64 portable preview, not a signed installer or a native macOS/Linux release. See the accompanying release manifest for tested behavior and remaining limitations; reduced headless renderer work does not by itself guarantee physical display FPS.
+
 ## 1.3.0
 
 - Added a first-use tour and visually distinct theme previews.

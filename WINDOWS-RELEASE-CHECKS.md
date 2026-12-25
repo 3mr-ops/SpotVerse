@@ -10,3 +10,50 @@ Before shipping a candidate, run the smoke suite plus the existing full test wor
 5. Note the candidate build and record each check as pass, fail, or not run. Do not treat a network or account blocker as a pass.
 
 The automated tests do not verify live Spotify playback or subjective scrolling smoothness. Keep experimental builds separate from releases.
+
+## Exact portable Windows Preview package
+
+Use a clean final source commit, not a dirty experimental worktree. Build on a
+computer with the Go toolchain declared in `go.mod` and the required module
+cache available. For example (Bash, from the final source checkout):
+
+```sh
+export GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+GO=/absolute/path/to/go
+OUT=/absolute/path/outside/the/repo
+mkdir -p "$OUT"
+COMMIT=$(git rev-parse HEAD)
+"$GO" build -trimpath '-ldflags=-H windowsgui -s -w -X main.previewBuild=1' \
+    -o "$OUT/VyneroPreview.exe" .
+"$GO" version -m "$OUT/VyneroPreview.exe"
+```
+
+Keep this exact executable for candidate tests and for publishing if it passes.
+The Preview build flag preserves the isolated Preview profile. Do not copy user
+profiles, credentials, settings, diagnostic builds, or fixtures into a release.
+The bundled COFF resource supplies the original eight icon sizes, GUI manifest,
+and version fields; `resources/brand/windows-resources.json` must agree with it.
+Do not replace the icon when changing the version.
+
+After validation, create reviewed `release-notes.md` and `validation.json` (a
+JSON array of concrete result strings) outside the repository. Include failures,
+untested behavior and limits, not just passes. The packager must use the exact
+validated executable and corresponding commit. It verifies Git build metadata,
+Windows x64 GUI and embedded resources, every Git blob of the full source
+archive, and the portable archive's license notices and executable:
+
+```sh
+python3 tools/package-windows-preview.py --repo "$PWD" --exe "$OUT/VyneroPreview.exe" \
+    --go "$GO" --commit "$COMMIT" --notes "$OUT/release-notes.md" \
+    --validation-json "$OUT/validation.json" --out "$OUT/release-assets"
+```
+
+`release-assets` must not exist beforehand. It contains four files: the portable
+Windows x64 ZIP, matching exact source ZIP, release-manifest.json and
+SHA256SUMS.txt. The packager does not release, sign, install, or launch anything.
+Publish only after confirming the proposed preview tag is unused and points to
+the exact source commit. Review the release notes and verify downloaded public
+assets against the manifest and hashes; then update the existing bilingual site.
+Do not imply macOS/Linux runtime qualification, signed installers, live
+same-song taskbar lyric visibility, or physical 90 FPS across contexts from
+headless tests alone.
