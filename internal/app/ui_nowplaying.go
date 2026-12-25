@@ -1331,7 +1331,9 @@ func (a *app) queuePane(c *ui.Context) {
 	if at < 0 || at+1 >= len(order) {
 		f.clear()
 	}
-	materialQueue := a.materialTheme() || a.lyricsVisualizerMode() == materialDeckMode
+	w, h := c.Size()
+	jewelQueue := a.jewelCaseActive(w, h)
+	materialQueue := !jewelQueue && (a.materialTheme() || a.lyricsVisualizerMode() == materialDeckMode)
 	queueTile, activeTile := white.Alpha(.05), white.Alpha(.12)
 
 	if materialQueue {
@@ -1417,6 +1419,13 @@ func (a *app) queuePane(c *ui.Context) {
 				}, a.frostedContextMenu())
 			if materialQueue {
 				row.Radius(18).FocusRing(true).Background(queueTile)
+			} else if jewelQueue {
+				// Glass case queue: compact covers, actual ordinal and a
+				// fine separating rule rather than nested opaque tiles.
+				row.Height(54).PaddingX(5).Gap(8).Radius(5).FocusRing(true).
+					DrawOver(func(p *ui.Painter, r ui.Rect) {
+						p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - .65, W: max(0, r.W-16), H: .65}, white.Alpha(.12), 0)
+					})
 			}
 			switch {
 			case playing:
@@ -1434,6 +1443,9 @@ func (a *app) queuePane(c *ui.Context) {
 				row.Opacity(0.4)
 			}
 			row.Children(func() {
+				if jewelQueue {
+					ui.Text(c, fmt.Sprint(r+1)).Width(25).Shrink(0).FontSize(11).FontWeight(650).FontFeatures("tnum").TextColor(white.Alpha(.65)).TextAlign(ui.Center)
+				}
 				a.cover(c, tr.Album.PicURL, 96, 42, 7)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
@@ -1442,6 +1454,10 @@ func (a *app) queuePane(c *ui.Context) {
 							ui.Text(c, mvName(tr)).FontSize(9).FontWeight(800).TextColor(white.Alpha(0.6)).Padding(0, 4).Radius(3).Border(1, white.Alpha(0.35))
 						}
 						a.artistLinks(c, tr.Artists, 12.5, white.Alpha(0.62), white)
+						if jewelQueue && tr.Album.Name != "" {
+							ui.Text(c, "·").FontSize(11).TextColor(white.Alpha(.5))
+							metadataText(c.Key("queue-album"), tr.Album.Name).FontSize(11).TextColor(white.Alpha(.55)).Grow(1).MinWidth(0).SingleLine()
+						}
 					})
 				})
 				if at >= 0 && r == at+1 && label == "" {
