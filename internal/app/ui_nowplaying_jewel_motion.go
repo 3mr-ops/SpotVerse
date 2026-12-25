@@ -11,6 +11,30 @@ import (
 const jewelDissolve = 180 * time.Millisecond
 const jewelWaitForArt = 1200 * time.Millisecond
 
+const (
+	jewelSpinStart   = 4 * time.Second
+	jewelSpinEnd     = 6 * time.Second
+	jewelSpinMinimum = .20
+	jewelSpinSettle  = 180 * time.Millisecond
+)
+
+// Normal rhythm is an eight-second revolution. Ease to a slow crawl at
+// both ends of a song, adapting the windows for very short tracks.
+func jewelSpinTarget(position, duration time.Duration) float64 {
+	if duration <= 0 {
+		return 1
+	}
+	position = max(0, min(position, duration))
+	start := min(jewelSpinStart, duration/2)
+	end := min(jewelSpinEnd, duration-start)
+	if start <= 0 || end <= 0 {
+		return 1
+	}
+	t := min(1, float64(position)/float64(start), float64(duration-position)/float64(end))
+	eased := t * t * (3 - 2*t)
+	return jewelSpinMinimum + (1-jewelSpinMinimum)*eased
+}
+
 // A small physical disc does not need the separate 4096px active-original
 // download/decode on cold open. Preserve a matching already-loaded
 // original, otherwise get a screen-sized bounded actual cover. The hover
@@ -76,22 +100,36 @@ type jewelDiscMotion struct {
 	source                       string
 	waitingAt, changedAt, lastAt time.Time
 	angle                        float32
+	rate                         float64
 	initialized, running         bool
 }
 
 // Rotation is purely visual: a skip, remote seek or gapless handoff does
 // not snap the disc back to zero. Track audio state gates all frame
 // requests, and a paused disc holds its exact last pose.
-func (s *jewelDiscMotion) spin(p *ui.Painter, playing, hidden bool) float32 {
+func (s *jewelDiscMotion) spin(p *ui.Painter, playing, hidden bool, position, duration time.Duration) float32 {
 	now := p.Now()
 	if p.Preferences().ReduceMotion {
-		s.angle, s.running, s.lastAt = 0, false, now
+		s.angle, s.rate, s.running, s.lastAt = 0, 0, false, now
 		return 0
 	}
 	goOn := playing && !hidden
-	if goOn && s.running && !s.lastAt.IsZero() {
-		elapsed := max(time.Duration(0), min(100*time.Millisecond, now.Sub(s.lastAt)))
-		s.angle = float32(math.Mod(float64(s.angle)+float64(elapsed)*360/float64(8*time.Second), 360))
+	if goOn {
+		target := jewelSpinTarget(position, duration)
+		if !s.running || s.lastAt.IsZero() {
+			// A newly visible or resumed disc starts at its actual song's
+			// rhythm, never integrates time spent hidden or paused.
+			s.rate = target
+		} else {
+			elapsed := max(time.Duration(0), min(100*time.Millisecond, now.Sub(s.lastAt)))
+			// Integrate a smoothed velocity instead of snapping it when
+			// the song changes or the playhead seeks. Exact exponential
+			// easing keeps the rhythm insensitive to paint cadence.
+			decay := math.Exp(-float64(elapsed) / float64(jewelSpinSettle))
+			advance := target*float64(elapsed) + (s.rate-target)*float64(jewelSpinSettle)*(1-decay)
+			s.rate = target + (s.rate-target)*decay
+			s.angle = float32(math.Mod(float64(s.angle)+advance*360/float64(8*time.Second), 360))
+		}
 	}
 	s.running, s.lastAt = goOn, now
 	if goOn {
@@ -141,7 +179,12 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 		}
 		s.shown = bmp
 	}
-	angle := s.spin(p, a.pl.Playing() && a.pl.Ready() && !a.pl.Loading(), hidden)
+	playing := a.pl.Playing() && a.pl.Ready() && !a.pl.Loading()
+	var position, duration time.Duration
+	if playing && !hidden && !reduced {
+		position, duration = a.pl.Position(), a.pl.Duration()
+	}
+	angle := s.spin(p, playing, hidden, position, duration)
 	neutral := jewelPrismTones(d)
 	face := s.current.bitmap(p, r, s.shown, neutral.plate, func(cp *ui.Painter, b ui.Rect) { paintJewelDisc(cp, b, s.shown, neutral) })
 	if reduced || hidden || s.changedAt.IsZero() || now.Sub(s.changedAt) >= jewelDissolve {
