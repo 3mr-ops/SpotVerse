@@ -1824,13 +1824,8 @@ func (r *Renderer) waitShown() {
 	awaitRefresh(0, 2*r.cost.refreshPeriod())
 }
 
-// minRefresh and maxRefresh bound awaitRefresh's wait: a 60 Hz refresh's
-// period, as frames that show nothing new need come no faster, and a few
-// of them, so that an animation goes on when DWM composes nothing.
-const (
-	minRefresh = time.Second / 60
-	maxRefresh = 4 * minRefresh
-)
+// minRefresh is the fallback refresh period when DWM's is unknown.
+const minRefresh = time.Second / 60
 
 // waitRefresh has the frame following one that changed nothing, which
 // presents nothing to wait for, wait for the display's next refresh as a
@@ -1838,7 +1833,8 @@ const (
 // otherwise frames that change nothing, as an animation's moving less than
 // a pixel, follow each other as fast as the main thread draws them.
 func (r *Renderer) waitRefresh() {
-	r.awaitDisplay(minRefresh, maxRefresh)
+	least, most := pacing.UnchangedRefreshBounds(r.cost.refreshPeriod())
+	r.awaitDisplay(least, most)
 }
 
 // waitComposed has the frame following one presented with sync interval 0 wait

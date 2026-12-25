@@ -118,8 +118,9 @@ func TestUnchangedFrameWaitsForRefresh(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	refresh := make(chan struct{})
+	bounds := make(chan [2]time.Duration, 1)
 	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
-	awaitRefresh = func(_, _ time.Duration) { <-refresh }
+	awaitRefresh = func(least, most time.Duration) { bounds <- [2]time.Duration{least, most}; <-refresh }
 
 	s := gputest.NewChanging(1).Scene()
 	r, err := New(hiddenWindow(t, s.Width, s.Height))
@@ -142,11 +143,17 @@ func TestUnchangedFrameWaitsForRefresh(t *testing.T) {
 	if !r.Ready(func() {}) {
 		t.Fatal("not ready after a frame presented")
 	}
+	// The unchanged scene must not impose the old 60 Hz wait on this
+	// 180 Hz renderer, nor submit an extra Present just to keep pace.
+	r.cost.period = time.Second / 180
 	if err := r.Render(s); err != nil {
 		t.Fatal(err)
 	}
-	if r.redrew != redrewNothing {
-		t.Fatal("the same scene drew again")
+	if r.redrew != redrewNothing || r.pending {
+		t.Fatal("the same scene drew again or queued a present")
+	}
+	if got := wait.For(t, "unchanged high-refresh wait", bounds); got != [2]time.Duration{r.cost.period, 4 * r.cost.period} {
+		t.Fatalf("unchanged high-refresh wait %v; want [%v,%v]", got, r.cost.period, 4*r.cost.period)
 	}
 	woke := make(chan struct{}, 2)
 	if r.Ready(func() { woke <- struct{}{} }) {
