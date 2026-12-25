@@ -520,6 +520,21 @@ func (a *app) syncVolumeBeforeQuit() {
 	}
 }
 
+// desktopMemoryLimit bounds the Go runtime's own memory without forcing
+// the collector to run almost continuously when the live artwork cache,
+// scene data and text atlases alone exceed the old 64 MiB allowance.
+// This is a soft limit, not a reservation or an RSS cap: native GPU and
+// WebView allocations are outside the Go runtime. The ordinary GOGC
+// growth heuristic still collects smaller heaps before the limit, and
+// an explicitly set GOMEMLIMIT always takes precedence.
+const desktopMemoryLimit = 512 << 20
+
+func configureDesktopMemoryLimit() {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(desktopMemoryLimit)
+	}
+}
+
 func Run(translationAssets fs.FS) error {
 	a := &app{
 		playlists:  map[string]*spotify.Playlist{},
@@ -570,11 +585,7 @@ func Run(translationAssets fs.FS) error {
 	// showed it too, as a second media session of msedgewebview2.exe titled
 	// Vinyl, which could take the media keys.
 	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", strings.TrimSpace(os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")+" --autoplay-policy=no-user-gesture-required --in-process-gpu --disable-gpu --disable-features=HardwareMediaKeyHandling,MediaSessionService"))
-	// What decoding a page of covers takes goes back to the system after,
-	// rather than staying in the heap (20 MB).
-	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetMemoryLimit(64 << 20)
-	}
+	configureDesktopMemoryLimit()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		if shotHook == nil && !a.settings.OnboardingTourCompleted {
