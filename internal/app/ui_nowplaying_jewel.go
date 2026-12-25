@@ -407,7 +407,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		stage.Children(func() {
 			ui.Row(c.Key("open-jewel-case")).Size(l.side*2+l.spine, l.side).AlignItems(ui.Stretch).
 				Role(ui.RoleGroup).Label(l10n.T("CD case")).Children(func() {
-				a.jewelLid(c, tr, book, d, l.side)
+				a.jewelLid(c, tr, book, d, l.side, true)
 				spineName := tr.Album.Name
 				if spineName == "" {
 					spineName = book.name
@@ -422,7 +422,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	a.jewelFloatingDock(c, tr, tint, d, l.width)
 }
 
-func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, side float32) {
+func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, side float32, cacheHinge bool) {
 	lid := ui.Column(c.Key("jewel-case-lid")).Size(side, side).Shrink(0).Radius(5).Padding(11).
 		Background(d.plate).Border(1.2, d.rim).DrawOver(func(p *ui.Painter, r ui.Rect) { paintJewelFrame(p, r, d) })
 	if !d.solid {
@@ -447,6 +447,14 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 		angle := lid.AnimateTo("hinge-angle", target, ui.Animation{Duration: 440 * time.Millisecond, Ease: ui.EaseInOut})
 		if angle != 0 {
 			lid.TransformOrigin(origin, .5).Transform(ui.RotationY(angle).Then(ui.Perspective(1050)))
+			// The perspective turns the whole physical booklet, not
+			// every individual clip, shadow and glyph independently.
+			// Retain its unchanged contents only during the one-shot
+			// hinge; at rest the original crisp native controls render
+			// directly and no extra layer is retained.
+			if cacheHinge {
+				lid.Cache()
+			}
 		}
 	}
 	lid.Children(func() {
