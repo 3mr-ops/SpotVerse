@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"time"
+	"math"
 
 	"github.com/egoist/mygo/ui"
 
@@ -33,7 +33,7 @@ func jewelFloatingSurface(e ui.Element, d jewelTones, radius float32) ui.Element
 		})
 }
 
-func (a *app) jewelContextPill(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, l jewelLayout, choice *jewelBookChoiceState) {
+func (a *app) jewelContextToggle(c *ui.Context, d jewelTones, choice *jewelBookChoiceState) {
 	if jewelPlaylistContext(choice.context) {
 		ui.Row(c.Key("jewel-context-toggle")).AlignSelf(ui.Center).Gap(2).Padding(3).Radius(999).
 			Background(d.paper.Alpha(.84)).Border(.9, d.rim.Alpha(.42)).Children(func() {
@@ -52,47 +52,6 @@ func (a *app) jewelContextPill(c *ui.Context, tr *spotify.Track, book jewelBookl
 			}
 		})
 	}
-	pill := ui.Row(c.Key("jewel-context-pill")).AlignSelf(ui.Center).Width(min(460, l.side*1.80)).MinHeight(36).Padding(4, 8).Gap(7).AlignItems(ui.Center)
-	jewelFloatingSurface(pill, d, 19).Children(func() {
-		backIcon, _ := navChevrons(c)
-		back := ui.ButtonBase(c.Key("case-back")).Label(l10n.T("Back")).Gap(3).Padding(4, 6).Radius(12).AlignItems(ui.Center)
-		if back.Hovered() {
-			back.Background(d.shine.Alpha(.12))
-		}
-		back.Children(func() {
-			identityIconAt(c, backIcon, 14).TextColor(d.ink)
-			ui.Text(c, l10n.T("Back")).FontSize(11).TextColor(d.ink)
-		})
-		if back.Clicked() {
-			a.nowPlaying = false
-			if validJewelCollection(book.context) {
-				a.goTo(route{page: pagePlaylist, playlist: book.context})
-			}
-		}
-		ui.Box(c).Width(1).Height(20).Background(d.rim.Alpha(.37))
-		ui.Column(c.Key("case-metadata")).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
-			metadataText(c, book.name).FontSize(11).FontWeight(700).SingleLine().MinWidth(0).TextColor(d.action)
-			metadataText(c, tr.Name).FontSize(10).SingleLine().MinWidth(0).TextColor(d.muted)
-		})
-		ui.Box(c).Width(1).Height(20).Background(d.rim.Alpha(.37))
-		close := ui.ButtonBase(c.Key("case-close")).Label(l10n.T("Close Now Playing")).Padding(4, 6).Radius(12)
-		close.Children(func() { ui.Text(c, l10n.T("Close")).FontSize(11).TextColor(d.ink) })
-		if close.Clicked() {
-			a.nowPlaying = false
-		}
-		label, icon := l10n.T("Playing"), iconPause
-		if !a.pl.Playing() {
-			label, icon = l10n.T("Paused"), iconPlay
-		}
-		play := ui.ButtonBase(c.Key("case-play")).Label(l10n.T("Play/Pause")).Gap(4).Padding(4, 8).Radius(999).Background(d.action).AlignItems(ui.Center).Shrink(0)
-		play.Children(func() {
-			identityIconAt(c, icon, 12).TextColor(ui.Hex("#0a1a2a"))
-			ui.Text(c, label).FontSize(11).FontWeight(650).TextColor(ui.Hex("#0a1a2a"))
-		})
-		if play.Clicked() {
-			a.pl.TogglePlay()
-		}
-	})
 }
 
 func (a *app) jewelSwitchPane(pane int) {
@@ -170,7 +129,7 @@ func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBoo
 		ui.Row(c.Key("jewel-readout-title")).AlignItems(ui.Center).FillWidth().Padding(10, 4, 1, 4).Gap(6).Children(func() {
 			ui.Text(c, label).FontSize(19).FontWeight(720).TextColor(d.action).Grow(1).MinWidth(0).SingleLine().Role(ui.RoleHeading).Level(2)
 			if a.npPane == paneQueue && at >= 0 && at < len(order) {
-				ui.Text(c, fmt.Sprintf("%d / %d", at+1, len(order))).FontSize(11).FontFeatures("tnum").TextColor(d.action)
+				ui.Text(c, fmt.Sprintf("%d / %d", at+1, len(order))).Direction(ui.LeftToRight).FontSize(11).FontFeatures("tnum").TextColor(d.action)
 			}
 		})
 		if a.npPane == paneQueue {
@@ -179,23 +138,15 @@ func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBoo
 		ui.Divider(c).Background(d.rim.Alpha(.27))
 		ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Clip().Transition(nowPlayingPaneTransition).Children(func() {
 			if a.npPane == paneLyrics {
-				a.lyricsPaneStyled(c, tr, h, true)
+				a.lyricsPaneSized(c, tr, h, true, l.reader-28)
 			} else {
 				a.queuePane(c)
 			}
 		})
 		if a.npPane == paneQueue {
 			// A measured sum of known remaining queue items only.
-			var duration time.Duration
-			valid := at >= 0 && at < len(order)
-			for i := at + 1; valid && i < len(order); i++ {
-				k := order[i]
-				if k < 0 || k >= len(q) || q[k].Length() <= 0 {
-					valid = false
-					break
-				}
-				duration += q[k].Length()
-			}
+			remaining := ui.Local(reader, "jewel-duration", func() jewelDurationCache { return jewelDurationCache{} })
+			duration, valid := remaining.get(q, order, at, a.pl.QueueOrderVersion())
 			if valid && duration > 0 {
 				ui.Row(c.Key("jewel-queue-footer")).AlignItems(ui.Center).Gap(6).Padding(5, 9).Radius(999).Border(.8, d.rim.Alpha(.25)).Children(func() {
 					ui.Text(c, l10n.T("Queue time remaining")).FontSize(10).TextColor(d.muted).Grow(1).MinWidth(0).SingleLine()
@@ -284,7 +235,7 @@ func jewelStackURLs(q []spotify.Track, order []int, at int, current string) [4]s
 	return urls
 }
 
-func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track) [4]*ui.Bitmap {
+func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [4]*ui.Bitmap {
 	order, at := a.pl.PlayOrder()
 	urls := jewelStackURLs(a.pl.Queue(), order, at, tr.Album.PicURL)
 	var stack [4]*ui.Bitmap
@@ -292,10 +243,19 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track) [4]*ui.Bitmap {
 		if url == "" {
 			continue
 		}
-		px := artPixels(160, c.PixelScale())
+		px := min(640, artPixels(side*.73, c.PixelScale()))
+		// Ask for the actual visible size even if an old thumbnail exists.
 		art := a.homePreviewCover(url, px)
-		if bitmap(art) == nil {
-			art = a.art.getCover(url, px, false)
+		if bmp := bitmap(art); bmp != nil {
+			w, h := bmp.Size()
+			if min(w, h) >= px {
+				art.used = a.art.now()
+				stack[i] = bmp
+				continue
+			}
+		}
+		if sharp := a.art.getCover(url, px, false); bitmap(sharp) != nil {
+			art = sharp
 		}
 		stack[i] = bitmap(art)
 	}
@@ -323,7 +283,7 @@ func paintJewelAcrylic(p *ui.Painter, r ui.Rect, d jewelTones, tray bool) {
 	}
 }
 
-func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack [4]*ui.Bitmap, rasters *[4]coverFaceRaster) {
+func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack [4]*ui.Bitmap, rasters *[4]jewelDecorRaster) {
 	cy := r.Y + r.H*.46
 	n := side * .73
 	for i, art := range stack {
@@ -336,15 +296,19 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 			x = r.X + r.W - n - side*.02 - float32(i-2)*side*.14
 			y = cy + side*.13 + float32(i-2)*side*.045
 		}
-		b := ui.Rect{X: x, Y: y, W: n, H: n}
-		// All clips and bevels bake once into a bounded static texture.
-		// The tilted stacks do not re-mask images at the disc's refresh.
-		bmp := rasters[i].bitmap(p, ui.Rect{W: n, H: n}, art, d.plate, func(cp *ui.Painter, box ui.Rect) {
-			paintJewelStackFace(cp, box, art, d)
-		})
-		p.Transform(ui.Rotation(angle), b.X+n*.5, b.Y+n*.5, func() {
-			p.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
-			p.ImageRegion(bmp, ui.Rect{}, b, ui.ImageOptions{})
+		// A rotated plastic face and its shadow are entirely static
+		// until actual adjacent artwork/size/colors change. Bake each
+		// into one tight, axis-aligned texture, so an animated disc's
+		// damage never triggers the expensive transformed shadow path.
+		sin, cos := math.Sincos(float64(angle) * math.Pi / 180)
+		extent := n*float32(math.Abs(sin)+math.Abs(cos)) + 44
+		outer := ui.Rect{X: x + (n-extent)*.5, Y: y + (n-extent)*.5, W: extent, H: extent}
+		rasters[i].paint(p, outer, jewelDecorKey{tones: d, arts: [4]*ui.Bitmap{art}, measure: n}, func(cp *ui.Painter, r ui.Rect) {
+			b := ui.Rect{X: (r.W - n) * .5, Y: (r.H - n) * .5, W: n, H: n}
+			cp.Transform(ui.Rotation(angle), r.W*.5, r.H*.5, func() {
+				cp.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
+				paintJewelStackFace(cp, b, art, d)
+			})
 		})
 	}
 }

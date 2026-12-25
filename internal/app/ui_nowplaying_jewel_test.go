@@ -13,6 +13,7 @@ import (
 
 func jewelFixture(ar bool) (*app, []spotify.Track) {
 	a := portraitTestApp(ar)
+	a.npOpen, a.npChangedAt = true, time.Time{}
 	a.settings.LyricsLanguage, a.settings.Fog, a.settings.Smoke = "off", false, false
 	a.settings.LyricsTheme = "cover"
 	album := spotify.Album{ID: "spotify:album:1234567890123456789012", Name: "Blue Hours", PicURL: a.pl.Current().Album.PicURL}

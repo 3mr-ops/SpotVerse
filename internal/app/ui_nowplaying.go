@@ -900,6 +900,10 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 }
 
 func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, folio bool) {
+	a.lyricsPaneSized(c, tr, h, folio, 0)
+}
+
+func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio bool, jewelWidth float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
@@ -943,6 +947,12 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 	if a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" && !tr.Episode {
 		lyricSize += min(4, 2+max(0, width-800)*.003)
 	}
+	jewel := jewelWidth > 0
+	if jewel {
+		lyricSize = min(36, max(23, jewelWidth*.056))
+		translationSize = lyricSize * .52
+		activeAnchor = .34
+	}
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
 	}
@@ -974,7 +984,7 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
-	richSong := focused
+	richSong := focused || jewel
 
 	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
 	// Long lyrics, as an episode's transcript, thousands of lines, are built
@@ -1026,7 +1036,9 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 					scale = 0.91
 				}
 				if folio {
-					alpha = max(.64, alpha)
+					if !jewel {
+						alpha = max(.64, alpha)
+					}
 					line.FocusRing(true)
 				}
 				if on || c.Preferences().ReduceMotion || folio {
@@ -1069,7 +1081,14 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 									if richSong {
 										opacity = 0.46 + 0.54*smoothWordRamp(lit)
 									}
-									if richSong && !folio && !c.Preferences().ReduceMotion {
+									if jewel {
+										if pos >= wd.Start && pos < wd.End {
+											opacity = 1
+										} else if pos >= wd.End {
+											opacity = .86
+										}
+									}
+									if richSong && (!folio || jewel) && !c.Preferences().ReduceMotion {
 										var releaseBefore time.Duration
 										if wi == len(l.Words)-1 {
 											releaseBefore = nextLine
@@ -1078,6 +1097,9 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
 										if emphasis > 0 {
 											scale := 1 + 0.11*emphasis
+											if jewel {
+												scale = 1 + .045*emphasis
+											}
 											word.Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
 										}
 									} else {
@@ -1095,14 +1117,21 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 									// A fixed 60 Hz timer skips refreshes even on fast displays.
 									moving, next := lyricWordMotion(l.Words, pos, nextLine, richSong)
 									if moving {
-										c.AnimationFrame()
+										if jewel {
+											c.PacedAnimationFrame(activePaintFPS)
+										} else {
+											c.AnimationFrame()
+										}
 									} else if next > 0 {
 										c.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
 									}
 								}
 							}
 						} else {
-							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							lineText := ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							if jewel && on && !l.Unsynced && !c.Preferences().ReduceMotion {
+								lineText.TextShadow(0, 0, 9, white.Alpha(.36))
+							}
 						}
 						if l.Translation != "" {
 							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))

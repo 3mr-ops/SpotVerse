@@ -71,7 +71,7 @@ func jewelCaseLayout(w, h float32) jewelLayout {
 	width := min(1740, w-2*inset)
 	gap := min(28, max(16, w*.018))
 	reader := min(655, max(295, width*.35))
-	spine := float32(22)
+	spine := float32(28)
 	side := min(560, (width*.595-spine)*.5, (width-reader-gap-spine)*.5, max(180, h-218))
 	return jewelLayout{width, reader, side, spine, gap}
 }
@@ -394,12 +394,12 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	if choice.context != context {
 		*choice = jewelBookChoiceState{context: context}
 	}
-	book := a.jewelBookChoice(tr, choice.album)
+	book := a.jewelCachedBook(body, tr, choice.album)
 	body.Children(func() {
 		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
 		if !d.solid {
-			stack := a.jewelStackCovers(c, tr)
-			rasters := ui.Local(stage, "jewel-stack-raster", func() [4]coverFaceRaster { return [4]coverFaceRaster{} })
+			stack := a.jewelStackCovers(c, tr, l.side)
+			rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
 			stage.Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, l.side, stack, rasters) })
 		}
 		stage.Children(func() {
@@ -409,7 +409,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 				a.jewelSpine(c, book.name, d, l.spine, l.side)
 				a.jewelTray(c, bitmap(art), d, l.side)
 			})
-			a.jewelContextPill(c, tr, book, d, l, choice)
+			a.jewelContextToggle(c, d, choice)
 		})
 		a.jewelCompanionCard(c, tr, book, d, l, h)
 	})
@@ -439,7 +439,9 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 			origin, target = 0, -target
 		}
 		angle := lid.AnimateTo("hinge-angle", target, ui.Animation{Duration: 440 * time.Millisecond, Ease: ui.EaseInOut})
-		lid.TransformOrigin(origin, .5).Transform(ui.RotationY(angle).Then(ui.Perspective(1050)))
+		if angle != 0 {
+			lid.TransformOrigin(origin, .5).Transform(ui.RotationY(angle).Then(ui.Perspective(1050)))
+		}
 	}
 	lid.Children(func() {
 		// A matte dark paper insert inside the glossy transparent lid.
@@ -542,7 +544,7 @@ func (a *app) jewelSpine(c *ui.Context, name string, d jewelTones, width, side f
 		}})
 	}
 	spine.Children(func() {
-		metadataText(c, name).SingleLine().Width(side - 40).FontSize(10.5).FontWeight(720).TextColor(d.ink).
+		metadataText(c, name).SingleLine().Width(side - 28).FontSize(min(16, max(13, side*.039))).FontWeight(800).TextColor(d.ink).
 			TextAlign(ui.Center).Transform(ui.Rotation(-90))
 	})
 }
