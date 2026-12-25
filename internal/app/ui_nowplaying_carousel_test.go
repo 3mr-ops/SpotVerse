@@ -784,3 +784,84 @@ func TestCoverCarouselRecognizableArtwork(t *testing.T) {
 	t.Logf("art pan changed %d/36000 background-only pixels without rebuilding the blur", pixelsChanged)
 	saveTestFrame(t, tt, "carousel-lyrics-recognizable-art-drift.png")
 }
+
+// Inspect the actual scene sent by the native UI renderer, not merely
+// software frame times: transformed gradient clips force a full moving mask
+// upload on D3D11. The cached edge variants must emit no alpha-mask clips
+// and no bitmap-version changes after warm-up, in either physical direction.
+func TestCoverCarouselRetainedEdgeResources(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a, q := carouselFixture(lang == "ar")
+			d := deepGlassColors(ui.Hex("#293049"), ui.Preferences{})
+			d.action = white
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				order, at := a.pl.PlayOrder()
+				a.coverCarouselStage(c, a.pl.Current(), a.nowPlayingCover(a.pl.Current().Album.PicURL), d, 680, 160, a.pl.Queue(), order, at, true)
+			}, 680, 200, ui.TesterOptions{Dark: true, RefreshHz: 180, Now: time.Unix(1000, 0)})
+			if lang == "ar" {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			first, ok := tt.Find(q[3].Name)
+			neighbor, found := tt.Find(q[4].Name)
+			if !ok || !found || ((neighbor.X > first.X) != (lang == "en")) {
+				t.Fatalf("logical order not mirrored %+v %+v", first, neighbor)
+			}
+			known := map[uint64]uint64{}
+			var newBytes, updates, frames int
+			read := func() {
+				res, masks := tt.SceneImages()
+				if masks != 0 {
+					t.Fatalf("moving alpha-mask clip on actual scene: %d", masks)
+				}
+				for _, r := range res {
+					if old, ok := known[r.ID]; ok {
+						if old != r.Version {
+							updates++
+							t.Fatalf("bitmap %d version %d→%d", r.ID, old, r.Version)
+						}
+					} else {
+						known[r.ID] = r.Version
+						newBytes += r.Width * r.Height * 4
+					}
+				}
+			}
+			read()
+			slide := func(i int) {
+				a.pl.Jump(i)
+				if a.pl.Playing() {
+					a.pl.TogglePlay()
+				}
+				tt.Frame()
+				read()
+				start := builds
+				for range 72 {
+					tt.Advance(time.Second / 180)
+					read()
+				}
+				n := builds - start
+				if n < 33 || n > 37 {
+					t.Fatalf("paced motion built %d frames instead of ~35", n)
+				}
+				frames += n
+			}
+			// Two warm-up slides introduce the real queue textures/variants.
+			slide(4)
+			slide(3)
+			warmBytes := newBytes
+			// Identical repeated trajectories must reuse every retained asset.
+			for _, i := range []int{4, 3, 4, 3} {
+				slide(i)
+			}
+			if updates != 0 || newBytes != warmBytes {
+				t.Fatalf("repeated motion caused %d image version updates, %d bytes new", updates, newBytes-warmBytes)
+			}
+			t.Logf("%s: %d moving semantic builds; %d alpha masks, %d image updates, 0 bytes new after warm-up; initial bounded textures=%d bytes", lang, frames, 0, updates, warmBytes)
+			saveTestFrame(t, tt, "carousel-retained-edge-"+lang+".png")
+		})
+	}
+}

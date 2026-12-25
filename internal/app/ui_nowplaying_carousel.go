@@ -425,24 +425,6 @@ func carouselEdgeTreatment(offset float32) (fade, soft float32) {
 	return clamp01(1 - smoothWordRamp((d-2.65)/.85)), smoothWordRamp((d - 1.85) / 1.35)
 }
 
-// A screen-edge gradient in local plane coordinates; skew affects only
-// the y coordinate, so left/right mask positions stay fixed on screen.
-func carouselMaskCard(card ui.Element, left, w, band float32, reverse bool) {
-	angle := float32(90)
-	if reverse {
-		angle = 270
-	}
-	stops := []ui.GradientStop{{Color: white.Alpha(clamp01(left / band)), At: 0}}
-	if k := -left / w; k > 0 && k < 1 {
-		stops = append(stops, ui.GradientStop{Color: ui.Transparent, At: k})
-	}
-	if k := (band - left) / w; k > 0 && k < 1 {
-		stops = append(stops, ui.GradientStop{Color: white, At: k})
-	}
-	stops = append(stops, ui.GradientStop{Color: white.Alpha(clamp01((left + w) / band)), At: 1})
-	card.MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: stops})
-}
-
 func absCarouselInt(n int) int {
 	if n < 0 {
 		return -n
@@ -467,20 +449,10 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	cardW, cardH := side*pose.scale*fold, side*pose.scale
 	left := (width-cardW)*.5 + pose.x
 	card := ui.ButtonBase(c.Key(pos)).Absolute().Top(15+(side-cardH)*.5).Left(left).Size(cardW, cardH).
-		Radius(10).Background(d.reader.Alpha(fade)).Border(1+2*pose.emphasis, edge.Alpha(fade)).
+		Radius(10).Background(d.reader.Alpha(fade*(1-soft))).Border(1+2*pose.emphasis, edge.Alpha(fade*(1-soft))).
 		ZIndex(50 - int(carouselAbs(offset)*10)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
-	if p := c.Preferences(); !p.HighContrast && !p.ReduceTransparency {
-		// Only the planes which intersect the outside edge are masked.
-		// Applying a gradient to the whole stage would mask every center
-		// image, border and glyph while it moves.
-		band := width * .075
-		if left < band && left+cardW > 0 {
-			carouselMaskCard(card, left, cardW, band, false)
-		} else if left+cardW > width-band && left < width {
-			carouselMaskCard(card, width-left-cardW, cardW, band, true)
-		}
-	}
+
 	if neighbor && !tr.Playable() {
 		card.Disabled(true).Opacity(.46)
 	}
@@ -489,14 +461,17 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 			ui.Box(c.Key("cover")).Absolute().Top(3).Left(3).Right(3).Bottom(3).
 				Center().PassThrough().AccessHidden(true).Children(func() { identityIconAt(c, iconNote, 50).TextColor(d.secondary) })
 		} else {
-			// The same inset and rounded cover, directly on its card. A
-			// separate layout-only box per image used to rebuild on every
-			// moving frame. Keep the interactive button, not that extra layer.
-			ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
-				Opacity(fade * (1 - .17*(1-pose.emphasis))).PassThrough().AccessHidden(true)
-			if soft > 0 && fade > 0.01 {
-				ui.Image(c.Key("edge-soft"), bmp.Frosted()).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
-					Opacity(fade * soft * .72).PassThrough().AccessHidden(true)
+			// Crossfade to the immutable frosted edge texture as the
+			// plane recedes. No MaskLinearGradient, no moving clip
+			// texture, no per-frame pixel generation or GPU upload.
+			opacity := fade * (1 - .17*(1-pose.emphasis))
+			if opacity*(1-soft) > .003 {
+				ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+					Opacity(opacity * (1 - soft)).PassThrough().AccessHidden(true)
+			}
+			if opacity*soft > .003 {
+				ui.Image(c.Key("edge-soft"), bmp.FrostedEdge(offset < 0)).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+					Opacity(opacity * soft).PassThrough().AccessHidden(true)
 			}
 		}
 	})

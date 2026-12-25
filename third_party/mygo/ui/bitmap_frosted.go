@@ -63,3 +63,46 @@ func frostedBoxPass(dst, src []byte, lines, count, lineStride, sampleStride, rad
 		}
 	}
 }
+
+// FrostedEdge returns a bounded, immutable, softly blurred image whose
+// outer left (or right) edge has a premultiplied alpha ramp. Two cached
+// variants enable moving cover planes to fade without a transformed
+// gradient clip, which GPU renderers must rasterize and upload anew.
+func (b *Bitmap) FrostedEdge(left bool) *Bitmap {
+	if b == nil {
+		return nil
+	}
+	base := b.Frosted()
+	if base == nil || base == b || base.img == nil {
+		return base
+	}
+	i := 0
+	if !left {
+		i = 1
+	}
+	if b.frostedEdges[i] != nil {
+		return b.frostedEdges[i]
+	}
+	src := base.img.Pixels()
+	w, h := base.w, base.h
+	if len(src) < w*h*4 {
+		return base
+	}
+	pix := slices.Clone(src)
+	for x := 0; x < w; x++ {
+		d := x
+		if !left {
+			d = w - 1 - x
+		}
+		u := min(1, float64(d)/float64(max(1, w-1))/.72)
+		alpha := int(255*u*u*(3-2*u) + .5)
+		for y := 0; y < h; y++ {
+			j := (y*w + x) * 4
+			for k := range 4 {
+				pix[j+k] = byte((int(pix[j+k])*alpha + 127) / 255)
+			}
+		}
+	}
+	b.frostedEdges[i] = &Bitmap{img: scene.NewImageRGBA(w, h, pix), w: w, h: h}
+	return b.frostedEdges[i]
+}

@@ -1302,3 +1302,52 @@ func (t *Tester) Focused(s string) bool {
 func (h *headless) stackSurface() platform.StackSurface { return h.stack }
 
 func (h *headless) touchSurface() platform.TouchSurface { return h.touch }
+
+// TesterSceneImage is an immutable resource identity/version in a tester's
+// last rendered display list. A native GPU renderer uploads a changed
+// bitmap version; repeated drawing of the same identity/version does not.
+type TesterSceneImage struct {
+	ID, Version   uint64
+	Width, Height int
+	Canvas        bool
+}
+
+// SceneImages exposes the test renderer's resource identities plus the
+// number of gradient/bitmap alpha clips that a native renderer would need
+// to materialize as masks. Ordinary rectangular clips do not count.
+func (t *Tester) SceneImages() (images []TesterSceneImage, alphaClips int) {
+	seen := map[uint64]bool{}
+	var walk func(*scene.Scene)
+	var visit func(*scene.Image)
+	visit = func(img *scene.Image) {
+		if img == nil || seen[img.ID()] {
+			return
+		}
+		seen[img.ID()] = true
+		images = append(images, TesterSceneImage{ID: img.ID(), Version: img.Version(), Width: img.W, Height: img.H, Canvas: img.Scene != nil})
+		if img.Scene != nil {
+			walk(img.Scene)
+		}
+	}
+	walk = func(s *scene.Scene) {
+		if s == nil {
+			return
+		}
+		for _, op := range s.Ops {
+			if op.Kind == scene.OpPushClip && (op.Paint != scene.PaintSolid || op.Image != nil) {
+				alphaClips++
+			}
+			visit(op.Image)
+		}
+		for _, effect := range s.Effects {
+			for _, img := range effect.Images {
+				visit(img)
+			}
+		}
+		for _, canvas := range s.Canvases {
+			visit(canvas)
+		}
+	}
+	walk(t.h.last)
+	return images, alphaClips
+}

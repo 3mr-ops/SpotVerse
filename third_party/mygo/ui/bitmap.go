@@ -34,6 +34,8 @@ type Bitmap struct {
 	pixelated bool
 	// frosted is one bounded, color-preserving blur for decorative glass.
 	frosted *Bitmap
+	// Static pre-faded frosted edge variants (left/right), never updated per frame.
+	frostedEdges [2]*Bitmap
 	// remake makes the pixels again after ReleasePixels: it decodes again
 	// the data DecodeBitmap decoded, or converts again the image a bitmap
 	// NewBitmap made was made of, once ReleasePixels took it (source).
@@ -230,6 +232,7 @@ func (b *Bitmap) Update(img image.Image) {
 	// converted: the bitmap keeps its pixels again, and its levels made of
 	// the last one are redone in place, in buffers of their own (smaller).
 	b.remake, b.source, b.frosted = nil, nil, nil
+	b.frostedEdges = [2]*Bitmap{}
 	if b.released {
 		b.released = false
 		b.img.Restore, b.img.Dropped = nil, nil
