@@ -753,9 +753,7 @@ func TestCoverCarouselRecognizableArtwork(t *testing.T) {
 	out := &findTestOutput{position: 3 * time.Second}
 	a.pl.AttachFixtureOutput(out)
 	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) { builds++; a.view(c) }, 1280, 720, ui.TesterOptions{Dark: true, RefreshHz: 180, Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.Frame()
-	tt.SetPreferences(ui.Preferences{})
+	tt := ui.NewTesterWith(func(c *ui.Context) { builds++; a.pal = paletteFor(c.Theme()); a.nowPlayingView(c, false) }, 1280, 720, ui.TesterOptions{Dark: true, RefreshHz: 180})
 	tt.Frame()
 	line, ok := tt.Find("Night lights turn slowly")
 	if !ok || line.W < 600 {
