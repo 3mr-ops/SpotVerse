@@ -407,22 +407,21 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		stage.Children(func() {
 			ui.Row(c.Key("open-jewel-case")).Size(l.side*2+l.spine, l.side).AlignItems(ui.Stretch).
 				Role(ui.RoleGroup).Label(l10n.T("CD case")).Children(func() {
-				a.jewelLid(c, tr, book, d, l.side, true)
+				a.jewelLid(c, tr, book, d, l.side, true, choice)
 				spineName := tr.Album.Name
 				if spineName == "" {
 					spineName = book.name
 				}
 				a.jewelSpine(c, spineName, d, l.spine, l.side)
-				a.jewelTray(c, bitmap(art), d, l.side)
+				a.jewelTray(c, tr, art, d, l.side)
 			})
-			a.jewelContextToggle(c, d, choice)
 		})
 		a.jewelCompanionCard(c, tr, book, d, l, h)
 	})
 	a.jewelFloatingDock(c, tr, tint, d, l.width)
 }
 
-func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, side float32, cacheHinge bool) {
+func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, side float32, cacheHinge bool, choice ...*jewelBookChoiceState) {
 	lid := ui.Column(c.Key("jewel-case-lid")).Size(side, side).Shrink(0).Radius(5).Padding(11).
 		Background(d.plate).Border(1.2, d.rim).DrawOver(func(p *ui.Painter, r ui.Rect) { paintJewelFrame(p, r, d) })
 	if !d.solid {
@@ -467,7 +466,12 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 			}})
 		}
 		insert.Children(func() {
-			metadataText(c.Key("jewel-album-title"), book.name).FontSize(min(23, max(15, side*.05))).FontWeight(760).TextColor(d.ink).MaxLines(2)
+			ui.Row(c.Key("jewel-booklet-heading")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+				metadataText(c.Key("jewel-album-title"), book.name).Grow(1).MinWidth(0).FontSize(min(23, max(15, side*.05))).FontWeight(760).TextColor(d.ink).MaxLines(2)
+				if len(choice) > 0 && choice[0] != nil {
+					a.jewelContextToggle(c, d, choice[0], side)
+				}
+			})
 			if book.by != "" {
 				metadataText(c, book.by).FontSize(12).TextColor(d.muted).SingleLine()
 			}
@@ -598,7 +602,7 @@ func paintJewelFrame(p *ui.Painter, r ui.Rect, d jewelTones) {
 	}
 }
 
-func (a *app) jewelTray(c *ui.Context, cover *ui.Bitmap, d jewelTones, side float32) {
+func (a *app) jewelTray(c *ui.Context, tr *spotify.Track, art *artwork, d jewelTones, side float32) {
 	tray := ui.Box(c.Key("jewel-case-tray")).Size(side, side).Shrink(0).Radius(5).Center().
 		Background(d.plate).Border(1.2, d.rim).Draw(func(p *ui.Painter, r ui.Rect) {
 		// Acrylic inner tray: circular retaining track and four moulded
@@ -636,17 +640,16 @@ func (a *app) jewelTray(c *ui.Context, cover *ui.Bitmap, d jewelTones, side floa
 		discSize := side * .91
 		disc := ui.Box(c.Key("jewel-printed-disc")).Size(discSize, discSize).Radius(discSize * .5).
 			Label(l10n.T("Album cover"))
-		raster := ui.Local(disc, "jewel-disc-face", func() coverFaceRaster { return coverFaceRaster{} })
+		motion := ui.Local(disc, "jewel-disc-motion", func() jewelDiscMotion { return jewelDiscMotion{} })
 		reflection := ui.Local(disc, "jewel-disc-reflection", func() coverFaceRaster { return coverFaceRaster{} })
 		hidden := c.WindowHidden()
 		disc.Draw(func(p *ui.Painter, r ui.Rect) {
 			// Cache the complete annular print at bounded resolution; rotation
 			// is the sole running paint-only transform. No mask/texture rebuild.
-			bmp := raster.bitmap(p, r, cover, d.plate, func(cp *ui.Painter, b ui.Rect) { paintJewelDisc(cp, b, cover, d) })
-			angle := a.coverSpinAngle(p, 8*time.Second, true, hidden)
-			paintJewelSpinningPrint(p, r, bmp, angle)
+			a.paintJewelDiscMotion(p, r, tr.Album.PicURL, art, d, hidden, motion)
 			if !d.solid {
-				glint := reflection.bitmap(p, r, nil, d.shine, func(cp *ui.Painter, b ui.Rect) { paintJewelDiscReflection(cp, b, d) })
+				neutral := jewelPrismTones(d)
+				glint := reflection.bitmap(p, r, nil, neutral.shine, func(cp *ui.Painter, b ui.Rect) { paintJewelDiscReflection(cp, b, neutral) })
 				p.ImageRegion(glint, ui.Rect{}, r, ui.ImageOptions{})
 			}
 			// The clear retaining collar and fixed dark hub sit on top
@@ -676,11 +679,19 @@ func (a *app) jewelTray(c *ui.Context, cover *ui.Bitmap, d jewelTones, side floa
 // Keep the clip in frame coordinates (scissor, not a rotated mask) and
 // leave room for subpixel reconstruction along the rim.
 func paintJewelSpinningPrint(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, angle float32) {
+	paintJewelSpinningTint(p, r, bmp, angle, 1)
+}
+
+func paintJewelSpinningTint(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, angle, alpha float32) {
 	const filterMargin = 2
 	bounds := ui.Rect{X: r.X - filterMargin, Y: r.Y - filterMargin, W: r.W + 2*filterMargin, H: r.H + 2*filterMargin}
 	p.Clip(bounds, 0, func() {
 		p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
-			p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+			opts := ui.ImageOptions{}
+			if alpha < 1 {
+				opts.Tint = white.Alpha(alpha)
+			}
+			p.ImageRegion(bmp, ui.Rect{}, r, opts)
 		})
 	})
 }

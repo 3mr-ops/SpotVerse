@@ -63,7 +63,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
 	w, h := c.Size()
-	instant := c.Preferences().ReduceMotion && a.materialExpandedActive(w, h)
+	instant := c.Preferences().ReduceMotion && a.materialExpandedActive(w, h) || a.jewelCaseActive(w, h)
 	if open != a.npOpen {
 		a.npFrom = a.genieAmount(now)
 		a.npOpen, a.npChangedAt = open, now
@@ -102,7 +102,8 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	w, h := c.Size()
 	materialExpanded := a.materialExpandedActive(w, h)
-	genie := !a.pl.VideoOn() && !materialExpanded
+	jewel := a.jewelCaseActive(w, h)
+	genie := !a.pl.VideoOn() && !materialExpanded && !jewel
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
 	if materialExpanded {
 		// Pose the same node closed, even before a track opens it. A
@@ -110,7 +111,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		// position, without distorting or reallocating a full-screen image.
 		pose, motion = ui.Pose{YPercent: 100}, materialExpandedMotion
 	}
-	if open || genie {
+	if open || genie || jewel {
 		pose = ui.Pose{}
 	}
 	layer.AnimatePose(pose, motion)
@@ -151,7 +152,12 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	art := a.nowPlayingCover(tr.Album.PicURL)
+	var art *artwork
+	if a.jewelCaseActive(w, h) {
+		art = a.jewelNowPlayingCover(c, tr, w, h, false)
+	} else {
+		art = a.nowPlayingCover(tr.Album.PicURL)
+	}
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
@@ -438,7 +444,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		if toolsBelow {
 			ui.Row(c.Key("np-second-tools")).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(tools)
 		}
-		if a.npPane != paneQueue {
+		if a.npPane != paneQueue && !a.jewelCaseActive(w, h) {
 			if status := a.lyricsTranslationNotice(); status != "" {
 				ui.Text(c, l10n.T(status)).FontSize(12).TextColor(white.Alpha(0.82)).
 					TextAlign(ui.Center).FillWidth().Padding(2, 20, 6, 20)

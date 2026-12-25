@@ -210,6 +210,7 @@ func BenchmarkJewelCaseNeighborDamage(b *testing.B) {
 					})
 				})
 			}, 1110, 880, ui.TesterOptions{RefreshHz: 90})
+			v.Advance(100 * time.Millisecond)
 			v.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()

@@ -16,6 +16,14 @@ type jewelDecorRaster struct {
 	width, height, scale float32
 }
 
+func (s *jewelDecorRaster) ready(p *ui.Painter, r ui.Rect, key jewelDecorKey) bool {
+	if s.canvas == nil || s.key != key || s.width != r.W || s.height != r.H {
+		return false
+	}
+	scale := min(p.Scale(), 2048/max(1, r.W, r.H))
+	return s.scale == scale
+}
+
 func (s *jewelDecorRaster) paint(p *ui.Painter, r ui.Rect, key jewelDecorKey, draw func(*ui.Painter, ui.Rect)) {
 	if r.W <= 0 || r.H <= 0 {
 		return

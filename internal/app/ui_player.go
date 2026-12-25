@@ -730,6 +730,12 @@ func (a *app) playerBar(c *ui.Context) {
 					}
 				})
 			})
+			if info.Hovered() && !a.nowPlaying && a.lyricsVisualizerMode() == jewelCaseMode && !tr.Episode {
+				w, h := c.Size()
+				if w >= 1040 && h >= 580 {
+					a.jewelNowPlayingCover(c, tr, w, h, true)
+				}
+			}
 			if info.Clicked() {
 				// The dock artwork opens live lyrics just like the adjacent
 				// lyrics shortcut, even in Material's expanded player.

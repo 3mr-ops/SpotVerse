@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -33,19 +34,23 @@ func jewelFloatingSurface(e ui.Element, d jewelTones, radius float32) ui.Element
 		})
 }
 
-func (a *app) jewelContextToggle(c *ui.Context, d jewelTones, choice *jewelBookChoiceState) {
+func (a *app) jewelContextToggle(c *ui.Context, d jewelTones, choice *jewelBookChoiceState, side float32) {
 	if jewelPlaylistContext(choice.context) {
-		ui.Row(c.Key("jewel-context-toggle")).AlignSelf(ui.Center).Gap(2).Padding(3).Radius(999).
+		ui.Row(c.Key("jewel-context-toggle")).AlignSelf(ui.Center).Shrink(0).Gap(2).Padding(2).Radius(999).
 			Background(d.paper.Alpha(.84)).Border(.9, d.rim.Alpha(.42)).Children(func() {
 			for i, label := range []string{l10n.T("Playlist"), l10n.T("Album")} {
 				selected := (i == 1) == choice.album
-				b := ui.ButtonBase(c.Key(i)).Padding(4, 11).Radius(999).FocusRing(true).Label(label).AccessSelected(selected)
+				pad := float32(7)
+				if side < 340 {
+					pad = 4
+				}
+				b := ui.ButtonBase(c.Key(i)).Padding(4, pad).Radius(999).FocusRing(true).Label(label).AccessSelected(selected)
 				if selected {
 					b.Background(d.action.Alpha(.19))
 				} else if b.Hovered() {
 					b.Background(d.rim.Alpha(.14))
 				}
-				b.Children(func() { ui.Text(c, label).FontSize(11).FontWeight(650).TextColor(d.ink) })
+				b.Children(func() { ui.Text(c, label).FontSize(10).FontWeight(650).TextColor(d.ink) })
 				if b.Clicked() {
 					choice.album = i == 1
 				}
@@ -134,6 +139,12 @@ func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBoo
 		})
 		if a.npPane == paneQueue {
 			metadataText(c, book.name).FontSize(12).SingleLine().TextColor(d.muted).PaddingX(4)
+		} else if a.translationEnabled() {
+			ui.Row(c.Key("jewel-translation-status")).Height(16).Shrink(0).PaddingX(4).AlignItems(ui.Center).Children(func() {
+				if status := a.lyricsTranslationNotice(); status != "" {
+					ui.Text(c, l10n.T(status)).FontSize(11).TextColor(d.muted).SingleLine()
+				}
+			})
 		}
 		ui.Divider(c).Background(d.rim.Alpha(.27))
 		ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Clip().Transition(nowPlayingPaneTransition).Children(func() {
@@ -159,7 +170,7 @@ func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBoo
 
 func (a *app) jewelFloatingDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d jewelTones, width float32) {
 	w := min(1210, width*.79)
-	dock := ui.Row(c.Key("jewel-transport")).Width(w).AlignSelf(ui.Center).Shrink(0).MinHeight(63).Margin(6, 0, 15, 0).Padding(6, 13).Gap(10).AlignItems(ui.Center)
+	dock := ui.Row(c.Key("jewel-transport")).Width(w).AlignSelf(ui.Center).Shrink(0).Height(63).Margin(6, 0, 15, 0).Padding(6, 13).Gap(10).AlignItems(ui.Center)
 	jewelFloatingSurface(dock, d, 31).Children(func() {
 		a.transport(c.Key("transport"), d.action, d.muted, d.action, 19)
 		ui.Text(c, clock(a.pl.Position())).FontSize(10).FontFeatures("tnum").TextColor(d.muted).Shrink(0)
@@ -179,58 +190,24 @@ func (a *app) jewelFloatingDock(c *ui.Context, tr *spotify.Track, tint ui.Color,
 	})
 }
 
-// The finite selection contains only actual nearby queue covers. Keep the
-// current cover out: a second copy would imply a different record. The
-// previous and next source limits are fixed, no arbitrary catalog fetch.
-func jewelStackURLs(q []spotify.Track, order []int, at int, current string) [4]string {
+// Only the four exact adjacent queue occurrences are used. A real neighboring
+// song may naturally have the same cover; its actual side is never fabricated.
+func jewelStackURLs(q []spotify.Track, order []int, at int, _ string) [4]string {
 	var urls [4]string
 	if at < 0 || at >= len(order) {
 		return urls
 	}
-	seen := map[string]bool{current: true, "": true}
-	var before, after []string
-	near := func(start, step int) []string {
-		var out []string
-		for p, n := start, 0; p >= 0 && p < len(order) && n < 8 && len(out) < 4; p, n = p+step, n+1 {
+	// PlayOrder is the real context, including shuffle and queued
+	// occurrences. Exact positions (even duplicate album artwork) retain
+	// actual prior/next tracks; never fill a missing side from the other.
+	for slot, delta := range []int{-1, -2, 1, 2} {
+		p := at + delta
+		if p >= 0 && p < len(order) {
 			i := order[p]
-			if i < 0 || i >= len(q) {
-				continue
+			if i >= 0 && i < len(q) {
+				urls[slot] = q[i].Album.PicURL
 			}
-			url := q[i].Album.PicURL
-			if seen[url] {
-				continue
-			}
-			seen[url] = true
-			out = append(out, url)
 		}
-		return out
-	}
-	before, after = near(at-1, -1), near(at+1, 1)
-	// Previous covers occupy the left, upcoming the right when both
-	// are available. At an end of the queue, fill vacant decorative
-	// slots with other nearby actual covers, never blank cases.
-	for i := 0; i < 2 && i < len(before); i++ {
-		urls[i] = before[i]
-	}
-	for i := 0; i < 2 && i < len(after); i++ {
-		urls[i+2] = after[i]
-	}
-	leftOverflow, rightOverflow := before[min(2, len(before)):], after[min(2, len(after)):]
-	for i := range urls {
-		if urls[i] != "" {
-			continue
-		}
-		if len(rightOverflow) > 0 {
-			urls[i], rightOverflow = rightOverflow[0], rightOverflow[1:]
-		} else if len(leftOverflow) > 0 {
-			urls[i], leftOverflow = leftOverflow[0], leftOverflow[1:]
-		}
-	}
-	if urls[0] == "" && urls[1] == "" && urls[2] != "" && urls[3] != "" {
-		urls[0], urls[3] = urls[3], ""
-	}
-	if urls[2] == "" && urls[3] == "" && urls[0] != "" && urls[1] != "" {
-		urls[2], urls[1] = urls[1], ""
 	}
 	return urls
 }
@@ -239,12 +216,25 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [
 	order, at := a.pl.PlayOrder()
 	urls := jewelStackURLs(a.pl.Queue(), order, at, tr.Album.PicURL)
 	var stack [4]*ui.Bitmap
-	for i, url := range urls {
+	if a.art == nil {
+		return stack
+	}
+	px := min(640, artPixels(side*.73, c.PixelScale()))
+	// No four-way cold decode burst. A completed ordinary cover
+	// request invalidates the view and gives the next missing slot its
+	// turn. Already-decoded neighbors appear immediately.
+	canRequest := true
+	for _, url := range urls {
+		if url != "" && a.art.busy[regularCoverRequest(url, px)] {
+			canRequest = false
+			break
+		}
+	}
+	for _, i := range []int{0, 2, 1, 3} {
+		url := urls[i]
 		if url == "" {
 			continue
 		}
-		px := min(640, artPixels(side*.73, c.PixelScale()))
-		// Ask for the actual visible size even if an old thumbnail exists.
 		art := a.homePreviewCover(url, px)
 		if bmp := bitmap(art); bmp != nil {
 			w, h := bmp.Size()
@@ -254,8 +244,15 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [
 				continue
 			}
 		}
-		if sharp := a.art.getCover(url, px, false); bitmap(sharp) != nil {
+		key := regularCoverRequest(url, px)
+		if sharp := a.art.art[key]; bitmap(sharp) != nil {
+			sharp.used = a.art.now()
 			art = sharp
+		} else if sharp == nil && canRequest {
+			canRequest = false
+			if request := a.art.getCover(url, px, false); bitmap(request) != nil {
+				art = request
+			}
 		}
 		stack[i] = bitmap(art)
 	}
@@ -286,7 +283,10 @@ func paintJewelAcrylic(p *ui.Painter, r ui.Rect, d jewelTones, tray bool) {
 func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack [4]*ui.Bitmap, rasters *[4]jewelDecorRaster) {
 	cy := r.Y + r.H*.46
 	n := side * .73
-	for i, art := range stack {
+	d = jewelPrismTones(d)
+	budget := 1
+	for _, i := range []int{1, 0, 3, 2} {
+		art := stack[i]
 		if art == nil {
 			rasters[i] = jewelDecorRaster{}
 			continue
@@ -304,7 +304,17 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 		sin, cos := math.Sincos(float64(angle) * math.Pi / 180)
 		extent := n*float32(math.Abs(sin)+math.Abs(cos)) + 44
 		outer := ui.Rect{X: x + (n-extent)*.5, Y: y + (n-extent)*.5, W: extent, H: extent}
-		rasters[i].paint(p, outer, jewelDecorKey{tones: d, arts: [4]*ui.Bitmap{art}, measure: n}, func(cp *ui.Painter, r ui.Rect) {
+		key := jewelDecorKey{tones: d, arts: [4]*ui.Bitmap{art}, measure: n}
+		if !rasters[i].ready(p, outer, key) {
+			if budget == 0 {
+				// Don't show the old slot's wrong song. Schedule only
+				// while real cold decoration remains to be prepared.
+				p.After(12 * time.Millisecond)
+				continue
+			}
+			budget--
+		}
+		rasters[i].paint(p, outer, key, func(cp *ui.Painter, r ui.Rect) {
 			b := ui.Rect{X: (r.W - n) * .5, Y: (r.H - n) * .5, W: n, H: n}
 			cp.Transform(ui.Rotation(angle), r.W*.5, r.H*.5, func() {
 				cp.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
@@ -340,6 +350,17 @@ func paintJewelDiscReflection(p *ui.Painter, r ui.Rect, d jewelTones) {
 		{Color: d.shine.Alpha(.08), At: .25}, {Color: d.shine.Alpha(.25), At: .34},
 		{Color: d.shine.Alpha(.10), At: .38}, {Color: ui.Transparent, At: .50},
 		{Color: ui.Transparent, At: .81}, {Color: d.shine.Alpha(.13), At: .94}, {Color: ui.Transparent, At: 1},
+	}}, s.W*.5)
+	// A restrained spectrum in a narrow oblique band. The actual
+	// photographic print remains dominant and never gets hue-shifted.
+	p.FillGradient(s, ui.LinearGradient{Angle: 128, Stops: []ui.GradientStop{
+		{Color: ui.Transparent, At: 0}, {Color: ui.Transparent, At: .26},
+		{Color: ui.Hex("#f0a5ba").Alpha(.10), At: .29},
+		{Color: ui.Hex("#ffe7a0").Alpha(.09), At: .32},
+		{Color: ui.Hex("#94e8c8").Alpha(.11), At: .35},
+		{Color: ui.Hex("#9cc9ff").Alpha(.12), At: .38},
+		{Color: ui.Hex("#c5afff").Alpha(.09), At: .41},
+		{Color: ui.Transparent, At: .45}, {Color: ui.Transparent, At: 1},
 	}}, s.W*.5)
 	p.FillGradient(s, ui.LinearGradient{Angle: 38, Stops: []ui.GradientStop{
 		{Color: ui.Transparent, At: 0}, {Color: ui.Transparent, At: .52},
