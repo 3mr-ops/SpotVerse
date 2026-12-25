@@ -45,12 +45,20 @@ func TestCurvedRimMatchesRoundedSilhouette(t *testing.T) {
 						ui.LinearGradient{Angle: 90, From: white.Alpha(.81), To: white.Alpha(.02)}, .7)
 				}, "before")
 				fixed := render(func(p *ui.Painter, r ui.Rect) { liquidEdgeLight(p, r, radius, white, .81) }, "after")
-				fixedOutside, oldOutside, painted, cap := 0, 0, 0, 0
+				fixedOutside, oldOutside, oldOffRim, painted, cap, oldCap := 0, 0, 0, 0, 0, 0
 				for y := range fixed.Bounds().Dy() {
 					for x := range fixed.Bounds().Dx() {
 						v, sv, mv := fixed.RGBAAt(x, y).R, silhouette.RGBAAt(x, y).R, mask.RGBAAt(x, y).R
-						if old.RGBAAt(x, y).R > 25 && sv == 0 {
-							oldOutside++
+						if old.RGBAAt(x, y).R > 25 {
+							if sv == 0 {
+								oldOutside++
+							}
+							if mv == 0 {
+								oldOffRim++
+							}
+							if float32(x)/scale < 30 && float32(y)/scale > 17 && float32(y)/scale < 37 {
+								oldCap++
+							}
 						}
 						if v > 0 && mv == 0 {
 							fixedOutside++
@@ -65,8 +73,10 @@ func TestCurvedRimMatchesRoundedSilhouette(t *testing.T) {
 						}
 					}
 				}
-				t.Logf("legacy protruding pixels=%d; fixed outside stroke=%d; reflected pixels=%d; curved cap pixels=%d", oldOutside, fixedOutside, painted, cap)
-				if oldOutside == 0 || fixedOutside != 0 || painted < 50 || cap < 4 {
+				t.Logf("legacy outside silhouette=%d, outside native rim=%d, curved cap=%d; fixed outside native rim=%d, reflected=%d, curved cap=%d", oldOutside, oldOffRim, oldCap, fixedOutside, painted, cap)
+				// The old strip can remain inside the outer silhouette while
+				// still missing its concentric contour completely in the cap.
+				if oldCap != 0 || fixedOutside != 0 || painted < 50 || cap < 4 {
 					t.Fatalf("rim no longer follows the rounded silhouette")
 				}
 			})
