@@ -320,10 +320,13 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 	}
 	b.Label(label)
 	b.Children(func() {
-		if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) {
+		if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) && c.Preferences().ReduceMotion {
 			ui.Box(c).Size(14, 13).Center().Children(func() {
 				identityIconAt(c, iconPlayingIndicator, 13).TextColor(a.pal.accent).PassThrough().AccessHidden(true)
 			})
+		} else if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) {
+			accent := a.pal.accent
+			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) { paintCollectionPlayingBars(p, r, accent, true, false) })
 		} else if playing && !b.Hovered() {
 			accent := a.pal.accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {

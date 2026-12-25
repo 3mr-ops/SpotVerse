@@ -632,30 +632,47 @@ func (a *app) homeCollectionPlaying(it *spotify.HomeItem) bool {
 func (a *app) homePlayingBars(c *ui.Context) {
 	color := a.pal.accent
 	badge := ui.Box(c.Key("home-playing")).Size(27, 21).Shrink(0).Label(l10n.T("Now Playing")).PassThrough()
-	if hasIdentityIcon(c, iconIDPlayingIndicator) {
+	skin := hasIdentityIcon(c, iconIDPlayingIndicator)
+	// Icon packs provide a still glyph. Do not substitute that glyph for
+	// an active graph: motion is a playback status, not a navigation icon.
+	// Keep the authored static mark for reduced motion / Edit Home.
+	if skin && (c.Preferences().ReduceMotion || a.homeLayout.preview) {
 		badge.Center().Children(func() { identityIconAt(c, iconPlayingIndicator, 16).TextColor(color).PassThrough().AccessHidden(true) })
 		return
 	}
-	preferences := c.Preferences()
+	preview := a.homeLayout.preview
 	badge.Draw(func(p *ui.Painter, r ui.Rect) {
-		var phase float64
-		if !preferences.ReduceMotion && !a.homeLayout.preview {
-			phase = float64(p.Now().UnixMilli()%1100) / 1100 * 2 * math.Pi
-			p.AnimationFrameRate(activePaintFPS)
-		}
-		x, baseline := r.X+(r.W-16)/2, r.Y+(r.H+12)/2
-		for i := range 4 {
-			h := float32(8 + 4*math.Sin(phase+float64(i)*1.6))
-			bar := ui.Rect{X: x + float32(i)*4.5, Y: baseline - h, W: 2.5, H: h}
-			// Paint two small translucent halos, not a blurred layer on the card.
-			if !preferences.HighContrast {
-				p.Fill(ui.Rect{X: bar.X - 2.4, Y: bar.Y - 2.4, W: bar.W + 4.8, H: bar.H + 4.8}, color.Alpha(.075), 3)
-				p.Fill(ui.Rect{X: bar.X - 1.2, Y: bar.Y - 1.2, W: bar.W + 2.4, H: bar.H + 2.4}, color.Alpha(.14), 2)
-			}
-			p.Fill(bar, color, 1)
-		}
+		paintCollectionPlayingBars(p, r, color, !preview, !skin)
 	})
 }
+
+// Shared continuous four-bar status for collection indicators. It keeps
+// the small graph centered and uses no raster rebuild, blur layer or
+// audio analysis. The theme accent remains the same in every icon pack.
+func paintCollectionPlayingBars(p *ui.Painter, r ui.Rect, color ui.Color, active, glow bool) {
+	prefs := p.Preferences()
+	moving := active && !prefs.ReduceMotion
+	h := trackPlayingBarHeights(p.Now(), moving)
+	width := min(float32(16), r.W)
+	barWidth := width * 0.16
+	gap := (width - 4*barWidth) / 3
+	height := min(float32(14), r.H)
+	x := r.X + (r.W-width)/2
+	baseline := r.Y + (r.H+height)/2
+	for i, v := range h {
+		bh := height * v / 14
+		bar := ui.Rect{X: x + float32(i)*(barWidth+gap), Y: baseline - bh, W: barWidth, H: bh}
+		if glow && !prefs.HighContrast {
+			p.Fill(ui.Rect{X: bar.X - 2.4, Y: bar.Y - 2.4, W: bar.W + 4.8, H: bar.H + 4.8}, color.Alpha(.075), 3)
+			p.Fill(ui.Rect{X: bar.X - 1.2, Y: bar.Y - 1.2, W: bar.W + 2.4, H: bar.H + 2.4}, color.Alpha(.14), 2)
+		}
+		p.Fill(bar, color, min(float32(1), barWidth*.5))
+	}
+	if moving {
+		p.AnimationFrameRate(activePaintFPS)
+	}
+}
+
 func (a *app) shortcutTitle(c *ui.Context, name string, height float32, tint ui.Color, hovered, playing bool) {
 	a.shortcutTitleLines(c, name, height, tint, hovered, playing, 2)
 }

@@ -906,6 +906,10 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		pid = a.route.playlist
 	}
 	sameCollection := cur != nil && pid != "" && a.activeCollectionURI() == pid
+	playingIndex := -1
+	if sameCollection {
+		playingIndex = playingTrackRowIndex(cur, tracks)
+	}
 	isShow := strings.HasPrefix(pid, "spotify:show:")
 	isPlaylist := strings.HasPrefix(pid, "spotify:playlist:")
 	paperAlbum := a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pid, "spotify:album:")
@@ -1032,7 +1036,10 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			at = orig[i]
 		}
 		tr := &tracks[at]
-		playing := isCurrentTrackRow(cur, tr, sameCollection)
+		playing := isCurrentTrackRow(cur, tr, false)
+		if sameCollection {
+			playing = at == playingIndex
+		}
 		key := chosenKey(tr, at)
 		chosen := a.chosen.Has(key)
 		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).

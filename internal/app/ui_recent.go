@@ -126,8 +126,18 @@ func (a *app) observedCollectionURI() string {
 	}
 	state.mu.RLock()
 	contextURI, trackURI, device := state.cluster.Player.ContextURI, state.cluster.Player.Track.URI, state.cluster.Active
+	requestedURI := state.cluster.Player.Track.Metadata["requested_uri"]
 	state.mu.RUnlock()
-	if device == "" || trackURI != a.pl.Current().URI() {
+	cur := a.pl.Current()
+	// Explicit region relinks can briefly differ between the current
+	// player entry and the active context snapshot. Recognize only the
+	// provider's exact URI/alias relationship, not matching names.
+	matches := trackURI == cur.URI()
+	if !matches && !cur.Episode {
+		matches = cur.LinkedFrom != "" && trackURI == "spotify:track:"+cur.LinkedFrom ||
+			strings.HasPrefix(trackURI, "spotify:track:") && requestedURI == cur.URI()
+	}
+	if device == "" || !matches {
 		return ""
 	}
 	return collectionURI(contextURI)

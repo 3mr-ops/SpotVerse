@@ -10,14 +10,52 @@ import (
 	"vinyl/internal/spotify"
 )
 
-// isCurrentTrackRow keeps the existing track identity convention across
-// collections. Inside the playing playlist, its stable entry UID identifies
-// the exact occurrence if the provider supplies one.
-func isCurrentTrackRow(current, row *spotify.Track, activeCollection bool) bool {
-	if current == nil || row == nil || current.ID == "" || current.ID != row.ID || current.Episode != row.Episode {
+// A provider may play a region-relinked edition of a catalog entry.
+// Only service IDs/explicit aliases count, never similar titles.
+func playingTrackIdentity(current, row *spotify.Track) bool {
+	if current == nil || row == nil || current.ID == "" || row.ID == "" || current.Episode != row.Episode {
 		return false
 	}
-	return !activeCollection || current.UID == "" || row.UID == "" || current.UID == row.UID
+	return current.ID == row.ID ||
+		current.LinkedFrom != "" && (current.LinkedFrom == row.ID || current.LinkedFrom == row.LinkedFrom) ||
+		row.LinkedFrom != "" && row.LinkedFrom == current.ID
+}
+
+func isCurrentTrackRow(current, row *spotify.Track, activeCollection bool) bool {
+	return playingTrackIdentity(current, row) &&
+		(!activeCollection || current.UID == "" || row.UID == "" || current.UID == row.UID)
+}
+
+// The already-playing provider state can carry a context/queue UID rather
+// than the fetched catalog entry UID. Resolve against the complete catalog,
+// not just the visible or filtered rows. An exact UID wins; otherwise a
+// single matching song is safe. Ambiguous duplicates are never guessed.
+// This runs once per semantic list build, not in the animated painter.
+func playingTrackRowIndex(current *spotify.Track, tracks []spotify.Track) int {
+	if current == nil {
+		return -1
+	}
+	unique, exact := -1, -1
+	matches, exactMatches := 0, 0
+	for i := range tracks {
+		row := &tracks[i]
+		if !playingTrackIdentity(current, row) {
+			continue
+		}
+		matches++
+		unique = i
+		if current.UID != "" && row.UID == current.UID {
+			exactMatches++
+			exact = i
+		}
+	}
+	if exactMatches == 1 {
+		return exact
+	}
+	if matches == 1 {
+		return unique
+	}
+	return -1
 }
 
 // trackPlayingBarHeights describes a compact, instantly recognizable

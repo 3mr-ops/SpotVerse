@@ -236,3 +236,127 @@ func TestPlayingTrackRowFilteredOffscreen(t *testing.T) {
 		t.Fatal("filtered-out current song kept scheduling")
 	}
 }
+
+// A current track can arrive from an already-playing provider context
+// before the playlist page loads its separate catalog/entry IDs.
+func TestPlayingTrackRowCatalogReconciliation(t *testing.T) {
+	current := &spotify.Track{ID: "regional-track", LinkedFrom: "original-track", UID: "provider-context-uid"}
+	rows := []spotify.Track{{ID: "other"}, {ID: "original-track", UID: "catalog-row-uid"}, {ID: "podcast", Episode: true}}
+	if got := playingTrackRowIndex(current, rows); got != 1 {
+		t.Fatalf("unique relink with provider UID mismatch: %d", got)
+	}
+	if !isCurrentTrackRow(current, &rows[1], false) {
+		t.Fatal("relinked track not recognized in another collection")
+	}
+	rows = append(rows, spotify.Track{ID: "regional-track", UID: "provider-context-uid"})
+	if got := playingTrackRowIndex(current, rows); got != 3 {
+		t.Fatalf("exact occurrence should outrank relink aliases: %d", got)
+	}
+	current.UID = "unknown"
+	if got := playingTrackRowIndex(current, rows); got != -1 {
+		t.Fatalf("ambiguous duplicates must not be guessed: %d", got)
+	}
+	current.Episode = true
+	if got := playingTrackRowIndex(current, rows); got != -1 {
+		t.Fatal("track/episode identities must not cross")
+	}
+}
+
+func TestHomeCollectionPlayingMarkAllIconPacks(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		for _, pack := range []string{"", "rounded", dotMatrixTheme, "instrument", lensIconPack, pinpointIconPack, presscutIconPack, "studio-line", y2kIconPackID} {
+			t.Run(lang+"/"+pack, func(t *testing.T) {
+				testLanguage(t, lang)
+				a := newTestApp()
+				a.settings = defaultSettings()
+				a.settings.IconPack = pack
+				accent := ui.Hex("#db96da")
+				visible := true
+				builds := 0
+				v := ui.NewTesterWith(func(c *ui.Context) {
+					builds++
+					useEffectiveIconPack(c, &a.settings)
+					a.pal = paletteFor(c.Theme())
+					a.pal.accent = accent
+					c.Root().Background(ui.Hex("#28222d"))
+					if visible {
+						a.homePlayingBars(c)
+					}
+				}, 27, 21, ui.TesterOptions{Dark: true, RefreshHz: 180, Now: time.Unix(700, 0)})
+				if lang == "ar" {
+					v.SetDirection(ui.RightToLeft)
+				}
+				v.SetScale(3)
+				v.Frame()
+				first, n := sha256.Sum256(v.Image().Pix), builds
+				v.Advance(170 * time.Millisecond)
+				if sha256.Sum256(v.Image().Pix) == first || builds != n {
+					t.Fatal("themed indicator was static or rebuilt the list")
+				}
+				v.SetPreferences(ui.Preferences{ReduceMotion: true})
+				still, n := sha256.Sum256(v.Image().Pix), builds
+				v.Advance(220 * time.Millisecond)
+				if v.FramePending() || sha256.Sum256(v.Image().Pix) != still || builds != n {
+					t.Fatal("reduced motion should be completely still")
+				}
+				v.SetPreferences(ui.Preferences{})
+				visible = false
+				v.Frame()
+				v.Advance(30 * time.Millisecond)
+				n = builds
+				v.Advance(220 * time.Millisecond)
+				if v.FramePending() || builds != n {
+					t.Fatal("removed indicator still schedules frames")
+				}
+			})
+		}
+	}
+}
+
+func TestPlayingTrackRowAlreadyPlayingBeforePlaylistOpens(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			id := "spotify:playlist:fixture"
+			list := &spotify.Playlist{ID: id, Name: "Fixture playlist", Tracks: []spotify.Track{
+				{ID: "first", Name: "Fixture first", Duration: 180000},
+				{ID: "original", UID: "catalog-uid", Name: "Fixture already playing", Duration: 180000},
+				{ID: "third", Name: "Fixture next", Duration: 180000},
+			}}
+			a.playlists[id] = list
+			// Start playback before the playlist UI is created, with the
+			// exact same service song but its region-appropriate track ID
+			// and a provider-supplied queue occurrence UID.
+			a.pl.PlayQueue([]spotify.Track{{ID: "regional", LinkedFrom: "original", UID: "provider-queue-uid", Name: "Fixture already playing", Duration: 180000}}, 0)
+			a.playingFrom = id
+			a.route = route{page: pagePlaylist, playlist: id}
+			v := ui.NewTesterWith(func(c *ui.Context) {
+				a.pal = paletteFor(c.Theme())
+				c.Root().Background(a.pal.bg)
+				a.playlistPage(c)
+			}, 1200, 800, ui.TesterOptions{Dark: true, RefreshHz: 180, Now: time.Unix(700, 0)})
+			if lang == "ar" {
+				v.SetDirection(ui.RightToLeft)
+			}
+			v.Frame()
+			mark, ok := v.Find(l10n.T("Now Playing"))
+			if !ok {
+				t.Fatal("the already-playing catalog row required a redundant click")
+			}
+			row, rowOK := v.Find("Fixture already playing")
+			if !rowOK || mark.Y < row.Y || mark.Y+mark.H > row.Y+row.H {
+				t.Fatalf("marker not on current row: %+v vs %+v", mark, row)
+			}
+			before := motionRegionHash(v, image.Rect(int(mark.X), int(mark.Y), int(mark.X+mark.W), int(mark.Y+mark.H)))
+			v.Advance(170 * time.Millisecond)
+			if motionRegionHash(v, image.Rect(int(mark.X), int(mark.Y), int(mark.X+mark.W), int(mark.Y+mark.H))) == before {
+				t.Fatal("initial playing row did not animate")
+			}
+			if a.pl.Current().ID != "regional" || !a.pl.Playing() {
+				t.Fatal("view recognition changed playback")
+			}
+		})
+	}
+}
