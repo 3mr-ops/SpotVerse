@@ -397,16 +397,22 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	book := a.jewelCachedBook(body, tr, choice.album)
 	body.Children(func() {
 		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
+		rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
 		if !d.solid {
 			stack := a.jewelStackCovers(c, tr, l.side)
-			rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
 			stage.Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, l.side, stack, rasters) })
+		} else {
+			*rasters = [4]jewelDecorRaster{}
 		}
 		stage.Children(func() {
 			ui.Row(c.Key("open-jewel-case")).Size(l.side*2+l.spine, l.side).AlignItems(ui.Stretch).
 				Role(ui.RoleGroup).Label(l10n.T("CD case")).Children(func() {
 				a.jewelLid(c, tr, book, d, l.side)
-				a.jewelSpine(c, book.name, d, l.spine, l.side)
+				spineName := tr.Album.Name
+				if spineName == "" {
+					spineName = book.name
+				}
+				a.jewelSpine(c, spineName, d, l.spine, l.side)
 				a.jewelTray(c, bitmap(art), d, l.side)
 			})
 			a.jewelContextToggle(c, d, choice)

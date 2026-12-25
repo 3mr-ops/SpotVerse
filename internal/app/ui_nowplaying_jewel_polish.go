@@ -288,6 +288,7 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 	n := side * .73
 	for i, art := range stack {
 		if art == nil {
+			rasters[i] = jewelDecorRaster{}
 			continue
 		} // no decorative blank or invented records
 		angle := []float32{-21, -12, 23, 34}[i]

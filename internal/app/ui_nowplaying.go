@@ -1097,10 +1097,12 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
 										if emphasis > 0 {
 											scale := 1 + 0.11*emphasis
+											blur := 5 + 7*emphasis
 											if jewel {
 												scale = 1 + .045*emphasis
+												blur = 9
 											}
-											word.Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
+											word.Scale(scale, scale).TextShadow(0, 0, blur, white.Alpha(.55*emphasis))
 										}
 									} else {
 										ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
