@@ -67,7 +67,7 @@ func (l *queueCoverLookup) bitmap(cache *artCache, source string) *ui.Bitmap {
 		}
 	}
 	for _, key := range l.keys {
-		if bmp := bitmap(cache.art[key]); bmp != nil {
+		if bmp := bitmap(cache.cached(key)); bmp != nil {
 			return bmp
 		}
 	}

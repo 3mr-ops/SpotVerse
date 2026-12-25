@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	nowPlayingArtEdge      = 4096
+	nowPlayingArtEdge      = 2304
 	nowPlayingArtMaxPixels = 32 << 20
 	nowPlayingArtMaxBytes  = 16 << 20
 	nowPlayingArtRetry     = 20 * time.Second

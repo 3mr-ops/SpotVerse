@@ -226,10 +226,12 @@ func (a *app) cachedFolderArtwork(url string) *artwork {
 	for _, size := range [...]int{640, 600, 480, 400, 320, 256, 240, 192, 160, 128, 120, 96, 64, 48} {
 		key = spotify.AppendSizedCoverKey(key[:0], url, size)
 		if art := a.art.art[string(key)]; bitmap(art) != nil {
+			art.used = a.art.now()
 			return art
 		}
 		key = append(key, "#backdrop"...)
 		if art := a.art.art[string(key)]; bitmap(art) != nil {
+			art.used = a.art.now()
 			return art
 		}
 	}
