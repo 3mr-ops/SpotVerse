@@ -206,7 +206,7 @@ type app struct {
 	streamDetails    map[string]spotify.TrackRowInfo
 	streamRequests   []streamRequest
 	streamFetching   int
-	smartShuffling   bool
+	smartShuffleUI   smartShuffleControls
 
 	likedBrowser   likedShelfBrowser
 	plFilter       string    // the playlist filter as typed in its field

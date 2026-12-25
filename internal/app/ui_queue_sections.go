@@ -28,6 +28,8 @@ func upNextSection(source func(int) player.QueueSource, order []int, at, row int
 	switch here {
 	case player.QueueSourceManual:
 		return l10n.T("Queued by you")
+	case player.QueueSourceSmartShuffle:
+		return l10n.T("Smart Shuffle suggestions")
 	case player.QueueSourceCollection:
 		return l10n.T("From the collection")
 	default:

@@ -78,3 +78,28 @@ func TestSmartShuffleCandidateFiltersRelinkedTracks(t *testing.T) {
 		t.Fatalf("invalid or duplicate recommendations returned: %v", got)
 	}
 }
+
+func TestSmartShuffleSuggestionProvenanceSurvivesManualPromotion(t *testing.T) {
+	p := New(func(func()) {})
+	p.Cue(smartTracks("seed", "ordinary"))
+	p.SmartShuffle(smartTracks("generated", "other"))
+	if p.QueueSourceAt(2) != QueueSourceSmartShuffle || p.QueueSourceAt(3) != QueueSourceSmartShuffle || p.QueueSourceAt(1) == QueueSourceSmartShuffle {
+		t.Fatal("not all and only generated occurrences were tagged")
+	}
+	p.PlayNext(p.queue[2])
+	if p.QueueSourceAt(2) != QueueSourceManual {
+		t.Fatal("explicitly promoted suggestion still tagged generated")
+	}
+	s, ok := p.Session()
+	if !ok {
+		t.Fatal("no session")
+	}
+	r := New(func(func()) {})
+	r.Restore(s)
+	if r.QueueSourceAt(2) != QueueSourceManual || r.QueueSourceAt(3) != QueueSourceSmartShuffle {
+		t.Fatal("restored queue lost recommendation/manual provenance")
+	}
+	if !r.StopSmartShuffle() || r.QueueSourceAt(2) != QueueSourceManual || !slices.Equal(smartPlayOrder(r), []string{"seed", "generated", "ordinary"}) {
+		t.Fatalf("Smart Shuffle off removed a manual pick: %v", smartPlayOrder(r))
+	}
+}

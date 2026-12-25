@@ -163,6 +163,7 @@ func (p *Player) reorderSmartUpcoming(restore bool) {
 // SmartShuffleSession is the optional local mode state in a saved queue.
 type SmartShuffleSession struct {
 	Suggestions    []int `json:"suggestions,omitempty"`
+	Manual         []int `json:"manual,omitempty"` // explicit picks retain priority when the mode is turned off after restore
 	RestoreShuffle bool  `json:"restore_shuffle,omitempty"`
 }
 
@@ -175,7 +176,11 @@ func (p *Player) smartShuffleSession() *SmartShuffleSession {
 	for index := range m.suggestions {
 		state.Suggestions = append(state.Suggestions, index)
 	}
+	for index := range p.queueManual {
+		state.Manual = append(state.Manual, index)
+	}
 	slices.Sort(state.Suggestions)
+	slices.Sort(state.Manual)
 	return state
 }
 
@@ -189,6 +194,20 @@ func (p *Player) restoreSmartShuffle(s *SmartShuffleSession) {
 			return
 		}
 		m.suggestions[index] = true
+	}
+	// Older Smart Shuffle sessions have no manual indices. Optional
+	// indices from newer sessions restore only valid non-generated picks;
+	// malformed metadata must never promote a generated suggestion.
+	if len(s.Manual) <= len(p.queue) {
+		for _, index := range s.Manual {
+			if index < 0 || index >= len(p.queue) || m.suggestions[index] {
+				continue
+			}
+			if p.queueManual == nil {
+				p.queueManual = make(map[int]bool)
+			}
+			p.queueManual[index] = true
+		}
 	}
 	p.smartShuffle = m
 }

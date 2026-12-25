@@ -14,6 +14,7 @@ const (
 	QueueSourceUnknown QueueSource = iota
 	QueueSourceCollection
 	QueueSourceManual
+	QueueSourceSmartShuffle
 )
 
 func localCollectionQueue(uri string) bool {
@@ -54,6 +55,9 @@ func (p *Player) QueueSourceAt(index int) QueueSource {
 	}
 	if p.queueManual[index] {
 		return QueueSourceManual
+	}
+	if p.smartShuffle != nil && p.smartShuffle.suggestions[index] {
+		return QueueSourceSmartShuffle
 	}
 	if index < p.queueCollectionLen {
 		return QueueSourceCollection

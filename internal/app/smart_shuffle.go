@@ -4,78 +4,86 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
-	"vinyl/internal/player"
-	"vinyl/internal/spotify"
 )
 
-type smartShuffleLookup func(uri string) ([]spotify.Track, error)
+const (
+	smartLocalTip   = "Vynero Smart Shuffle adds similar songs from collections already loaded."
+	smartConnectTip = "Spotify controls this queue. Enable Smart Shuffle in Spotify; Vynero cannot switch that mode."
+	smartRadioTip   = "Leave radio to use Vynero Smart Shuffle."
+	smartNoTrackTip = "Choose a song to use Vynero Smart Shuffle."
+	smartNoMatches  = "No matching songs are loaded. Open a related album or playlist, then try Smart Shuffle again."
+	smartAdded      = "Vynero Smart Shuffle added matching songs from loaded collections."
+	smartStopped    = "Vynero Smart Shuffle is off."
+	smartStopTip    = "Turn off Vynero Smart Shuffle and restore the previous shuffle setting."
+)
 
-var smartRelatedTracks = spotify.RelatedTracks
-var smartShufflePost = (*app).post
-
-func smartShuffleTracks(uri string, queue []spotify.Track) ([]spotify.Track, error) {
-	return smartShuffleTracksFrom(uri, queue, smartRelatedTracks, radioTracks)
-}
-
-func smartShuffleTracksFrom(uri string, queue []spotify.Track, related, radio smartShuffleLookup) ([]spotify.Track, error) {
-	if tracks, err := related(uri); err == nil {
-		if tracks = player.SmartShuffleCandidates(queue, tracks); len(tracks) != 0 {
-			return tracks, nil
-		}
-	}
-	tracks, err := radio(uri)
-	return player.SmartShuffleCandidates(queue, tracks), err
-}
-
-func (a *app) smartShuffleAvailable() bool {
+// The local queue is editable only while Vynero owns Up Next. A Connect
+// reference owns the queue even when the audio is playing on this PC:
+// another Connect snapshot can replace its local display at any time.
+func (a *app) smartShuffleReason() string {
 	tr := a.pl.Current()
-	return tr != nil && tr.ID != "" && !tr.Episode && a.pl.Radio() == "" && !a.isRemote() && !a.spotifyOwnsUpNext()
+	if tr == nil || tr.ID == "" || tr.Episode || a.profile == nil {
+		return smartNoTrackTip
+	}
+	if a.isRemote() || a.spotifyOwnsUpNext() {
+		return smartConnectTip
+	}
+	if a.pl.Radio() != "" {
+		return smartRadioTip
+	}
+	order, at := a.pl.PlayOrder()
+	if at < 0 || at >= len(order) {
+		return smartNoTrackTip
+	}
+	return ""
 }
 
+func (a *app) smartShuffleAvailable() bool { return a.smartShuffleReason() == "" }
+
+func (a *app) smartShuffleTip() string {
+	if reason := a.smartShuffleReason(); reason != "" {
+		return l10n.T(reason)
+	}
+	if a.pl.SmartShuffleActive() {
+		return l10n.T(smartStopTip)
+	}
+	return l10n.T(smartLocalTip)
+}
+
+// This is Vynero's own local mode, not a remote Spotify Smart Shuffle switch.
+// No background provider call, account token, or undocumented recommendation
+// request is needed. A click works immediately with already loaded metadata.
 func (a *app) smartShuffle() {
-	if !a.smartShuffleAvailable() || a.smartShuffling {
+	if reason := a.smartShuffleReason(); reason != "" {
+		a.toast = l10n.T(reason)
+		a.redraw()
 		return
 	}
 	pl := a.pl
 	if pl.StopSmartShuffle() {
-		a.redraw()
-		return
+		a.toast = l10n.T(smartStopped)
+	} else if pl.SmartShuffle(a.localSmartShuffleCandidates()) {
+		a.toast = l10n.T(smartAdded)
+	} else {
+		a.toast = l10n.T(smartNoMatches)
 	}
-	a.smartShuffling = true
-	tr, owner := pl.Current(), a.connect
-	uri, epoch, order := tr.URI(), pl.LocalPlaybackEpoch(), pl.QueueOrderVersion()
-	queue := append([]spotify.Track(nil), pl.Queue()...)
-	related, radio, post := smartRelatedTracks, radioTracks, smartShufflePost
 	a.redraw()
-	go func() {
-		tracks, err := smartShuffleTracksFrom(uri, queue, related, radio)
-		post(a, func() {
-			a.smartShuffling = false
-			// A paused fetch must not write into a fresh playlist which starts
-			// with the same song, a different owner, or a new queue order.
-			if a.pl != pl || a.connect != owner || pl.Current() != tr || pl.LocalPlaybackEpoch() != epoch ||
-				pl.QueueOrderVersion() != order || !a.smartShuffleAvailable() {
-				return
-			}
-			if err != nil {
-				a.toast = l10n.T("Could not load Smart Shuffle recommendations")
-				return
-			}
-			if !pl.SmartShuffle(tracks) {
-				a.toast = l10n.T("No recommendations to add")
-				return
-			}
-			a.toast = l10n.T("Smart Shuffle added recommendations")
-		})
-	}()
 }
 
 func (a *app) shuffleMenu(m *ui.Menu) {
-	item := m.Item(l10n.T("Smart Shuffle")).Checked(a.pl.SmartShuffleActive()).Disabled(a.smartShuffling || !a.smartShuffleAvailable())
-	item.Icon(a.menuIcon(iconSmartShuffle))
+	// Keep the item actionable even in Spotify-owned mode: selecting it
+	// explains why the provider's feature cannot be switched here.
+	item := m.Item(l10n.T("Smart Shuffle")).Checked(a.smartShuffleAvailable() && a.pl.SmartShuffleActive())
+	item.Icon(a.menuIcon(iconSmartShuffle)).Tooltip(a.smartShuffleTip())
 	if item.Chosen() {
 		a.smartShuffle()
 	}
+}
+
+type smartShuffleControls struct{ dock, queue ui.Handle }
+
+func (a *app) smartShuffleOwnsSpace(c *ui.Context) bool {
+	return c.Focused(a.smartShuffleUI.dock) || c.Focused(a.smartShuffleUI.queue)
 }
 
 func (a *app) smartShuffleButton(c *ui.Context, ink, accent ui.Color, side float32, showLabel ...bool) {
@@ -84,19 +92,18 @@ func (a *app) smartShuffleButton(c *ui.Context, ink, accent ui.Color, side float
 		return
 	}
 	label := l10n.T("Smart Shuffle")
-	tip := label
-	available := a.smartShuffleAvailable()
-	if !available && (a.isRemote() || a.spotifyOwnsUpNext()) {
-		tip = l10n.T("Smart Shuffle requires a Vynero-managed queue")
-	}
-	active := available && a.pl.SmartShuffleActive()
+	tip := a.smartShuffleTip()
+	active := a.smartShuffleAvailable() && a.pl.SmartShuffleActive()
 	if active {
 		ink = accent
 	}
-	button := ui.ButtonBase(c).MinHeight(side).MinWidth(side).Shrink(0).Center().Gap(5).Radius(7).TextColor(ink).
-		FocusRing(true).Label(label).Tooltip(tip).Description(tip).Role(ui.RoleToggleButton).Checked(active).
-		Busy(a.smartShuffling).Disabled(a.smartShuffling || !available)
 	withText := len(showLabel) > 0 && showLabel[0]
+	handle := &a.smartShuffleUI.dock
+	if withText {
+		handle = &a.smartShuffleUI.queue
+	}
+	button := ui.ButtonBase(c).Bind(handle).MinHeight(side).MinWidth(side).Shrink(0).Center().Gap(5).Radius(7).TextColor(ink).
+		FocusRing(true).Label(label).Tooltip(tip).Description(tip).Role(ui.RoleToggleButton).Checked(active)
 	if withText {
 		button.Padding(3, 8).Background(white.Alpha(.065))
 	}
