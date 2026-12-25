@@ -571,98 +571,113 @@ func TestCoverCarouselContinuousGlow(t *testing.T) {
 // Real retained glyph painter at 180Hz: changing true playback clock
 // only needs raster paint, not a series of full Now Playing view builds.
 func TestCoverCarouselRetainedLyricsPacing(t *testing.T) {
-	testLanguage(t, "en")
-	a := newTestApp()
-	a.settings = defaultSettings()
-	a.settings.LyricsStyle = "focused"
-	a.pl.Cue([]spotify.Track{{ID: "carousel-retained-lyrics-fixture", Duration: 90000}})
-	lines := []lyrics.Line{
-		{At: time.Second, End: 22 * time.Second, Text: "نور horizon قريب", Timed: true, Words: []lyrics.Word{{Text: "نور ", Start: 2 * time.Second, End: 4 * time.Second}, {Text: "horizon ", Start: 20 * time.Second, End: 21 * time.Second}, {Text: "قريب", Start: 21 * time.Second, End: 22 * time.Second}}},
-		{At: 24 * time.Second, End: 27 * time.Second, Text: "Soft light", Words: []lyrics.Word{{Text: "Soft light", Start: 24 * time.Second, End: 27 * time.Second}}},
-	}
-	a.pl.SetLyrics(lines)
-	out := &findTestOutput{position: 2 * time.Second}
-	a.pl.AttachFixtureOutput(out)
-	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		builds++
-		c.Root().Background(ui.Hex("#151920"))
-		a.carouselCenteredLyrics(c, a.pl.Current(), 720, 500)
-	}, 720, 500, ui.TesterOptions{Dark: true, RefreshHz: 180})
-	tt.Frame()
-	start := builds
-	cached := a.carouselLyrics.lines[0]
-	before := append([]byte(nil), tt.Image().Pix...)
-	changed := 0
-	for i := 1; i <= 180; i++ {
-		out.position = 2*time.Second + time.Duration(i)*time.Second/180
-		tt.Advance(time.Second / 180)
-		if string(before) != string(tt.Image().Pix) {
-			changed++
-			copy(before, tt.Image().Pix)
-		}
-	}
-	if builds != start || a.carouselLyrics.lines[0] != cached || changed < 10 {
-		t.Fatalf("word paint rebuilt layout or did not animate: builds=%d distinct pixel frames=%d", builds-start, changed)
-	}
-	t.Logf("180Hz one-second playback: %d semantic builds, %d changed raster frames", builds-start, changed)
-	if !tt.HasText("نور horizon قريب") {
-		t.Fatal("mixed-direction accessible text lost")
-	}
-	saveTestFrame(t, tt, "carousel-retained-bidi.png")
-	out.position = 23650 * time.Millisecond
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	saveTestFrame(t, tt, "carousel-dissolve.png")
-	out.position = 8 * time.Second
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	start = builds
-	tt.Advance(time.Second)
-	if builds != start {
-		t.Fatal("silent lyric gap still built")
-	}
-	a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch())
-	tt.Frame()
-	start = builds
-	tt.Advance(time.Second)
-	if builds != start || tt.FramePending() {
-		t.Fatal("paused lyric did not sleep")
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.LyricsStyle = "focused"
+			a.pl.Cue([]spotify.Track{{ID: "carousel-retained-lyrics-fixture", Duration: 90000}})
+			lines := []lyrics.Line{
+				{At: time.Second, End: 22 * time.Second, Text: "نور horizon قريب", Timed: true, Words: []lyrics.Word{{Text: "نور ", Start: 2 * time.Second, End: 4 * time.Second}, {Text: "horizon ", Start: 20 * time.Second, End: 21 * time.Second}, {Text: "قريب", Start: 21 * time.Second, End: 22 * time.Second}}},
+				{At: 24 * time.Second, End: 27 * time.Second, Text: "Soft light", Words: []lyrics.Word{{Text: "Soft light", Start: 24 * time.Second, End: 27 * time.Second}}},
+			}
+			a.pl.SetLyrics(lines)
+			out := &findTestOutput{position: 2 * time.Second}
+			a.pl.AttachFixtureOutput(out)
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				c.Root().Background(ui.Hex("#151920"))
+				a.carouselCenteredLyrics(c, a.pl.Current(), 720, 500)
+			}, 720, 500, ui.TesterOptions{Dark: true, RefreshHz: 180})
+			if lang == "ar" {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			start := builds
+			cached := a.carouselLyrics.lines[0]
+			before := append([]byte(nil), tt.Image().Pix...)
+			changed := 0
+			for i := 1; i <= 180; i++ {
+				out.position = 2*time.Second + time.Duration(i)*time.Second/180
+				tt.Advance(time.Second / 180)
+				if string(before) != string(tt.Image().Pix) {
+					changed++
+					copy(before, tt.Image().Pix)
+				}
+			}
+			if builds != start || a.carouselLyrics.lines[0] != cached || changed < 10 {
+				t.Fatalf("word paint rebuilt layout or did not animate: builds=%d distinct pixel frames=%d", builds-start, changed)
+			}
+			t.Logf("180Hz one-second playback: %d semantic builds, %d changed raster frames", builds-start, changed)
+			if !tt.HasText("نور horizon قريب") {
+				t.Fatal("mixed-direction accessible text lost")
+			}
+			saveTestFrame(t, tt, "carousel-retained-bidi-"+lang+".png")
+			out.position = 23650 * time.Millisecond
+			tt.Frame()
+			tt.Advance(100 * time.Millisecond)
+			saveTestFrame(t, tt, "carousel-dissolve-"+lang+".png")
+			out.position = 8 * time.Second
+			tt.Frame()
+			tt.Advance(100 * time.Millisecond)
+			start = builds
+			tt.Advance(time.Second)
+			if builds != start {
+				t.Fatal("silent lyric gap still built")
+			}
+			a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch())
+			tt.Frame()
+			start = builds
+			tt.Advance(time.Second)
+			if builds != start || tt.FramePending() {
+				t.Fatal("paused lyric did not sleep")
+			}
+		})
 	}
 }
 
 // Actual native metadata link hits route targets, not a queue action.
 func TestCoverCarouselMetadataNavigation(t *testing.T) {
-	for _, artist := range []bool{false, true} {
-		a, q := carouselFixture(false)
-		albumID := "spotify:album:1234567890123456789012"
-		artistID := "spotify:artist:4444444444444444444444"
-		q[3].Album.ID = albumID
-		q[3].Artists[0].ID = artistID
-		a.pl.Current().Album.ID = albumID
-		a.pl.Current().Artists[0].ID = artistID
-		// Avoid background network/catalog work by supplying test pages.
-		a.playlists[albumID] = &spotify.Playlist{ID: albumID, Name: "Fixture album", Tracks: q}
-		a.artists[artistID] = &spotify.ArtistPage{}
-		a.npPane = paneCarousel
-		a.settings.LyricsVisualizer = coverCarouselMode
-		// Invoke the native content view exactly; leave route request visible
-		// before the outer app applies it.
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.coverCarouselContent(c, a.pl.Current(), a.nowPlayingCover(a.pl.Current().Album.PicURL), ui.Hex("#293049"), white, 1000, 700)
-		}, 1000, 700)
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tt.Frame()
-		label := l10n.T("Album") + ": " + q[3].Name
-		want := route{page: pagePlaylist, playlist: albumID}
-		if artist {
-			label = q[3].Artists[0].Name
-			want = route{page: pageArtist, artist: artistID}
-		}
-		click(t, tt, label)
-		if a.next == nil || *a.next != want || a.nowPlaying || a.pl.Current().ID != q[3].ID {
-			t.Fatalf("metadata link failed: got %+v want %+v", a.next, want)
-		}
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			for _, artist := range []bool{false, true} {
+				a, q := carouselFixture(lang == "ar")
+				albumID := "spotify:album:1234567890123456789012"
+				artistID := "spotify:artist:4444444444444444444444"
+				q[3].Album.ID = albumID
+				q[3].Artists[0].ID = artistID
+				a.pl.Current().Album.ID = albumID
+				a.pl.Current().Artists[0].ID = artistID
+				// Avoid background network/catalog work by supplying test pages.
+				a.playlists[albumID] = &spotify.Playlist{ID: albumID, Name: "Fixture album", Tracks: q}
+				a.artists[artistID] = &spotify.ArtistPage{}
+				a.npPane = paneCarousel
+				a.settings.LyricsVisualizer = coverCarouselMode
+				// Invoke the native content view exactly; leave route request visible
+				// before the outer app applies it.
+				tt := ui.NewTester(func(c *ui.Context) {
+					a.coverCarouselContent(c, a.pl.Current(), a.nowPlayingCover(a.pl.Current().Album.PicURL), ui.Hex("#293049"), white, 1000, 700)
+				}, 1000, 700)
+				if lang == "ar" {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.Frame()
+				label := l10n.T("Album") + ": " + q[3].Name
+				want := route{page: pagePlaylist, playlist: albumID}
+				if artist {
+					label = q[3].Artists[0].Name
+					want = route{page: pageArtist, artist: artistID}
+				}
+				click(t, tt, label)
+				if a.next == nil || *a.next != want || a.nowPlaying || a.pl.Current().ID != q[3].ID {
+					t.Fatalf("metadata link failed: got %+v want %+v", a.next, want)
+				}
+			}
+		})
 	}
 }
 
