@@ -178,12 +178,18 @@ func chromeTrim(e ui.Element, radius float32, flat bool) {
 		if r.W < 8 || r.H < 6 {
 			return
 		}
-		p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, ui.Hex("#626E81"), radius, 1)
+		// Inset the radius along with the rectangle so both the base rim
+		// and the specular reflection are concentric with the actual panel.
+		radius = max(0, min(radius, min(r.W, r.H)/2)-1)
+		in := insetLiquidRect(r, 1)
+		p.Stroke(in, ui.Hex("#626E81"), radius, 1)
 		if flat {
 			return
 		}
-		in := min(r.W*.24, radius+1)
-		p.FillGradient(ui.Rect{X: r.X + in, Y: r.Y + 1, W: r.W - 2*in, H: 1.4}, chromeReflection, .7)
-		p.FillGradient(ui.Rect{X: r.X + r.W*.47, Y: r.Y + r.H - 2.2, W: max(0, r.W*.53-in), H: 1.2}, chromeReflection, .6)
+		// A single curved reflection retains the metallic highlights but
+		// has no disconnected straight segments or abrupt tangent joins.
+		reflection := chromeReflection
+		reflection.Angle = 110
+		p.StrokeGradient(in, reflection, radius, 1.4)
 	})
 }

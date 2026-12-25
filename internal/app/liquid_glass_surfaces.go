@@ -107,16 +107,21 @@ func (m liquidSurface) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32)
 }
 
 func liquidEdgeLight(p *ui.Painter, r ui.Rect, radius float32, tint ui.Color, glint float32) {
-	if r.W <= 2*radius+8 || r.H < 16 || glint <= 0 {
+	if r.W < 8 || r.H < 8 || glint <= 0 {
 		return
 	}
-	// Light stays in the same physical direction in RTL. This is a fixed
-	// shallow bevel, not a moving highlight or an outline around the tile.
-	d := max(6, radius*.68)
-	w := min(r.W*.64, r.W-2*d)
-	p.FillGradient(ui.Rect{X: r.X + d, Y: r.Y + 1.15, W: w, H: 1.45}, ui.LinearGradient{
-		Angle: 90, From: tint.Alpha(glint), To: tint.Alpha(.02),
-	}, .7)
+	// Follow the same rounded silhouette as the surface border. A gradient
+	// over a straight strip would cross its corner and end in a visible seam.
+	// Light stays in the same physical direction in RTL, fading smoothly
+	// around the cap into the quieter far edge.
+	const inset = float32(1.15)
+	radius = min(radius, min(r.W, r.H)/2)
+	p.StrokeGradient(insetLiquidRect(r, inset), ui.LinearGradient{Angle: 145, Stops: []ui.GradientStop{
+		{Color: tint.Alpha(glint), At: 0},
+		{Color: tint.Alpha(glint * .65), At: .24},
+		{Color: tint.Alpha(glint * .15), At: .63},
+		{Color: tint.Alpha(glint * .035), At: 1},
+	}}, max(0, radius-inset), 1.45)
 }
 
 func insetLiquidRect(r ui.Rect, n float32) ui.Rect {

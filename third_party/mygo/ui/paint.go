@@ -1806,6 +1806,30 @@ func (p *Painter) Stroke(r Rect, c Color, radius, width float32) {
 	p.fill(r, [4]float32{radius, radius, radius, radius}, Color{}, width, c)
 }
 
+// StrokeGradient paints a rounded rectangle's inside border with a linear
+// gradient, leaving its interior untouched. It shares the analytic geometry
+// of Stroke and Element.BorderLinearGradient, rather than a path mask.
+func (p *Painter) StrokeGradient(r Rect, g LinearGradient, radius, width float32) {
+	if r.W <= 0 || r.H <= 0 || width <= 0 {
+		return
+	}
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r),
+		Radii: p.radii([4]float32{radius, radius, radius, radius}), Continuous: continuousCorners,
+		Border:      p.borders([4]float32{width, width, width, width}),
+		BorderColor: scene.Color{R: 255, G: 255, B: 255, A: 255}, BorderPaint: true, Opacity: p.opacity}
+	// The stops variant keeps the fill transparent; Color in the two-color
+	// variant would be interpreted as the interior fill.
+	if len(g.Stops) == 0 {
+		start, end := g.Start, g.End
+		if start == 0 && end == 0 {
+			end = 1
+		}
+		g.Stops = []GradientStop{{g.From, start}, {g.To, end}}
+	}
+	p.gradient(&op, g)
+	p.add(op)
+}
+
 // StrokeDashed paints the outline of a rounded rectangle in dashes, as a
 // dashed border.
 func (p *Painter) StrokeDashed(r Rect, c Color, radius, width float32) {
