@@ -50,8 +50,14 @@ func TestVisibleSungLyricsFollowRefresh(t *testing.T) {
 				if got < 20 || got > 26 {
 					t.Fatalf("reduced motion built %d frames in a second; want ~25", got)
 				}
-			} else if got < tc.hz-1 || got > tc.hz+1 {
-				t.Fatalf("built %d active frames in a second; want ~%d", got, tc.hz)
+			} else {
+				want := tc.hz
+				if tc.hz == 180 {
+					want = 90
+				}
+				if got < want-1 || got > want+1 {
+					t.Fatalf("built %d active frames in a second; want ~%d", got, want)
+				}
 			}
 			out.position = 14 * time.Second // silent gap between the two words
 			if tc.reduced {

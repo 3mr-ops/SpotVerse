@@ -1054,7 +1054,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				if lyricDirection(l.Text) == ui.RightToLeft {
 					origin = 1
 				}
-				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}})
+				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}, PacedFPS: activePaintFPS})
 				line.Children(func() {
 					if folio && on {
 						ink := a.pal.accent
@@ -1066,7 +1066,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
 					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
-					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
+					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond, PacedFPS: activePaintFPS})
 					text.Children(func() {
 						showWords := on
 						var nextLine time.Duration
@@ -1121,15 +1121,12 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 										c.After(wait)
 									}
 								} else if pl.Ready() && !pl.Loading() {
-									// Follow the display only while text actually changes.
-									// A fixed 60 Hz timer skips refreshes even on fast displays.
+									// Follow the display at an even divisor while text changes.
+									// At 180Hz this avoids shaping all visible lyric words twice
+									// per 90Hz motion frame. Timing remains tied to playback.
 									moving, next := lyricWordMotion(l.Words, pos, nextLine, richSong)
 									if moving {
-										if jewel {
-											c.PacedAnimationFrame(activePaintFPS)
-										} else {
-											c.AnimationFrame()
-										}
+										c.PacedAnimationFrame(activePaintFPS)
 									} else if next > 0 {
 										c.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
 									}
@@ -1379,7 +1376,7 @@ func (g *lyricGlide) step(c *ui.Context, s *ui.ScrollState) float32 {
 		g.on = false
 		return 0
 	}
-	c.AnimationFrame()
+	c.PacedAnimationFrame(activePaintFPS)
 	return float32(lag)
 }
 
