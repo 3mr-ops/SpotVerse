@@ -28,6 +28,9 @@ func (a *app) materialExpandedActive(w, h float32) bool {
 }
 
 func (a *app) defaultNowPlayingPane() int {
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		return paneCarousel
+	}
 	if a.materialExpandedDefault() && !a.settings.LyricsStage {
 		return paneMaterialCover
 	}

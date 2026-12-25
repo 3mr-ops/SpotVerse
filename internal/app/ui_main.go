@@ -52,6 +52,12 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.refreshAlbumVisualizer()
 	w, h := c.Size()
+	if a.npPane == paneCarousel && (a.lyricsVisualizerMode() != coverCarouselMode || w < 720 || h < 500) {
+		a.npPane = paneLyrics
+	}
+	if !a.nowPlaying || a.npPane != paneCarousel {
+		a.coverCarousel = carouselMotionState{}
+	}
 	materialExpanded := a.materialExpandedActive(w, h)
 	if a.npPane == paneMaterialCover && !materialExpanded {
 		// Resizing to Vertical Player or choosing a different visualizer

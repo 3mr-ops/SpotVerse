@@ -182,6 +182,9 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		tint, shown = coverTint, coverArt
 	}
 
+	if !a.coverCarouselActive(w, h) {
+		a.coverCarousel = carouselMotionState{}
+	}
 	root := a.nowPlayingTypography(c.Key("now-playing"), w).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(background).TextColor(white)
 	// The pointer is over the view whenever it is in the window.
@@ -221,6 +224,13 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
+			return
+		}
+		if a.coverCarouselActive(w, h) {
+			a.backdropCache = backdropCache{}
+			a.coverCarouselBackdrop(c, tint, art)
+			ui.Column(c.Key("carousel-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.jewelCaseActive(w, h) {
@@ -444,6 +454,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
+		if a.coverCarouselActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.coverCarouselContent(c, tr, art, tint, accent, w, h-extraHeader)
+			return
+		}
 		if a.jewelCaseActive(w, h) {
 			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
 			a.jewelCaseContent(c, tr, art, tint, w, h-extraHeader)
@@ -688,6 +703,9 @@ func reveal(e ui.Element, shown bool) ui.Element {
 
 // lyricsPaneChosen is the pane of lyrics the listener chose last.
 func (a *app) lyricsPaneChosen() int {
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		return paneLyrics
+	}
 	if a.settings.LyricsStage {
 		return paneStage
 	}
@@ -700,10 +718,14 @@ const (
 	paneQueue
 	paneStage
 	paneMaterialCover
+	paneCarousel
 )
 
 func (a *app) npTabWidth(c *ui.Context) float32 {
 	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		labels[2] = l10n.T("Cover Carousel")
+	}
 	width := float32(0)
 	for _, label := range labels {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 13, Weight: 600})
@@ -717,6 +739,12 @@ func (a *app) paneTabs(c *ui.Context, width float32) {
 	if a.npPane != paneQueue {
 		ui.Row(c.Key("visualizer-slot")).Absolute().Start(-39).Top(0).Bottom(0).AlignItems(ui.Center).
 			Children(func() { a.visualizerSelector(c) })
+	}
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		a.paneTab(c, paneCarousel, l10n.T("Cover Carousel"), width)
+		a.paneTab(c, paneLyrics, labels[paneLyrics], width)
+		a.paneTab(c, paneQueue, labels[paneQueue], width)
+		return
 	}
 	for _, tab := range []int{paneLyrics, paneStage, paneQueue} {
 		a.paneTab(c, tab, labels[tab], width)
@@ -783,7 +811,7 @@ func (a *app) paneTab(c *ui.Context, i int, label string, width float32) {
 			a.npSongMenuOpen = false
 		}
 		a.npPane = i
-		if (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
+		if a.lyricsVisualizerMode() != coverCarouselMode && (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
 			a.settings.LyricsStage = i == paneStage
 			a.settings.save()
 		}

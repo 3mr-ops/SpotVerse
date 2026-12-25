@@ -735,6 +735,9 @@ func (a *app) playerBar(c *ui.Context) {
 				// lyrics shortcut, even in Material's expanded player.
 				// The explicit in-player toggle still offers the cover-only pane.
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+				if a.lyricsVisualizerMode() == coverCarouselMode {
+					a.npPane = paneCarousel
+				}
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
@@ -803,7 +806,7 @@ func (a *app) playerBar(c *ui.Context) {
 				a.barMVButton(c)
 			}
 			lyr := p.muted
-			lyricsOpen := a.nowPlaying && a.npPane != paneQueue && a.npPane != paneMaterialCover
+			lyricsOpen := a.nowPlaying && a.npPane != paneQueue && a.npPane != paneMaterialCover && a.npPane != paneCarousel
 			if lyricsOpen {
 				lyr = p.accent
 			}

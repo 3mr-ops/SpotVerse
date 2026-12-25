@@ -133,9 +133,14 @@ func (a *app) albumVisualizerScope(c *ui.Context) {
 
 func (a *app) chooseVisualizer(mode string) {
 	a.settings.LyricsVisualizer = mode
+	if a.nowPlaying && mode == coverCarouselMode {
+		a.npPane = paneCarousel
+	} else if a.npPane == paneCarousel {
+		a.npPane, a.lyricAt = paneLyrics, -2
+	}
 	// Selecting the default visualizer explicitly from the open Material
 	// cover sheet should show the lyrics, not leave the cover-only pane.
-	if a.nowPlaying && a.npPane == paneMaterialCover && a.materialTheme() && (mode == "album" || mode == "" || mode == jewelCaseMode) {
+	if a.nowPlaying && a.npPane == paneMaterialCover && a.materialTheme() && (mode == "album" || mode == "" || mode == jewelCaseMode || mode == coverCarouselMode) {
 		a.npPane, a.lyricAt = paneLyrics, -2
 	}
 	if mode == artworkGlowMode {
@@ -157,6 +162,8 @@ func visualizerSwatch(c *ui.Context, mode string, icon *ui.SVG) {
 		ink, background = ui.Hex("#EDAD93"), ui.Hex("#51302F")
 	case "turntable", "vinyl":
 		ink, background = ui.Hex("#F1C985"), ui.Hex("#4B3A2D")
+	case coverCarouselMode:
+		ink, background = ui.Hex("#A7E9DE"), ui.Hex("#203F4A")
 	case jewelCaseMode, "disc":
 		ink, background = ui.Hex("#C0C2F6"), ui.Hex("#44335E")
 	case "spectrum", "bars":
