@@ -71,67 +71,274 @@ func jewelCaseLayout(w, h float32) jewelLayout {
 	return jewelLayout{width, reader, side, spine, gap}
 }
 
-// Only use catalog data already cached for this exact album. Without that
-// list, the booklet identifies the actual matching queue tracks and can
-// explicitly ask for the normal album metadata request. Never fabricate
-// track names/order or replace the queue when merely opening the view.
+// Use only the active playback collection, never a playlist inferred from
+// track membership. An actual album remains an album; a playlist or Liked
+// Songs uses the exact known collection and its occurrence IDs.
 type jewelListState struct {
-	list   ui.ListState
-	album  string
-	full   bool
-	active int
+	list    ui.ListState
+	context string
+	full    bool
+	active  int
 }
 
 type jewelBooklet struct {
-	tracks       []spotify.Track
-	queueIndices []int
-	album        *spotify.Playlist
-	active       int
+	tracks            []spotify.Track
+	queueIndices      []int
+	collection        *spotify.Playlist
+	context, name, by string
+	playlist, canLoad bool
+	active            int
+}
+
+func jewelPlaylistContext(uri string) bool {
+	return uri == spotify.LikedURI || strings.HasPrefix(uri, "spotify:playlist:") && len(strings.TrimPrefix(uri, "spotify:playlist:")) > 0
+}
+
+func validJewelCollection(uri string) bool {
+	if uri == spotify.LikedURI {
+		return true
+	}
+	if id, ok := strings.CutPrefix(uri, "spotify:playlist:"); ok {
+		return validVisualizerAlbum("spotify:album:" + id)
+	}
+	return validVisualizerAlbum(uri)
+}
+
+// A lightweight recent/sidebar item can name the active playlist, but
+// only its already-loaded detail may supply catalog rows.
+func (a *app) jewelPlaylistMetadata(id string) *spotify.Playlist {
+	if pl := a.playlists[id]; pl != nil && pl.ID == id {
+		return pl
+	}
+	for _, items := range [][]spotify.HomeItem{a.playedFrom, a.homeShortcuts} {
+		for _, it := range items {
+			if it.List != nil && it.ID() == id {
+				return it.List
+			}
+		}
+	}
+	for _, lists := range [][]spotify.Playlist{a.mine, a.saved, a.recentLists} {
+		for i := range lists {
+			if lists[i].ID == id {
+				return &lists[i]
+			}
+		}
+	}
+	for _, section := range a.homeSections {
+		for _, it := range section.Items {
+			if it.List != nil && it.ID() == id {
+				return it.List
+			}
+		}
+	}
+	return nil
+}
+
+// Match track identity across relinks but not between separate episodes
+// and songs. Occurrence identity is a second, independent check.
+func sameJewelTrack(a, b *spotify.Track) bool {
+	return a.Episode == b.Episode && (a.ID != "" && a.ID == b.ID || a.LinkedFrom != "" && (a.LinkedFrom == b.ID || a.LinkedFrom == b.LinkedFrom) || b.LinkedFrom != "" && b.LinkedFrom == a.ID)
+}
+
+func jewelUIDCompatible(a, b *spotify.Track) bool {
+	return a.UID == "" || b.UID == "" || a.UID == b.UID
+}
+
+type jewelIdentity struct {
+	id      string
+	episode bool
+}
+type jewelIdentityIndex map[jewelIdentity]int
+
+func jewelAliases(t *spotify.Track) [2]jewelIdentity {
+	return [2]jewelIdentity{{t.ID, t.Episode}, {t.LinkedFrom, t.Episode}}
+}
+
+func jewelPutIndex(m jewelIdentityIndex, k jewelIdentity, i int) {
+	if k.id == "" {
+		return
+	}
+	if old, ok := m[k]; ok && old != i {
+		m[k] = -1
+	} else {
+		m[k] = i
+	}
+}
+
+func jewelIndexTracks(tracks []spotify.Track) (jewelIdentityIndex, jewelIdentityIndex) {
+	byID, byUID := make(jewelIdentityIndex, len(tracks)), make(jewelIdentityIndex, len(tracks))
+	for i := range tracks {
+		t := &tracks[i]
+		for _, k := range jewelAliases(t) {
+			jewelPutIndex(byID, k, i)
+		}
+		jewelPutIndex(byUID, jewelIdentity{t.UID, t.Episode}, i)
+	}
+	return byID, byUID
+}
+
+func jewelUniqueIndex(m jewelIdentityIndex, t *spotify.Track) int {
+	index := -1
+	for _, k := range jewelAliases(t) {
+		if k.id == "" {
+			continue
+		}
+		if i, ok := m[k]; ok {
+			if i < 0 || index >= 0 && i != index {
+				return -1
+			}
+			index = i
+		}
+	}
+	return index
+}
+
+// The locally installed collection's original queue is kept in catalog
+// order; shuffle only changes PlayOrder. Verify the whole prefix before
+// using positions (also disambiguates no-UID duplicate entries). A sliced
+// or remote queue instead uses unique exact UID matches, then unambiguous
+// identities. Unknown occurrences must never jump to the first duplicate.
+func jewelQueueIndices(catalog, q []spotify.Track, local bool) []int {
+	out := make([]int, len(catalog))
+	for i := range out {
+		out[i] = -1
+	}
+	if local && len(q) >= len(catalog) {
+		exact := true
+		for i := range catalog {
+			if !sameJewelTrack(&catalog[i], &q[i]) || !jewelUIDCompatible(&catalog[i], &q[i]) {
+				exact = false
+				break
+			}
+		}
+		if exact {
+			for i := range out {
+				out[i] = i
+			}
+			return out
+		}
+	}
+	catalogID, catalogUID := jewelIndexTracks(catalog)
+	queueID, queueUID := jewelIndexTracks(q)
+	for i := range catalog {
+		song := &catalog[i]
+		if song.UID != "" {
+			key := jewelIdentity{song.UID, song.Episode}
+			if j, ok := catalogUID[key]; ok && j == i {
+				if k, ok := queueUID[key]; ok && k >= 0 && sameJewelTrack(song, &q[k]) {
+					out[i] = k
+					continue
+				}
+			}
+		}
+		if jewelUniqueIndex(catalogID, song) != i {
+			continue
+		}
+		if k := jewelUniqueIndex(queueID, song); k >= 0 && sameJewelTrack(song, &q[k]) && jewelUIDCompatible(song, &q[k]) {
+			out[i] = k
+		}
+	}
+	// Two catalog rows must never share one real queue occurrence,
+	// including unusual alias/relink collisions.
+	owners := make(map[int]int, len(q))
+	for i, k := range out {
+		if k < 0 {
+			continue
+		}
+		if j, ok := owners[k]; ok {
+			out[i] = -1
+			if j >= 0 {
+				out[j] = -1
+			}
+			owners[k] = -1
+		} else {
+			owners[k] = i
+		}
+	}
+	return out
 }
 
 func (a *app) jewelBook(tr *spotify.Track) jewelBooklet {
-	book := jewelBooklet{active: -1}
-	if tr.Album.ID != "" {
-		if album := a.playlists[tr.Album.ID]; album != nil && album.ID == tr.Album.ID && len(album.Tracks) > 0 {
-			book.album, book.tracks = album, album.Tracks
-			for i := range book.tracks {
-				if sameJewelTrack(tr, &book.tracks[i]) {
-					book.active = i
-					break
-				}
+	uri := a.activeCollectionURI()
+	playlist := jewelPlaylistContext(uri)
+	if !playlist {
+		uri = tr.Album.ID
+	}
+	book := jewelBooklet{active: -1, context: uri, playlist: playlist, name: tr.Album.Name, by: tr.ArtistNames()}
+	detail := a.playlists[uri]
+	if detail != nil && detail.ID != uri {
+		detail = nil
+	}
+	if playlist {
+		book.name, book.by = l10n.T("Playlist"), ""
+		if uri == spotify.LikedURI {
+			book.name = l10n.T("Liked Songs")
+		}
+		if meta := a.jewelPlaylistMetadata(uri); meta != nil {
+			if n := strings.TrimSpace(meta.DisplayName()); n != "" {
+				book.name = n
 			}
-			return book
+			book.by = meta.Creator.Nickname
+		}
+	} else {
+		if book.name == "" {
+			book.name = tr.Name
+		}
+		if detail != nil && len(detail.Artists) > 0 {
+			names := make([]string, len(detail.Artists))
+			for i, a := range detail.Artists {
+				names[i] = a.Name
+			}
+			book.by = strings.Join(names, ", ")
 		}
 	}
-	// Queue indexes (not play-order offsets) are retained for Jump. This
-	// preserves the real queue even in shuffled playlists and duplicates.
+	book.canLoad = validJewelCollection(uri) && a.playlists[uri] == nil
 	q := a.pl.Queue()
 	order, at := a.pl.PlayOrder()
 	activeQueue := -1
-	if at >= 0 && at < len(order) {
+	if at >= 0 && at < len(order) && order[at] >= 0 && order[at] < len(q) {
 		activeQueue = order[at]
 	}
-	for i := range q {
-		song := &q[i]
-		if tr.Album.ID == "" && i != activeQueue || tr.Album.ID != "" && song.Album.ID != tr.Album.ID {
-			continue
+	if detail != nil && len(detail.Tracks) > 0 {
+		indices := jewelQueueIndices(detail.Tracks, q, !a.isRemote())
+		for i, k := range indices {
+			if k >= 0 && k == activeQueue {
+				book.collection, book.tracks, book.queueIndices, book.active = detail, detail.Tracks, indices, i
+				return book
+			}
+		}
+		// If a duplicate/moved or manually queued song cannot be tied to
+		// a catalog occurrence, don't highlight a fictional row. Use the
+		// actual queue, whose current row and every click remain exact.
+	}
+	appendQueue := func(i int) {
+		if i < 0 || i >= len(q) {
+			return
 		}
 		if i == activeQueue {
 			book.active = len(book.tracks)
 		}
-		book.tracks = append(book.tracks, *song)
+		book.tracks = append(book.tracks, q[i])
 		book.queueIndices = append(book.queueIndices, i)
 	}
+	if playlist {
+		// As a fallback this is the actual playback order, including
+		// manual and suggested songs. The label explicitly says queue.
+		for _, i := range order {
+			appendQueue(i)
+		}
+	} else {
+		// Retain the former album subset behavior for album listening.
+		for i := range q {
+			if uri == "" && i == activeQueue || uri != "" && q[i].Album.ID == uri {
+				appendQueue(i)
+			}
+		}
+	}
 	if len(book.tracks) == 0 {
-		book.tracks = []spotify.Track{*tr}
-		book.queueIndices = []int{-1}
-		book.active = 0
+		book.tracks, book.queueIndices, book.active = []spotify.Track{*tr}, []int{-1}, 0
 	}
 	return book
-}
-
-func sameJewelTrack(a, b *spotify.Track) bool {
-	return a.ID != "" && a.ID == b.ID || a.LinkedFrom != "" && (a.LinkedFrom == b.ID || a.LinkedFrom == b.LinkedFrom) || b.LinkedFrom != "" && b.LinkedFrom == a.ID
 }
 
 func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
@@ -142,21 +349,17 @@ func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
 		a.pl.TogglePlay()
 		return
 	}
-	if book.album != nil {
-		// If there is a matching track in the existing queue, jumping keeps
-		// shuffle and Up Next. A track outside the queue explicitly starts
-		// its actual album using the existing app collection flow.
-		for i, song := range a.pl.Queue() {
-			if sameJewelTrack(&book.tracks[index], &song) && song.Playable() {
-				a.pl.Jump(i)
-				return
-			}
+	if index < len(book.queueIndices) {
+		i := book.queueIndices[index]
+		if i >= 0 && i < len(a.pl.Queue()) && sameJewelTrack(&book.tracks[index], &a.pl.Queue()[i]) && jewelUIDCompatible(&book.tracks[index], &a.pl.Queue()[i]) {
+			a.pl.Jump(i)
+			return
 		}
-		a.playCollection(spotify.HomeItem{List: book.album}, book.tracks, index)
-		return
 	}
-	if i := book.queueIndices[index]; i >= 0 {
-		a.pl.Jump(i)
+	if book.collection != nil {
+		// A catalog occurrence not uniquely present in this queue can
+		// be explicitly selected via the exact collection and row index.
+		a.playCollection(spotify.HomeItem{List: book.collection}, book.tracks, index)
 	}
 }
 
@@ -173,7 +376,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 			ui.Row(c.Key("open-jewel-case")).Size(l.side*2+l.spine, l.side).AlignItems(ui.Stretch).
 				Role(ui.RoleGroup).Label(l10n.T("CD case")).Children(func() {
 				a.jewelLid(c, tr, book, d, l.side)
-				a.jewelSpine(c, tr, d, l.spine, l.side)
+				a.jewelSpine(c, book.name, d, l.spine, l.side)
 				a.jewelTray(c, bitmap(art), d, l.side)
 			})
 			// A small physical catalog tag, not a second transport bar.
@@ -254,24 +457,15 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 			}})
 		}
 		insert.Children(func() {
-			albumName := tr.Album.Name
-			if albumName == "" {
-				albumName = tr.Name
-			}
-			metadataText(c.Key("jewel-album-title"), albumName).FontSize(min(23, max(15, side*.05))).FontWeight(760).TextColor(d.ink).MaxLines(2)
-			artist := tr.ArtistNames()
-			if book.album != nil && len(book.album.Artists) > 0 {
-				names := make([]string, len(book.album.Artists))
-				for i, a := range book.album.Artists {
-					names[i] = a.Name
-				}
-				artist = strings.Join(names, ", ")
-			}
-			if artist != "" {
-				metadataText(c, artist).FontSize(12).TextColor(d.muted).SingleLine()
+			metadataText(c.Key("jewel-album-title"), book.name).FontSize(min(23, max(15, side*.05))).FontWeight(760).TextColor(d.ink).MaxLines(2)
+			if book.by != "" {
+				metadataText(c, book.by).FontSize(12).TextColor(d.muted).SingleLine()
 			}
 			label := l10n.T("Album tracks")
-			if book.album == nil {
+			if book.playlist {
+				label = l10n.T("Playlist tracks")
+			}
+			if book.collection == nil {
 				label = l10n.T("Tracks in queue")
 			}
 			ui.Row(c.Key("jewel-booklet-label")).AlignItems(ui.Center).Gap(5).Children(func() {
@@ -284,8 +478,8 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 			// Virtual rows keep a long catalog out of the paint path. Follow
 			// a changed current song only; manual scrolling stays untouched.
 			state := ui.Local(insert, "jewel-index", func() jewelListState { return jewelListState{active: -1} })
-			if state.album != tr.Album.ID || state.full != (book.album != nil) {
-				*state = jewelListState{album: tr.Album.ID, full: book.album != nil, active: -1}
+			if state.context != book.context || state.full != (book.collection != nil) {
+				*state = jewelListState{context: book.context, full: book.collection != nil, active: -1}
 			}
 			if state.active != book.active && book.active >= 0 {
 				state.list.ScrollIntoView(book.active)
@@ -326,14 +520,18 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 					a.jewelPlayTrack(book, i)
 				}
 			}).Grow(1).MinHeight(0).Gap(1)
-			if book.album == nil && validVisualizerAlbum(tr.Album.ID) {
-				if a.loadingPl[tr.Album.ID] {
+			if book.collection == nil && book.canLoad {
+				if a.loadingPl[book.context] {
 					ui.Text(c, l10n.T("Loading…")).FontSize(11).TextColor(d.muted)
 				} else {
-					b := ui.ButtonBase(c.Key("jewel-load-album")).Label(l10n.T("Load album tracks")).AlignSelf(ui.Start).Radius(4).Padding(4, 7).Background(d.rim.Alpha(.16))
-					b.Children(func() { ui.Text(c, l10n.T("Load album tracks")).FontSize(11).TextColor(d.action) })
+					loadLabel := l10n.T("Load album tracks")
+					if book.playlist {
+						loadLabel = l10n.T("Load playlist tracks")
+					}
+					b := ui.ButtonBase(c.Key("jewel-load-album")).Label(loadLabel).AlignSelf(ui.Start).Radius(4).Padding(4, 7).Background(d.rim.Alpha(.16))
+					b.Children(func() { ui.Text(c, loadLabel).FontSize(11).TextColor(d.action) })
 					if b.Clicked() {
-						a.loadPlaylist(tr.Album.ID, false)
+						a.loadPlaylist(book.context, false)
 					}
 				}
 			}
@@ -341,7 +539,7 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 	})
 }
 
-func (a *app) jewelSpine(c *ui.Context, tr *spotify.Track, d jewelTones, width, side float32) {
+func (a *app) jewelSpine(c *ui.Context, name string, d jewelTones, width, side float32) {
 	spine := ui.Box(c.Key("jewel-hinge")).Size(width, side).Shrink(0).Background(d.bed.Mix(d.plate, .5)).
 		Border(1, d.rim.Alpha(.7)).Center()
 	if !d.solid {
@@ -350,10 +548,6 @@ func (a *app) jewelSpine(c *ui.Context, tr *spotify.Track, d jewelTones, width, 
 		}})
 	}
 	spine.Children(func() {
-		name := tr.Album.Name
-		if name == "" {
-			name = tr.Name
-		}
 		metadataText(c, name).SingleLine().Width(side - 40).FontSize(10.5).FontWeight(720).TextColor(d.ink).
 			TextAlign(ui.Center).Transform(ui.Rotation(-90))
 	})

@@ -61,7 +61,7 @@ func TestJewelCasePreviewGalleryAndPlayback(t *testing.T) {
 				t.Fatal("experimental visualizer did not activate independently of app theme")
 			}
 			book := a.jewelBook(a.pl.Current())
-			if len(book.tracks) != 12 || book.active != 0 || book.album == nil {
+			if len(book.tracks) != 12 || book.active != 0 || book.collection == nil {
 				t.Fatalf("album not shown in full: %+v", book)
 			}
 			caseBounds, ok := tt.Find(l10n.T("CD case"))
@@ -113,7 +113,7 @@ func TestJewelCasePartialQueue(t *testing.T) {
 	other.Album.ID = "spotify:album:2222222222222222222222"
 	a.pl.Cue([]spotify.Track{songs[0], other, songs[2]})
 	book := a.jewelBook(a.pl.Current())
-	if book.album != nil || len(book.tracks) != 2 || book.active != 0 || book.queueIndices[1] != 2 {
+	if book.collection != nil || len(book.tracks) != 2 || book.active != 0 || book.queueIndices[1] != 2 {
 		t.Fatalf("incorrect subset %+v", book)
 	}
 	var jump = -1
