@@ -636,9 +636,7 @@ func (a *app) jewelTray(c *ui.Context, cover *ui.Bitmap, d jewelTones, side floa
 			// is the sole running paint-only transform. No mask/texture rebuild.
 			bmp := raster.bitmap(p, r, cover, d.plate, func(cp *ui.Painter, b ui.Rect) { paintJewelDisc(cp, b, cover, d) })
 			angle := a.coverSpinAngle(p, 8*time.Second, true, hidden)
-			p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
-				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
-			})
+			paintJewelSpinningPrint(p, r, bmp, angle)
 			if !d.solid {
 				glint := reflection.bitmap(p, r, nil, d.shine, func(cp *ui.Painter, b ui.Rect) { paintJewelDiscReflection(cp, b, d) })
 				p.ImageRegion(glint, ui.Rect{}, r, ui.ImageOptions{})
@@ -661,6 +659,20 @@ func (a *app) jewelTray(c *ui.Context, cover *ui.Bitmap, d jewelTones, side floa
 			tip := insetLiquidRect(hub, hub.W*.29)
 			p.Fill(tip, d.plate.Mix(d.shine, .39), tip.W*.5)
 			p.Stroke(tip, d.shine.Alpha(.84), tip.W*.5, .9)
+		})
+	})
+}
+
+// A CD is circular, but the cached annulus occupies a square texture.
+// Its transparent corners must not widen the dirty rectangle as it rotates.
+// Keep the clip in frame coordinates (scissor, not a rotated mask) and
+// leave room for subpixel reconstruction along the rim.
+func paintJewelSpinningPrint(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, angle float32) {
+	const filterMargin = 2
+	bounds := ui.Rect{X: r.X - filterMargin, Y: r.Y - filterMargin, W: r.W + 2*filterMargin, H: r.H + 2*filterMargin}
+	p.Clip(bounds, 0, func() {
+		p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+			p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
 		})
 	})
 }
