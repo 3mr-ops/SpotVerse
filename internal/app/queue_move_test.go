@@ -9,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/lyrics"
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -22,10 +24,18 @@ func queueApp(t *testing.T) (*app, *ui.Tester, func() []string) {
 	for i := range 6 {
 		tracks = append(tracks, spotify.Track{ID: strconv.Itoa(i + 1), Name: fmt.Sprintf("歌0%d", i), Duration: 200000})
 	}
-	a.pl.Cue(tracks)
-	a.pl.Jump(1)
-	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1200, 800)
+	// Establish the second track as playing without Jump's asynchronous
+	// media lookup (test callbacks are deliberately dropped).
+	restoreLyrics := player.SetLyricsFetcherForTest(func(spotify.Track) []lyrics.Line { return nil })
+	a.pl.Restore(player.Session{Queue: tracks, Order: []int{0, 1, 2, 3, 4, 5}, At: 1})
+	restoreLyrics()
+	a.pl.SetLyrics(nil)
+	a.pl.Hold(0)
+	// The test exercises menu/drag reorder, not the opening effect or
+	// full-window glass. Start settled and use the actual accessible
+	// reduced-motion/transparency preferences from the first paint.
+	a.nowPlaying, a.npOpen, a.npPane = true, true, paneQueue
+	tt := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, ReduceTransparency: true}})
 	tt.Frame()
 	tt.Frame()
 	names := func() []string {
