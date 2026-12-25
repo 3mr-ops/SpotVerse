@@ -212,9 +212,56 @@ func jewelStackURLs(q []spotify.Track, order []int, at int, _ string) [4]string 
 	return urls
 }
 
-func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [4]*ui.Bitmap {
+// Connect deliberately projects only current+upcoming into Player.Queue,
+// resetting its cursor to zero each time the provider advances. The previous
+// stack must instead use the provider's actual preceding occurrences. This
+// is presentation-only: don't add history to the live queue or change what
+// its skip/jump/reorder operations mean.
+func (a *app) jewelStackCoverURLs(tr *spotify.Track) [4]string {
+	if tr == nil {
+		return [4]string{}
+	}
 	order, at := a.pl.PlayOrder()
 	urls := jewelStackURLs(a.pl.Queue(), order, at, tr.Album.PicURL)
+	state := a.connect
+	if at != 0 || state == nil || state.lost || state.client == nil {
+		return urls
+	}
+	remote := a.pl.IsRemote()
+	if !remote && state.ref == nil {
+		return urls // a locally controlled queue; never borrow remote history
+	}
+	state.mu.RLock()
+	cluster := state.cluster
+	state.mu.RUnlock()
+	if cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
+		tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
+		return urls // wrong device or wrong song occurrence
+	}
+	if cluster.Player.Track.URI != tr.URI() {
+		// Different provider metadata may use an explicitly relinked
+		// edition of the same requested entry. Do not compare titles.
+		observed := cluster.Track()
+		if !sameJewelTrack(tr, &observed) {
+			return urls // stale current track
+		}
+	}
+	for i, prev := range cluster.PreviousPair() {
+		if prev.ID == "" {
+			continue
+		}
+		urls[i] = prev.Album.PicURL
+		if urls[i] == "" {
+			// A prior queue decoration may already have the exact track's
+			// cover. Do not infer the order or art from unrelated recents.
+			urls[i] = state.known[prev.URI()].Album.PicURL
+		}
+	}
+	return urls
+}
+
+func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [4]*ui.Bitmap {
+	urls := a.jewelStackCoverURLs(tr)
 	var stack [4]*ui.Bitmap
 	if a.art == nil {
 		return stack

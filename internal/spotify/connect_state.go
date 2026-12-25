@@ -92,6 +92,25 @@ func (c ConnectCluster) Queue() []Track {
 	return queue
 }
 
+// PreviousPair returns up to two preceding queue occurrences, nearest first.
+// The cluster's prev_tracks is the history before the current entry in list
+// order; the last visible song is its immediate predecessor. Hidden repeats
+// and delimiter rows are not visible song occurrences. Do not deduplicate
+// actual repeated songs, substitute upcoming songs, or infer missing entries.
+func (c ConnectCluster) PreviousPair() [2]Track {
+	var previous [2]Track
+	n := 0
+	for i := len(c.Player.Prev) - 1; i >= 0 && n < len(previous); i-- {
+		item := c.Player.Prev[i]
+		if item.Metadata["hidden"] == "true" || connectTrackID(item.URI) == "" {
+			continue
+		}
+		previous[n] = item.track()
+		n++
+	}
+	return previous
+}
+
 func (t ConnectTrack) track() Track {
 	meta := t.Metadata
 	cover := meta["image_large_url"]
