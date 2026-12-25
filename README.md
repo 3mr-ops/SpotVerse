@@ -23,6 +23,17 @@
 | **Playback & queue** | Search and reorder the queue, undo changes, set a sleep timer, use shortcuts, and review optional local listening stats. |
 | **Lyric Quote Studio** | Select lines, style the text and artwork, and copy or save the quote as a PNG. The app supports English and Arabic RTL. |
 
+### What’s coming in the next Windows preview
+
+The next preview is a candidate under verification. Its release and exact corresponding source links will be updated after the package is verified.
+
+- **Artwork transitions.** Open albums and playlists from supported visible covers in Home, Library, Search, artist releases, and folders; artwork flows into the collection header while details load. Normal navigation remains available when the cover, safe transition geometry, or motion preference prevents this effect.
+- **Now-playing indicator.** Four theme-colored bars mark the active track in album and playlist rows. They remain visible but still when paused or Reduce Motion is enabled.
+- **CD case.** Open a digital jewel case with stable geometry, prismatic disc reflections, the actual playlist/album booklet and heading context switch, ordered previous/upcoming case artwork, and a queue or synchronized lyrics panel. Track skips crossfade artwork.
+- **Cover Carousel.** Navigate actual playback order by dragging, swiping, or selecting the neighboring covers, with blurred and faded artwork edges and interactive title/artist links. Its centered Lyrics view combines word-timed glow, staggered dissolve, and blurred artwork behind the text.
+- **Local Smart Shuffle.** Vynero-managed queues can add up to five related suggestions from already-loaded collections and artist metadata. Spotify-owned Connect queues cannot enable Spotify’s native Smart Shuffle through a documented API; Vynero explains that limitation rather than silently doing nothing, and does not take over a provider-owned queue.
+- **Visual and rendering refinements.** Continuous curved glass/Chrome rims, reused artwork and case elements, bounded spinning-disc redraws, paced carousel movement, and exact clip-mask rendering improvements. These reduce unnecessary rendering work without guaranteeing a particular frame rate on a physical display.
+
 ### A closer look
 
 <p>
