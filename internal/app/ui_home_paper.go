@@ -107,7 +107,12 @@ func (a *app) paperSleeve(c *ui.Context, url string, size float32) (ui.Element, 
 	paper.Children(func() {
 		if url != "" && a.art != nil {
 			for _, pixels := range []int{640, 300, 160, artPixels(a.homeShortcutHeight(), c.PixelScale()), 64} {
-				if candidate := a.art.cached(regularCoverRequest(url, pixels)); bitmap(candidate) != nil {
+				key := regularCoverRequest(url, pixels)
+				candidate := a.art.cached(key)
+				if bitmap(candidate) == nil {
+					candidate = a.art.cached(key + "#backdrop")
+				}
+				if bitmap(candidate) != nil {
 					art = candidate
 					artImage(c, bitmap(art), 2, 1)
 					return

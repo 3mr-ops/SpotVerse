@@ -49,8 +49,9 @@ func queueCoverItems(queue []spotify.Track, order []int, at int) ([queueCoverLim
 var queueThumbnailTiers = [...]int{192, 256, 320, 400, 480, 600, 640, 128, 96, 64, 48}
 
 type queueCoverLookup struct {
-	source string
-	keys   [len(queueThumbnailTiers)]string
+	source    string
+	keys      [len(queueThumbnailTiers)]string
+	backdrops [len(queueThumbnailTiers)]string
 }
 
 // Look at a bounded subset of the existing thumbnail tiers. Never scan
@@ -64,10 +65,14 @@ func (l *queueCoverLookup) bitmap(cache *artCache, source string) *ui.Bitmap {
 		l.source = source
 		for i, tier := range queueThumbnailTiers {
 			l.keys[i] = regularCoverRequest(source, tier)
+			l.backdrops[i] = l.keys[i] + "#backdrop"
 		}
 	}
-	for _, key := range l.keys {
+	for i, key := range l.keys {
 		if bmp := bitmap(cache.cached(key)); bmp != nil {
+			return bmp
+		}
+		if bmp := bitmap(cache.cached(l.backdrops[i])); bmp != nil {
 			return bmp
 		}
 	}
