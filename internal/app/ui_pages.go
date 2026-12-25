@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
-	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -853,6 +852,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 	if a.route.page == pagePlaylist {
 		pid = a.route.playlist
 	}
+	sameCollection := cur != nil && pid != "" && a.activeCollectionURI() == pid
 	isShow := strings.HasPrefix(pid, "spotify:show:")
 	isPlaylist := strings.HasPrefix(pid, "spotify:playlist:")
 	paperAlbum := a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pid, "spotify:album:")
@@ -979,7 +979,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			at = orig[i]
 		}
 		tr := &tracks[at]
-		playing := cur != nil && cur.ID == tr.ID
+		playing := isCurrentTrackRow(cur, tr, sameCollection)
 		key := chosenKey(tr, at)
 		chosen := a.chosen.Has(key)
 		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
@@ -1215,22 +1215,4 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 		}
 		items(m)
 	}
-}
-
-// nowPlayingBars dance in the row of the track playing.
-func (a *app) nowPlayingBars(c *ui.Context) {
-	color := a.pal.accent
-	row := ui.Box(c).Size(16, 14)
-	if hasIdentityIcon(c, iconIDPlayingIndicator) {
-		row.Center().Children(func() { identityIconAt(c, iconPlayingIndicator, 14).TextColor(color).PassThrough().AccessHidden(true) })
-		return
-	}
-	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		lv, live := a.pl.Levels()
-		a.rowBars.step(p.Now(), lv, live)
-		drawBars(p, r, &a.rowBars, 4, color, 2.5)
-		if live || a.rowBars.group(0, player.Bands) > 0.01 {
-			p.AnimationFrame()
-		}
-	})
 }

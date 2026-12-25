@@ -255,7 +255,6 @@ type app struct {
 	volumeOpen     bool // the volume popover of the player bar shows
 	mutedFrom      float64
 
-	rowBars barState
 	// underTop and underBottom say whether the page has content under its
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
