@@ -1,4 +1,9 @@
 {
+  "CD case (experimental)": "CDケース（試験機能）",
+  "CD case": "CDケース",
+  "Album tracks": "アルバムの曲",
+  "Tracks in queue": "キュー内の曲",
+  "Load album tracks": "アルバムの曲を読み込む",
   "Interface zoom": "インターフェースの拡大率",
   "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "システムの文字サイズに従うか、拡大率を選択します。ウィンドウに収まるよう調整されます。%s と %s で変更し、%s でシステム設定に戻ります。",
   "Vynero": "Vynero",

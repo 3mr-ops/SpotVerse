@@ -223,6 +223,17 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
 			return
 		}
+		if a.jewelCaseActive(w, h) {
+			a.backdropCache = backdropCache{}
+			jewelTint := tint
+			if a.settings.LyricsTheme == "dark" {
+				jewelTint = ui.Hex("#252931")
+			}
+			jewelCaseBackdrop(c, jewelTint)
+			ui.Column(c.Key("jewel-case-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, jewelTint, accent, w, h, pointerIn) })
+			return
+		}
 		if a.materialExpandedActive(w, h) {
 			a.backdropCache = backdropCache{}
 			if opaque := a.materialExpandedView(c, tr, art, coverTint, w, h); mayOmitBase && opaque {
@@ -433,6 +444,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
+		if a.jewelCaseActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.jewelCaseContent(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
 		if a.etchedDeckActive(w, h) {
 			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
 			a.etchedDeck(c, tr, art, tint, w, h-extraHeader)

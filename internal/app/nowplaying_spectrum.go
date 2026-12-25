@@ -164,11 +164,11 @@ func normalizedSpectrum(energy [4]float64, frames, rate int, reference *float64)
 	return bands
 }
 
-var visualizerModes = [...]string{"album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars", artworkGlowMode, deepGlassMode, etchedDeckMode, materialDeckMode}
+var visualizerModes = [...]string{"album", "turntable", "cassette", "vinyl", "disc", "spectrum", "artwork-wash", "bars", artworkGlowMode, deepGlassMode, etchedDeckMode, materialDeckMode, jewelCaseMode}
 
 func (a *app) visualizerSelector(c *ui.Context) {
-	options := []string{l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("CD-DVD"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum"), l10n.T("Vertical Player"), l10n.T("Deep Glass"), l10n.T("Pixel Deck"), l10n.T("Material 3")}
-	icons := []*ui.SVG{iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum, iconSparkleSettings, iconDeepGlassMode, iconEtchedDeck, iconMaterialDeck}
+	options := []string{l10n.T("Album cover"), l10n.T("Turntable"), l10n.T("Cassette"), l10n.T("Vinyl record"), l10n.T("CD-DVD"), l10n.T("Spectrum cover"), l10n.T("Artwork wash"), l10n.T("Spectrum"), l10n.T("Vertical Player"), l10n.T("Deep Glass"), l10n.T("Pixel Deck"), l10n.T("Material 3"), l10n.T("CD case (experimental)")}
+	icons := []*ui.SVG{iconCoverMode, iconTurntableMode, iconCassetteMode, iconRecordMode, iconDiscMode, iconCharts, iconExpand, iconSpectrum, iconSparkleSettings, iconDeepGlassMode, iconEtchedDeck, iconMaterialDeck, iconJewelCase}
 	mode := a.lyricsVisualizerMode()
 	if mode == "" {
 		mode = "album"

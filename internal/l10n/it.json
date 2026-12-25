@@ -1,4 +1,9 @@
 {
+  "CD case (experimental)": "Custodia CD (sperimentale)",
+  "CD case": "Custodia CD",
+  "Album tracks": "Brani dell’album",
+  "Tracks in queue": "Brani in coda",
+  "Load album tracks": "Carica brani dell’album",
   "Interface zoom": "Zoom dell'interfaccia",
   "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "Segui la dimensione del testo di sistema o scegli uno zoom. L'interfaccia si adatta allo spazio della finestra. %s e %s regolano lo zoom; %s ripristina Sistema.",
   "Vynero": "Vynero",

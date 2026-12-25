@@ -1,4 +1,9 @@
 {
+  "CD case (experimental)": "CD case (experimental)",
+  "CD case": "CD case",
+  "Album tracks": "Album tracks",
+  "Tracks in queue": "Tracks in queue",
+  "Load album tracks": "Load album tracks",
   "Interface zoom": "Interface zoom",
   "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.",
   "Classic": "Classic", "Theme appearances": "Theme appearances",

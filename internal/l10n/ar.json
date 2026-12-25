@@ -1,4 +1,9 @@
 {
+  "CD case (experimental)": "علبة القرص (تجريبي)",
+  "CD case": "علبة القرص",
+  "Album tracks": "أغاني الألبوم",
+  "Tracks in queue": "الأغاني في قائمة الانتظار",
+  "Load album tracks": "تحميل أغاني الألبوم",
   "Interface zoom": "تكبير الواجهة",
   "Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System.": "اتبع حجم نص النظام أو اختر نسبة التكبير. تتكيف الواجهة مع مساحة النافذة المتاحة. اضغط %s و%s لضبط التكبير، و%s للعودة إلى إعداد النظام.",
   "Classic": "كلاسيكي", "Theme appearances": "مظاهر السمات",
