@@ -23,15 +23,16 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp             *ui.Bitmap
-	backdrop        *ui.Bitmap
-	neutralBackdrop *ui.Bitmap // lazy, color-faithful Material lyric background
-	matrixSource    *image.RGBA
-	tint            ui.Color      // the cover's most vivid color
-	pal             *coverPalette // its colors, for the backdrop
-	failed          bool
-	highResolution  bool
-	used            time.Time // when it was last asked for
+	bmp              *ui.Bitmap
+	backdrop         *ui.Bitmap
+	neutralBackdrop  *ui.Bitmap // lazy, color-faithful Material lyric background
+	carouselBackdrop *ui.Bitmap // cached restrained 96px lyric art, generated from 112px matrix
+	matrixSource     *image.RGBA
+	tint             ui.Color      // the cover's most vivid color
+	pal              *coverPalette // its colors, for the backdrop
+	failed           bool
+	highResolution   bool
+	used             time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and

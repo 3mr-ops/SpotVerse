@@ -15,11 +15,14 @@ import (
 // Its geometry methods are safe from any goroutine. Drawing uses a Painter
 // during the view's frame. Offsets are UTF-16, matching TextInputClient.
 type TextLayout struct {
-	mu         sync.Mutex
-	l          *text.Layout
-	units      []int // rune offset -> UTF-16 offset
-	boundaries []int // grapheme boundaries in runes
-	spans      []Span
+	mu           sync.Mutex
+	l            *text.Layout
+	units        []int // rune offset -> UTF-16 offset
+	boundaries   []int // grapheme boundaries in runes
+	spans        []Span
+	paintSpans   []Span
+	paintStyles  []text.Span
+	paintOffsets []Point
 }
 
 // TextAffinity chooses a caret's preceding or following logical edge. Bidi
@@ -337,4 +340,32 @@ func (p *Painter) TextLayout(layout *TextLayout, x, y float32, color Color) {
 	layout.mu.Lock()
 	defer layout.mu.Unlock()
 	p.textLayout(layout.l, x, y, color, textStyle{size: layout.l.Params.Style.FontSize()}, newSpanPaint(layout.spans))
+}
+
+// TextLayoutRepaint changes just the foreground, shadow and glyph translation of each already
+// shaped span. It preserves wrapping and bidi positions, keeps the layout
+// and style arrays, and does not rebuild the element tree or reshape text.
+// This is for animation of a retained text paragraph; paint is called once
+// per span in the original order. Transparent colors are explicit.
+func (p *Painter) TextLayoutRepaint(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point)) {
+	if layout == nil || paint == nil {
+		return
+	}
+	layout.mu.Lock()
+	defer layout.mu.Unlock()
+	if layout.paintSpans == nil {
+		layout.paintSpans = slices.Clone(layout.spans)
+		layout.paintOffsets = make([]Point, len(layout.spans))
+		end := 0
+		for _, span := range layout.spans {
+			end += len([]rune(span.Text))
+			layout.paintStyles = append(layout.paintStyles, spanStyle(span, end))
+		}
+	}
+	for i := range layout.paintSpans {
+		span := &layout.paintSpans[i]
+		span.Color, span.Shadow, layout.paintOffsets[i] = paint(i)
+		span.colorSet, span.shadowSet = true, true
+	}
+	p.textLayout(layout.l, x, y, color, textStyle{size: layout.l.Params.Style.FontSize()}, &spanPaint{spans: layout.paintSpans, styles: layout.paintStyles, offsets: layout.paintOffsets})
 }

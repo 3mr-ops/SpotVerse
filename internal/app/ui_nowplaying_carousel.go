@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"time"
@@ -59,8 +60,9 @@ func carouselGeometry(offset, side float32) carouselPose {
 	}
 	near, far := min(1, dist), max(0, dist-1)
 	x := direction * side * (near*.70 + far*.39)
-	scale := 1 - .18*near - .055*min(far, 3)
-	return carouselPose{x: x, scale: scale, angle: -direction * (10*near + 2*min(far, 2)), emphasis: 1 - near}
+	softNear := smoothWordRamp(near)
+	scale := 1 - .18*softNear - .055*min(far, 3)
+	return carouselPose{x: x, scale: scale, angle: -direction * (10*softNear + 2*min(far, 2)), emphasis: 1 - softNear}
 }
 
 func carouselDimensions(w, h float32) (width, side float32) {
@@ -160,6 +162,30 @@ func (a *app) carouselStep(from, step int, currentID string) bool {
 	return false
 }
 
+// Two tiny radius-one passes over 96px preserve faces, silhouettes and
+// geometric structures, unlike the heavily blurred ambient palette wash.
+// Run once per artwork object on its already-decoded bounded matrix.
+func carouselArtBlur(source image.Image) *image.RGBA {
+	const n = 96
+	small := shrink(source, n)
+	px := make([][3]float64, n*n)
+	for i := range px {
+		px[i] = [3]float64{float64(small.Pix[4*i]), float64(small.Pix[4*i+1]), float64(small.Pix[4*i+2])}
+	}
+	tmp := make([][3]float64, n*n)
+	for range 2 {
+		boxBlur(px, tmp, n, 1)
+	}
+	out := image.NewRGBA(image.Rect(0, 0, n, n))
+	for i, p := range px {
+		for j := range 3 {
+			out.Pix[4*i+j] = uint8(max(0, min(255, p[j])))
+		}
+		out.Pix[4*i+3] = 255
+	}
+	return out
+}
+
 func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) {
 	base := ui.Hex("#090D13")
 	prefs := c.Preferences()
@@ -176,6 +202,18 @@ func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) 
 		return
 	}
 	bmp := materialNeutralBackdrop(art)
+	if a.npPane == paneLyrics && bitmap(art) != nil {
+		// A 96px cached frosted copy retains much more actual-cover
+		// structure than the 48px heavily averaged ambient wash.
+		if art.carouselBackdrop == nil {
+			if art.matrixSource != nil {
+				art.carouselBackdrop = ui.NewBitmap(carouselArtBlur(art.matrixSource))
+			} else {
+				art.carouselBackdrop = bitmap(art).Frosted()
+			}
+		}
+		bmp = art.carouselBackdrop
+	}
 	if bmp == nil {
 		bmp = backdrop(art)
 	}
@@ -189,16 +227,20 @@ func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) 
 	hidden := c.WindowHidden()
 	bed.Draw(func(p *ui.Painter, r ui.Rect) {
 		alpha := float32(.23)
-		phase := a.pl.SongPosition().Seconds() / 16
+		phase := a.pl.SongPosition().Seconds() / 9
 		dx, dy := float32(0), float32(0)
 		if lyricsView {
-			alpha = .50
+			alpha = .46
 			if !p.Preferences().ReduceMotion {
 				dx = float32(math.Sin(phase)) * r.W * .045
-				dy = float32(math.Cos(phase*.7)) * r.H * .04
+				dy = float32(math.Cos(phase*.73)) * r.H * .035
 			}
 		}
 		cover := ui.Rect{X: r.X - r.W*.12 + dx, Y: r.Y - r.H*.12 + dy, W: r.W * 1.24, H: r.H * 1.24}
+		if lyricsView {
+			bw, bh := bmp.Size()
+			cover = coverRect(ui.Rect{X: r.X - r.W*.07 + dx, Y: r.Y - r.H*.07 + dy, W: r.W * 1.14, H: r.H * 1.14}, float32(bw), float32(bh))
+		}
 		p.ImageRegion(bmp, ui.Rect{}, cover, ui.ImageOptions{Tint: white.Alpha(alpha)})
 		if lyricsView && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() && !hidden && !p.Preferences().ReduceMotion {
 			p.AnimationFrameRate(24)
@@ -242,11 +284,30 @@ func (a *app) coverCarouselContent(c *ui.Context, tr *spotify.Track, art *artwor
 		})
 		a.coverCarouselStage(c, tr, art, d, width, side, q, o, at, valid)
 		ui.Column(c.Key("carousel-now")).AlignSelf(ui.Center).MaxWidth(width * .85).AlignItems(ui.Center).Gap(4).Children(func() {
-			metadataText(c.Key("song"), tr.Name).FontSize(min(32, side*.08)).FontWeight(750).
-				TextColor(d.ink).TextAlign(ui.Center).SingleLine().MinWidth(0).Shrink(1)
-			if name := tr.ArtistNames(); name != "" {
-				metadataText(c.Key("artist"), name).FontSize(18).TextColor(d.secondary).
-					TextAlign(ui.Center).SingleLine().MinWidth(0).Shrink(1)
+			title := ui.ButtonBase(c.Key("song-link")).Label(l10n.T("Album") + ": " + tr.Name).MinWidth(0).MaxWidthPercent(100).Cursor(ui.CursorPointer)
+			ink := d.ink
+			if title.Hovered() {
+				ink = d.action
+			}
+			title.Children(func() {
+				metadataText(c.Key("song"), tr.Name).FontSize(min(32, side*.08)).FontWeight(750).TextColor(ink).TextAlign(ui.Center).SingleLine().MinWidth(0).Shrink(1)
+			})
+			if title.Clicked() {
+				a.nowPlaying = false
+				if tr.Album.ID != "" {
+					a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+				} else {
+					a.search(tr.Name)
+				}
+			}
+			if len(tr.Artists) > 0 {
+				// The native artists link resolves each real artist ID, or
+				// searches its displayed name if provider metadata lacks ID.
+				oldNext := a.next
+				a.artistLinks(c.Key("artist-links"), tr.Artists, 18, d.secondary, d.ink)
+				if a.next != oldNext {
+					a.nowPlaying = false
+				}
 			}
 		})
 	})
@@ -257,6 +318,7 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	s := &a.coverCarousel
 	stage := ui.Box(c.Key("carousel-stage")).Size(width, side+30).Clip().FocusGroup(ui.Horizontal).
 		AlignSelf(ui.Center)
+
 	dir := float32(1)
 	if c.Direction() == ui.RightToLeft {
 		dir = -1
@@ -353,6 +415,34 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 
 }
 
+// The outside slot changes at +/-3.5. Fade to zero before it changes
+// identity, and blend in the small cached frosted cover as it recedes.
+func carouselEdgeTreatment(offset float32) (fade, soft float32) {
+	d := carouselAbs(offset)
+	if d >= 3.5 {
+		return 0, 1
+	}
+	return clamp01(1 - smoothWordRamp((d-2.65)/.85)), smoothWordRamp((d - 1.85) / 1.35)
+}
+
+// A screen-edge gradient in local plane coordinates; skew affects only
+// the y coordinate, so left/right mask positions stay fixed on screen.
+func carouselMaskCard(card ui.Element, left, w, band float32, reverse bool) {
+	angle := float32(90)
+	if reverse {
+		angle = 270
+	}
+	stops := []ui.GradientStop{{Color: white.Alpha(clamp01(left / band)), At: 0}}
+	if k := -left / w; k > 0 && k < 1 {
+		stops = append(stops, ui.GradientStop{Color: ui.Transparent, At: k})
+	}
+	if k := (band - left) / w; k > 0 && k < 1 {
+		stops = append(stops, ui.GradientStop{Color: white, At: k})
+	}
+	stops = append(stops, ui.GradientStop{Color: white.Alpha(clamp01((left + w) / band)), At: 1})
+	card.MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: stops})
+}
+
 func absCarouselInt(n int) int {
 	if n < 0 {
 		return -n
@@ -362,6 +452,10 @@ func absCarouselInt(n int) int {
 
 func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d deepGlassInk, width, side, offset float32, pos, index, at int, currentID string, neighbor bool) {
 	pose := carouselGeometry(offset, side)
+	fade, soft := carouselEdgeTreatment(offset)
+	if p := c.Preferences(); p.HighContrast || p.ReduceTransparency {
+		fade, soft = 1, 0
+	}
 	edge := d.rim.Mix(d.action, pose.emphasis*.72)
 	if pos != at {
 		edge = edge.Alpha(.48)
@@ -371,10 +465,22 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	// Its final-sized geometry/clip never contains a second masked layer.
 	fold := 1 - .22*(1-pose.emphasis)
 	cardW, cardH := side*pose.scale*fold, side*pose.scale
-	card := ui.ButtonBase(c.Key(pos)).Absolute().Top(15+(side-cardH)*.5).Left((width-cardW)*.5+pose.x).Size(cardW, cardH).
-		Radius(10).Background(d.reader).Border(1+2*pose.emphasis, edge).
+	left := (width-cardW)*.5 + pose.x
+	card := ui.ButtonBase(c.Key(pos)).Absolute().Top(15+(side-cardH)*.5).Left(left).Size(cardW, cardH).
+		Radius(10).Background(d.reader.Alpha(fade)).Border(1+2*pose.emphasis, edge.Alpha(fade)).
 		ZIndex(50 - int(carouselAbs(offset)*10)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
+	if p := c.Preferences(); !p.HighContrast && !p.ReduceTransparency {
+		// Only the planes which intersect the outside edge are masked.
+		// Applying a gradient to the whole stage would mask every center
+		// image, border and glyph while it moves.
+		band := width * .075
+		if left < band && left+cardW > 0 {
+			carouselMaskCard(card, left, cardW, band, false)
+		} else if left+cardW > width-band && left < width {
+			carouselMaskCard(card, width-left-cardW, cardW, band, true)
+		}
+	}
 	if neighbor && !tr.Playable() {
 		card.Disabled(true).Opacity(.46)
 	}
@@ -387,7 +493,11 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 			// separate layout-only box per image used to rebuild on every
 			// moving frame. Keep the interactive button, not that extra layer.
 			ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
-				Opacity(1 - .17*(1-pose.emphasis)).PassThrough().AccessHidden(true)
+				Opacity(fade * (1 - .17*(1-pose.emphasis))).PassThrough().AccessHidden(true)
+			if soft > 0 && fade > 0.01 {
+				ui.Image(c.Key("edge-soft"), bmp.Frosted()).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+					Opacity(fade * soft * .72).PassThrough().AccessHidden(true)
+			}
 		}
 	})
 	// Drag a visible cover or tap/click a neighboring one. The drag uses
@@ -481,63 +591,67 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 		l := lines[cur]
 		size := min(64, max(27, min(w*.044, h*.085)))
 		reduced := c.Preferences().ReduceMotion
-		transition := ui.ElementTransition{Duration: 320 * time.Millisecond, Ease: ui.EaseOut,
-			Enter: &ui.Motion{Y: 18, Opacity: 0}, Exit: &ui.Motion{Y: -18, Opacity: 0}}
-		// Current lyric owns the central plane; faint preview and optional
-		// translation sit beneath, rather than scrolling a column of lines.
+		// Shape each line a single time. Paint the actual sung-word
+		// envelope/dissolve on the retained glyph geometry at 90Hz.
+		// Full view builds are only for line/next-line/translation changes.
 		body := ui.Column(c.Key("carousel-line")).Absolute().Top(0).Bottom(0).Left(0).Right(0).
 			Padding(12, w*.13, 55, w*.13).Center().Gap(16)
 		body.Children(func() {
-			line := ui.Column(c.Key(l.At)).FillWidth().AlignItems(ui.Center).Gap(8)
-			if !reduced {
-				line.Transition(transition)
+			width := w * .74
+			current := a.carouselLyrics.line(0, tr.ID, &lines[cur], c.Theme().Font, size, width)
+			var previous *carouselLyricLine
+			if !reduced && cur > 0 && l.At-lines[cur-1].End < 2*time.Second && pos < l.At+450*time.Millisecond {
+				previous = a.carouselLyrics.line(1, tr.ID, &lines[cur-1], c.Theme().Font, size, width)
+				if a.pl.Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.pl.Rate()))))
+				}
 			}
-			line.Children(func() {
-				if len(l.Words) > 0 {
-					ui.RichText(c.Key("current-words")).FillWidth().Direction(lyricDirection(l.Text)).
-						TextAlign(ui.Center).FontSize(size).FontWeight(800).LineHeight(1.25).Children(func() {
-						for i, word := range l.Words {
-							focused := a.settings.LyricsStyle == "focused"
-							opacity := carouselWordOpacity(pos, word, focused, reduced)
-							span := ui.Text(c.Key(i), word.Text).TextColor(white.Alpha(opacity))
-							if focused && !reduced && pos >= word.Start && pos < word.End {
-								emphasis := sungWordEmphasis(pos, word, 0)
-								// Match the existing Focused word glow without scaling
-								// the paragraph or animating a costly shadow radius.
-								span.TextShadow(0, 0, 7, white.Alpha(.28+.24*emphasis))
-							}
+			var change time.Duration
+			if cur+1 < len(lines) {
+				change = lines[cur+1].At
+				if l.End > l.At && change-l.End > 4*time.Second {
+					change = l.End + time.Second
+				}
+			} else if l.End > l.At && a.pl.Duration()-l.End > 4*time.Second {
+				change = l.End + time.Second
+			}
+			focused := a.settings.LyricsStyle == "focused"
+			hidden := c.WindowHidden()
+			ui.Box(c.Key("current-words")).Width(width).Height(current.height).Role(ui.RoleText).Label(l.Text).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					at := a.pl.SongPosition()
+					if previous != nil && at >= l.At && at < l.At+450*time.Millisecond {
+						previous.paint(p, r, at, l.At, focused, false, true)
+					}
+					current.paint(p, r, at, change, focused, reduced, false)
+					if a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() && !hidden && !reduced {
+						moving, next := carouselLyricMoving(&l, at, change)
+						if previous != nil && at < l.At+450*time.Millisecond {
+							moving = true
 						}
-					})
-					if a.pl.Playing() {
-						if reduced {
-							for _, word := range l.Words {
-								if word.Start > pos {
-									c.After(max(time.Millisecond, time.Duration(float64(word.Start-pos)/max(.1, a.pl.Rate()))))
-									break
-								}
-								if word.End > pos {
-									c.After(max(time.Millisecond, time.Duration(float64(word.End-pos)/max(.1, a.pl.Rate()))))
-									break
-								}
-							}
-						} else if a.pl.Ready() && !a.pl.Loading() {
-							moving, next := lyricWordMotion(l.Words, pos, 0, false)
-							if moving {
-								c.PacedAnimationFrame(activePaintFPS)
-							} else if next > 0 {
-								c.After(max(time.Millisecond, time.Duration(float64(next)/max(.1, a.pl.Rate()))))
-							}
+						if moving {
+							p.AnimationFrameRate(activePaintFPS)
+						} else if next > at {
+							p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.pl.Rate()))))
 						}
 					}
-				} else {
-					ui.Text(c.Key("current-text"), l.Text).FillWidth().Direction(lyricDirection(l.Text)).
-						TextAlign(ui.Center).FontSize(size).FontWeight(800).LineHeight(1.25).TextColor(white)
+				})
+			if reduced && a.pl.Playing() {
+				for _, wd := range l.Words {
+					if wd.Start > pos {
+						c.After(max(time.Millisecond, time.Duration(float64(wd.Start-pos)/max(.1, a.pl.Rate()))))
+						break
+					}
+					if wd.End > pos {
+						c.After(max(time.Millisecond, time.Duration(float64(wd.End-pos)/max(.1, a.pl.Rate()))))
+						break
+					}
 				}
-				if l.Translation != "" {
-					ui.Text(c.Key("translation"), l.Translation).FillWidth().Direction(lyricDirection(l.Translation)).
-						TextAlign(ui.Center).FontSize(size * .43).FontWeight(600).TextColor(white.Alpha(.67))
-				}
-			})
+			}
+			if l.Translation != "" {
+				ui.Text(c.Key("translation"), l.Translation).FillWidth().Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).
+					FontSize(size * .43).FontWeight(600).TextColor(white.Alpha(.67))
+			}
 			if cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) && lines[cur+1].At-pos < 5*time.Second {
 				next := lines[cur+1]
 				ui.Text(c.Key("next"), next.Text).FillWidth().Direction(lyricDirection(next.Text)).
@@ -553,21 +667,150 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 // reader, on exactly the provider/parser's existing spans. The active
 // word is brighter than both the waiting and already sung words.
 func carouselWordOpacity(pos time.Duration, word lyrics.Word, focused, reduced bool) float32 {
+	if reduced {
+		if pos >= word.Start && pos < word.End {
+			return 1
+		}
+		if pos >= word.End {
+			return .68
+		}
+		return .30
+	}
 	fade := clamp01(float32((pos - word.Start).Seconds() / max(.05, (word.End-word.Start).Seconds())))
 	if focused {
 		fade = smoothWordRamp(fade)
 	}
-	if reduced {
-		fade = b2f(pos >= word.Start)
+	base := float32(.30 + .38*fade)
+	return base + (1-base)*carouselWordGlow(pos, word)
+}
+
+// The same C2-continuous ramp at both ends, with a gentle release tail;
+// no discontinuous max() at the start/end of a provider word.
+func carouselWordGlow(pos time.Duration, word lyrics.Word) float32 {
+	duration := max(60*time.Millisecond, word.End-word.Start)
+	attack := max(45*time.Millisecond, min(150*time.Millisecond, duration/3))
+	release := max(100*time.Millisecond, min(240*time.Millisecond, duration/2))
+	in := smoothWordRamp(float32(pos-word.Start) / float32(attack))
+	out := smoothWordRamp(float32(pos-word.Start-duration) / float32(release))
+	sung := smoothWordRamp(float32(pos-word.Start) / float32(duration))
+	return in * (.65 + .35*sung) * (1 - out)
+}
+
+type carouselLyricCache struct{ lines [2]*carouselLyricLine }
+type carouselLyricLine struct {
+	track, text, font   string
+	at, end             time.Duration
+	size, width, height float32
+	words               []lyrics.Word
+	timed               bool
+	layout              *ui.TextLayout
+}
+
+func (cache *carouselLyricCache) line(slot int, track string, l *lyrics.Line, font string, size, width float32) *carouselLyricLine {
+	if old := cache.lines[slot]; old != nil && old.track == track && old.at == l.At && old.end == l.End && old.text == l.Text && old.font == font && old.size == size && old.width == width && old.timed == (len(l.Words) > 0) && sameCarouselWords(old.words, l.Words) {
+		return old
 	}
-	opacity := float32(.30 + .38*fade)
-	if pos >= word.Start && pos < word.End {
-		opacity = max(opacity, .84+.16*fade)
-		if focused && !reduced {
-			opacity = max(opacity, .86+.14*sungWordEmphasis(pos, word, 0))
+	words := append([]lyrics.Word(nil), l.Words...)
+	timed := len(words) > 0
+	if !timed {
+		words = []lyrics.Word{{Text: l.Text, Start: l.At, End: l.End}}
+	}
+	spans := make([]ui.Span, len(words))
+	for i, w := range words {
+		spans[i] = ui.Span{Text: w.Text}
+	}
+	layout := ui.ShapeRichTextWith(spans, ui.Font{Family: font, Size: size, Weight: 800, LineHeight: 1.25}, ui.TextShape{Width: width, Align: ui.Center, Direction: lyricDirection(l.Text)})
+	_, height := layout.Size()
+	result := &carouselLyricLine{track: track, text: l.Text, font: font, at: l.At, end: l.End, size: size, width: width, height: height, words: words, timed: timed, layout: layout}
+	if slot == 0 {
+		cache.lines[1] = cache.lines[0]
+	}
+	cache.lines[slot] = result
+	return result
+}
+func sameCarouselWords(a, b []lyrics.Word) bool {
+	if len(b) == 0 {
+		return len(a) == 1
+	}
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
 		}
 	}
-	return opacity
+	return true
+}
+
+// Desktop dissolve uses a staggered actual-word clock. Reuse its timing
+// but paint the retained paragraph with fixed-radius glow and a gentle
+// overall lift, rather than allocating a blurred layer per word per frame.
+func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Duration, focused, reduced, ghost bool) {
+	f := deskFade{pos: pos, at: l.at, change: change, n: len(l.words)}
+	enter := float32(1)
+	if !reduced && !ghost {
+		enter = deskIn(clamp01(float32(pos-l.at) / float32(320*time.Millisecond)))
+	}
+	shift := float32(0)
+	if !reduced && change > 0 {
+		shift = 5 * deskOut(clamp01(float32(pos-(change-deskOutFrom))/float32(deskOutFrom+450*time.Millisecond)))
+	}
+	if ghost {
+		enter *= 1 - deskOut(clamp01(float32(pos-change)/float32(450*time.Millisecond)))
+	}
+	y := r.Y + (r.H-l.height)*.5 + 18*(1-enter) - shift
+	if ghost {
+		y -= 36 * (1 - enter)
+	}
+	p.TextLayoutRepaint(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
+		w := l.words[i]
+		color := float32(1)
+		glow := float32(0)
+		if l.timed {
+			color = carouselWordOpacity(pos, w, focused, reduced)
+			if focused && !reduced {
+				glow = carouselWordGlow(pos, w)
+			}
+		}
+		out := float32(0)
+		if !reduced {
+			_, out = f.easedWord(i, w.End)
+		}
+		alpha := enter * (1 - out)
+		shadow := ui.TextShadow{}
+		if glow > 0 || out > 0 && out < 1 {
+			shadow = ui.NewTextShadow(0, -2*out, 7, white.Alpha(alpha*(.48*glow+.20*out)))
+		}
+		spread := (float32(i)+.5)/float32(max(1, len(l.words))) - .5
+		return white.Alpha(color * alpha), shadow, ui.Point{X: spread * 30 * out, Y: -22 * out}
+	})
+}
+func carouselLyricMoving(l *lyrics.Line, pos, change time.Duration) (bool, time.Duration) {
+	var next time.Duration
+	add := func(t time.Duration) {
+		if t > pos && (next == 0 || t < next) {
+			next = t
+		}
+	}
+	if pos < l.At+320*time.Millisecond {
+		return true, 0
+	}
+	if change > 0 {
+		from := change - deskOutFrom
+		if pos >= from && pos < change+450*time.Millisecond {
+			return true, 0
+		}
+		add(from)
+	}
+	for _, w := range l.Words {
+		to := w.Start + max(60*time.Millisecond, w.End-w.Start) + 240*time.Millisecond
+		if pos >= w.Start && pos < to {
+			return true, 0
+		}
+		add(w.Start)
+	}
+	return false, next
 }
 
 // Quiet intervals are determined by actual lyric times, including an intro

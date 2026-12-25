@@ -250,6 +250,7 @@ type app struct {
 	queueList           ui.ListState
 	queueCovers         queueCoverState
 	coverCarousel       carouselMotionState
+	carouselLyrics      carouselLyricCache
 	queueFinder         queueFinder
 	queueAt             int // the row of the queue pane last scrolled to, -1 while it is hidden
 

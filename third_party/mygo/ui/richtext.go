@@ -433,8 +433,9 @@ func (c *context) MeasureText(width float32, spans ...Span) (w, h float32) {
 // spanPaint paints the colors and lines of a rich text's spans: styles
 // hold the runes ending each span.
 type spanPaint struct {
-	spans  []Span
-	styles []text.Span
+	spans   []Span
+	styles  []text.Span
+	offsets []Point // paint-only glyph translations, nil for ordinary RichText
 }
 
 func newSpanPaint(spans []Span) *spanPaint {
@@ -480,6 +481,13 @@ func (sp *spanPaint) at(r int) int {
 		return -1
 	}
 	return lo
+}
+
+func (sp *spanPaint) offset(i int) Point {
+	if i >= 0 && i < len(sp.offsets) {
+		return sp.offsets[i]
+	}
+	return Point{}
 }
 
 // color returns the color of span i, or c.

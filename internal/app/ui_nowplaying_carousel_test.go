@@ -537,3 +537,246 @@ func TestCoverCarouselPacedMotion180Hz(t *testing.T) {
 		})
 	}
 }
+
+// The glow and fill must be continuous at the real word boundaries,
+// including the release; no abrupt 30%-to-86% jump or instant fade.
+func TestCoverCarouselContinuousGlow(t *testing.T) {
+	w := lyrics.Word{Start: time.Second, End: 1500 * time.Millisecond}
+	for _, at := range []time.Duration{w.Start, w.End, w.End + 100*time.Millisecond, w.End + 240*time.Millisecond} {
+		a := carouselWordOpacity(at-time.Millisecond, w, true, false)
+		b := carouselWordOpacity(at+time.Millisecond, w, true, false)
+		if carouselAbs(b-a) > .04 {
+			t.Fatalf("jump at %v: %.3f -> %.3f", at, a, b)
+		}
+		g1, g2 := carouselWordGlow(at-time.Millisecond, w), carouselWordGlow(at+time.Millisecond, w)
+		if carouselAbs(g2-g1) > .05 {
+			t.Fatalf("glow jump at %v: %.3f -> %.3f", at, g1, g2)
+		}
+	}
+	if carouselWordGlow(2*time.Second, w) != 0 || carouselWordGlow(1250*time.Millisecond, w) < .78 {
+		t.Fatal("glow did not settle or peak")
+	}
+	for _, off := range []float32{-3.5, 3.5} {
+		fade, _ := carouselEdgeTreatment(off)
+		if fade != 0 {
+			t.Fatal("departing edge not transparent")
+		}
+	}
+	f, s := carouselEdgeTreatment(0)
+	if f != 1 || s != 0 {
+		t.Fatal("center artwork softened")
+	}
+}
+
+// Real retained glyph painter at 180Hz: changing true playback clock
+// only needs raster paint, not a series of full Now Playing view builds.
+func TestCoverCarouselRetainedLyricsPacing(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.LyricsStyle = "focused"
+	a.pl.Cue([]spotify.Track{{ID: "carousel-retained-lyrics-fixture", Duration: 90000}})
+	lines := []lyrics.Line{
+		{At: time.Second, End: 22 * time.Second, Text: "نور horizon قريب", Timed: true, Words: []lyrics.Word{{Text: "نور ", Start: 2 * time.Second, End: 4 * time.Second}, {Text: "horizon ", Start: 20 * time.Second, End: 21 * time.Second}, {Text: "قريب", Start: 21 * time.Second, End: 22 * time.Second}}},
+		{At: 24 * time.Second, End: 27 * time.Second, Text: "Soft light", Words: []lyrics.Word{{Text: "Soft light", Start: 24 * time.Second, End: 27 * time.Second}}},
+	}
+	a.pl.SetLyrics(lines)
+	out := &findTestOutput{position: 2 * time.Second}
+	a.pl.AttachFixtureOutput(out)
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		c.Root().Background(ui.Hex("#151920"))
+		a.carouselCenteredLyrics(c, a.pl.Current(), 720, 500)
+	}, 720, 500, ui.TesterOptions{Dark: true, RefreshHz: 180})
+	tt.Frame()
+	start := builds
+	cached := a.carouselLyrics.lines[0]
+	before := append([]byte(nil), tt.Image().Pix...)
+	changed := 0
+	for i := 1; i <= 180; i++ {
+		out.position = 2*time.Second + time.Duration(i)*time.Second/180
+		tt.Advance(time.Second / 180)
+		if string(before) != string(tt.Image().Pix) {
+			changed++
+			copy(before, tt.Image().Pix)
+		}
+	}
+	if builds != start || a.carouselLyrics.lines[0] != cached || changed < 10 {
+		t.Fatalf("word paint rebuilt layout or did not animate: builds=%d distinct pixel frames=%d", builds-start, changed)
+	}
+	t.Logf("180Hz one-second playback: %d semantic builds, %d changed raster frames", builds-start, changed)
+	if !tt.HasText("نور horizon قريب") {
+		t.Fatal("mixed-direction accessible text lost")
+	}
+	saveTestFrame(t, tt, "carousel-retained-bidi.png")
+	out.position = 23650 * time.Millisecond
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	saveTestFrame(t, tt, "carousel-dissolve.png")
+	out.position = 8 * time.Second
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	start = builds
+	tt.Advance(time.Second)
+	if builds != start {
+		t.Fatal("silent lyric gap still built")
+	}
+	a.pl.PauseLocalAtSleepDeadline(a.pl.LocalPlaybackEpoch())
+	tt.Frame()
+	start = builds
+	tt.Advance(time.Second)
+	if builds != start || tt.FramePending() {
+		t.Fatal("paused lyric did not sleep")
+	}
+}
+
+// Actual native metadata link hits route targets, not a queue action.
+func TestCoverCarouselMetadataNavigation(t *testing.T) {
+	for _, artist := range []bool{false, true} {
+		a, q := carouselFixture(false)
+		albumID := "spotify:album:1234567890123456789012"
+		artistID := "spotify:artist:4444444444444444444444"
+		q[3].Album.ID = albumID
+		q[3].Artists[0].ID = artistID
+		a.pl.Current().Album.ID = albumID
+		a.pl.Current().Artists[0].ID = artistID
+		// Avoid background network/catalog work by supplying test pages.
+		a.playlists[albumID] = &spotify.Playlist{ID: albumID, Name: "Fixture album", Tracks: q}
+		a.artists[artistID] = &spotify.ArtistPage{}
+		a.npPane = paneCarousel
+		a.settings.LyricsVisualizer = coverCarouselMode
+		// Invoke the native content view exactly; leave route request visible
+		// before the outer app applies it.
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.coverCarouselContent(c, a.pl.Current(), a.nowPlayingCover(a.pl.Current().Album.PicURL), ui.Hex("#293049"), white, 1000, 700)
+		}, 1000, 700)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.Frame()
+		label := l10n.T("Album") + ": " + q[3].Name
+		want := route{page: pagePlaylist, playlist: albumID}
+		if artist {
+			label = q[3].Artists[0].Name
+			want = route{page: pageArtist, artist: artistID}
+		}
+		click(t, tt, label)
+		if a.next == nil || *a.next != want || a.nowPlaying || a.pl.Current().ID != q[3].ID {
+			t.Fatalf("metadata link failed: got %+v want %+v", a.next, want)
+		}
+	}
+}
+
+// Compare an identical seven-card stage with the edge polish switched
+// off/on, same trajectories, textures, refresh rate and dimensions.
+// This estimates added CPU raster workload, not native frame delivery.
+func BenchmarkCoverCarouselEdgePolish(b *testing.B) {
+	for _, polished := range []bool{false, true} {
+		b.Run(fmt.Sprint(polished), func(b *testing.B) {
+			a, q := carouselFixture(false)
+			d := deepGlassColors(ui.Hex("#262f45"), ui.Preferences{})
+			d.action = white
+			phase := float32(0)
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				width, side := float32(680), float32(160)
+				stage := ui.Box(c).Size(width, 200).Clip()
+
+				stage.Children(func() {
+					for i := range 7 {
+						offset := float32(i-3) + phase
+						bmp := bitmap(a.art.getCover(q[i].Album.PicURL, 640, false))
+						a.carouselCard(c, &q[i], bmp, d, width, side, offset, i, i, 3, q[3].ID, i != 3)
+					}
+				})
+			}, 680, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: !polished}})
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				phase = float32(i%15) * .025
+				tt.Frame()
+				_ = tt.Image()
+			}
+		})
+	}
+}
+
+// A recognizable stylized synthetic landscape rather than a palette or
+// a single circle: navy skyline, amber sun, pink clouds and dark waves.
+func TestCoverCarouselRecognizableArtwork(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.LyricsVisualizer = coverCarouselMode
+	a.settings.LyricsStyle = "focused"
+	a.settings.LyricsLanguage = "off"
+	a.nowPlaying = true
+	a.npPane = paneLyrics
+	src := "synthetic:carousel-complex-city"
+	tr := spotify.Track{ID: "carousel-complex-city", Name: "After dusk", Album: spotify.Album{PicURL: src, Name: "City"}, Duration: 90000}
+	const n = 240
+	im := image.NewRGBA(image.Rect(0, 0, n, n))
+	for y := range n {
+		for x := range n {
+			col := color.RGBA{31, 53, 102, 255}
+			// Different clouds, a large sun and recognizably different towers.
+			if y > 44 && y < 95 && ((x+y/5)%117) < 55 {
+				col = color.RGBA{158, 86, 125, 255}
+			}
+			dx, dy := x-165, y-80
+			if dx*dx+dy*dy < 34*34 {
+				col = color.RGBA{240, 186, 87, 255}
+			}
+			towerTop := 110 + (x/20%4)*13
+			if x%20 < 15 && y > towerTop && y < 190 {
+				col = color.RGBA{14, 23, 48, 255}
+				if y%12 < 4 && x%7 < 3 {
+					col = color.RGBA{187, 135, 90, 255}
+				}
+			}
+			if y >= 190 {
+				col = color.RGBA{31, 88, 102, 255}
+				if (x/4+y)%22 < 4 {
+					col = color.RGBA{66, 139, 145, 255}
+				}
+			}
+			im.SetRGBA(x, y, col)
+		}
+	}
+	art := &artwork{bmp: ui.NewBitmap(im), tint: ui.Hex("#496baa"), matrixSource: shrink(im, 112)}
+	a.pl.Cue([]spotify.Track{tr})
+	a.art.original = activeOriginalArt{source: src, cover: art, finished: true}
+	for _, sz := range []int{120, 320, 480, 640} {
+		a.art.art[regularCoverRequest(src, sz)] = art
+		a.art.art[regularCoverRequest(src, sz)+"#backdrop"] = art
+	}
+	a.pl.SetLyrics([]lyrics.Line{{At: time.Second, End: 8 * time.Second, Text: "Night lights turn slowly", Timed: true, Words: []lyrics.Word{{Text: "Night ", Start: time.Second, End: 2 * time.Second}, {Text: "lights ", Start: 2 * time.Second, End: 4 * time.Second}, {Text: "turn ", Start: 4 * time.Second, End: 6 * time.Second}, {Text: "slowly", Start: 6 * time.Second, End: 8 * time.Second}}}, {At: 10 * time.Second, End: 14 * time.Second, Text: "Morning waits"}})
+	out := &findTestOutput{position: 3 * time.Second}
+	a.pl.AttachFixtureOutput(out)
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) { builds++; a.view(c) }, 1280, 720, ui.TesterOptions{Dark: true, RefreshHz: 180})
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	cached := art.carouselBackdrop
+	if cached == nil {
+		t.Fatal("missing cached recognizable art")
+	}
+	before := append([]byte(nil), tt.Image().Pix...)
+	saveTestFrame(t, tt, "carousel-lyrics-recognizable-art.png")
+	out.position = 7 * time.Second
+	tt.Advance(100 * time.Millisecond)
+	after := tt.Image()
+	var pixelsChanged int
+	for y := 90; y < 240; y++ {
+		for x := 20; x < 260; x++ {
+			i := y*after.Stride + x*4
+			if string(before[i:i+4]) != string(after.Pix[i:i+4]) {
+				pixelsChanged++
+			}
+		}
+	}
+	if art.carouselBackdrop != cached || pixelsChanged < 100 {
+		t.Fatalf("art cache replaced or no background movement: %d changed background pixels", pixelsChanged)
+	}
+	t.Logf("art pan changed %d/36000 background-only pixels without rebuilding the blur", pixelsChanged)
+	saveTestFrame(t, tt, "carousel-lyrics-recognizable-art-drift.png")
+}

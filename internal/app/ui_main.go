@@ -55,6 +55,9 @@ func (a *app) view(c *ui.Context) {
 	if a.npPane == paneCarousel && (a.lyricsVisualizerMode() != coverCarouselMode || w < 720 || h < 500) {
 		a.npPane = paneLyrics
 	}
+	if !a.nowPlaying || a.npPane != paneLyrics || a.lyricsVisualizerMode() != coverCarouselMode {
+		a.carouselLyrics = carouselLyricCache{}
+	}
 	if !a.nowPlaying || a.npPane != paneCarousel {
 		a.coverCarousel = carouselMotionState{}
 	}

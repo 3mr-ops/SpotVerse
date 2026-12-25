@@ -1129,14 +1129,23 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		}
 		baseline := sys.Baseline((y+line.Baseline)*s + gs.dy)
 		for _, g := range line.Glyphs {
-			pen := (x+g.X)*s + gs.dx
+			k := -1
+			var offset Point
+			if sp != nil && len(sp.offsets) > 0 {
+				k = sp.at(g.Cluster)
+				offset = sp.offset(k)
+			}
+			pen := (x+g.X+offset.X)*s + gs.dx
 			if g.Object || clips && (pen > (p.clip.X+p.clip.W)*s || pen+(g.Advance+g.Size)*s < p.clip.X*s) {
 				continue
 			}
 			ix := float32(math.Floor(float64(pen)))
 			glyphColor, glyphShade := color, shade
 			if sp != nil {
-				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
+				if k < 0 {
+					k = sp.at(g.Cluster)
+				}
+				if glyphColor = sp.color(k, color); glyphColor != color {
 					if glyphColor.A == 0 {
 						continue // faded out, or hidden: its advance stays
 					}
@@ -1148,7 +1157,10 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				continue
 			}
 			glyphColor = glyphColor.Alpha(p.opacity)
-			gb := glyphBaseline(sys, &g, line, y, baseline, gs)
+			gb := glyphBaseline(sys, &g, line, y+offset.Y, baseline, gs)
+			if offset.Y != 0 && g.Y == line.Baseline {
+				gb = sys.Baseline((y+line.Baseline+offset.Y)*s + gs.dy)
+			}
 			sg := scene.Glyph{
 				X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
@@ -1300,8 +1312,10 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			}
 			sh := ts.shadow
 			glyphShade := shade
+			var offset Point
 			if sp != nil {
 				k := sp.at(g.Cluster)
+				offset = sp.offset(k)
 				c := sp.color(k, color)
 				if c.A == 0 {
 					continue // faded out, or hidden, with its glyph
@@ -1316,7 +1330,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			}
 			// The blur reaches three sigmas, of half the blur each.
 			reach := sh.blur * 1.5
-			gx, gy := x+g.X+sh.x, y+line.Y+sh.y
+			gx, gy := x+g.X+sh.x+offset.X, y+line.Y+sh.y+offset.Y
 			if clips && (gy-reach > p.clip.Y+p.clip.H || gy+line.Height+reach < p.clip.Y ||
 				gx-reach > p.clip.X+p.clip.W || gx+g.Advance+g.Size+reach < p.clip.X) {
 				continue
@@ -1328,7 +1342,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			}
 			c := sh.color.Alpha(p.opacity)
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
+				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y+offset.Y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
 				Transform: gs.inlineTransform(p, g.Cluster, moves),
 				Color:     c.scene(), Wide: p.glyphWide(c),
