@@ -32,18 +32,119 @@ func (a *app) coverCarouselActive(w, h float32) bool {
 }
 
 type carouselMotionState struct {
-	first          *spotify.Track
-	orderFirst     *int
-	version        uint64
-	at             int
-	anchor         int
-	direction      ui.Direction
-	width          float32
-	drag           float32
-	dragging       bool
-	scrollDX       float32
-	scrollAt       time.Time
-	scrollConsumed bool
+	first      *spotify.Track
+	orderFirst *int
+	version    uint64
+	at         int
+	anchor     int
+	direction  ui.Direction
+	width      float32
+	center     float32
+
+	// The stage owns the press, so recycling the seven visible cards during
+	// a long swipe cannot lose the grab or change the pointer's coordinate space.
+	pressed, dragging bool
+	startX, startY    float32
+	dragOrigin        float32
+	dragCenter        float32
+	tap               int
+	tapOK             bool
+	samples           [8]carouselPointerSample
+	sampleCount       int
+
+	// A precision scroll follows the same drag/settle path; the first OS
+	// momentum packet (or a brief idle deadline) commits exactly one target.
+	scrollDX, scrollV float32
+	scrollOrigin      float32
+	scrollAt          time.Time
+	scrollDragging    bool
+	scrollConsumed    bool
+
+	// Keep the release pose continuous across the queue's actual confirmation.
+	release       bool
+	releaseFrom   float32
+	releaseGoal   int
+	releaseSpeed  float32
+	releaseAt     time.Time
+	releaseTrack  int
+	releaseMotion ui.Animation
+	settling      bool
+}
+
+type carouselPointerSample struct {
+	at time.Time
+	x  float32
+}
+
+func (s *carouselMotionState) samplePointer(at time.Time, x float32) {
+	if s.sampleCount > 0 && s.samples[0].at == at {
+		s.samples[0].x = x
+		return
+	}
+	copy(s.samples[1:], s.samples[:len(s.samples)-1])
+	s.samples[0] = carouselPointerSample{at, x}
+	s.sampleCount = min(s.sampleCount+1, len(s.samples))
+}
+
+func (s *carouselMotionState) pointerVelocity(at time.Time) float32 {
+	if s.sampleCount < 2 {
+		return 0
+	}
+	last := s.samples[0]
+	first := last
+	for i := 1; i < s.sampleCount; i++ {
+		if at.Sub(s.samples[i].at) > 120*time.Millisecond {
+			break
+		}
+		first = s.samples[i]
+	}
+	dt := float32(last.at.Sub(first.at).Seconds())
+	if dt <= 0 || at.Sub(last.at) > 100*time.Millisecond {
+		return 0
+	}
+	return (last.x - first.x) / dt
+}
+
+// Max three real positions per gesture, without visiting the same slot twice.
+// A wrapped queue of two entries still has exactly one other real target.
+func carouselSwipeLimit(n int) int { return min(3, max(0, n/2)) }
+
+func carouselDraggedCenter(anchor int, center float32, count int) float32 {
+	limit := float32(carouselSwipeLimit(count))
+	return max(float32(anchor)-limit, min(float32(anchor)+limit, center))
+}
+
+// Project a release by a short deceleration horizon, then select the nearest
+// integer play-order position. Reduced Motion keeps one discrete step and
+// suppresses all intermediate geometry.
+func carouselSwipeGoal(anchor int, center, speed float32, count int, reduce bool) int {
+	offset := center - float32(anchor)
+	if reduce {
+		if carouselAbs(offset) < .27 {
+			return anchor
+		}
+		if offset < 0 {
+			return anchor - 1
+		}
+		return anchor + 1
+	}
+	speed = max(-12, min(12, speed))
+	projected := carouselDraggedCenter(anchor, center+speed*.16, count)
+	return int(math.Round(float64(projected)))
+}
+
+// A monotonic release curve with the initial slope matched to the flick
+// velocity and zero final slope, rather than a hard snap or oscillation.
+func carouselSettleAnimation(from float32, goal int, speed float32) ui.Animation {
+	dist := float32(goal) - from
+	d := carouselAbs(dist)
+	ms := max(float32(240), min(float32(440), 280+d*55))
+	slope := float32(0)
+	if d > .001 && speed*dist > 0 {
+		slope = min(3, carouselAbs(speed)*ms/1000/d)
+	}
+	return ui.Animation{Duration: time.Duration(ms * float32(time.Millisecond)),
+		Ease: ui.CubicBezier(.25, slope*.25, .35, 1), PacedFPS: activePaintFPS}
 }
 
 type carouselPose struct{ x, scale, angle, emphasis float32 }
@@ -59,7 +160,10 @@ func carouselGeometry(offset, side float32) carouselPose {
 		direction = -1
 	}
 	near, far := min(1, dist), max(0, dist-1)
-	x := direction * side * (near*.70 + far*.39)
+	// Match both slopes at the near/far boundary so a cover does not
+	// change speed abruptly as it crosses the immediate neighbor.
+	nearTravel := near + near*near - near*near*near
+	x := direction * side * (.39*dist + .31*nearTravel)
 	softNear := smoothWordRamp(near)
 	scale := 1 - .18*softNear - .055*min(far, 3)
 	return carouselPose{x: x, scale: scale, angle: -direction * (10*softNear + 2*min(far, 2)), emphasis: 1 - softNear}
@@ -328,63 +432,226 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		stage.Children(func() { a.carouselCard(c, tr, bitmap(art), d, width, side, 0, -1, 0, 0, tr.ID, false) })
 		return
 	}
+	// The stage's input handler captures the press even when its child
+	// cards reorder/recycle. Mark it draggable for native touch routing.
+	stage.Dragged()
 	changed := s.first != &q[0] || s.orderFirst != &order[0] || s.version != a.pl.QueueOrderVersion() ||
 		s.width != width || s.direction != c.Direction()
-	if changed || at != s.at {
-		s.drag, s.dragging = 0, false
-	}
 	if changed {
-		s.anchor = at
-		stage.Jump("position", float32(s.anchor))
-		s.scrollDX, s.scrollAt, s.scrollConsumed = 0, time.Time{}, false
+		*s = carouselMotionState{anchor: at, center: float32(at)}
+		stage.Jump("position", float32(at))
 	} else if at != s.at {
-		delta := carouselDelta(s.at, at, len(order))
-		s.anchor += delta
-		if absCarouselInt(delta) > 3 {
-			stage.Jump("position", float32(s.anchor))
+		s.pressed, s.dragging, s.scrollDragging = false, false, false
+		if s.releaseTrack == at && s.settling {
+			// A long swipe can wrap at either end. Retain the explicitly
+			// selected virtual position, not a shortest-path guess.
+			s.anchor = s.releaseGoal
+			s.releaseTrack = -1
+		} else {
+			s.settling, s.release = false, false
+			delta := carouselDelta(s.at, at, len(order))
+			s.anchor += delta
+			if absCarouselInt(delta) > 3 {
+				stage.Jump("position", float32(s.anchor))
+			}
 		}
 	}
-	// Keep the anchor bounded even in a repeated queue, without altering playback.
-	if absCarouselInt(s.anchor) > len(order)*4+100 {
+	// Rebase only at rest; a wrapped queue must not teleport mid-gesture.
+	if absCarouselInt(s.anchor) > len(order)*4+100 && !s.pressed && !s.scrollDragging && !s.settling && stage.Settled("position") {
 		s.anchor = at
 		stage.Jump("position", float32(at))
 	}
 	s.first, s.orderFirst, s.version, s.at, s.direction, s.width = &q[0], &order[0], a.pl.QueueOrderVersion(), at, c.Direction(), width
-	goal := float32(s.anchor)
-	if s.dragging && !c.Preferences().ReduceMotion {
-		goal -= s.drag * dir / (side * .70)
-		stage.Jump("position", goal)
-	}
-	// Horizontal precision scrolling is also a swipe. Commit at most one
-	// queue step per gesture; momentum cannot keep skipping songs.
-	stage.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll || !ev.Precise || ev.Mods != 0 {
-			return false
-		}
-		if ev.Time.Sub(s.scrollAt) > 180*time.Millisecond {
-			s.scrollDX, s.scrollConsumed = 0, false
-		}
-		if ev.Momentum {
-			return s.scrollConsumed || s.scrollDX != 0
-		}
-		if s.scrollDX == 0 && carouselAbs(ev.DX) <= carouselAbs(ev.DY) {
-			return false
-		}
-		s.scrollAt = ev.Time
-		if !s.scrollConsumed {
-			s.scrollDX += ev.DX
-			if carouselAbs(s.scrollDX) >= side*.19 {
+	reduce := c.Preferences().ReduceMotion
+
+	// Resolve against the live queue, preserving the real occurrence ID.
+	// An unavailable target is replaced only by the closest playable slot
+	// in this bounded gesture; a missing/changed queue never guesses.
+	release := func(from, speed float32, now time.Time, cancel bool) {
+		s.pressed, s.dragging, s.scrollDragging = false, false, false
+		goal := s.anchor
+		_, liveAt := a.pl.PlayOrder()
+		if !cancel && s.version == a.pl.QueueOrderVersion() && liveAt == s.at {
+			want := carouselSwipeGoal(s.anchor, from, speed, len(order), reduce)
+			if want != s.anchor {
 				step := 1
-				if s.scrollDX*dir < 0 {
+				if want < s.anchor {
 					step = -1
 				}
-				s.scrollConsumed = true
-				a.carouselStep(at, step, tr.ID)
+				i, ok := carouselIndex(q, order, carouselWrap(want, len(order)))
+				// Search back toward the actual current slot before trying
+				// a slightly further playable slot in the same gesture.
+				if !ok || !q[i].Playable() {
+					found := false
+					for j := want - step; j != s.anchor; j -= step {
+						if k, ok := carouselIndex(q, order, carouselWrap(j, len(order))); ok && q[k].Playable() {
+							want = j
+							found = true
+							break
+						}
+					}
+					if !found {
+						for j := want + step; absCarouselInt(j-s.anchor) <= carouselSwipeLimit(len(order)); j += step {
+							if k, ok := carouselIndex(q, order, carouselWrap(j, len(order))); ok && q[k].Playable() {
+								want = j
+								found = true
+								break
+							}
+						}
+					}
+					if !found {
+						want = s.anchor
+					}
+				}
+				// Set the anticipated release before Jump: locally it can
+				// synchronously change the Player's current queue slot.
+				pos := carouselWrap(want, len(order))
+				if index, ok := carouselIndex(q, order, pos); ok && want != s.anchor && a.carouselChoose(pos, index, tr.ID, q[index].URI(), q[index].UID) {
+					goal = want
+				}
 			}
 		}
-		return true
+		s.release, s.settling = true, true
+		s.releaseFrom, s.releaseGoal, s.releaseSpeed, s.releaseAt = from, goal, speed, now
+		s.releaseTrack = -1
+		if goal != s.anchor {
+			s.releaseTrack = carouselWrap(goal, len(order))
+		}
+		s.releaseMotion = carouselSettleAnimation(from, goal, speed)
+	}
+	// OS precision-scroll packets do not expose a distinct 'finger up'.
+	// Wait for momentum, or a short quiet interval, before the one commit.
+	if s.scrollDragging {
+		remaining := 150*time.Millisecond - c.Now().Sub(s.scrollAt)
+		if remaining <= 0 {
+			release(s.dragCenter, s.scrollV, c.Now(), false)
+			s.scrollConsumed = true
+		} else {
+			c.After(remaining)
+		}
+	}
+
+	goal := float32(s.anchor)
+	if s.settling && s.releaseTrack >= 0 {
+		// Isolate unconfirmed remote playback. If the provider doesn't
+		// confirm in time return gently to the actual playing track.
+		left := 950*time.Millisecond - c.Now().Sub(s.releaseAt)
+		if left <= 0 {
+			s.releaseTrack = -1
+			s.releaseGoal = s.anchor
+			s.releaseMotion = carouselSettleAnimation(s.center, s.anchor, 0)
+		} else {
+			goal = float32(s.releaseGoal)
+			c.After(left)
+		}
+	}
+	if s.release {
+		if !reduce {
+			stage.Jump("position", s.releaseFrom)
+		}
+		s.release = false
+	}
+	if (s.pressed || s.scrollDragging) && !reduce {
+		s.center = stage.Jump("position", s.dragCenter)
+	} else {
+		animation := carouselSlide
+		if s.settling {
+			animation = s.releaseMotion
+		}
+		s.center = stage.AnimateTo("position", goal, animation)
+		if s.settling && s.releaseTrack < 0 && stage.Settled("position") {
+			s.settling = false
+		}
+	}
+	center := s.center
+
+	stage.HandleInput(func(ev ui.InputEvent) bool {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button != 0 || ev.Mods != 0 {
+				return false
+			}
+			s.pressed, s.dragging = true, false
+			s.scrollDragging = false
+			s.startX, s.startY = ev.X, ev.Y
+			s.dragOrigin, s.dragCenter = s.center, s.center
+			s.sampleCount = 0
+			s.samplePointer(ev.Time, ev.X)
+			s.tap, s.tapOK = carouselHit(s.center, len(order), width, side, dir, ev.X, ev.Y)
+			s.settling, s.release = false, false
+			s.releaseTrack = -1
+			return true
+		case ui.InputPointerMove, ui.InputPointerUp:
+			if !s.pressed || ev.Button != 0 {
+				return false
+			}
+			dx, dy := ev.X-s.startX, ev.Y-s.startY
+			s.samplePointer(ev.Time, ev.X)
+			if !s.dragging && carouselAbs(dx) >= 5 && carouselAbs(dx) > carouselAbs(dy) {
+				s.dragging = true
+			}
+			if s.dragging {
+				s.dragCenter = carouselDraggedCenter(s.anchor, s.dragOrigin-dx*dir/(side*.70), len(order))
+			}
+			if ev.Kind == ui.InputPointerUp {
+				if ev.Canceled || !s.dragging {
+					if !ev.Canceled && carouselAbs(dx) < 5 && carouselAbs(dy) < 5 && s.tapOK {
+						pos := carouselWrap(s.tap, len(order))
+						if i, ok := carouselIndex(q, order, pos); ok {
+							a.carouselChoose(pos, i, tr.ID, q[i].URI(), q[i].UID)
+						}
+					}
+					s.pressed, s.dragging = false, false
+				} else {
+					v := -s.pointerVelocity(ev.Time) * dir / (side * .70)
+					release(s.dragCenter, v, ev.Time, false)
+				}
+			}
+			return true
+		case ui.InputScroll:
+			if !ev.Precise || ev.Mods != 0 || s.pressed {
+				return false
+			}
+			if ev.Time.Sub(s.scrollAt) > 180*time.Millisecond {
+				s.scrollDX, s.scrollV, s.scrollConsumed = 0, 0, false
+			}
+			if ev.Momentum {
+				owned := s.scrollDragging || s.scrollConsumed
+				if s.scrollDragging {
+					release(s.dragCenter, s.scrollV, ev.Time, false)
+					s.scrollConsumed = true
+				}
+				if owned {
+					s.scrollAt = ev.Time
+				}
+				return owned
+			}
+			if s.scrollDX == 0 && !s.scrollDragging && !s.scrollConsumed && carouselAbs(ev.DX) <= carouselAbs(ev.DY) {
+				return false
+			}
+			if !s.scrollConsumed {
+				if !s.scrollDragging {
+					s.scrollOrigin = s.center
+					s.scrollDragging = true
+					s.settling, s.release = false, false
+					s.releaseTrack = -1
+				}
+				s.scrollDX += ev.DX
+				if dt := float32(ev.Time.Sub(s.scrollAt).Seconds()); dt > 0 && dt < .15 {
+					speed := ev.DX * dir / (side * .70) / dt
+					s.scrollV = s.scrollV*.35 + speed*.65
+				}
+				s.dragCenter = carouselDraggedCenter(s.anchor, s.scrollOrigin+s.scrollDX*dir/(side*.70), len(order))
+				if reduce && carouselAbs(s.scrollDX) >= side*.19 {
+					release(s.dragCenter, 0, ev.Time, false)
+					s.scrollConsumed = true
+				}
+			}
+			s.scrollAt = ev.Time
+			return true
+		}
+		return false
 	})
-	center := stage.AnimateTo("position", goal, carouselSlide)
 	// Seven unique real queue entries, at any position. Request a stable
 	// tier for the projected cover height at this DPI, never one new
 	// texture per animation frame. A selected cover uses current original art.
@@ -432,6 +699,27 @@ func absCarouselInt(n int) int {
 	return n
 }
 
+// Use the card's exact unskewed rectangle and invert its Y shear at
+// the center transform origin. Closest visual depth wins if covers overlap.
+// This keeps tap selection consistent with the skewed rendered button.
+func carouselHit(center float32, n int, width, side, dir, x, y float32) (int, bool) {
+	lo, hi := carouselWindow(center, n)
+	best, bestDist, ok := 0, float32(1e9), false
+	for virtual := lo; virtual <= hi; virtual++ {
+		offset := (float32(virtual) - center) * dir
+		pose := carouselGeometry(offset, side)
+		cardW, cardH := side*pose.scale*(1-.22*(1-pose.emphasis)), side*pose.scale
+		cx, cy := width*.5+pose.x, 15+side*.5
+		dx := x - cx
+		dy := y - cy - float32(math.Tan(float64(pose.angle)*math.Pi/180))*dx
+		dist := carouselAbs(offset)
+		if carouselAbs(dx) <= cardW*.5 && carouselAbs(dy) <= cardH*.5 && dist <= bestDist {
+			best, bestDist, ok = virtual, dist, true
+		}
+	}
+	return best, ok
+}
+
 func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d deepGlassInk, width, side, offset float32, pos, index, at int, currentID string, neighbor bool) {
 	pose := carouselGeometry(offset, side)
 	fade, soft := carouselEdgeTreatment(offset)
@@ -439,9 +727,7 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		fade, soft = 1, 0
 	}
 	edge := d.rim.Mix(d.action, pose.emphasis*.72)
-	if pos != at {
-		edge = edge.Alpha(.48)
-	}
+	edge = edge.Alpha(.48 + .52*pose.emphasis)
 	// A foreshortened affine plane gives the receding perspective without
 	// MyGo's expensive projective rasterization of every full-size subtree.
 	// Its final-sized geometry/clip never contains a second masked layer.
@@ -450,7 +736,7 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	left := (width-cardW)*.5 + pose.x
 	card := ui.ButtonBase(c.Key(pos)).Absolute().Top(15+(side-cardH)*.5).Left(left).Size(cardW, cardH).
 		Radius(10).Background(d.reader.Alpha(fade*(1-soft))).Border(1+2*pose.emphasis, edge.Alpha(fade*(1-soft))).
-		ZIndex(50 - int(carouselAbs(offset)*10)).Label(tr.Name).AccessSelected(pos == at).
+		ZIndex(10000 - int(carouselAbs(offset)*1000)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
 
 	if neighbor && !tr.Playable() {
@@ -475,36 +761,9 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 			}
 		}
 	})
-	// Drag a visible cover or tap/click a neighboring one. The drag uses
-	// the same semantic order as the cards, including RTL; cancel restores
-	// the original position without changing playback.
-	s := &a.coverCarousel
-	if pos >= 0 {
-		dir := float32(1)
-		if c.Direction() == ui.RightToLeft {
-			dir = -1
-		}
-		if dx, dy, held := card.Dragged(); held && (s.dragging || carouselAbs(dx) > carouselAbs(dy)) {
-			s.dragging = true
-			s.drag = max(-side*.65, min(side*.65, s.drag+dx*pose.scale))
-		}
-		if card.PressCanceled() {
-			s.dragging, s.drag = false, 0
-		}
-		if _, _, ended := card.DragEnded(); ended {
-			delta := s.drag * dir
-			s.dragging, s.drag = false, 0
-			if carouselAbs(delta) >= side*.19 {
-				step := -1
-				if delta < 0 {
-					step = 1
-				}
-				a.carouselStep(at, step, currentID)
-			}
-			return
-		}
-	}
-	if card.Clicked() && neighbor && !s.dragging {
+	// Keyboard/accessibility activation remains native. Pointer selection
+	// is handled by the stable stage capture, rather than a recycled card.
+	if card.Clicked() && neighbor {
 		a.carouselChoose(pos, index, currentID, tr.URI(), tr.UID)
 	}
 }
