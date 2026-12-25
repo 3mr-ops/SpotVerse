@@ -46,6 +46,7 @@ func appFontForPlatform(platform, language string) string {
 
 func (a *app) view(c *ui.Context) {
 	a.syncInterfaceZoom(c)
+	a.beginCollectionMotionFrame(c)
 	if v := &a.friends.listen; v.account != "" && !a.friendListenCurrent(v.friend) {
 		a.resetFriendListenView()
 	}
@@ -209,6 +210,7 @@ func (a *app) view(c *ui.Context) {
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
+			a.updateCollectionViewport(c, main.Bounds())
 			if a.materialCompanion.width > 0 {
 				main.MinWidth(0)
 			}
@@ -235,18 +237,15 @@ func (a *app) view(c *ui.Context) {
 			}
 			main.Children(func() {
 				content := ui.Box(c.Key(a.route)).Fill()
+				content.Children(func() { a.content(c) })
 				if !c.Preferences().ReduceMotion {
 					motion := ui.Animation{Duration: 190 * time.Millisecond}
 					if p.identity != nil {
 						motion = p.identity.enter
 					}
-					content.Transition(ui.ElementTransition{
-						Animation: &motion,
-						Enter:     &ui.Motion{Y: 7, Opacity: 0.45},
-						Exit:      &ui.Motion{Y: -3, Opacity: 0},
-					})
+					content.Transition(a.collectionPageTransition(c, motion))
 				}
-				content.Children(func() { a.content(c) })
+				a.collectionFlightLayer(c)
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
 				if blackoutShell {
@@ -302,6 +301,7 @@ func (a *app) view(c *ui.Context) {
 		c.ToastAction(u.message, l10n.T("Undo"), u.undo)
 		a.undo = undoToast{}
 	}
+	a.finishCollectionMotionFrame(c)
 	if r := a.next; r != nil {
 		a.next = nil
 		a.open(*r)
@@ -453,6 +453,7 @@ func (a *app) showAgain(r route) {
 
 // show shows the page of r.
 func (a *app) show(r route) {
+	a.collectionMotionRouteChange(r)
 	a.leave()
 	a.route = r
 	switch r.page {
@@ -503,6 +504,10 @@ func (a *app) show(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
+	if a.collectionMotion != nil && a.collectionMotion.started.IsZero() {
+		a.collectionMotion = nil
+		return
+	}
 	if a.nowPlaying {
 		a.nowPlaying = false
 		return

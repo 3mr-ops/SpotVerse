@@ -142,6 +142,7 @@ func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu fun
 		card.Padding(7).Radius(13).Background(p.identity.raised).FocusRing(true)
 		chromeTrim(card, 13, c.Preferences().HighContrast)
 	}
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
 		lift := ui.Pose{}
@@ -152,8 +153,10 @@ func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu fun
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
 		art.AnimatePose(lift, ui.Snappy)
+		motion, used := a.collectionArtworkSource(c, pl, art, 10, clicked, true)
+		handled = used
 		art.Children(func() {
-			a.listArt(c, pl, 400, 10)
+			a.listArt(c, pl, 400, 10, motion)
 			a.coverPlayButton(c, pl.ID, hovered)
 			if inLibrary {
 				ui.Box(c.Key("library-checkmark")).Absolute().Top(8).End(8).Size(24, 24).
@@ -172,7 +175,7 @@ func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu fun
 			text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
 		}
 	})
-	if card.Clicked() {
+	if clicked && !handled {
 		a.goTo(route{page: pagePlaylist, playlist: pl.ID})
 	}
 }
@@ -184,12 +187,17 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) *artw
 	return a.coverFillWithDemand(c, url, px, radius, true)
 }
 
-func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius float32, wantArt bool) *artwork {
+func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius float32, wantArt bool, motion ...*collectionArtworkMotion) *artwork {
+	var hero *collectionArtworkMotion
+	if len(motion) != 0 {
+		hero = motion[0]
+	}
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
 	if !wantArt {
 		box.Background(a.pal.hover)
 		return nil
 	}
+	deferCover := false
 	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
 		px = artPixels(max(size.W, size.H), c.PixelScale())
 	} else if url != "" && !a.homeLayout.preview && !a.materialCompanion.cacheOnly {
@@ -197,18 +205,32 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 		// provisional card size does not start a second image request.
 		box.Background(a.pal.hover)
 		c.AnimationFrame()
-		return nil
+		if hero == nil || hero.started.IsZero() {
+			return nil
+		}
+		deferCover = true
 	}
 	var art *artwork
-	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
+	if deferCover {
+		// The hero already has a usable thumbnail from the clicked card.
+	} else if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		art = a.homePreviewCover(url, px)
 	} else {
 		art = a.art.getCover(url, px, false)
 	}
 	bmp := bitmap(art)
+	if bmp == nil && hero != nil && !hero.started.IsZero() && a.route == hero.target {
+		bmp = bitmap(hero.art) // the exact selected thumbnail until the larger rendition arrives
+	}
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(a.pal.hover)
+	}
+	if hero != nil && hero.animating(c.Now()) {
+		// Both copies belong to the normal page: hide only their image
+		// surfaces, including the outgoing page's retained ghost. The
+		// independent flight layer paints the one opaque original.
+		box.Opacity(0)
 	}
 	box.Children(func() { artImage(c, bmp, radius, in) })
 	return art
@@ -216,12 +238,12 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 
 // listArt fills its parent with pl's cover, the liked songs' drawn as
 // everywhere else.
-func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float32) {
+func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float32, motion ...*collectionArtworkMotion) {
 	if pl.Liked() {
 		likedArt(c, radius, float32(px)/6)
 		return
 	}
-	a.coverFill(c, pl.Cover(), px, radius)
+	a.coverFillWithDemand(c, pl.Cover(), px, radius, true, motion...)
 }
 
 // coverPlayButton plays a playlist from its card, without opening it.
@@ -419,7 +441,8 @@ func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radiu
 	} else {
 		cover := ui.ButtonBase(c.Key("preview-cover")).Size(side, side).Radius(radius).
 			Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
-		cover.Children(func() { a.listArt(c, pl, 600, radius) })
+		hero := a.collectionArtworkDestination(c, pl, cover, radius)
+		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
 		if cover.Clicked() {
 			a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
 		}

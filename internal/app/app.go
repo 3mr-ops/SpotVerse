@@ -86,6 +86,10 @@ type app struct {
 	folders                  playlistFolderView
 	homeLayout               homeLayoutPanel
 
+	collectionMotion      *collectionArtworkMotion
+	collectionViewport    ui.Rect
+	collectionMotionAbort bool
+
 	route   route
 	history []route
 	forward []route // the pages gone back from, the last first to go to

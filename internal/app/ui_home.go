@@ -565,13 +565,16 @@ func (a *app) homeShortcutTileSpan(c *ui.Context, it *spotify.HomeItem, height f
 	}
 	hovered := b.Hovered()
 	var tint ui.Color
+	clicked, handled := b.Clicked(), false
 	b.Children(func() {
 		art := ui.Box(c).Size(cover, cover).Shrink(0).Radius(radius)
 		if !material {
 			art.Shadow(0, 4, 12, -4, a.pal.cardShade)
 		}
+		motion, used := a.collectionArtworkSource(c, it.List, art, radius, clicked, true)
+		handled = used
 		art.Children(func() {
-			tint = a.itemArt(c, it, 120, radius)
+			tint = a.itemArtWithDemand(c, it, 120, radius, true, motion)
 		})
 		if jumpBack {
 			ui.Column(c.Key("resume-label")).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
@@ -609,7 +612,7 @@ func (a *app) homeShortcutTileSpan(c *ui.Context, it *spotify.HomeItem, height f
 		}
 		a.glassHighlight(b.Radius(8), b.AnimateColor("art-glass", fill, anim))
 	}
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(it)
 	}
 	return tint, hovered
@@ -803,7 +806,7 @@ func (a *app) homeShelfWithLayout(c *ui.Context, s *spotify.HomeSection, homeID 
 		}
 		for i := start; i < end; i++ {
 			ui.Column(c.Key(items[i].ID())).Width(cardWidth).Shrink(0).Children(func() {
-				a.homeCardWithArt(c.Key("card"), &items[i], wantArt)
+				a.homeCardWithArt(c.Key("card"), &items[i], wantArt, bounds)
 			})
 		}
 		if end < len(items) {
@@ -908,7 +911,7 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	a.homeCardWithArt(c, it, true)
 }
 
-func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool) {
+func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool, clip ...ui.Rect) {
 	p := a.pal
 	name := itemName(it)
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
@@ -937,6 +940,7 @@ func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool)
 	} else {
 		a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
 	}
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
 		radius := float32(6)
 		if p.identity != nil {
@@ -951,8 +955,10 @@ func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool)
 		} else {
 			artBay.Shadow(0, 8, 22, -8, p.cardShade)
 		}
+		motion, used := a.collectionArtworkSource(c, it.List, artBay, radius, clicked, wantArt, clip...)
+		handled = used
 		artBay.Children(func() {
-			a.itemArtWithDemand(c, it, 400, radius, wantArt)
+			a.itemArtWithDemand(c, it, 400, radius, wantArt, motion)
 			a.greenPlay(c, ui.ButtonBase(c.Key("play")).Absolute().Bottom(8).Right(8), it, 46, hovered)
 		})
 		information := func() {
@@ -968,7 +974,7 @@ func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool)
 			information()
 		}
 	})
-	if card.Clicked() {
+	if clicked && !handled {
 		a.openItem(it)
 	}
 }
@@ -989,13 +995,13 @@ func (a *app) itemArt(c *ui.Context, it *spotify.HomeItem, px int, radius float3
 	return a.itemArtWithDemand(c, it, px, radius, true)
 }
 
-func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, radius float32, wantArt bool) ui.Color {
+func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, radius float32, wantArt bool, motion ...*collectionArtworkMotion) ui.Color {
 	if it.List != nil && it.List.Liked() {
 		likedArt(c, radius, float32(px)/6)
 		return ui.Hex("#5038a0")
 	}
 	url := itemCover(it)
-	if art := a.coverFillWithDemand(c, url, px, radius, wantArt); art != nil && !art.failed {
+	if art := a.coverFillWithDemand(c, url, px, radius, wantArt, motion...); art != nil && !art.failed {
 		return art.tint
 	}
 	return ui.Color{}

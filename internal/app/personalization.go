@@ -194,7 +194,13 @@ func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	}
 	if !a.settings.FixedAlbumColors && a.route.page == pagePlaylist && strings.HasPrefix(a.route.playlist, "spotify:album:") && a.art != nil {
 		if album := a.playlists[a.route.playlist]; album != nil {
-			if cover := a.art.get(spotify.Sized(album.Cover(), 200), false); cover != nil && !cover.failed {
+			cover := a.art.get(spotify.Sized(album.Cover(), 200), false)
+			if (cover == nil || cover.failed) && a.collectionMotion != nil && a.collectionMotion.target == a.route {
+				// Blend from the actual source photograph on entry, rather
+				// than waiting for a second rendition to finish decoding.
+				cover = a.collectionMotion.art
+			}
+			if cover != nil && !cover.failed {
 				p.bg = p.bg.Mix(cover.tint, 0.19)
 				p.sidebar = p.sidebar.Mix(cover.tint, 0.29)
 				p.accent = cover.tint.Mix(p.text, 0.45)
@@ -204,6 +210,9 @@ func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	}
 	if !c.Preferences().ReduceMotion {
 		anim := ui.Animation{Duration: 420 * time.Millisecond}
+		if m := a.collectionMotion; m != nil && m.target == a.route && m.animating(c.Now()) {
+			anim.Ease = collectionFlightEase
+		}
 		p.bg = c.Root().AnimateColor("album-bg", p.bg, anim)
 		p.sidebar = c.Root().AnimateColor("album-sidebar", p.sidebar, anim)
 		p.accent = c.Root().AnimateColor("album-accent", p.accent, anim)
