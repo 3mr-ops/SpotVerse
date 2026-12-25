@@ -116,8 +116,9 @@ func (a *app) broadcastFeature(c *ui.Context, it *spotify.HomeItem, width, heigh
 	a.broadcastPanel(c, frame, p.sidebar, 15).Children(func() {
 		// The panel stays readable without drawing text over a light cover.
 		// It also avoids a floating caption with a fixed-width gutter.
-		ui.Box(c.Key("featured-art")).FillWidth().Grow(1).MinHeight(65).Clip().Background(p.identity.raised).
-			PassThrough().AccessHidden(true).Children(func() {
+		cover := ui.Box(c.Key("featured-art")).FillWidth().Grow(1).MinHeight(65).Clip().Background(p.identity.raised).
+			PassThrough().AccessHidden(true)
+		cover.Children(func() {
 			if cover := itemCover(it); cover != "" || it.List != nil && it.List.Liked() {
 				a.itemArt(c.Key("art"), it, 480, 0)
 				ui.Box(c.Key("fade")).Absolute().Start(0).End(0).Top(0).Bottom(0).PassThrough().
@@ -167,7 +168,8 @@ func (a *app) broadcastFeature(c *ui.Context, it *spotify.HomeItem, width, heigh
 						open = l10n.T("Open playlist")
 					}
 				}
-				if a.carbonChoice(c.Key("open"), open, false, ui.Color{}) {
+				clicked := a.carbonChoice(c.Key("open"), open, false, ui.Color{})
+				if !a.collectionOpenFromArtwork(c, it.List, cover, 0, clicked, nil, false, false, 80) && clicked {
 					a.openItem(it)
 				}
 			})
@@ -287,6 +289,7 @@ func (a *app) broadcastItem(c *ui.Context, it *spotify.HomeItem, height float32,
 	if c.Preferences().HighContrast {
 		b.Border(1, p.text)
 	}
+	clicked, handled := b.Clicked(), false
 	b.Children(func() {
 		if order > 0 {
 			n := fmt.Sprintf("%02d", order)
@@ -294,8 +297,10 @@ func (a *app) broadcastItem(c *ui.Context, it *spotify.HomeItem, height float32,
 				Direction(ui.LeftToRight).TextColor(p.muted).AccessHidden(true), n, 11)
 		}
 		art := min(48, height-12)
-		ui.Box(c.Key("tile")).Size(art, art).Shrink(0).Radius(5).Clip().Background(p.sidebar).
-			Center().AccessHidden(true).Children(func() {
+		cover := ui.Box(c.Key("tile")).Size(art, art).Shrink(0).Radius(5).Clip().Background(p.sidebar).
+			Center().AccessHidden(true)
+		handled = a.collectionOpenFromArtwork(c, it.List, cover, 5, clicked, nil, false, false, 20)
+		cover.Children(func() {
 			if cover := itemCover(it); cover != "" || it.List != nil && it.List.Liked() {
 				a.itemArt(c.Key("cover"), it, 120, 5)
 			} else {
@@ -307,7 +312,7 @@ func (a *app) broadcastItem(c *ui.Context, it *spotify.HomeItem, height float32,
 		_, next := navChevrons(c)
 		identityIconAt(c.Key("next"), next, 11).Shrink(0).TextColor(p.muted).AccessHidden(true)
 	})
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(it)
 	}
 }

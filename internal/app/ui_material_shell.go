@@ -74,7 +74,9 @@ func (a *app) materialDesktopRail(c *ui.Context) {
 		panel := ui.Column(c.Key("material-rail-surface")).Absolute().Top(top+6).Bottom(bottom+4).
 			Start(8).End(2).Padding(8, 8, 8, 8).Clip().Bind(&a.sidebarRailBox).PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
 		a.materialContainer(c, panel, a.materialTone(materialRail), 19).Children(func() {
-			ui.Scroll(c.Key("nav")).Grow(1).MinHeight(0).TrackScroll(&a.navScroll).Gap(4).Children(func() {
+			nav := ui.Scroll(c.Key("nav")).Grow(1).MinHeight(0).TrackScroll(&a.navScroll).Gap(4)
+			a.collectionSidebarViewport = nav.Bounds()
+			nav.Children(func() {
 				ui.Column(c.Key("material-rail-navigation")).FillWidth().Gap(2).Role(ui.RoleNavigation).Children(func() {
 					a.browseDestinations(c)
 				})

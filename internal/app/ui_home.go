@@ -251,9 +251,10 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 			row.Children(func() {
 				song := ui.ButtonBase(c.Key("song")).Grow(1).MinWidth(0).Gap(8).Height(rowHeight).
 					AlignItems(ui.Center).FocusRing(false).Label(tr.Name)
+				var collectionCover ui.Element
 				song.Children(func() {
 					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
-						a.cover(c, tr.Album.PicURL, 80, coverSize, 4)
+						collectionCover = a.cover(c, tr.Album.PicURL, 80, coverSize, 4)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						metadataText(c, tr.Name).FontSize(titleSize).SingleLine()
@@ -272,7 +273,13 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 						ui.Text(c, album.Name).FontSize(12).TextColor(p.muted).SingleLine().Tooltip(album.Name)
 						return
 					}
-					if link(c.Key("album"), album.Name, 12, p.muted, p.text).Tooltip(album.Name).Clicked() {
+					clicked := link(c.Key("album"), album.Name, 12, p.muted, p.text).Tooltip(album.Name).Clicked()
+					handled := false
+					if album.ID == tr.Album.ID && collectionCover.Valid() && (clicked || a.collectionMotion != nil) {
+						pl := &spotify.Playlist{ID: album.ID, Name: album.Name, CoverURL: tr.Album.PicURL}
+						handled = a.collectionOpenFromArtwork(c, pl, collectionCover, 4, clicked, nil, false, false)
+					}
+					if clicked && !handled {
 						a.goTo(route{page: pagePlaylist, playlist: album.ID})
 					}
 				})
@@ -997,7 +1004,11 @@ func (a *app) itemArt(c *ui.Context, it *spotify.HomeItem, px int, radius float3
 
 func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, radius float32, wantArt bool, motion ...*collectionArtworkMotion) ui.Color {
 	if it.List != nil && it.List.Liked() {
-		likedArt(c, radius, float32(px)/6)
+		cover := likedArt(c, radius, float32(px)/6)
+		if len(motion) != 0 && motion[0] != nil {
+			motion[0].sourceIcon = float32(px) / 6
+			cover.Opacity(0)
+		}
 		return ui.Hex("#5038a0")
 	}
 	url := itemCover(it)
@@ -1009,12 +1020,16 @@ func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, rad
 
 // likedArt is the cover of the liked songs, as Spotify's: a heart on violet
 // fading to mint, the heart icon DIPs across.
-func likedArt(c *ui.Context, radius, icon float32) {
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).Center().TextColor(ui.RGB(255, 255, 255)).
-		LinearGradient(ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
-			{Color: ui.Hex("#450af5"), At: 0},
-			{Color: ui.Hex("#c4efd9"), At: 1},
-		}}).
+func likedCoverGradient() ui.LinearGradient {
+	return ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
+		{Color: ui.Hex("#450af5"), At: 0},
+		{Color: ui.Hex("#c4efd9"), At: 1},
+	}}
+}
+
+func likedArt(c *ui.Context, radius, icon float32) ui.Element {
+	return ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).Center().TextColor(ui.RGB(255, 255, 255)).
+		LinearGradient(likedCoverGradient()).
 		Children(func() { identityIconAt(c, iconHeartFill, icon) })
 }
 

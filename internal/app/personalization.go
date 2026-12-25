@@ -193,8 +193,17 @@ func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 		p.onAccent = p.bg
 	}
 	if !a.settings.FixedAlbumColors && a.route.page == pagePlaylist && strings.HasPrefix(a.route.playlist, "spotify:album:") && a.art != nil {
-		if album := a.playlists[a.route.playlist]; album != nil {
-			cover := a.art.get(spotify.Sized(album.Cover(), 200), false)
+		album := a.playlists[a.route.playlist]
+		if album == nil && a.collectionMotion != nil && a.collectionMotion.target == a.route {
+			album = &a.collectionMotion.seed
+		}
+		if album != nil {
+			var cover *artwork
+			if a.loadingCollectionHeader(album) {
+				cover = a.collectionMotion.art
+			} else {
+				cover = a.art.get(spotify.Sized(album.Cover(), 200), false)
+			}
 			if (cover == nil || cover.failed) && a.collectionMotion != nil && a.collectionMotion.target == a.route {
 				// Blend from the actual source photograph on entry, rather
 				// than waiting for a second rendition to finish decoding.

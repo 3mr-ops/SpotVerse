@@ -245,7 +245,6 @@ func (a *app) view(c *ui.Context) {
 					}
 					content.Transition(a.collectionPageTransition(c, motion))
 				}
-				a.collectionFlightLayer(c)
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
 				if blackoutShell {
@@ -270,6 +269,7 @@ func (a *app) view(c *ui.Context) {
 				a.playerBar(c)
 			}
 		})
+		a.collectionFlightLayer(c)
 		a.nowPlayingLayer(c, npOpen, npSettled)
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
@@ -301,7 +301,6 @@ func (a *app) view(c *ui.Context) {
 		c.ToastAction(u.message, l10n.T("Undo"), u.undo)
 		a.undo = undoToast{}
 	}
-	a.finishCollectionMotionFrame(c)
 	if r := a.next; r != nil {
 		a.next = nil
 		a.open(*r)
@@ -466,6 +465,9 @@ func (a *app) show(r route) {
 		a.cacheViewMeasured = false
 	case pagePlaylist:
 		a.loadPlaylist(r.playlist, false)
+		if m := a.collectionMotion; m != nil && m.target == r && m.library {
+			a.rememberMaterialLibraryOpen(r.playlist)
+		}
 	case pagePlaylistAudit:
 		a.playlistAudit = auditPlaylist(a.playlists[r.playlist])
 	case pagePlaylistFolders:
@@ -504,8 +506,8 @@ func (a *app) show(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
-	if a.collectionMotion != nil && a.collectionMotion.started.IsZero() {
-		a.collectionMotion = nil
+	if m := a.collectionMotion; m != nil && a.route == m.from && a.next != nil && *a.next == m.target {
+		a.collectionMotion, a.next = nil, nil
 		return
 	}
 	if a.nowPlaying {
@@ -608,7 +610,9 @@ func (a *app) sidebar(c *ui.Context) {
 			})
 		}
 
-		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
+		nav := ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4)
+		a.collectionSidebarViewport = nav.Bounds()
+		nav.Children(func() {
 			if a.carbonActive() {
 				dest := ui.Column(c.Key("carbon-locations")).Padding(3, 4).Gap(1)
 				a.carbonSheet(c, dest, p.bg, 16).Children(func() { a.browseDestinations(c) })

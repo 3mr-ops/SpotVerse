@@ -747,9 +747,10 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 	if mine {
 		key = "owned:" + pl.ID
 	}
+	var origin ui.Element
 	b := a.sidebarLibraryItem(c, key, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
 		a.listArt(c, pl, 200, 6)
-	})
+	}, &origin)
 	switch {
 	case mine && !pl.Liked():
 		b.PopoverMenu(func(m *ui.Menu) {
@@ -770,7 +771,8 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 			}
 		}, a.frostedContextMenu())
 	}
-	if b.Clicked() {
+	clicked := b.Clicked()
+	if !a.collectionOpenFromArtwork(c, pl, origin, 6, clicked, nil, false, true, 200.0/6) && clicked {
 		a.openLibraryPlaylist(pl.ID)
 	}
 }

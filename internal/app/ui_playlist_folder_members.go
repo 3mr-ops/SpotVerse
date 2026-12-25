@@ -121,6 +121,15 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 			members.first, members.focusURI = index, ""
 		}
 		art := a.folderMemberArtwork(c, open, id, owner, uri, pl)
+		clicked := open.Clicked() && a.folderMemberAvailable(owner, id, uri)
+		handled := false
+		if art != nil && pl != nil && clicked {
+			// This may be a larger authorized folder-member rendition that
+			// the ordinary cover cache has never requested.
+			handled = a.collectionOpenFromArtwork(c, pl, open, 10, true, &artwork{bmp: art}, true, false)
+		} else if a.collectionMotion != nil {
+			handled = a.collectionOpenFromArtwork(c, pl, open, 10, false, nil, true, false)
+		}
 		open.Children(func() {
 			if art != nil {
 				ui.Image(c.Key("image"), art).Fill().Fit(ui.Contain).PassThrough().AccessHidden(true)
@@ -131,9 +140,11 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 				})
 			}
 		})
-		if open.Clicked() && a.folderMemberAvailable(owner, id, uri) {
+		if clicked {
 			members.focusURI = uri
-			a.open(route{page: pagePlaylist, playlist: uri})
+			if !handled {
+				a.open(route{page: pagePlaylist, playlist: uri})
+			}
 		}
 		ui.Row(c.Key("caption")).FillWidth().Gap(5).AlignItems(ui.Start).Children(func() {
 			ui.Column(c.Key("description")).Grow(1).MinWidth(0).Gap(2).Children(func() {

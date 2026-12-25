@@ -66,7 +66,7 @@ func (a *app) paperSpread(c *ui.Context, it spotify.HomeItem, narrow bool, avail
 		surface = p.identity.raised
 	}
 	spread.FillWidth().Padding(15).Background(surface).Radius(4).Border(1, p.hairline).Children(func() {
-		a.paperSleeve(c.Key("sleeve"), it.List.CoverURL, sample)
+		cover, art := a.paperSleeve(c.Key("sleeve"), it.List.CoverURL, sample)
 		ui.Column(c.Key("feature-copy")).Grow(1).MinWidth(0).Gap(7).AlignItems(ui.Start).Children(func() {
 			kind, action := "Playlist", "Open playlist"
 			if strings.HasPrefix(it.ID(), "spotify:album:") {
@@ -89,7 +89,9 @@ func (a *app) paperSpread(c *ui.Context, it spotify.HomeItem, narrow bool, avail
 			if by != "" {
 				metadataText(c, by).TextColor(p.muted).FontSize(13).MaxLines(2)
 			}
-			if motionPrimaryButton(c.Key("open"), l10n.T(action)).Label(l10n.T(action) + ": " + title).FocusRing(true).Clicked() {
+			clicked := motionPrimaryButton(c.Key("open"), l10n.T(action)).Label(l10n.T(action) + ": " + title).FocusRing(true).Clicked()
+			handled := bitmap(art) != nil && a.collectionOpenFromArtwork(c, it.List, cover, 2, clicked, art, false, false)
+			if clicked && !handled {
 				a.openItem(&it)
 			}
 		})
@@ -98,14 +100,16 @@ func (a *app) paperSpread(c *ui.Context, it spotify.HomeItem, narrow bool, avail
 
 // Look at a few known renditions already owned by normal Home art.
 // Unlike coverFill this never downloads, decodes, blurs or queues work.
-func (a *app) paperSleeve(c *ui.Context, url string, size float32) {
+func (a *app) paperSleeve(c *ui.Context, url string, size float32) (ui.Element, *artwork) {
 	p := a.pal
 	paper := ui.Box(c).Size(size, size).Shrink(0).Center().Background(p.sidebar).Border(1, p.hairline)
+	var art *artwork
 	paper.Children(func() {
 		if url != "" && a.art != nil {
 			for _, pixels := range []int{640, 300, 160, artPixels(a.homeShortcutHeight(), c.PixelScale()), 64} {
-				if bmp := bitmap(a.art.art[regularCoverRequest(url, pixels)]); bmp != nil {
-					artImage(c, bmp, 2, 1)
+				if candidate := a.art.art[regularCoverRequest(url, pixels)]; bitmap(candidate) != nil {
+					art = candidate
+					artImage(c, bitmap(art), 2, 1)
 					return
 				}
 			}
@@ -117,4 +121,5 @@ func (a *app) paperSleeve(c *ui.Context, url string, size float32) {
 			})
 		})
 	})
+	return paper, art
 }

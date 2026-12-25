@@ -76,7 +76,7 @@ func playlistSidebarNote(pl *spotify.Playlist) string {
 	return kind
 }
 
-func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context)) ui.Element {
+func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context), artBounds ...*ui.Element) ui.Element {
 	mode := a.libraryView()
 	collapsed := (a.settings.SidebarCollapsed && !a.materialShell())
 	grid := mode.grid()
@@ -131,9 +131,15 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	} else if b.Hovered() {
 		a.glassHighlight(b, a.pal.hover)
 	}
+	captureArt := func(box ui.Element) {
+		if len(artBounds) != 0 && artBounds[0] != nil {
+			*artBounds[0] = box
+		}
+		box.Children(func() { art(c) })
+	}
 	b.Children(func() {
 		if collapsed {
-			ui.Box(c).Size(24, 24).Shrink(0).Children(func() { art(c) })
+			captureArt(ui.Box(c).Size(24, 24).Shrink(0))
 			return
 		}
 		if mode == libraryText {
@@ -142,12 +148,12 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 			return
 		}
 		if grid {
-			ui.Box(c).AspectRatio(1).Children(func() { art(c) })
+			captureArt(ui.Box(c).AspectRatio(1))
 			if mode == libraryCovers {
 				return
 			}
 		} else {
-			ui.Box(c).Size(40, 40).Shrink(0).Children(func() { art(c) })
+			captureArt(ui.Box(c).Size(40, 40).Shrink(0))
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, name).FontSize(13).FontWeight(600).SingleLine()

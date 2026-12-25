@@ -529,6 +529,7 @@ func (a *app) statsRankCard(c *ui.Context, it statsRankItem) {
 		bg = p.text.Alpha(.075)
 	}
 	card.Background(bg)
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
 		radius := float32(7)
 		icon := iconNote
@@ -538,7 +539,12 @@ func (a *app) statsRankCard(c *ui.Context, it statsRankItem) {
 		case 2:
 			icon = iconDiscMode
 		}
-		ui.Box(c).AspectRatio(1).Radius(radius).Background(p.text.Alpha(.06)).Center().Children(func() {
+		origin := ui.Box(c).AspectRatio(1).Radius(radius).Background(p.text.Alpha(.06)).Center()
+		if it.kind == 2 && (clicked || a.collectionMotion != nil) {
+			pl := &spotify.Playlist{ID: it.id, Name: it.title, CoverURL: it.art}
+			handled = a.collectionOpenFromArtwork(c, pl, origin, radius, clicked, nil, false, false)
+		}
+		origin.Children(func() {
 			if it.art != "" {
 				a.coverFill(c, it.art, 320, radius)
 			} else {
@@ -554,7 +560,7 @@ func (a *app) statsRankCard(c *ui.Context, it statsRankItem) {
 				FontSize(12).FontWeight(600).TextColor(p.text.Mix(p.muted, .56))
 		})
 	})
-	if card.Clicked() && it.open != nil {
+	if clicked && !handled && it.open != nil {
 		it.open()
 	}
 }

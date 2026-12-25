@@ -105,13 +105,15 @@ func (a *app) y2kLaunchFeature(c *ui.Context, item *spotify.HomeItem, width floa
 	}
 	a.y2kWindow(c, card, p.bg).Children(func() {
 		const art = 126
-		ui.Box(c.Key("launch-art")).Size(art, art).Shrink(0).Radius(4).Clip().Children(func() { a.itemArt(c.Key("cover"), item, 240, 4) })
+		cover := ui.Box(c.Key("launch-art")).Size(art, art).Shrink(0).Radius(4).Clip()
+		cover.Children(func() { a.itemArt(c.Key("cover"), item, 240, 4) })
 		ui.Column(c.Key("launch-details")).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 			ui.Text(c.Key("resume-label"), l10n.T("Jump back in")).FontSize(12).FontWeight(700).TextColor(p.muted)
 			metadataText(c.Key("resume-title"), name).FontSize(min(30, max(21, width*.037))).FontWeight(780).MinWidth(0).
 				MaxLines(2).TextColor(p.text).Role(ui.RoleHeading).Level(3)
 			ui.Row(c.Key("launch-actions")).Wrap().Gap(7).Children(func() {
-				if a.y2kCommand(c.Key("open"), l10n.T("Open"), folderIcon, y2kAqua, false) {
+				clicked := a.y2kCommand(c.Key("open"), l10n.T("Open"), folderIcon, y2kAqua, false)
+				if !a.collectionOpenFromArtwork(c, item.List, cover, 4, clicked, nil, false, false, 40) && clicked {
 					a.openItem(item)
 				}
 				if a.y2kCommand(c.Key("play"), l10n.T("Play"), iconPlay, y2kLemon, false) && !a.homeCollectionPlaying(item) {
@@ -131,11 +133,14 @@ func (a *app) y2kFileCard(c *ui.Context, item *spotify.HomeItem) {
 	if b.Hovered() || b.FocusVisible() {
 		fill = y2kCaptionColor(y2kPink)
 	}
+	clicked, handled := b.Clicked(), false
 	a.y2kWindow(c, b, fill).Children(func() {
-		ui.Box(c.Key("file-cover")).Size(39, 39).Shrink(0).Clip().Children(func() { a.itemArt(c.Key("cover"), item, 120, 3) })
+		cover := ui.Box(c.Key("file-cover")).Size(39, 39).Shrink(0).Clip()
+		handled = a.collectionOpenFromArtwork(c, item.List, cover, 3, clicked, nil, false, false, 20)
+		cover.Children(func() { a.itemArt(c.Key("cover"), item, 120, 3) })
 		metadataText(c.Key("filename"), name).Grow(1).MinWidth(0).SingleLine().FontSize(13).FontWeight(650).TextColor(p.text)
 	})
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(item)
 	}
 }

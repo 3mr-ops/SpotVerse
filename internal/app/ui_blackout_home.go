@@ -253,8 +253,11 @@ func (a *app) blackoutCard(c *ui.Context, item *spotify.HomeItem) {
 	} else {
 		b.Background(b.AnimateColor("blackout-hover", bg, ui.Animation{Duration: 140 * time.Millisecond}))
 	}
+	clicked, handled := b.Clicked(), false
 	b.Children(func() {
-		ui.Box(c.Key("album")).Size(52, 52).Shrink(0).Children(func() { a.itemArt(c.Key("art"), item, 120, 4) })
+		cover := ui.Box(c.Key("album")).Size(52, 52).Shrink(0)
+		handled = a.collectionOpenFromArtwork(c, item.List, cover, 4, clicked, nil, false, false, 20)
+		cover.Children(func() { a.itemArt(c.Key("art"), item, 120, 4) })
 		ui.Column(c.Key("labels")).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			metadataText(c, name).FontSize(13).FontWeight(700).SingleLine().MinWidth(0).TextColor(p.text)
 
@@ -262,7 +265,7 @@ func (a *app) blackoutCard(c *ui.Context, item *spotify.HomeItem) {
 		_, next := navChevrons(c)
 		identityIconAt(c.Key("open"), next, 10).TextColor(p.muted).PassThrough().AccessHidden(true).Shrink(0)
 	})
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(item)
 	}
 }

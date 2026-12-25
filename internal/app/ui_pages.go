@@ -211,7 +211,9 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 		deferCover = true
 	}
 	var art *artwork
-	if deferCover {
+	if hero != nil && a.loadingCollectionHeader(&hero.seed) {
+		art = hero.art
+	} else if deferCover {
 		// The hero already has a usable thumbnail from the clicked card.
 	} else if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		art = a.homePreviewCover(url, px)
@@ -240,7 +242,18 @@ func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius floa
 // everywhere else.
 func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float32, motion ...*collectionArtworkMotion) {
 	if pl.Liked() {
-		likedArt(c, radius, float32(px)/6)
+		cover := likedArt(c, radius, float32(px)/6)
+		if len(motion) != 0 && motion[0] != nil {
+			m := motion[0]
+			if a.route == m.target {
+				m.destinationIcon = float32(px) / 6
+			} else {
+				m.sourceIcon = float32(px) / 6
+			}
+			if m.animating(c.Now()) {
+				cover.Opacity(0)
+			}
+		}
 		return
 	}
 	a.coverFillWithDemand(c, pl.Cover(), px, radius, true, motion...)
@@ -275,10 +288,11 @@ func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 		bg = p.press
 	}
 	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
-		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 200, 9)
-		})
+		cover := ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade)
+		handled = a.collectionOpenFromArtwork(c, pl, cover, 9, clicked, nil, false, false)
+		cover.Children(func() { a.coverFill(c, pl.Cover(), 200, 9) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Text(c, pl.DisplayName()).FontSize(14).FontWeight(700).SingleLine()
 			for i, line := range pl.Preview {
@@ -292,7 +306,7 @@ func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 			}
 		})
 	})
-	if card.Clicked() {
+	if clicked && !handled {
 		a.open(route{page: pagePlaylist, playlist: pl.ID})
 	}
 }
@@ -306,7 +320,13 @@ func (a *app) playlistPage(c *ui.Context) {
 			return
 		}
 		s := a.pageShimmer(c)
-		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
+		a.trackSkeleton(c, s, false, func(c *ui.Context) {
+			if m := a.collectionMotion; m != nil && m.target == a.route {
+				a.playlistHeader(c, &m.seed, nil)
+			} else {
+				a.playlistHeaderSkeleton(c, s)
+			}
+		})
 		return
 	}
 	// The filter's matches, in the order sorted, as the indexes in the
@@ -388,7 +408,9 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 				n = max(n, pl.TrackCount)
 			}
 			summary := l10n.Count(countKey, n)
-			if countKey == "songCount" {
+			if a.loadingCollectionHeader(pl) {
+				summary = l10n.T("Loading…")
+			} else if countKey == "songCount" {
 				var total time.Duration
 				for i := range pl.Tracks {
 					total += max(0, pl.Tracks[i].Length())
@@ -435,14 +457,17 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radius float32) {
 	p := a.pal
 	if pl.Liked() || pl.Cover() == "" || a.art == nil {
-		ui.Box(c).Size(side, side).Radius(radius).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.listArt(c, pl, 600, radius)
-		})
+		cover := ui.Box(c).Size(side, side).Radius(radius).Shadow(0, 18, 40, -10, p.cardShade)
+		hero := a.collectionArtworkDestination(c, pl, cover, radius)
+		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
 	} else {
 		cover := ui.ButtonBase(c.Key("preview-cover")).Size(side, side).Radius(radius).
 			Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
 		hero := a.collectionArtworkDestination(c, pl, cover, radius)
 		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
+		if a.loadingCollectionHeader(pl) {
+			cover.Disabled(true).DimDisabled(false)
+		}
 		if cover.Clicked() {
 			a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
 		}
@@ -452,6 +477,11 @@ func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radiu
 // playlistActions preserves the same playback, library, menu and filter
 // behavior in the editorial and standard headers.
 func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
+	if a.loadingCollectionHeader(pl) {
+		// A known card is not a loaded playback queue.
+		ui.Box(c).Height(36).Margin(10, 0, 0, 0).PassThrough().AccessHidden(true)
+		return
+	}
 	p := a.pal
 	// It wraps where the window is too narrow for the filter's field
 	// beside the pills, which the field covered.
@@ -1035,8 +1065,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 					ui.Textf(c, "%d", at+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 				}
 			})
+			var collectionCover ui.Element
 			if covers {
-				a.cover(c, tr.Album.PicURL, 96, 38, 6)
+				collectionCover = a.cover(c, tr.Album.PicURL, 96, 38, 6)
 			}
 			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
 				name := p.text
@@ -1062,8 +1093,16 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				ui.Row(c).Grow(2).Basis(0).MinWidth(0).Children(func() {
 					if album.ID == "" {
 						ui.Text(c, album.Name).FontSize(12.5).TextColor(p.muted).SingleLine()
-					} else if album.Name != "" && link(c.Key("album"), album.Name, 12.5, p.muted, p.text).Clicked() {
-						a.goTo(route{page: pagePlaylist, playlist: album.ID})
+					} else if album.Name != "" {
+						clicked := link(c.Key("album"), album.Name, 12.5, p.muted, p.text).Clicked()
+						handled := false
+						if album.ID == tr.Album.ID && collectionCover.Valid() && (clicked || a.collectionMotion != nil) {
+							pl := &spotify.Playlist{ID: album.ID, Name: album.Name, CoverURL: tr.Album.PicURL}
+							handled = a.collectionOpenFromArtwork(c, pl, collectionCover, 6, clicked, nil, false, false)
+						}
+						if clicked && !handled {
+							a.goTo(route{page: pagePlaylist, playlist: album.ID})
+						}
 					}
 				})
 			}

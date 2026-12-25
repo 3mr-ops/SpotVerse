@@ -154,6 +154,7 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 	if focus {
 		b.Border(1, p.text.Alpha(.50))
 	}
+	clicked, handled := b.Clicked(), false
 	b.Children(func() {
 		deck := ui.Row(c.Key("spread")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(21)
 		if small {
@@ -166,6 +167,9 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 			box := ui.Box(c.Key("spotlight-sleeve")).Size(side, side).AlignSelf(ui.Center).Shrink(0).
 				Background(ui.Hex("#232529")).PassThrough()
 			coverWallArtworkBox(c, it, art, 10, box)
+			if bitmap(art) != nil || it.List.Liked() {
+				handled = a.collectionOpenFromArtwork(c, it.List, box, 10, clicked, art, true, false, 38)
+			}
 			notes := ui.Column(c.Key("spotlight-notes")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Start).Padding(3, 4, 3, 4)
 			if small {
 				notes.Gap(4)
@@ -202,7 +206,7 @@ func (a *app) coverWallFeature(c *ui.Context, it *spotify.HomeItem, inner float3
 			})
 		})
 	})
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(it)
 	}
 }
@@ -265,10 +269,14 @@ func (a *app) coverWallSpine(c *ui.Context, it *spotify.HomeItem, w float32) {
 	if c.Preferences().HighContrast {
 		ink, edge = p.text, p.text
 	}
+	clicked, handled := b.Clicked(), false
 	b.Children(func() {
 		art := a.coverWallArtwork(c, it, w, 256)
 		shell := ui.Box(c.Key("wall-spine-image")).FillWidth().AspectRatio(1).Border(1, edge).Background(ui.Hex("#232529")).PassThrough()
 		coverWallArtworkBox(c, it, art, 8, shell)
+		if bitmap(art) != nil || it.List.Liked() {
+			handled = a.collectionOpenFromArtwork(c, it.List, shell, 8, clicked, art, true, false, 38)
+		}
 		metadataText(c.Key("wall-spine-name"), title).FontSize(13).FontWeight(680).SingleLine().MinWidth(0).TextColor(p.text).AccessHidden(true)
 		sub := by
 		if sub == "" {
@@ -276,7 +284,7 @@ func (a *app) coverWallSpine(c *ui.Context, it *spotify.HomeItem, w float32) {
 		}
 		metadataText(c.Key("wall-spine-credit"), sub).FontSize(11).SingleLine().MinWidth(0).TextColor(ink).AccessHidden(true)
 	})
-	if b.Clicked() {
+	if clicked && !handled {
 		a.openItem(it)
 	}
 }

@@ -106,6 +106,7 @@ func TestCollectionFlightHomeToAlbum(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprint(rtl), func(t *testing.T) {
 			a, v, pl := collectionFlightFixture(t, rtl, false, false)
+			saveTestFrame(t, v, fmt.Sprintf("coverage-before-%v.png", rtl))
 			from := collectionClickArt(t, v)
 			target := route{page: pagePlaylist, playlist: pl.ID}
 			if a.route != target || a.collectionMotion == nil || a.collectionMotion.started.IsZero() {
@@ -158,16 +159,23 @@ func TestCollectionFlightReducedMotionAndColdFallback(t *testing.T) {
 			t.Fatal("reduced motion must open immediately without a shared match")
 		}
 	})
-	t.Run("bounded cold response", func(t *testing.T) {
+	t.Run("cold metadata uses real cover", func(t *testing.T) {
 		a, v, pl := collectionFlightFixture(t, false, false, true)
-		collectionClickArt(t, v)
-		if a.route.page != pageHome || a.collectionMotion == nil {
-			t.Fatal("first click didn't reserve the selected source")
+		from := collectionClickArt(t, v)
+		if a.route.playlist != pl.ID || a.collectionMotion == nil || a.playlists[pl.ID] != nil {
+			t.Fatal("cold first click must immediately navigate without pretending to have detail")
 		}
-		v.Advance(collectionFlightLoadWait + time.Millisecond)
+		v.Advance(190 * time.Millisecond)
 		v.Frame()
-		if a.route.playlist != pl.ID || a.collectionMotion != nil {
-			t.Fatal("slow metadata was allowed to block navigation")
+		mid := collectionFlightInkBounds(v)
+		if mid.Empty() || mid == from || v.HasText("A fixture track") {
+			t.Fatalf("cold flight missing or invented tracks: source=%v mid=%v", from, mid)
+		}
+		v.Advance(collectionFlightDuration)
+		v.Frame()
+		end := collectionFlightInkBounds(v)
+		if end.Empty() || end == mid || a.playlists[pl.ID] != nil {
+			t.Fatalf("cold header never settled: %v", end)
 		}
 	})
 	t.Run("metadata arrives", func(t *testing.T) {
@@ -181,14 +189,98 @@ func TestCollectionFlightReducedMotionAndColdFallback(t *testing.T) {
 			t.Fatal("prompt asynchronous metadata did not use the exact source match")
 		}
 	})
-	t.Run("back cancels pending", func(t *testing.T) {
+	t.Run("back cancels cold flight", func(t *testing.T) {
 		a, v, _ := collectionFlightFixture(t, false, false, true)
 		collectionClickArt(t, v)
 		a.back()
-		v.Advance(collectionFlightLoadWait + time.Millisecond)
+		v.Advance(collectionFlightDuration + time.Millisecond)
 		v.Frame()
 		if a.route.page != pageHome || a.collectionMotion != nil {
 			t.Fatal("cancelled click navigated later")
 		}
 	})
+}
+
+func TestCollectionFlightAlternateEntrances(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprint(rtl), func(t *testing.T) {
+			t.Run("Material lead", func(t *testing.T) {
+				a, v, pl := collectionFlightFixture(t, rtl, false, false)
+				a.settings.AppTheme = "material-dark"
+				a.settings.HideHomeShortcuts = false
+				a.homeSections = nil
+				a.homeShortcuts = []spotify.HomeItem{{List: pl}}
+				v.Frame()
+				v.Advance(650 * time.Millisecond)
+				v.Frame()
+				saveTestFrame(t, v, fmt.Sprintf("coverage-material-source-%v.png", rtl))
+				b := collectionFlightInkBounds(v)
+				if b.Dx() < 30 || b.Dy() < 30 {
+					t.Fatalf("Material lead photo unavailable: %v", b)
+				}
+				v.ClickAt(float32(b.Min.X+b.Dx()/2), float32(b.Min.Y+b.Dy()/2))
+				v.Frame()
+				if a.route.playlist != pl.ID || a.collectionMotion == nil {
+					t.Fatalf("Material lead opened without artwork flight: route=%+v", a.route)
+				}
+				v.Advance(190 * time.Millisecond)
+				v.Frame()
+				if mid := collectionFlightInkBounds(v); mid.Empty() || mid == b {
+					t.Fatalf("Material artwork not moving: %v -> %v", b, mid)
+				}
+			})
+			t.Run("sidebar art", func(t *testing.T) {
+				a, v, old := collectionFlightFixture(t, rtl, false, false)
+				pl := *old
+				pl.ID = "spotify:playlist:sidebar-art-fixture"
+				pl.Name = "Sidebar artwork navigation"
+				a.playlists[pl.ID] = &pl
+				a.homeSections = testSections(1)
+				a.mine = []spotify.Playlist{pl}
+				v.Frame()
+				v.Advance(650 * time.Millisecond)
+				v.Frame()
+				saveTestFrame(t, v, fmt.Sprintf("coverage-sidebar-source-%v.png", rtl))
+				b := collectionFlightInkBounds(v)
+				if b.Dx() < 12 || b.Dy() < 12 {
+					t.Fatalf("sidebar source art unavailable: %v", b)
+				}
+				v.ClickAt(float32(b.Min.X+b.Dx()/2), float32(b.Min.Y+b.Dy()/2))
+				v.Frame()
+				if a.route.playlist != pl.ID || a.collectionMotion == nil || !a.collectionMotion.library {
+					t.Fatalf("sidebar click lacked flight: route=%+v motion=%+v", a.route, a.collectionMotion)
+				}
+				v.Advance(190 * time.Millisecond)
+				v.Frame()
+				if mid := collectionFlightInkBounds(v); mid.Empty() || mid == b {
+					t.Fatalf("sidebar artwork not moving: %v -> %v", b, mid)
+				}
+			})
+		})
+	}
+}
+
+func TestCollectionFlightLikedVector(t *testing.T) {
+	a, v, _ := collectionFlightFixture(t, false, false, false)
+	pl := &spotify.Playlist{ID: spotify.LikedURI, Name: "Liked Songs"}
+	a.playlists[pl.ID] = pl
+	a.homeSections = testSections(1)
+	a.homeSections[0].Items[2] = spotify.HomeItem{List: pl}
+	v.Frame()
+	v.Advance(600 * time.Millisecond)
+	v.Frame()
+	r, ok := v.Find(pl.DisplayName())
+	if !ok {
+		t.Fatal("liked source not found")
+	}
+	v.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	v.Frame()
+	if a.route.playlist != pl.ID || a.collectionMotion == nil || !a.collectionMotion.liked {
+		t.Fatalf("Liked Songs did not start native vector flight: %+v", a.route)
+	}
+	v.Advance(190 * time.Millisecond)
+	v.Frame()
+	if a.collectionMotion == nil || a.collectionMotion.destinationIcon != 100 {
+		t.Fatal("Liked Songs lost its destination")
+	}
 }

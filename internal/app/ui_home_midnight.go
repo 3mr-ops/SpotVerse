@@ -121,9 +121,10 @@ func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track, rowHeig
 				if song.Pressed() {
 					song.Background(p.press)
 				}
+				var collectionCover ui.Element
 				song.Children(func() {
 					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
-						a.cover(c, tr.Album.PicURL, 80, coverSize, 6)
+						collectionCover = a.cover(c, tr.Album.PicURL, 80, coverSize, 6)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 						metadataText(c, tr.Name).FontSize(titleSize).FontWeight(650).TextColor(p.text).SingleLine()
@@ -138,7 +139,13 @@ func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track, rowHeig
 					if album.Name != "" {
 						label = l10n.T("Go to album: ") + album.Name
 					}
-					if iconButton(c.Key("album"), iconDiscMode, 18, p.muted, label).Shrink(0).FocusRing(true).Tooltip(label).Clicked() {
+					clicked := iconButton(c.Key("album"), iconDiscMode, 18, p.muted, label).Shrink(0).FocusRing(true).Tooltip(label).Clicked()
+					handled := false
+					if album.ID == tr.Album.ID && collectionCover.Valid() && (clicked || a.collectionMotion != nil) {
+						pl := &spotify.Playlist{ID: album.ID, Name: album.Name, CoverURL: tr.Album.PicURL}
+						handled = a.collectionOpenFromArtwork(c, pl, collectionCover, 6, clicked, nil, false, false)
+					}
+					if clicked && !handled {
 						a.goTo(route{page: pagePlaylist, playlist: album.ID})
 					}
 				}

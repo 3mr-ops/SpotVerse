@@ -145,8 +145,9 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 	hero.Children(func() {
 		artSize := min(h*.59, w*.36)
 		var artTint ui.Color
-		ui.Box(c.Key("cover-window")).Absolute().End(w*.115).Top((h-artSize)/2-h*.037).Size(artSize, artSize).
-			Radius(14).Border(1, p.hairline).Clip().PassThrough().Children(func() { artTint = a.itemArt(c.Key("cover"), item, 480, 14) })
+		cover := ui.Box(c.Key("cover-window")).Absolute().End(w*.115).Top((h-artSize)/2-h*.037).Size(artSize, artSize).
+			Radius(14).Border(1, p.hairline).Clip().PassThrough()
+		cover.Children(func() { artTint = a.itemArt(c.Key("cover"), item, 480, 14) })
 		if !c.Preferences().HighContrast {
 			chromeDecoration(c.Key("mercury-rim"), chromeBannerTint(artTint), ui.FillBox)
 		}
@@ -158,7 +159,8 @@ func (a *app) chromeLiquidHomeHero(c *ui.Context, item *spotify.HomeItem, w floa
 			open.Children(func() {
 				metadataText(c, name).FontSize(min(54, max(17, w*.056))).FontWeight(760).MinWidth(0).MaxLines(2).TextColor(p.text)
 			})
-			if open.Clicked() {
+			clicked := open.Clicked()
+			if !a.collectionOpenFromArtwork(c, item.List, cover, 14, clicked, nil, false, false, 80) && clicked {
 				a.openItem(item)
 			}
 		})

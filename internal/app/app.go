@@ -86,9 +86,10 @@ type app struct {
 	folders                  playlistFolderView
 	homeLayout               homeLayoutPanel
 
-	collectionMotion      *collectionArtworkMotion
-	collectionViewport    ui.Rect
-	collectionMotionAbort bool
+	collectionMotion          *collectionArtworkMotion
+	collectionViewport        ui.Rect
+	collectionSidebarViewport ui.Rect
+	collectionMotionAbort     bool
 
 	route   route
 	history []route

@@ -175,7 +175,7 @@ func (a *app) materialShortcutCover(c *ui.Context, item *spotify.HomeItem) *artw
 	return a.art.getCover(source, pixels, false)
 }
 
-func (a *app) materialShortcutThumbnail(c *ui.Context, item *spotify.HomeItem, size float32, art *artwork, intact bool) {
+func (a *app) materialShortcutThumbnail(c *ui.Context, item *spotify.HomeItem, size float32, art *artwork, intact bool) ui.Element {
 	const radius = 17
 	well := ui.Box(c).Size(size, size).Shrink(0).Radius(radius).Background(a.pal.hover)
 	well.Children(func() {
@@ -198,6 +198,7 @@ func (a *app) materialShortcutThumbnail(c *ui.Context, item *spotify.HomeItem, s
 			a.homeTint = art.tint
 		}
 	})
+	return well
 }
 
 // The featured shortcut is an ordinary collection link. Its intact cover
@@ -234,12 +235,16 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 	if highlight && !washed && !prefs.HighContrast {
 		bed = bed.Mix(ink, .07)
 	}
+	clicked, handled := !a.homeLayout.preview && b.Clicked(), false
 	a.materialContainer(c, b, bed, radius).Children(func() {
 		if washed {
 			materialResumeWash(c, tones, bed, radius, width, max(.10, 1-(cover+34)/height), highlight, banner)
 		}
 		ui.Row(c.Key("resume-caption")).FillWidth().AlignItems(ui.Center).Gap(12).ZIndex(1).Children(func() {
-			a.materialShortcutThumbnail(c.Key("resume-art"), item, cover, art, true)
+			origin := a.materialShortcutThumbnail(c.Key("resume-art"), item, cover, art, true)
+			if bitmap(art) != nil || item.List != nil && item.List.Liked() {
+				handled = a.collectionOpenFromArtwork(c, item.List, origin, 0, clicked, art, true, false, cover*.34)
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 				titleSize := float32(22)
 				if width < 285 {
@@ -250,7 +255,7 @@ func (a *app) materialResumeShortcut(c *ui.Context, item *spotify.HomeItem, widt
 			})
 		})
 	})
-	if !a.homeLayout.preview && b.Clicked() {
+	if clicked && !handled {
 		a.openItem(item)
 	}
 }
@@ -325,8 +330,13 @@ func (a *app) materialLeadShortcut(c *ui.Context, item *spotify.HomeItem, width,
 			b.Background(p.hover)
 		}
 		cover := min(112, max(64, min(height-36, width*.30)))
+		clicked, handled := b.Clicked(), false
 		b.Children(func() {
-			a.materialShortcutThumbnail(c.Key("lead-art"), item, cover, a.materialShortcutCover(c, item), false)
+			art := a.materialShortcutCover(c, item)
+			origin := a.materialShortcutThumbnail(c.Key("lead-art"), item, cover, art, false)
+			if bitmap(art) != nil || item.List != nil && item.List.Liked() {
+				handled = a.collectionOpenFromArtwork(c, item.List, origin, 17, clicked, art, false, false, cover*.34)
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 				titleSize := float32(22)
 				if width < 285 {
@@ -342,7 +352,7 @@ func (a *app) materialLeadShortcut(c *ui.Context, item *spotify.HomeItem, width,
 				}
 			})
 		})
-		if b.Clicked() {
+		if clicked && !handled {
 			a.openItem(item)
 		}
 		if !playing && !resume {

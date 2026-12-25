@@ -20,8 +20,14 @@ func (a *app) openLibraryPlaylist(uri string) {
 	target := route{page: pagePlaylist, playlist: uri}
 	changed := a.route != target
 	a.open(target)
+	if changed && a.route == target {
+		a.rememberMaterialLibraryOpen(uri)
+	}
+}
+
+func (a *app) rememberMaterialLibraryOpen(uri string) {
 	owner := a.playlistFolderAccount()
-	if !changed || a.route != target || !a.materialTheme() || owner == "" || !homeResumeCollection(uri) {
+	if !a.materialTheme() || owner == "" || !homeResumeCollection(uri) {
 		return
 	}
 	s := &a.materialLibraryLead
