@@ -96,3 +96,34 @@ func TestJewelCaseHingeSettledExact(t *testing.T) {
 		t.Fatal("cached hinge changed fully settled booklet pixels")
 	}
 }
+
+// The physical lid follows the same duration, easing and final geometry
+// at the display's 90 Hz divisor; a 180 Hz screen must not rebuild its
+// booklet and full view twice as often merely because it can.
+func TestJewelCaseHingePacedMotion180Hz(t *testing.T) {
+	saved := jewelHingeMotion
+	defer func() { jewelHingeMotion = saved }()
+	var count [2]int
+	for i, fps := range []float32{0, activePaintFPS} {
+		jewelHingeMotion.PacedFPS = fps
+		_, view := jewelActualHingeFixture(true)
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			count[i]++
+			view(c)
+		}, 600, 540, ui.TesterOptions{RefreshHz: 180, Now: time.Unix(1200, 0)})
+		tt.Advance(550 * time.Millisecond)
+		tt.Frame()
+		if _, ok := tt.Find(l10n.T("Playlist tracks")); !ok {
+			t.Fatal("opening no longer settles to the real booklet")
+		}
+		before := count[i]
+		tt.Advance(time.Second)
+		if tt.FramePending() || count[i] != before {
+			t.Fatal("hinge did not idle")
+		}
+	}
+	if count[1] >= count[0]*2/3 || count[1] < 35 {
+		t.Fatalf("expected near half the semantic builds, got full=%d paced=%d", count[0], count[1])
+	}
+	t.Logf("full 180 Hz = %d builds; paced 90 Hz = %d builds", count[0], count[1])
+}

@@ -12,6 +12,7 @@ type jewelDecorKey struct {
 }
 type jewelDecorRaster struct {
 	canvas               *ui.Canvas
+	face                 *jewelDecorRaster // immutable unrotated shared artwork face
 	key                  jewelDecorKey
 	width, height, scale float32
 }
@@ -24,9 +25,9 @@ func (s *jewelDecorRaster) ready(p *ui.Painter, r ui.Rect, key jewelDecorKey) bo
 	return s.scale == scale
 }
 
-func (s *jewelDecorRaster) paint(p *ui.Painter, r ui.Rect, key jewelDecorKey, draw func(*ui.Painter, ui.Rect)) {
+func (s *jewelDecorRaster) bitmap(p *ui.Painter, r ui.Rect, key jewelDecorKey, draw func(*ui.Painter, ui.Rect)) *ui.Bitmap {
 	if r.W <= 0 || r.H <= 0 {
-		return
+		return nil
 	}
 	// Bound the optional decoration's memory on large/high-DPI displays.
 	// A 1920px screen stays native resolution; no unbounded texture atlas.
@@ -47,5 +48,11 @@ func (s *jewelDecorRaster) paint(p *ui.Painter, r ui.Rect, key jewelDecorKey, dr
 		s.key, s.width, s.height, s.scale = key, r.W, r.H, scale
 		s.canvas.DrawAtScale(p, scale, func(cp *ui.Painter) { draw(cp, ui.Rect{W: r.W, H: r.H}) })
 	}
-	p.ImageRegion(s.canvas.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+	return s.canvas.Bitmap()
+}
+
+func (s *jewelDecorRaster) paint(p *ui.Painter, r ui.Rect, key jewelDecorKey, draw func(*ui.Painter, ui.Rect)) {
+	if bmp := s.bitmap(p, r, key, draw); bmp != nil {
+		p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+	}
 }

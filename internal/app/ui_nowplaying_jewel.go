@@ -421,6 +421,10 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	a.jewelFloatingDock(c, tr, tint, d, l.width)
 }
 
+// Match the disc and carousel cadence rather than rebuilding the entire
+// semantic view 180 times/s during the one-shot perspective motion.
+var jewelHingeMotion = ui.Animation{Duration: 440 * time.Millisecond, Ease: ui.EaseInOut, PacedFPS: activePaintFPS}
+
 func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, side float32, cacheHinge bool, choice ...*jewelBookChoiceState) {
 	lid := ui.Column(c.Key("jewel-case-lid")).Size(side, side).Shrink(0).Radius(5).Padding(11).
 		Background(d.plate).Border(1.2, d.rim).DrawOver(func(p *ui.Painter, r ui.Rect) { paintJewelFrame(p, r, d) })
@@ -437,13 +441,13 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 		target := float32(0)
 		if !*entered {
 			target, *entered = -72, true
-			c.AnimationFrame()
+			c.PacedAnimationFrame(activePaintFPS)
 		}
 		origin := float32(1)
 		if c.Direction() == ui.RightToLeft {
 			origin, target = 0, -target
 		}
-		angle := lid.AnimateTo("hinge-angle", target, ui.Animation{Duration: 440 * time.Millisecond, Ease: ui.EaseInOut})
+		angle := lid.AnimateTo("hinge-angle", target, jewelHingeMotion)
 		if angle != 0 {
 			lid.TransformOrigin(origin, .5).Transform(ui.RotationY(angle).Then(ui.Perspective(1050)))
 			// The perspective turns the whole physical booklet, not

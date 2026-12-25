@@ -186,8 +186,7 @@ func TestJewelCaseDiscSmoothSkipAndIdle(t *testing.T) {
 
 func TestJewelCaseColdStackBudget(t *testing.T) {
 	var rasters [4]jewelDecorRaster
-	art := jewelDamageTestArt()
-	stack := [4]*ui.Bitmap{art, art, art, art}
+	stack := [4]*ui.Bitmap{jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt()}
 	d := jewelCaseColors(ui.Hex("#376491"), ui.Preferences{})
 	count := func() int {
 		n := 0
@@ -277,5 +276,45 @@ func TestJewelCaseHoverColdOpenUsesBoundedCachedCover(t *testing.T) {
 	v.Advance(time.Second)
 	if builds != before || v.FramePending() {
 		t.Fatalf("cold-open idle invalidation: builds %d→%d", before, builds)
+	}
+}
+
+// When real playback advances, keep the same pre-rendered case face for
+// covers that migrate between neighboring slots. The atlas must not
+// mutate a shared face or accidentally display the departed cover.
+func TestJewelCaseNeighborSlotTextureReuse(t *testing.T) {
+	var rasters [4]jewelDecorRaster
+	art := [6]*ui.Bitmap{jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt(), jewelDamageTestArt()}
+	stack := [4]*ui.Bitmap{art[0], art[1], art[2], art[3]}
+	d := jewelCaseColors(ui.Hex("#376491"), ui.Preferences{})
+	v := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(d.bed).Clip().Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, 320, stack, &rasters) })
+	}, 760, 600, ui.TesterOptions{RefreshHz: 90})
+	v.Advance(100 * time.Millisecond)
+	v.Frame()
+	old := rasters
+	for _, r := range old {
+		if r.canvas == nil {
+			t.Fatal("initial slot not settled")
+		}
+	}
+	stack = [4]*ui.Bitmap{art[4], art[0], art[3], art[5]}
+	v.Frame()
+	v.Advance(100 * time.Millisecond)
+	v.Frame()
+	if rasters[1].face != old[0].face || rasters[2].face != old[3].face {
+		t.Fatal("real adjacent artwork was unnecessarily rebuilt at its new angle")
+	}
+	for i, r := range rasters {
+		if r.canvas == nil || r.key.arts[0] != stack[i] {
+			t.Fatalf("slot %d did not retain the current real cover", i)
+		}
+	}
+	stack = [4]*ui.Bitmap{art[0], art[0], art[3], nil}
+	v.Frame()
+	v.Advance(100 * time.Millisecond)
+	v.Frame()
+	if rasters[0].face != rasters[1].face || rasters[0].face == nil || rasters[3].canvas != nil {
+		t.Fatal("duplicates should share an immutable face and absent tracks should release theirs")
 	}
 }

@@ -285,43 +285,69 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 	n := side * .73
 	d = jewelPrismTones(d)
 	budget := 1
+	// Source faces are immutable, so the real neighbors that move to a
+	// new position on a skip share the same plastic/art/shadow texture.
+	// Retain the final tilted image as well: warm disc damage remains a
+	// simple axis-aligned image, including on the software renderer.
+	old := *rasters
+	var next [4]jewelDecorRaster
 	for _, i := range []int{1, 0, 3, 2} {
 		art := stack[i]
 		if art == nil {
-			rasters[i] = jewelDecorRaster{}
 			continue
-		} // no decorative blank or invented records
+		}
 		angle := []float32{-21, -12, 23, 34}[i]
 		x, y := r.X+side*.035+float32(i)*side*.105, cy-side*.78-float32(i)*side*.035
 		if i >= 2 {
 			x = r.X + r.W - n - side*.02 - float32(i-2)*side*.14
 			y = cy + side*.13 + float32(i-2)*side*.045
 		}
-		// A rotated plastic face and its shadow are entirely static
-		// until actual adjacent artwork/size/colors change. Bake each
-		// into one tight, axis-aligned texture, so an animated disc's
-		// damage never triggers the expensive transformed shadow path.
 		sin, cos := math.Sincos(float64(angle) * math.Pi / 180)
-		extent := n*float32(math.Abs(sin)+math.Abs(cos)) + 44
+		const margin = 22
+		extent := n*float32(math.Abs(sin)+math.Abs(cos)) + 2*margin
 		outer := ui.Rect{X: x + (n-extent)*.5, Y: y + (n-extent)*.5, W: extent, H: extent}
 		key := jewelDecorKey{tones: d, arts: [4]*ui.Bitmap{art}, measure: n}
-		if !rasters[i].ready(p, outer, key) {
+		if old[i].ready(p, outer, key) {
+			next[i] = old[i]
+			p.ImageRegion(next[i].canvas.Bitmap(), ui.Rect{}, outer, ui.ImageOptions{})
+			continue
+		}
+		faceRect := ui.Rect{W: n + 2*margin, H: n + 2*margin}
+		var shared *jewelDecorRaster
+		for _, bank := range [2][4]jewelDecorRaster{next, old} {
+			for _, slot := range bank {
+				if slot.face != nil && slot.face.ready(p, faceRect, key) {
+					shared = slot.face
+					break
+				}
+			}
+			if shared != nil {
+				break
+			}
+		}
+		if shared == nil {
 			if budget == 0 {
-				// Don't show the old slot's wrong song. Schedule only
-				// while real cold decoration remains to be prepared.
 				p.After(12 * time.Millisecond)
 				continue
 			}
 			budget--
+			shared = &jewelDecorRaster{}
 		}
-		rasters[i].paint(p, outer, key, func(cp *ui.Painter, r ui.Rect) {
-			b := ui.Rect{X: (r.W - n) * .5, Y: (r.H - n) * .5, W: n, H: n}
-			cp.Transform(ui.Rotation(angle), r.W*.5, r.H*.5, func() {
-				cp.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
-				paintJewelStackFace(cp, b, art, d)
+		face := shared.bitmap(p, faceRect, key, func(cp *ui.Painter, _ ui.Rect) {
+			b := ui.Rect{X: margin, Y: margin, W: n, H: n}
+			cp.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
+			paintJewelStackFace(cp, b, art, d)
+		})
+		next[i] = old[i]
+		next[i].face = shared
+		next[i].paint(p, outer, key, func(cp *ui.Painter, b ui.Rect) {
+			draw := ui.Rect{X: (b.W - faceRect.W) * .5, Y: (b.H - faceRect.H) * .5, W: faceRect.W, H: faceRect.H}
+			cp.Transform(ui.Rotation(angle), b.W*.5, b.H*.5, func() {
+				cp.ImageRegion(face, ui.Rect{}, draw, ui.ImageOptions{})
 			})
 		})
 	}
+	*rasters = next
 }
 
 func paintJewelStackFace(p *ui.Painter, b ui.Rect, art *ui.Bitmap, d jewelTones) {
