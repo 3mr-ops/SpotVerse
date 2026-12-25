@@ -157,28 +157,14 @@ func (m frostedAppSurface) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]floa
 }
 
 func paintFrostedSidebarRim(p *ui.Painter, r ui.Rect, radius, strength float32) {
-	// Inset half of the 1-DIP stroke; the pane retains its real rounded
-	// silhouette and the in-app scene outside remains readable.
-	const w, k = float32(1), float32(.55228475)
-	x, y := r.X+w/2, r.Y+w/2
-	right, bottom := r.X+r.W-w/2, r.Y+r.H-w/2
-	q := max(0, radius-w/2)
-	a := q * (1 - k)
-	path := &ui.Path{}
-	path.MoveTo(x+q, y).LineTo(right-q, y).
-		CubeTo(right-a, y, right, y+a, right, y+q).
-		LineTo(right, bottom-q).CubeTo(right, bottom-a, right-a, bottom, right-q, bottom).
-		LineTo(x+q, bottom).CubeTo(x+a, bottom, x, bottom-a, x, bottom-q).
-		LineTo(x, y+q).CubeTo(x, y+a, x+a, y, x+q, y).Close()
-	p.StrokePathGradient(path, w, ui.LinearGradient{
-		Angle: 155, From: white.Alpha(.54 * strength), To: ui.Hex("#EA4775").Alpha(.39 * strength),
-		Stops: []ui.GradientStop{
-			{Color: white.Alpha(.54 * strength), At: 0},
-			{Color: white.Alpha(.17 * strength), At: .36},
-			{Color: ui.Hex("#6C7182").Alpha(.19 * strength), At: .68},
-			{Color: ui.Hex("#EA4775").Alpha(.39 * strength), At: 1},
-		},
-	})
+	// Match the exact pixel-snapped rounded surface and inside border
+	// geometry, without an independently rasterized centerline path.
+	p.StrokeGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
+		{Color: white.Alpha(.54 * strength), At: 0},
+		{Color: white.Alpha(.17 * strength), At: .36},
+		{Color: ui.Hex("#6C7182").Alpha(.19 * strength), At: .68},
+		{Color: ui.Hex("#EA4775").Alpha(.39 * strength), At: 1},
+	}}, radius, 1)
 }
 
 // One lazy 256² procedural texture shared across all frosted app surfaces.
