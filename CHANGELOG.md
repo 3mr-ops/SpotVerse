@@ -5,9 +5,10 @@
 ## 1.3.5
 
 - Added artwork-to-header transitions and an animated, theme-aware playing-track marker in album and playlist rows.
-- Added Cover Carousel and centered karaoke-style word-timed lyrics, with the actual playback context and neighboring queue artwork.
-- Reworked the experimental CD Case view: a playlist/album booklet, ordered track artwork, and a switchable queue or lyrics panel.
-- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced redundant carousel motion and CD Case rendering work while retaining sharp, interactive settled artwork.
+- Added Cover Carousel with real playlist/album context, smoothly masked neighboring artwork, title and artist navigation, and centered word-timed lyrics with a continuous glow, staggered dissolve and a moving blurred artwork backdrop.
+- Reworked CD Case: a playlist/album booklet with the context switch in its heading, a switchable queue or lyrics panel, stable case positioning, a short artwork crossfade, prismatic disc reflections, and previous/upcoming case stacks ordered by actual playback.
+- Updated Vynero-managed Smart Shuffle to insert related tracks from already-loaded collection and artist metadata. Spotify-managed Connect queues explain that Spotify does not expose a documented native Smart Shuffle switch; local recommendations do not take over a provider-owned queue.
+- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced unnecessary Carousel view rebuilds, capped the slide animation target at 90 Hz, bounded spinning-disc redraws, retained the CD hinge only during motion, limited cold artwork work, and optimized exact affine clip-mask rasterization.
 - This is a Windows x64 portable preview, not a signed installer or a native macOS/Linux release. See the accompanying release manifest for tested behavior and remaining limitations; reduced headless renderer work does not by itself guarantee physical display FPS.
 
 ## 1.3.0
