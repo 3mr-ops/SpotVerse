@@ -511,8 +511,14 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 		oldCluster := state.cluster
 		oldSource := state.clusterCollectionURI()
 		source := observedClusterCollection(oldCluster, oldSource, cluster, state.sourceChanging || state.previousCoversBlocked || state.collectionSwitchURI != "")
-		if state.collectionSwitchURI != "" && (oldActive != cluster.Active || source == state.collectionSwitchURI) {
-			state.collectionSwitchURI = ""
+		if state.collectionSwitchURI != "" {
+			// A delayed snapshot of the requested source can still describe a
+			// different playing occurrence. It cannot release the queue fence.
+			cur, observed := a.pl.Current(), cluster.Track()
+			matching := cur != nil && sameJewelTrack(cur, &observed) && jewelUIDCompatible(cur, &observed)
+			if oldActive != cluster.Active || source == state.collectionSwitchURI && matching {
+				state.collectionSwitchURI = ""
+			}
 		}
 		// History uses the confirmed scope, not the track's incidental album
 		// during a metadata gap. Keep the actual provider payload untouched.
@@ -692,6 +698,15 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			}
 			if wasExplicit {
 				state.collectionSwitchURI = collectionURI(command.Machine.Attributes.ContextURI)
+				// For an explicit playlist selection, a machine may report the
+				// selected recording's album (or no context) until its real
+				// cluster arrives. Fencing against that incidental album locks
+				// out the matching requested playlist and its complete queue.
+				// This is an awaiting-confirmation fence, not a proof of source.
+				if track, err := command.Machine.Track(command.Ref.Index); err == nil &&
+					jewelPlaylistContext(state.sourceRequestURI) && connectCollectionFallback(state.collectionSwitchURI, track) {
+					state.collectionSwitchURI = state.sourceRequestURI
+				}
 				state.mu.Lock()
 				state.previousCovers = [3]spotify.Track{}
 				state.previousCoversBlocked = true
