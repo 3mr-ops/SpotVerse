@@ -55,8 +55,11 @@ func TestSidebarCornersActualThemeHeadersENARZoom(t *testing.T) {
 				if rtl {
 					a.settings.Zoom = 1.25
 				}
-				const width = 880
-				tt := ui.NewTester(a.view, width, 690)
+				width, height := 880, 690
+				if rtl {
+					width, height = 1120, 780
+				}
+				tt := ui.NewTester(a.view, width, height)
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
 				}
@@ -66,7 +69,11 @@ func TestSidebarCornersActualThemeHeadersENARZoom(t *testing.T) {
 				if !ok || search.W <= 0 {
 					t.Fatal("search field not rendered")
 				}
-				toggle := railControls(t, tt, "Collapse sidebar").Bounds
+				railControls(t, tt, "Collapse sidebar")
+				toggle, ok := tt.Find(l10n.T("Collapse sidebar"))
+				if !ok {
+					t.Fatal("missing disclosure layout bounds")
+				}
 				zoom := toggle.H / 32
 				if zoom <= 0 || (rtl && zoom < 1.10) {
 					t.Fatalf("zoom not applied: %v", zoom)
@@ -89,13 +96,16 @@ func TestSidebarCornersActualThemeHeadersENARZoom(t *testing.T) {
 				}
 				// Force the actual focused material and border through the headless
 				// renderer, rather than only testing the pure radius helper.
+				if id == liquidGlassThemeID {
+					saveTestFrame(t, tt, "sidebar-corners-"+lang+".png")
+				}
 				if tt.Image().Bounds().Dx() == 0 {
 					t.Fatal("missing rendered frame")
 				}
 				click(t, tt, l10n.T("Collapse sidebar"))
 				tt.Frame()
-				expand := railControls(t, tt, "Expand sidebar").Bounds
-				if !a.settings.SidebarCollapsed || (expand.X > width/2) != rtl {
+				expand, ok := tt.Find(l10n.T("Expand sidebar"))
+				if !ok || !a.settings.SidebarCollapsed || (expand.X > float32(width)/2) != rtl {
 					t.Fatalf("collapsed control improperly clipped/mirrored: %v", expand)
 				}
 			})
