@@ -14,6 +14,8 @@ func TestArtistDiscographyFilterSwapsCards(t *testing.T) {
 	a := artistApp()
 	a.route = route{page: pageArtist, artist: easonURI}
 	pg := a.artists[easonURI]
+	// Keep the independent hero feature distinct from the cards under test.
+	pg.Compilations = spotify.Releases{Items: []spotify.Playlist{{ID: "spotify:album:feature", Name: "Separate feature", ReleaseDate: "2026-03-01"}}}
 	pg.Popular = []spotify.Playlist{{ID: "spotify:album:one", Name: "Popular test release"}}
 	pg.Albums = spotify.Releases{Kind: spotify.KindAlbums, Items: []spotify.Playlist{{ID: "spotify:album:two", Name: "Album test release"}}}
 	pg.Singles = spotify.Releases{Kind: spotify.KindSingles, Items: []spotify.Playlist{{ID: "spotify:album:three", Name: "Single test release"}}}

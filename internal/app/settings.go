@@ -13,6 +13,8 @@ import (
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
 type settings struct {
+	appearances       appearanceIndex // local-only, stored apart from account/settings JSON
+	appearanceProblem bool
 	// OnboardingTourCompleted persists completion or dismissal of the first-use tour.
 	OnboardingTourCompleted bool `json:"onboardingTourCompleted"`
 
@@ -217,6 +219,9 @@ func loadSettings() settings {
 			s.OnboardingTourCompleted = true
 		}
 		s.path = path
+		var ae error
+		s.appearances, ae = readAppearanceIndex(appearanceDir(path))
+		s.appearanceProblem = ae != nil
 	} else {
 		s.OnboardingTourCompleted = true
 	}

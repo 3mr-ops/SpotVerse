@@ -19,14 +19,14 @@ func (a *app) studioPaperArtist(c *ui.Context, pg *spotify.ArtistPage, stats []s
 	if c.Preferences().HighContrast {
 		mat, rule, ink, quiet = p.bg, p.text, p.text, p.text
 	}
-	photo := pg.Banner != "" || pg.Avatar != ""
+	photo := a.appearanceArt(pg.ID, pg.Banner) != "" || pg.Avatar != ""
 	titleSize := min(49, max(32, width*.052))
 	if pg.Verified {
 		stats = append([]string{l10n.T("Verified")}, stats...)
 	}
 	actions := func() { a.artistHeaderActions(c, pg, true) }
 	words := func() {
-		studioPaperPageTitle(c, pg.Name, titleSize, ink)
+		studioPaperPageTitle(c, a.appearanceTitle(pg.ID, pg.Name), titleSize, ink)
 		studioPaperPageFacts(c, stats, quiet)
 		if wide {
 			actions()
@@ -68,8 +68,8 @@ func (a *app) studioPaperArtist(c *ui.Context, pg *spotify.ArtistPage, stats []s
 // avatar's 600-pixel rendition), never both and never an original.
 func (a *app) studioPaperArtistPhoto(c *ui.Context, pg *spotify.ArtistPage, standardWidth, width, height float32) {
 	var bmp *ui.Bitmap
-	if pg.Banner != "" {
-		bmp = bitmap(a.art.getCover(pg.Banner, artPixels(max(300, standardWidth), c.PixelScale()), false))
+	if banner := a.appearanceArt(pg.ID, pg.Banner); banner != "" {
+		bmp = bitmap(a.art.getCover(banner, artPixels(max(300, standardWidth), c.PixelScale()), false))
 	} else if pg.Avatar != "" {
 		bmp = bitmap(a.art.get(spotify.Sized(pg.Avatar, 600), false))
 	}

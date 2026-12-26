@@ -285,6 +285,7 @@ func (a *app) view(c *ui.Context) {
 		a.nowPlayingLayer(c, npOpen, npSettled)
 		a.materialArtworkFlightLayer(c)
 		a.playlistNameDialog(c)
+		a.collectionAppearanceDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
 		a.coverPreviewLayer(c)

@@ -127,7 +127,7 @@ func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu fun
 	p := a.pal
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(pl.DisplayName())
+	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(a.appearanceTitle(pl.ID, pl.DisplayName()))
 	if menu != nil {
 		card.ContextMenu(menu).FocusRing(true)
 	}
@@ -170,7 +170,7 @@ func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu fun
 		if strings.HasPrefix(pl.ID, "spotify:album:") {
 			text = metadataText
 		}
-		text(c, pl.DisplayName()).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
+		text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
 		if note := cmp.Or(pl.DisplayNote(), pl.Creator.Nickname); note != "" {
 			text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
 		}
@@ -256,7 +256,7 @@ func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float3
 		}
 		return
 	}
-	a.coverFillWithDemand(c, pl.Cover(), px, radius, true, motion...)
+	a.coverFillWithDemand(c, a.appearanceArt(pl.ID, pl.Cover()), px, radius, true, motion...)
 }
 
 // coverPlayButton plays a playlist from its card, without opening it.
@@ -378,10 +378,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		if kind == l10n.T("Album") || a.carbonActive() || a.pixelThemeActive() {
 			text = metadataText
 		}
-		title := text(c, pl.DisplayName()).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
+		title := text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
 		if a.carbonActive() {
 			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
-			carbonDisplay(c, title, pl.DisplayName(), 34)
+			carbonDisplay(c, title, a.appearanceTitle(pl.ID, pl.DisplayName()), 34)
 		} else if a.pixelThemeActive() {
 			title.FontSize(28).FontWeight(760).Role(ui.RoleHeading).Level(1)
 		} else {
@@ -456,7 +456,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 // surfaces use the same thumbnail and open the same full cover preview.
 func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radius float32) {
 	p := a.pal
-	if pl.Liked() || pl.Cover() == "" || a.art == nil {
+	if pl.Liked() || a.appearanceArt(pl.ID, pl.Cover()) == "" || a.art == nil {
 		cover := ui.Box(c).Size(side, side).Radius(radius).Shadow(0, 18, 40, -10, p.cardShade)
 		hero := a.collectionArtworkDestination(c, pl, cover, radius)
 		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
@@ -469,7 +469,7 @@ func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radiu
 			cover.Disabled(true).DimDisabled(false)
 		}
 		if cover.Clicked() {
-			a.openListCoverPreview(pl.DisplayName(), pl.Cover(), cover.Bounds())
+			a.openListCoverPreview(a.appearanceTitle(pl.ID, pl.DisplayName()), a.appearanceArt(pl.ID, pl.Cover()), cover.Bounds())
 		}
 	}
 }
@@ -505,7 +505,7 @@ func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
 				}
 			}
 			a.shuffleSwitch(c)
-			if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
+			if a.canSaveCollection(pl) {
 				icon, label := iconPlus, l10n.T("Save")
 				if a.isSaved(pl.ID) {
 					icon, label = iconCheck, l10n.T("Saved")
@@ -518,11 +518,18 @@ func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
 			if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
 				more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
 				more.Menu(func(m *ui.Menu) {
+					if strings.HasPrefix(pl.ID, "spotify:album:") && shareURL != "" {
+						a.albumHeaderMenu(m, pl, shareURL)
+						return
+					}
+					if strings.HasPrefix(pl.ID, "spotify:playlist:") && shareURL != "" {
+						a.playlistHeaderExtras(m, pl)
+					}
 					if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(a.menuIcon(iconSearch)).Chosen() {
 						a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
 					}
 					if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(a.menuIcon(iconLink)).Chosen() {
-						copyText(shareURL)
+						a.copyCollectionLink(shareURL)
 					}
 					if strings.HasPrefix(pl.ID, "spotify:playlist:") {
 						a.playlistContributorsMenu(m, pl)

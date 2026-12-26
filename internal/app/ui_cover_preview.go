@@ -140,11 +140,18 @@ func (a *app) coverPreviewLayer(c *ui.Context) {
 }
 func (a *app) saveListCover(title, source string) {
 	parent := a.win
+	dir := appearanceDir(a.settings.path)
 	go func() {
 		var data []byte
 		var format string
 		for _, url := range spotify.CoverSources(spotify.Sized(source, 2304), source) {
-			pixels, err := spotify.Fetch(url)
+			var pixels []byte
+			var err error
+			if strings.HasPrefix(url, appearancePrefix) {
+				pixels, err = appearancePictureBytes(dir, url)
+			} else {
+				pixels, err = spotify.Fetch(url)
+			}
 			if err != nil {
 				continue
 			}

@@ -419,10 +419,25 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 	if a.profile == nil || slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.Episode }) {
 		return
 	}
+	if len(songs) > 0 {
+		a.buildAddToPlaylist(b, pid, func() []spotify.Track { return songs })
+	}
+	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
+	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist"), iconMinus) {
+		a.removeFrom(pid, songs)
+	}
+}
+
+// buildAddToPlaylist never offers source mutations. Whole-collection menus
+// reuse it without accidentally exposing "Remove from playlist" for every row.
+func (a *app) buildAddToPlaylist(b menuBuilder, pid string, selected func() []spotify.Track) {
+	if a.profile == nil {
+		return
+	}
 	b.separator()
 	b.submenu(l10n.T("Add to playlist"), iconPlus, func(b menuBuilder) {
 		if b.item(l10n.T("New Playlist…"), iconPlus) {
-			a.newPlaylist(songs)
+			a.newPlaylist(selected())
 		}
 		var to []*spotify.Playlist
 		for i := range a.mine {
@@ -435,14 +450,10 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 		}
 		for _, pl := range to {
 			if b.item(pl.Name, nil) {
-				a.addTo(pl.ID, songs)
+				a.addTo(pl.ID, selected())
 			}
 		}
 	})
-	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
-	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist"), iconMinus) {
-		a.removeFrom(pid, songs)
-	}
 }
 
 // playlistNameDialog asks for the name of a playlist to make, or a new

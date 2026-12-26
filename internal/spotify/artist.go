@@ -118,7 +118,11 @@ type gqlRelease struct {
 	Artists  gqlArtists `json:"artists"`
 	CoverArt gqlImage   `json:"coverArt"`
 	Date     struct {
-		Year int `json:"year"`
+		Year      int    `json:"year"`
+		Month     int    `json:"month"`
+		Day       int    `json:"day"`
+		ISO       string `json:"isoString"`
+		Precision string `json:"precision"`
 	} `json:"date"`
 }
 
@@ -127,6 +131,7 @@ func (r gqlRelease) playlist(artist []Artist) Playlist {
 	pl := Playlist{ID: r.URI, Name: r.Name, CoverURL: r.CoverArt.best(), Artists: artist}
 	pl.Creator.Nickname = Track{Artists: artist}.ArtistNamesOf()
 	pl.Note = releaseNote(r.Date.Year, r.Type)
+	pl.ReleaseDate = albumReleaseDate(r.Date.ISO, r.Date.Precision, r.Date.Year, r.Date.Month, r.Date.Day)
 	return pl
 }
 

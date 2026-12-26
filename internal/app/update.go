@@ -359,6 +359,10 @@ const releaseVersion = "1.3.7"
 var PrivatePreview bool      // set before app startup for the isolated Windows preview
 var ReusePreviewProfile bool // explicit official Windows launch against the existing isolated profile
 
+// LocalCandidate identifies an unreleased, same-profile build for private testing.
+// Set by the build linker, not by a user setting; the official version remains unchanged.
+var LocalCandidate string
+
 // Keep experimental utility availability consistent for an explicitly reused
 // preview profile. Ordinary official installs keep the original restrictions.
 func previewUtilitiesEnabled() bool { return PrivatePreview || ReusePreviewProfile }
@@ -368,6 +372,9 @@ func previewUtilitiesEnabled() bool { return PrivatePreview || ReusePreviewProfi
 func appVersion() string {
 	if PrivatePreview {
 		return "Preview"
+	}
+	if LocalCandidate == "1" {
+		return releaseVersion + " · " + l10n.T("Local preview")
 	}
 	return releaseVersion
 }

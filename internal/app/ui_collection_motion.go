@@ -107,6 +107,7 @@ func (a *app) collectionArtworkSource(c *ui.Context, pl *spotify.Playlist, origi
 
 func (a *app) collectionArtworkSourceUsing(c *ui.Context, pl *spotify.Playlist, origin ui.Element, radius float32, clicked, wantArt bool, supplied *artwork, contain, sidebar, popup bool, clips ...ui.Rect) (*collectionArtworkMotion, bool) {
 	m := a.collectionMotion
+	pl = a.collectionAppearanceView(pl)
 	if !origin.Valid() || (!clicked && (m == nil || m.from != a.route || m.source != origin.ID())) {
 		return nil, false
 	}

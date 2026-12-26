@@ -43,6 +43,8 @@ type artwork struct {
 type coverArtworkLoader func(dir, sized, source string) (*ui.Bitmap, image.Image, error)
 
 type artCache struct {
+	appearanceDir     string
+	badAppearances    map[string]bool
 	art               map[string]*artwork
 	busy              map[string]bool
 	sem               chan struct{}
@@ -177,6 +179,12 @@ func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *a
 }
 
 func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
+	if strings.HasPrefix(url, appearancePrefix) {
+		dir := c.appearanceDir
+		return c.getWithLoader(url, backdrop, source, func(_ string, sized, supplied string) (*ui.Bitmap, image.Image, error) {
+			return loadAppearanceArt(dir, sized, supplied)
+		}, "")
+	}
 	return c.getWithLoader(url, backdrop, source, loadArt, "")
 }
 
@@ -237,6 +245,13 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 			<-c.sem
 			delete(c.busy, key)
 			if err != nil {
+				if strings.HasPrefix(url, appearancePrefix) {
+					local, _, _ := strings.Cut(url, "#")
+					if c.badAppearances == nil {
+						c.badAppearances = map[string]bool{}
+					}
+					c.badAppearances[local] = true
+				}
 				c.store(failureKey, &artwork{failed: true, used: c.now()})
 				return
 			}

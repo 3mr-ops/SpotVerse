@@ -937,7 +937,7 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 
 func (a *app) homeCardWithArt(c *ui.Context, it *spotify.HomeItem, wantArt bool, clip ...ui.Rect) {
 	p := a.pal
-	name := itemName(it)
+	name := a.appearanceTitle(it.ID(), itemName(it))
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
 	card := ui.ButtonBase(c).Column().Gap(4).Padding(12).Radius(8).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
@@ -1028,7 +1028,7 @@ func (a *app) itemArtWithDemand(c *ui.Context, it *spotify.HomeItem, px int, rad
 		}
 		return ui.Hex("#5038a0")
 	}
-	url := itemCover(it)
+	url := a.appearanceArt(it.ID(), itemCover(it))
 	if art := a.coverFillWithDemand(c, url, px, radius, wantArt, motion...); art != nil && !art.failed {
 		return art.tint
 	}

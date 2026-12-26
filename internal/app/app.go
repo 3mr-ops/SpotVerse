@@ -59,6 +59,9 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	appearanceEditor *appearanceEditor
+	appearanceScope  string
+	appearanceLookup map[string]string
 	tour             onboardingTour
 	coverPreview     listCoverPreview
 	win              *mygo.Window

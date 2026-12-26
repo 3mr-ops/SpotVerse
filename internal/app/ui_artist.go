@@ -182,7 +182,14 @@ func (a *app) artistPage(c *ui.Context) {
 	}
 	if a.discographyArtist != pg.ID {
 		a.discographyArtist, a.discographyFilter = pg.ID, ""
+		if a.settings.AppTheme != "studio-paper" && len(pg.Albums.Items) != 0 {
+			a.discographyFilter = spotify.KindAlbums
+		}
 		a.artistPopularExpanded = false
+	}
+	if a.settings.AppTheme != "studio-paper" {
+		a.artistSpotlightPage(c, pg)
+		return
 	}
 	var shown []int
 	if len(pg.TopTracks) > 5 {
@@ -200,10 +207,7 @@ func (a *app) artistPage(c *ui.Context) {
 		func(c *ui.Context) { a.artistFooter(c, pg) }, shown)
 }
 
-// artistHeader is the top of an artist's page: their banner, if they have
-// one, with their name over it, or else their picture beside it; then
-// what they can be played or followed with.
-func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
+func artistAudience(pg *spotify.ArtistPage) []string {
 	var stats []string
 	if pg.MonthlyListeners > 0 {
 		stats = append(stats, plays(float64(pg.MonthlyListeners))+l10n.T(" monthly listeners"))
@@ -211,54 +215,14 @@ func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
 	if pg.Followers > 0 {
 		stats = append(stats, plays(float64(pg.Followers))+l10n.T(" followers"))
 	}
-	kind := func(color ui.Color) {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, l10n.T("Artist")).FontSize(12).FontWeight(600).TextColor(color)
-			if pg.Verified {
-				ui.Text(c, l10n.T("Verified")).FontSize(10).FontWeight(700).TextColor(color).Padding(1, 6).Radius(999).Border(1, color.Alpha(0.6))
-			}
-		})
-	}
-	if a.settings.AppTheme == "studio-paper" {
-		a.studioPaperArtist(c, pg, stats)
-	} else {
-		a.standardArtistMasthead(c, pg, stats, kind)
-		a.artistHeaderActions(c, pg, false)
-	}
-	if len(pg.TopTracks) > 0 {
-		a.section(c, l10n.T("Popular"))
-	}
+	return stats
 }
 
-func (a *app) standardArtistMasthead(c *ui.Context, pg *spotify.ArtistPage, stats []string, kind func(ui.Color)) {
-	p := a.pal
-	if pg.Banner != "" {
-		ui.Box(c).Height(300).Radius(16).Margin(0, 0, 22, 0).Shadow(0, 18, 40, -14, p.cardShade).Children(func() {
-			a.coverFill(c, pg.Banner, 1600, 16)
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(16).
-				LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-					{Color: ui.RGBA(0, 0, 0, 0), At: 0.3},
-					{Color: ui.RGBA(0, 0, 0, 0.55), At: 1},
-				}})
-			ui.Column(c).Absolute().Left(28).Right(28).Bottom(24).Gap(6).TextColor(white).Children(func() {
-				kind(white.Alpha(0.85))
-				ui.Text(c, pg.Name).FontSize(44).FontWeight(800).LetterSpacing(-0.8).SingleLine()
-				if len(stats) > 0 {
-					ui.Text(c, strings.Join(stats, " · ")).FontSize(13).TextColor(white.Alpha(0.8))
-				}
-			})
-		})
-	} else {
-		ui.Row(c).Gap(28).AlignItems(ui.Center).Padding(0, 0, 22, 0).Children(func() {
-			a.avatar(c, pg.Avatar, 200, p.hover)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				kind(p.accent)
-				ui.Text(c, pg.Name).FontSize(40).FontWeight(800).LetterSpacing(-0.8).MaxLines(2).LineHeight(1.15)
-				if len(stats) > 0 {
-					ui.Text(c, strings.Join(stats, " · ")).FontSize(13).TextColor(p.muted)
-				}
-			})
-		})
+// Studio Paper keeps its intentionally compact, typeset profile and standard table.
+func (a *app) artistHeader(c *ui.Context, pg *spotify.ArtistPage) {
+	a.studioPaperArtist(c, pg, artistAudience(pg))
+	if len(pg.TopTracks) > 0 {
+		a.section(c, l10n.T("Popular"))
 	}
 }
 
@@ -290,6 +254,9 @@ func (a *app) artistHeaderActions(c *ui.Context, pg *spotify.ArtistPage, wrap bo
 		if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 			a.toggleFollow(pg)
 		}
+		if a.canCustomize(pg.ID) && pillButton(c.Key("customize"), iconEdit, l10n.T("Customize appearance"), p.hover.Over(p.bg), p.text).FocusRing(true).Clicked() {
+			a.beginAppearance(pg.ID, pg.Name)
+		}
 	})
 }
 
@@ -298,7 +265,7 @@ func (a *app) artistHeaderActions(c *ui.Context, pg *spotify.ArtistPage, wrap bo
 func (a *app) artistFooter(c *ui.Context, pg *spotify.ArtistPage) {
 	p := a.pal
 	ui.Column(c).PaddingX(12).Children(func() {
-		if len(pg.TopTracks) > 5 {
+		if len(pg.TopTracks) > a.artistCollapsedCount(c) {
 			label := l10n.T("Show more")
 			if a.artistPopularExpanded {
 				label = l10n.T("Show less")
@@ -481,7 +448,7 @@ func (a *app) artistAbout(c *ui.Context, pg *spotify.ArtistPage) {
 // opens their page.
 func (a *app) artistCard(c *ui.Context, ar *spotify.ArtistCard) {
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(ar.Name)
+	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(a.appearanceTitle(ar.ID, ar.Name))
 	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(999)
@@ -493,9 +460,9 @@ func (a *app) artistCard(c *ui.Context, ar *spotify.ArtistCard) {
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
 		art.AnimatePose(lift, ui.Snappy)
-		art.Children(func() { a.coverFill(c, ar.Avatar, 320, 999) })
+		art.Children(func() { a.coverFill(c, a.appearanceArt(ar.ID, ar.Avatar), 320, 999) })
 		ui.Column(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, ar.Name).FontSize(13).FontWeight(500).SingleLine()
+			ui.Text(c, a.appearanceTitle(ar.ID, ar.Name)).FontSize(13).FontWeight(500).SingleLine()
 			ui.Text(c, l10n.T("Artist")).FontSize(12).TextColor(p.muted)
 		})
 	})

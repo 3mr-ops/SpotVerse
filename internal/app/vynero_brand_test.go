@@ -51,3 +51,16 @@ func TestOfficialReusePreviewProfile(t *testing.T) {
 		t.Fatal("original preview identity changed")
 	}
 }
+
+func TestLocalCandidateVersionPreservesProfile(t *testing.T) {
+	old, oldPrivate, oldReuse := LocalCandidate, PrivatePreview, ReusePreviewProfile
+	t.Cleanup(func() { LocalCandidate, PrivatePreview, ReusePreviewProfile = old, oldPrivate, oldReuse })
+	testLanguage(t, "en")
+	LocalCandidate, PrivatePreview, ReusePreviewProfile = "1", false, true
+	if got := appVersion(); got != releaseVersion+" · "+l10n.T("Local preview") {
+		t.Fatalf("candidate label = %q", got)
+	}
+	if display, storage := runtimeAppNames(false); display != "Vynero" || storage != "SpotVerse Preview" {
+		t.Fatal("candidate changed the existing profile")
+	}
+}

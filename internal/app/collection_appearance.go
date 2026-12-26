@@ -1,0 +1,333 @@
+package app
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"vinyl/internal/spotify"
+)
+
+const appearancePrefix = "vynero-picture:"
+const appearanceInputLimit int64 = 12 << 20
+const appearanceStoreLimit = 1024
+
+var errAppearance = errors.New("invalid local collection appearance")
+
+// Only app-owned filenames and normalized images are kept; the source path never leaves the picker.
+type collectionAppearance struct {
+	Title   string `json:"title,omitempty"`
+	Picture string `json:"picture,omitempty"`
+}
+type appearanceIndex map[string]collectionAppearance
+
+func validAppearanceURI(uri string) bool {
+	rest, ok := strings.CutPrefix(uri, "spotify:")
+	kind, id, ok2 := strings.Cut(rest, ":")
+	if !ok || !ok2 || (kind != "artist" && kind != "album") || len(id) == 0 || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+func appearanceKey(account, uri string) string {
+	if account == "" || !validAppearanceURI(uri) {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("Vynero/appearance/v1\x00"+account+"\x00"+uri)))
+}
+func validAppearanceTitle(s string) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 120 && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
+	})
+}
+func appearanceDir(settingsPath string) string {
+	if settingsPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(settingsPath), "collection-appearance")
+}
+func validHex64(s string) bool {
+	if len(s) != 64 || strings.ToLower(s) != s {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+func validPictureID(s string) bool {
+	k, h, ok := strings.Cut(s, "-")
+	return ok && validHex64(k) && validHex64(h)
+}
+func readAppearanceIndex(dir string) (appearanceIndex, error) {
+	var index appearanceIndex
+	if dir == "" {
+		return nil, nil
+	}
+	raw, err := appearanceRead(dir, "index.json", 1<<20)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(raw, &index); err != nil || len(index) > appearanceStoreLimit {
+		return nil, errAppearance
+	}
+	for k, o := range index {
+		if !validHex64(k) || !validAppearanceTitle(o.Title) || (o.Picture != "" && (!validPictureID(o.Picture) || !strings.HasPrefix(o.Picture, k+"-"))) {
+			return nil, errAppearance
+		}
+	}
+	return index, nil
+}
+func appearanceRead(dir, name string, limit int64) ([]byte, error) {
+	if dir == "" {
+		return nil, errAppearance
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return nil, errAppearance
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	st, err = root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > limit {
+		return nil, errAppearance
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	now, err := f.Stat()
+	if err != nil || !os.SameFile(st, now) {
+		return nil, errAppearance
+	}
+	return boundedCoverBytes(f, limit)
+}
+func normalizeChosenPicture(path string) ([]byte, error) {
+	if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") {
+		return nil, errAppearance
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 || st.Size() > appearanceInputLimit {
+		return nil, errAppearance
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	now, err := f.Stat()
+	if err != nil || !os.SameFile(st, now) {
+		return nil, errAppearance
+	}
+	return normalizeAppearancePicture(f)
+}
+func normalizeAppearancePicture(r io.Reader) ([]byte, error) {
+	raw, err := boundedCoverBytes(r, appearanceInputLimit)
+	if err != nil {
+		return nil, err
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {
+		return nil, errAppearance
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if small := downscale(img, 1400); small != nil {
+		img = small
+	}
+	var out bytes.Buffer
+	if format == "png" {
+		err = png.Encode(&out, img)
+	} else {
+		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 91})
+	}
+	if int64(out.Len()) > appearanceInputLimit {
+		return nil, errAppearance
+	}
+	return out.Bytes(), err
+}
+func appearancePictureBytes(dir, source string) ([]byte, error) {
+	id, ok := strings.CutPrefix(source, appearancePrefix)
+	if !ok || !validPictureID(id) {
+		return nil, errAppearance
+	}
+	raw, err := appearanceRead(dir, id+".img", appearanceInputLimit)
+	if err != nil {
+		return nil, err
+	}
+	_, hash, _ := strings.Cut(id, "-")
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != hash {
+		return nil, errAppearance
+	}
+	return raw, nil
+}
+func loadAppearanceArt(dir, sized, _ string) (*ui.Bitmap, image.Image, error) {
+	url, _, _ := strings.Cut(sized, "#")
+	raw, err := appearancePictureBytes(dir, url)
+	if err != nil {
+		return nil, nil, err
+	}
+	// A hand-edited index or local file must never feed an unbounded decoder.
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 1400 || cfg.Height > 1400 {
+		return nil, nil, errAppearance
+	}
+	var size int
+	fmt.Sscanf(strings.TrimPrefix(sized, url), "#%d", &size)
+	if size <= 0 {
+		size = 640
+	}
+	return decodeArt(raw, min(size, 1400))
+}
+func (a *app) appearanceFor(uri string) collectionAppearance {
+	if len(a.settings.appearances) == 0 {
+		return collectionAppearance{}
+	}
+	account := a.playlistFolderAccount()
+	if account == "" {
+		return collectionAppearance{}
+	}
+	if a.appearanceScope != account {
+		a.appearanceScope = account
+		a.appearanceLookup = nil
+	}
+	if k, ok := a.appearanceLookup[uri]; ok {
+		return a.settings.appearances[k]
+	}
+	k := appearanceKey(account, uri)
+	if len(a.appearanceLookup) >= 512 || a.appearanceLookup == nil {
+		a.appearanceLookup = make(map[string]string)
+	}
+	a.appearanceLookup[uri] = k
+	return a.settings.appearances[k]
+}
+func (a *app) appearanceTitle(uri, original string) string {
+	if o := a.appearanceFor(uri); o.Title != "" {
+		return o.Title
+	}
+	return original
+}
+func (a *app) appearanceArt(uri, original string) string {
+	if o := a.appearanceFor(uri); o.Picture != "" {
+		source := appearancePrefix + o.Picture
+		if a.art != nil {
+			if a.art.appearanceDir == "" {
+				a.art.appearanceDir = appearanceDir(a.settings.path)
+			}
+			if a.art.badAppearances[source] {
+				return original
+			}
+		}
+		return source
+	}
+	return original
+}
+
+// Returns a view copy on demand, never a provider/cache/playback model.
+func (a *app) collectionAppearanceView(pl *spotify.Playlist) *spotify.Playlist {
+	if pl == nil || len(a.settings.appearances) == 0 {
+		return pl
+	}
+	title, pic := a.appearanceTitle(pl.ID, pl.Name), a.appearanceArt(pl.ID, pl.CoverURL)
+	if title == pl.Name && pic == pl.CoverURL {
+		return pl
+	}
+	d := *pl
+	d.Name, d.CoverURL = title, pic
+	return &d
+}
+func (a *app) saveAppearance(key string, o collectionAppearance, picture []byte) error {
+	dir := appearanceDir(a.settings.path)
+	if !validHex64(key) || dir == "" || a.settings.appearanceProblem || !validAppearanceTitle(o.Title) {
+		return errAppearance
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil || !st.IsDir() {
+		return errAppearance
+	}
+	old := a.settings.appearances[key]
+	next := maps.Clone(a.settings.appearances)
+	if next == nil {
+		next = appearanceIndex{}
+	}
+	if len(picture) > 0 {
+		o.Picture = fmt.Sprintf("%s-%x", key, sha256.Sum256(picture))
+	}
+	if o.Picture != "" && (!validPictureID(o.Picture) || !strings.HasPrefix(o.Picture, key+"-") || len(picture) == 0 && o.Picture != old.Picture) {
+		return errAppearance
+	}
+	if o.Title == "" && o.Picture == "" {
+		delete(next, key)
+	} else {
+		next[key] = o
+	}
+	if len(next) > appearanceStoreLimit {
+		return errAppearance
+	}
+	b, err := json.Marshal(next)
+	if err != nil || len(b) > 1<<20 {
+		return errAppearance
+	}
+	if len(picture) > 0 {
+		if err = writeAtomic(filepath.Join(dir, o.Picture+".img"), picture); err != nil {
+			return err
+		}
+	}
+	if err = writeAtomic(filepath.Join(dir, "index.json"), b); err != nil {
+		if len(picture) > 0 && o.Picture != old.Picture {
+			_ = os.Remove(filepath.Join(dir, o.Picture+".img"))
+		}
+		return err
+	}
+	a.settings.appearances = next
+	if old.Picture != "" && old.Picture != o.Picture {
+		_ = os.Remove(filepath.Join(dir, old.Picture+".img"))
+	}
+	if a.art != nil {
+		if o.Picture != "" && a.art.badAppearances[appearancePrefix+o.Picture] {
+			for k, v := range a.art.art {
+				if v.failed && strings.HasPrefix(k, appearancePrefix+o.Picture+"#") {
+					a.art.drop(k)
+				}
+			}
+		}
+		delete(a.art.badAppearances, appearancePrefix+o.Picture)
+		delete(a.art.badAppearances, appearancePrefix+old.Picture)
+	}
+	return nil
+}

@@ -39,8 +39,16 @@ func (a *app) publicProfilePlaylistMenu(m *ui.Menu, account, person, uri string)
 		}
 		return
 	}
+	a.addCollectionToFolderMenu(m, account, uri, func() *spotify.Playlist {
+		return a.activeProfilePlaylist(account, person, uri)
+	})
+}
+
+// Resolve the playlist again on selection so a stale menu can never write to
+// a different person's local folders or add a collection after navigating.
+func (a *app) addCollectionToFolderMenu(m *ui.Menu, account, uri string, currentPlaylist func() *spotify.Playlist) {
 	m.Submenu(l10n.T("Add to folder"), func(sub *ui.Menu) {
-		if a.activeProfilePlaylist(account, person, uri) == nil {
+		if currentPlaylist() == nil {
 			return
 		}
 		v := &a.folders
@@ -58,7 +66,7 @@ func (a *app) publicProfilePlaylistMenu(m *ui.Menu, account, person, uri string)
 		for _, folder := range v.store.Folders {
 			disabled := folderHasMember(&folder, uri) || len(folder.Playlists) >= maxFolderPlaylists
 			if sub.Item(folder.Name).Icon(a.menuIcon(folderIcon)).Disabled(disabled).Chosen() && !disabled {
-				if current := a.activeProfilePlaylist(account, person, uri); current != nil {
+				if current := currentPlaylist(); current != nil {
 					notice := "Playlist added to folder."
 					if err := a.addNamedLocalPlaylistToFolder(account, folder.ID, uri, current.DisplayName()); err != nil {
 						notice = "Could not add playlist to folder."
