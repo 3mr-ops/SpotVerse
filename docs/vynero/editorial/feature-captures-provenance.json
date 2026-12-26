@@ -1,0 +1,97 @@
+{
+  "renderer_commit": "1cbbdccdf5bb3ea60d85cd63120b1534b10efb9c",
+  "renderer_version": "1.3.6",
+  "method": "Unmodified app source; Go test overlay fixture only; English LTR and Arabic RTL; passed both cases, no nonresident artwork request; compact Quote Studio separately rendered at 740x650, not cropped (both locales passed).",
+  "artwork_source": "Public Apple Music/iTunes metadata and official mzstatic artwork image URLs (image only). Album artwork belongs to respective owners.",
+  "quote_provenance": "The selected 505 line and second unselected line were directly supplied in the user screenshot. No lyrics or audio were retrieved from external sources.",
+  "tracks": [
+    {
+      "title": "Welcome to the Black Parade",
+      "artist": "My Chemical Romance",
+      "album": "The Black Parade",
+      "duration_ms": 311107,
+      "artwork_file": "cover-0.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/7e/ac/69/7eac6998-7fa4-f1ab-9601-e8b791c736fa/mzi.fbpszunc.jpg/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/welcome-to-the-black-parade/209388277?i=209388682&uo=4"
+    },
+    {
+      "title": "505",
+      "artist": "Arctic Monkeys",
+      "album": "Favourite Worst Nightmare",
+      "duration_ms": 253587,
+      "artwork_file": "cover-1.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/82/90/14/829014ad-a301-62ab-bee6-f4cca4457411/mzi.hozudery.jpg/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/505/251499221?i=251499791&uo=4"
+    },
+    {
+      "title": "Helena",
+      "artist": "My Chemical Romance",
+      "album": "Three Cheers for Sweet Revenge",
+      "duration_ms": 202339,
+      "artwork_file": "cover-3.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/42/58/f7/4258f7bb-eb5b-62b8-573d-6200df0fe3e1/093624917731.jpg/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/helena/1156311431?i=1156311432&uo=4"
+    },
+    {
+      "title": "R U Mine?",
+      "artist": "Arctic Monkeys",
+      "album": "AM",
+      "duration_ms": 201726,
+      "artwork_file": "cover-2.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/r-u-mine/663097964?i=663097966&uo=4"
+    },
+    {
+      "title": "Teenagers",
+      "artist": "My Chemical Romance",
+      "album": "The Black Parade",
+      "duration_ms": 161920,
+      "artwork_file": "cover-0.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/7e/ac/69/7eac6998-7fa4-f1ab-9601-e8b791c736fa/mzi.fbpszunc.jpg/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/teenagers/209388277?i=209388998&uo=4"
+    },
+    {
+      "title": "Fluorescent Adolescent",
+      "artist": "Arctic Monkeys",
+      "album": "Favourite Worst Nightmare",
+      "duration_ms": 173493,
+      "artwork_file": "cover-1.jpg",
+      "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/82/90/14/829014ad-a301-62ab-bee6-f4cca4457411/mzi.hozudery.jpg/600x600bb.jpg",
+      "metadata_url": "https://music.apple.com/us/album/fluorescent-adolescent/251499221?i=251499489&uo=4"
+    }
+  ],
+  "captures": [
+    {
+      "file": "queue-mcr-505-en.webp",
+      "width": 1160,
+      "height": 750,
+      "bytes": 59462,
+      "sha256": "3314301656b6ab61bea207182eb36d93442fd78eb456e0b6df50068db05fa244",
+      "source": "Actual headless Vynero app renderer, 1.3.6; demo queue using genuine published metadata and album art, no audio playback"
+    },
+    {
+      "file": "queue-mcr-505-ar.webp",
+      "width": 1160,
+      "height": 750,
+      "bytes": 59476,
+      "sha256": "6e0d28f137a03c331651997842a96f12e7496d84aeb4590cde72a3af66629d32",
+      "source": "Actual headless Vynero app renderer, 1.3.6; demo queue using genuine published metadata and album art, no audio playback"
+    },
+    {
+      "file": "quote-505-compact-en.webp",
+      "width": 740,
+      "height": 650,
+      "bytes": 24496,
+      "sha256": "fd67d62e8dedbf64f96cab23f1c058e3990294ee0e7d310d4b6da6ca915fb310",
+      "source": "Actual headless Vynero app renderer 1.3.6 at compact native viewport; genuine official album art; user-provided 505 lyric excerpt only; WebP compression only"
+    },
+    {
+      "file": "quote-505-compact-ar.webp",
+      "width": 740,
+      "height": 650,
+      "bytes": 22736,
+      "sha256": "b3d0d5a5ee151c77cab3c310ab20d4e9a62ee821dd2dd02b1577ae46cbf33c6b",
+      "source": "Actual headless Vynero app renderer 1.3.6 at compact native viewport; genuine official album art; user-provided 505 lyric excerpt only; WebP compression only"
+    }
+  ]
+}

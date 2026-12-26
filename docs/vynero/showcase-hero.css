@@ -88,3 +88,5 @@
 .performance-details .performance-note{margin-inline:4px}
 .header .nav a[href="https://github.com/3mr-ops/Vynero"]{font-weight:680}
 @media(max-width:760px){.header .nav{grid-template-columns:repeat(3,minmax(0,1fr))}.header .nav a{white-space:normal;line-height:1.3}.performance-method{display:grid}.performance-details-content{padding:0 9px 10px}}
+
+.feature-capture-credit{grid-column:2;margin:8px 0 0;color:#aab2b8;font-size:.73rem;line-height:1.55}.feature-capture-credit a{color:#e2afba;text-underline-offset:2px}@media(max-width:760px){.feature-capture-credit{grid-column:1/-1}}
