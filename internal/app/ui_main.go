@@ -630,6 +630,7 @@ func (a *app) sidebar(c *ui.Context) {
 		}
 
 		nav := ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4)
+		a.styleSidebarScrollbar(c, nav, padding)
 		a.collectionSidebarViewport = nav.Bounds()
 		nav.Children(func() {
 			if a.carbonActive() {
