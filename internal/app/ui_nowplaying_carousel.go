@@ -59,12 +59,16 @@ type carouselPaintMemory struct {
 	largeCurrent, largePrevious carouselSeen
 }
 type carouselMotionState struct {
-	basis         int // add to the projection coordinate to get the motion channel's coordinate
-	memory        *carouselPaintMemory
-	scope, device string
-	current       carouselOccurrence
-	provider      bool
-	bed           *ui.Bitmap
+	basis          int // add to the projection coordinate to get the motion channel's coordinate
+	memory         *carouselPaintMemory
+	visual         *carouselVisualMemory
+	visualReadOnly bool
+	visualClock    time.Time
+	tier           int
+	scope, device  string
+	current        carouselOccurrence
+	provider       bool
+	bed            *ui.Bitmap
 
 	first      *spotify.Track
 	orderFirst *int
@@ -240,7 +244,9 @@ func carouselDimensions(w, h float32) (width, side float32) {
 // A title is only claimed when it matches the reported collection URI;
 // an unrelated playlist that contains the same song is not its origin.
 func (a *app) carouselContext(tr *spotify.Track) string {
-	id := a.activeCollectionURI()
+	return a.carouselContextForScope(tr, a.activeCollectionURI())
+}
+func (a *app) carouselContextForScope(tr *spotify.Track, id string) string {
 	if id == spotify.LikedURI {
 		return l10n.T("Liked Songs")
 	}
@@ -386,6 +392,7 @@ func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurr
 		if cur == nil || cur.ID != currentID || prev.ID == "" || !prev.Playable() || len(expectedOccurrence) != 2 || prev.URI() != expectedOccurrence[0] || prev.UID != expectedOccurrence[1] {
 			return false
 		}
+		a.carouselRememberIntent(pos, &prev)
 		a.pl.PrevTrack()
 		return true
 	}
@@ -398,6 +405,9 @@ func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurr
 	}
 	if len(expectedOccurrence) == 2 && (q[i].URI() != expectedOccurrence[0] || q[i].UID != expectedOccurrence[1]) {
 		return false
+	}
+	if provider {
+		a.carouselRememberIntent(pos, &q[i])
 	}
 	a.pl.Jump(i)
 	return true
@@ -568,20 +578,28 @@ func (a *app) coverCarouselContent(c *ui.Context, tr *spotify.Track, art *artwor
 		valid = true
 	}
 
+	frame := a.carouselBridgeFrame(c, tr, q, o, at)
+	label := a.carouselContext(tr)
+	if frame.active() {
+		label = frame.snap.label
+	}
 	ui.Column(c.Key("cover-carousel")).Grow(1).MinHeight(0).Width(width).AlignSelf(ui.Center).Center().Gap(18).
 		Role(ui.RoleGroup).Label(l10n.T("Cover Carousel")).Children(func() {
 		ui.Row(c.Key("carousel-context")).AlignSelf(ui.Center).AlignItems(ui.Center).Gap(8).
 			Padding(7, 13).MaxWidth(width * .85).Children(func() {
 			identityIconAt(c, iconCoverCarousel, 22).TextColor(d.action)
-			metadataText(c.Key("context-title"), a.carouselContext(tr)).FontSize(19).
+			metadataText(c.Key("context-title"), label).FontSize(19).
 				FontWeight(700).TextColor(d.ink).SingleLine().MinWidth(0).Shrink(1)
-			if valid {
+			if frame.active() {
+				ui.Box(c).Width(1).Height(15).Background(d.rim).Shrink(0)
+				ui.Text(c, l10n.T("Loading…")).FontSize(13).TextColor(d.secondary).Shrink(0)
+			} else if valid {
 				ui.Box(c).Width(1).Height(15).Background(d.rim).Shrink(0)
 				ui.Text(c, fmt.Sprintf("%d / %d", at+1, len(o))).FontSize(13).FontFeatures("tnum").
 					Direction(ui.LeftToRight).TextColor(d.secondary).Shrink(0)
 			}
 		})
-		a.coverCarouselStage(c, tr, art, d, width, side, q, o, at, valid)
+		a.coverCarouselStage(c, tr, art, d, width, side, q, o, at, valid, frame)
 		ui.Column(c.Key("carousel-now")).AlignSelf(ui.Center).MaxWidth(width * .85).AlignItems(ui.Center).Gap(4).Children(func() {
 			title := ui.ButtonBase(c.Key("song-link")).Label(l10n.T("Album") + ": " + tr.Name).MinWidth(0).MaxWidthPercent(100).Cursor(ui.CursorPointer)
 			ink := d.ink
@@ -613,8 +631,9 @@ func (a *app) coverCarouselContent(c *ui.Context, tr *spotify.Track, art *artwor
 	a.deepGlassDock(c.Key("carousel-dock"), tr, tint, d, width)
 }
 
-func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork, d deepGlassInk, width, side float32, q []spotify.Track, order []int, at int, valid bool) {
+func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork, d deepGlassInk, width, side float32, q []spotify.Track, order []int, at int, valid bool, frame ...carouselVisualFrame) {
 	s := &a.coverCarousel
+	s.visualClock = c.Now()
 	stage := ui.Box(c.Key("carousel-stage")).Size(width, side+30).Clip().FocusGroup(ui.Horizontal).
 		AlignSelf(ui.Center)
 
@@ -622,6 +641,17 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	if c.Direction() == ui.RightToLeft {
 		dir = -1
 	}
+	bridge := carouselVisualFrame{}
+	if len(frame) > 0 {
+		bridge = frame[0]
+	} else {
+		bridge = a.carouselBridgeFrame(c, tr, q, order, at)
+	}
+	if bridge.active() {
+		a.paintCarouselBridge(c, stage, tr, art, d, width, side, dir, bridge)
+		return
+	}
+	s.visualReadOnly = false
 	if !valid {
 		*s = carouselMotionState{}
 		stage.Children(func() { a.carouselCard(c, tr, bitmap(art), d, width, side, 0, -1, 0, 0, tr.ID, false) })
@@ -728,7 +758,7 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			s.center -= float32(shift)
 			s.anchor, s.pressed, s.dragging, s.scrollDragging = at, false, false, false
 		} else {
-			*s = carouselMotionState{anchor: at, center: float32(at), releaseTrack: carouselNoRelease, bed: s.bed, memory: mem}
+			*s = carouselMotionState{anchor: at, center: float32(at), releaseTrack: carouselNoRelease, bed: s.bed, memory: mem, visual: s.visual, visualClock: c.Now()}
 			*mem = carouselPaintMemory{}
 			stage.Jump("position", float32(at))
 		}
@@ -997,6 +1027,10 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	if pixels > 480 {
 		tier = 640
 	}
+	s.tier = tier
+	if provider {
+		a.carouselRememberVerified(tr, q, order, at, changed)
+	}
 	mem.epoch++
 	cur := carouselOccurrenceOf(tr)
 	if mem.largeCurrent.bmp != nil && cur != mem.largeCurrent.occurrence {
@@ -1012,7 +1046,7 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			}
 			bmp := bitmap(art)
 			if pos != at || bmp == nil {
-				bmp = bitmap(a.art.getCover(track.Album.PicURL, tier, false))
+				bmp = bitmap(a.art.getCover(a.carouselPresentationArtURL(track), tier, false))
 			}
 			bmp, used := mem.remember(virtual+s.basis, track, bmp, pos == at)
 			usedPrevious = usedPrevious || used
@@ -1144,13 +1178,16 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		// Now Playing entrance/exit, but never start a second transition
 		// on a moving carousel card (its geometry is already animated).
 		s := &a.coverCarousel
-		if s.pressed || s.scrollDragging || s.settling || carouselAbs(s.center-float32(s.anchor)) > .002 {
+		if s.visualReadOnly || s.pressed || s.scrollDragging || s.settling || carouselAbs(s.center-float32(s.anchor)) > .002 {
 			card.Bind(&a.npHeroCover)
 		} else {
 			a.nowPlayingHero(c, tr, card, ui.ElementTransition{})
 		}
 	}
 
+	if a.coverCarousel.visualReadOnly {
+		card.Disabled(true).DimDisabled(false)
+	}
 	if pos < carouselPreviousSlot {
 		// A deeper historical cover has no exact provider jump target.
 		card.Disabled(true).DimDisabled(false)
@@ -1195,7 +1232,7 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	})
 	// Keyboard/accessibility activation remains native. Pointer selection
 	// is handled by the stable stage capture, rather than a recycled card.
-	if card.Clicked() && neighbor {
+	if card.Clicked() && neighbor && !a.coverCarousel.visualReadOnly {
 		a.carouselChoose(pos, index, currentID, tr.URI(), tr.UID)
 	}
 }
