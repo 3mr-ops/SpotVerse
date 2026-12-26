@@ -118,3 +118,24 @@ func TestNowPlayingSharedArtworkFlight(t *testing.T) {
 		})
 	}
 }
+
+func TestNowPlayingSharedArtworkReducedAndMissing(t *testing.T) {
+	a := portraitTestApp(false)
+	tr := a.pl.Current()
+	v := ui.NewTesterWith(func(c *ui.Context) {
+		if got := a.artworkFlightTransition(c, tr, ui.ElementTransition{}); got.Match != nil {
+			t.Error("reduced motion created a fly match")
+		}
+		if a.materialArtworkFlying(c) {
+			t.Error("reduced motion started material flight")
+		}
+	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	v.Frame()
+	tr.Album.PicURL = ""
+	v = ui.NewTester(func(c *ui.Context) {
+		if got := a.artworkFlightTransition(c, tr, ui.ElementTransition{}); got.Match != nil {
+			t.Error("missing artwork created a fly match")
+		}
+	}, 400, 300)
+	v.Frame()
+}
