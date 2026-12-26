@@ -30,6 +30,8 @@ type collectionArtworkMotion struct {
 	sourceIcon, destinationIcon     float32
 	started, flightStart            time.Time
 	viewport, mainViewport, origin  ui.Rect
+	window                          ui.Rect
+	blackoutSource                  bool
 	sourceRadius, destinationRadius float32
 	destination                     ui.Handle
 	settled                         bool
@@ -75,7 +77,22 @@ func (a *app) updateCollectionViewport(c *ui.Context, main ui.Rect) {
 	main.Y += top
 	main.H -= top + bottom
 	a.collectionViewport = main
-	if m := a.collectionMotion; m != nil && m.animating(c.Now()) && main != m.mainViewport {
+	if m := a.collectionMotion; m != nil && m.animating(c.Now()) {
+		w, h := c.Size()
+		if (ui.Rect{W: w, H: h}) == m.window {
+			if main == m.mainViewport {
+				return
+			}
+			// Nothing's full-width Home adds the ordinary library rail on
+			// entering an album/playlist. The outgoing full-width clip
+			// contains both legitimate endpoints; permit this one expected
+			// shell change, not a subsequent viewport or window resize.
+			if m.blackoutSource && a.route == m.target && main.W < m.mainViewport.W &&
+				collectionMotionInside(main, m.mainViewport) {
+				m.mainViewport, m.blackoutSource = main, false
+				return
+			}
+		}
 		c.DisableAnimations()
 		a.collectionMotion = nil
 	}
@@ -128,7 +145,14 @@ func (a *app) collectionArtworkSourceUsing(c *ui.Context, pl *spotify.Playlist, 
 		pixels := artPixels(max(layout.W, layout.H), c.PixelScale())
 		art := supplied
 		if art == nil && !pl.Liked() {
-			art = a.art.art[regularCoverRequest(pl.Cover(), pixels)]
+			key := regularCoverRequest(pl.Cover(), pixels)
+			art = a.art.art[key]
+			if art == nil {
+				// getCover also renders this already-decoded base bitmap;
+				// match the real visible source rather than requiring the
+				// ordinary cache key to exist independently.
+				art = a.art.art[key+"#backdrop"]
+			}
 			if a.materialCompanion.cacheOnly {
 				art = a.homePreviewCover(pl.Cover(), pixels)
 			}
@@ -148,7 +172,9 @@ func (a *app) collectionArtworkSourceUsing(c *ui.Context, pl *spotify.Playlist, 
 		// In particular it cannot be played or mistaken for loaded detail.
 		seed := *pl
 		seed.Tracks = nil
+		w, h := c.Size()
 		m = &collectionArtworkMotion{
+			window: ui.Rect{W: w, H: h}, blackoutSource: a.blackoutShell(),
 			from: a.route, target: target, source: origin.ID(), account: a.accountGen, theme: a.settings.AppTheme,
 			art: art, seed: seed, viewport: viewport, mainViewport: main, origin: bounds,
 			sourceRadius: radius, started: c.Now(), library: sidebar, liked: pl.Liked(),
