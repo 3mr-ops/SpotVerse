@@ -168,3 +168,35 @@ func TestAnimatedInlineSpansMovingMatchesStatic(t *testing.T) {
 		}
 	}
 }
+
+func TestAnimatedInlineSpansReusesGlyphRanges(t *testing.T) {
+	phase := float32(.2)
+	v := NewTesterWith(func(c *Context) {
+		c.Root().Background(Hex("#14161a"))
+		Column(c).Children(func() {
+			Text(c, "Constant label").FontSize(28)
+			r := RichText(c).FontSize(36)
+			r.Children(func() { Text(c, "test "); Text(c, "word") })
+			r.AnimatedInlineSpans(func(p *Painter, f []InlineSpanFrame) {
+				for i := range f {
+					f[i].Color = RGB(255, 255, 255).Alpha(phase)
+					f[i].Shadow = NewTextShadow(0, 0, 9, RGB(255, 255, 255).Alpha(phase*.5))
+				}
+				p.AnimationFrameRate(90)
+			})
+			Text(c, "Another constant label").FontSize(28)
+		})
+	}, 360, 180, TesterOptions{RefreshHz: 180})
+	initial := len(v.rt.scene.Glyphs)
+	partBefore := v.rt.partPaints
+	for i := 1; i <= 180; i++ {
+		phase = .2 + .6*float32(i)/180
+		v.Advance(time.Second / 180)
+		if got := len(v.rt.scene.Glyphs); got > initial+16 {
+			t.Fatalf("retained glyphs grew from %d to %d", initial, got)
+		}
+	}
+	if v.rt.partPaints-partBefore < 85 {
+		t.Fatalf("only %d partial repaints", v.rt.partPaints-partBefore)
+	}
+}
