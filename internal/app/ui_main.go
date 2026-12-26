@@ -45,6 +45,8 @@ func appFontForPlatform(platform, language string) string {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.npViewBuilding = true
+	defer a.finishNowPlayingViewActions()
 	a.syncInterfaceZoom(c)
 	a.beginCollectionMotionFrame(c)
 	if v := &a.friends.listen; v.account != "" && !a.friendListenCurrent(v.friend) {

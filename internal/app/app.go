@@ -280,6 +280,8 @@ type app struct {
 	turntableTintEffect   coverTintEffect
 	settingsQuery         string
 	visualizerOpen        bool
+	npViewBuilding        bool
+	npViewActions         []func()
 	mini                  *mygo.Window
 	miniPage              int
 	miniExpanded          bool

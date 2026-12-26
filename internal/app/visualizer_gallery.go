@@ -72,16 +72,18 @@ func (a *app) visualizerGallery(c *ui.Context, trigger ui.Element, current strin
 								})
 							})
 							if a.visualizerOpen && tile.Clicked() {
-								if scope && a.albumVisualizer.editing {
-									if albumVisualizerModeAllowed(id) && a.saveAlbumVisualizer(id) {
-										a.visualizerOpen = false
+								a.afterNowPlayingView(c, func() {
+									if scope && a.albumVisualizer.editing {
+										if albumVisualizerModeAllowed(id) && a.saveAlbumVisualizer(id) {
+											a.visualizerOpen = false
+											trigger.Focus(ui.FocusOptions{PreventScroll: true})
+											a.redraw()
+										}
+									} else {
+										a.chooseVisualizer(id)
 										trigger.Focus(ui.FocusOptions{PreventScroll: true})
-										a.redraw()
 									}
-								} else {
-									a.chooseVisualizer(id)
-									trigger.Focus(ui.FocusOptions{PreventScroll: true})
-								}
+								})
 							}
 						}
 					})
@@ -120,9 +122,13 @@ func (a *app) albumVisualizerScope(c *ui.Context) {
 			if !s.editing {
 				s.editing = true
 				s.notice = ""
-			} else if s.modes[s.target.uri] == "" || a.saveAlbumVisualizer("") {
-				s.editing = false
-				a.redraw()
+			} else {
+				a.afterNowPlayingView(c, func() {
+					if s.modes[s.target.uri] == "" || a.saveAlbumVisualizer("") {
+						s.editing = false
+						a.redraw()
+					}
+				})
 			}
 		}
 	})

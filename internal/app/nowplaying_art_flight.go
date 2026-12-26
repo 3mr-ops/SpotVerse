@@ -46,6 +46,30 @@ func (a *app) nowPlayingHero(c *ui.Context, tr *spotify.Track, element ui.Elemen
 	return element
 }
 
+// Layout selection must not mutate the inputs of a partially built tree.
+// The Artwork Wash backdrop, for example, already bound the cover hero
+// before the body header can select Spectrum or Queue. Applying the new
+// layout synchronously there would bind a second hero in the same build.
+// Retain the current layout for this pass and request exactly one new frame.
+// Standalone selectors/controls outside the main view still act immediately.
+func (a *app) afterNowPlayingView(c *ui.Context, action func()) {
+	if !a.npViewBuilding {
+		action()
+		return
+	}
+	a.npViewActions = append(a.npViewActions, action)
+	c.AnimationFrame()
+}
+
+func (a *app) finishNowPlayingViewActions() {
+	a.npViewBuilding = false
+	actions := a.npViewActions
+	a.npViewActions = nil
+	for _, action := range actions {
+		action()
+	}
+}
+
 // The implicit Material sheet has a moving parent. Its cover must not also
 // inherit that vertical translation while flying from the dock. Paint one
 // screen-space copy over the sheet until it has reached the actual layout

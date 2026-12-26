@@ -815,14 +815,16 @@ func (a *app) paneTab(c *ui.Context, i int, label string, width float32) {
 		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
 	})
 	if b.Clicked() {
-		if a.npPane != i {
-			a.npSongMenuOpen = false
-		}
-		a.npPane = i
-		if a.lyricsVisualizerMode() != coverCarouselMode && (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
-			a.settings.LyricsStage = i == paneStage
-			a.settings.save()
-		}
+		a.afterNowPlayingView(c, func() {
+			if a.npPane != i {
+				a.npSongMenuOpen = false
+			}
+			a.npPane = i
+			if a.lyricsVisualizerMode() != coverCarouselMode && (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
+				a.settings.LyricsStage = i == paneStage
+				a.settings.save()
+			}
+		})
 	}
 }
 
