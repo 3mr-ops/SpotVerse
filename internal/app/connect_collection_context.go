@@ -64,9 +64,91 @@ func (s *connectState) clusterCollectionURI() string {
 // state/explicit advance, or a requested transport whose exact target was
 // present in the last observed provider queue. A new play never inherits it.
 type connectCollectionTarget struct {
-	track   spotify.Track
-	scope   string
-	expires time.Time
+	track, before, next               spotify.Track
+	scope, device                     string
+	expires                           time.Time
+	uniqueURI, machineAck, clusterAck bool
+}
+
+func (t connectCollectionTarget) valid(device string) bool {
+	return t.track.UID != "" && t.scope != "" && device != "" && t.device == device && time.Now().Before(t.expires)
+}
+
+// The exact requested occurrence remains evidence until the local
+// machine and cluster have both acknowledged it. If the cluster omits a
+// UID, require either its actual adjacent next occurrence or a matching
+// local machine acknowledgement of a unique requested recording.
+// A conflicting positive UID always wins, including duplicate songs.
+func (t connectCollectionTarget) matchesCluster(c spotify.ConnectCluster) bool {
+	cur := c.Track()
+	if !t.valid(c.Active) || !sameJewelTrack(&cur, &t.track) {
+		return false
+	}
+	if cur.UID != "" {
+		return previousOccurrence(cur, t.track)
+	}
+	q := c.Queue()
+	return len(q) > 1 && previousOccurrence(q[1], t.next) || t.machineAck && t.uniqueURI
+}
+
+// This runs on the connection event's main thread with its new parsed
+// cluster; the payload/queue are not edited. Preserve only the known
+// requested scope and never inherit across an explicit or conflicting
+// source/device change.
+func (t *connectCollectionTarget) observeTargetCluster(c spotify.ConnectCluster, explicit bool) bool {
+	if !t.valid(c.Active) || explicit {
+		*t = connectCollectionTarget{}
+		return false
+	}
+	cur, raw := c.Track(), collectionURI(c.Player.ContextURI)
+	if raw != "" && raw != t.scope && !connectCollectionFallback(raw, cur) {
+		*t = connectCollectionTarget{}
+		return false
+	}
+	if cur.ID == "" {
+		return false
+	}
+	if t.matchesCluster(c) {
+		t.clusterAck = true
+		return true
+	}
+	// The old-current heartbeat is not a rejection of the requested
+	// target. A different positively identified occurrence is.
+	if !sameJewelTrack(&cur, &t.before) && !sameJewelTrack(&cur, &t.track) ||
+		cur.UID != "" && !previousOccurrence(cur, t.before) && !previousOccurrence(cur, t.track) {
+		*t = connectCollectionTarget{}
+	}
+	return false
+}
+
+func (a *app) noteCollectionMachineAck(next spotify.ConnectMachine, ref *spotify.ConnectRef) {
+	s := a.connect
+	t := &s.collectionTarget
+	if !t.valid(s.client.ID) || s.sourceChanging || ref == nil || s.lost {
+		*t = connectCollectionTarget{}
+		return
+	}
+	tr, err := next.Track(ref.Index)
+	if err != nil {
+		return
+	}
+	raw := collectionURI(next.Attributes.ContextURI)
+	if raw != "" && raw != t.scope && !connectCollectionFallback(raw, tr) {
+		*t = connectCollectionTarget{}
+		return
+	}
+	// Machines omit occurrence UIDs. Don't acknowledge a repeated
+	// recording purely by URI when the exact target is not corroborated.
+	if sameJewelTrack(&tr, &t.track) {
+		if t.uniqueURI || t.clusterAck || previousOccurrence(t.before, t.track) || !sameJewelTrack(&t.before, &t.track) {
+			t.machineAck = true
+		}
+		return
+	}
+	if sameJewelTrack(&tr, &t.before) && !t.machineAck {
+		return
+	}
+	*t = connectCollectionTarget{}
 }
 
 func (a *app) rememberCollectionTransport(action string, index int) {
@@ -89,7 +171,10 @@ func (a *app) rememberCollectionTransport(action string, index int) {
 	s.mu.RLock()
 	cluster, scope := s.cluster, s.clusterCollectionURI()
 	s.mu.RUnlock()
-	if s.client == nil || cluster.Active != s.client.ID || !jewelPlaylistContext(scope) || a.pl.Current() == nil || !previousOccurrence(cluster.Track(), *a.pl.Current()) {
+	if scope == "" {
+		scope = a.activeCollectionURI()
+	}
+	if s.client == nil || s.collectionSwitchURI != "" && s.collectionSwitchURI != scope || cluster.Active != s.client.ID || !jewelPlaylistContext(scope) || a.pl.Current() == nil || !previousOccurrence(cluster.Track(), *a.pl.Current()) {
 		return
 	}
 	var tr spotify.Track
@@ -109,7 +194,22 @@ func (a *app) rememberCollectionTransport(action string, index int) {
 		}
 	}
 	if tr.UID != "" && tr.ID != "" {
-		s.collectionTarget = connectCollectionTarget{track: tr, scope: scope, expires: time.Now().Add(10 * time.Second)}
+		t := connectCollectionTarget{track: tr, before: *a.pl.Current(), scope: scope, device: cluster.Active, expires: time.Now().Add(10 * time.Second)}
+		count := 0
+		for i, entry := range q {
+			if sameJewelTrack(&entry, &tr) {
+				count++
+			}
+			if previousOccurrence(entry, tr) && i+1 < len(q) {
+				t.next = q[i+1]
+			}
+		}
+		if previousOccurrence(cluster.PreviousThree()[0], tr) && len(q) > 0 {
+			t.next = q[0]
+			count++
+		}
+		t.uniqueURI = count == 1
+		s.collectionTarget = t
 	}
 }
 
@@ -125,7 +225,7 @@ func (a *app) connectMachineCollection(next spotify.ConnectMachine, ref *spotify
 	s.mu.RLock()
 	cluster, scope := s.cluster, s.clusterCollectionURI()
 	s.mu.RUnlock()
-	if cluster.Active != s.client.ID || !jewelPlaylistContext(scope) ||
+	if cluster.Active != s.client.ID ||
 		(s.collectionSwitchURI != "" && s.collectionSwitchURI != scope) ||
 		(s.user != "" && (a.profile == nil || a.profile.UserID != s.user)) {
 		return "", false
@@ -134,7 +234,7 @@ func (a *app) connectMachineCollection(next spotify.ConnectMachine, ref *spotify
 	if err != nil || !connectCollectionFallback(raw, track) {
 		return "", false
 	}
-	if s.machine.ID != "" && s.machine.ID == next.ID && s.ref.Index >= 0 && s.ref.Index < len(s.machine.States) && ref.Index >= 0 && ref.Index < len(next.States) {
+	if jewelPlaylistContext(scope) && s.machine.ID != "" && s.machine.ID == next.ID && s.ref.Index >= 0 && s.ref.Index < len(s.machine.States) && ref.Index >= 0 && ref.Index < len(next.States) {
 		old := s.machine.States[s.ref.Index]
 		if old.ID != "" && old.ID == next.States[ref.Index].ID &&
 			a.pl.Current() != nil && sameJewelTrack(a.pl.Current(), &track) &&
@@ -146,8 +246,14 @@ func (a *app) connectMachineCollection(next spotify.ConnectMachine, ref *spotify
 		}
 	}
 	t := s.collectionTarget
-	if t.scope == scope && t.track.UID != "" && time.Now().Before(t.expires) && sameJewelTrack(&track, &t.track) {
-		return scope, true
+	if t.valid(cluster.Active) && (scope == "" || scope == t.scope || connectCollectionFallback(scope, cluster.Track())) {
+		if t.machineAck && (t.uniqueURI || t.clusterAck || previousOccurrence(t.before, t.track)) && sameJewelTrack(&track, &t.track) {
+			return t.scope, true
+		}
+		if !t.machineAck && sameJewelTrack(&track, &t.before) &&
+			(previousOccurrence(cluster.Track(), t.before) || t.clusterAck) {
+			return t.scope, true
+		}
 	}
 	return "", false
 }
