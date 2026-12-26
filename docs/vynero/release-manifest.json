@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "release": {
-    "tag": "v1.3.6",
+    "tag": "v1.3.7",
     "channel": "stable",
-    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.6",
-    "source_commit": "1cbbdccdf5bb3ea60d85cd63120b1534b10efb9c",
-    "source_tree": "364d37d0e0c2704745fa970ab31002f246ca93d2",
+    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.7",
+    "source_commit": "998db7b03108a95fb3145c0d45d03cec802a0564",
+    "source_tree": "ac4662c0f19bcb0259356fe8908ac665aaa3ce84",
     "source_archive": {
-      "file": "Vynero-1.3.6.zip",
-      "url": "https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.6.zip",
-      "sha256": "60633b5fbc9574c0450d25361d3e39035e84b1c8b858a28b1aeb27c9594e1c67",
-      "size_bytes": 34011145
+      "file": "Vynero-1.3.7.zip",
+      "url": "https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.7.zip",
+      "sha256": "fc87e048f23738c118cd3a5fbfe8fe434d8cb9592fbb6e51fc1025cc16e6c3a3",
+      "size_bytes": 34022378
     },
     "published_on": "2026-12-26"
   },
@@ -19,11 +19,11 @@
       "platform": "windows",
       "architecture": "x64",
       "kind": "portable-zip",
-      "file": "Vynero-1.3.6-windows-x64.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.6/Vynero-1.3.6-windows-x64.zip",
-      "sha256": "49a7a5e932d2e92a5a644c07b66e7e1c9cd385c800e5558a43c12400c9667e54",
-      "size_bytes": 20657267,
-      "ed25519_signature": "w0N5PVTVFOabE5aBBb9X1Tng0dhahFc1HKETWA8/7U9OXes0wCEu+6Lwz31tZFEaBJl9cEfMo7QcL/dlliF/Dg==",
+      "file": "Vynero-1.3.7-windows-x64.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.7/Vynero-1.3.7-windows-x64.zip",
+      "sha256": "ff8a2b3234e59e5c3b422f48e2210d80628db798b611a284901859a28a523233",
+      "size_bytes": 20686516,
+      "ed25519_signature": "bcWzfMSpxjDZ+mAJViJnhiPRO2sqyXIbWZ/SlosJ5FdQGFCHtxpckj2CFMZrHmZHbPrbgqif3wF+7aQpDHX+Ag==",
       "ed25519_public_key": "A36GwbQ2E6fKoz2JxnhFWK0XdtJAura4zmDfG9noLNk="
     }
   ],
