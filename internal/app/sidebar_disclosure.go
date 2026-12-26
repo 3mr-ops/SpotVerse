@@ -26,7 +26,7 @@ func (a *app) sidebarDisclosure(c *ui.Context) ui.Element {
 		label, align = l10n.T("Expand sidebar"), ui.Center
 	}
 	b := iconButton(c, sidebarDisclosureIcon(collapsed, c.Direction() == ui.RightToLeft), 17, a.pal.text, label).
-		Size(32, 32).AlignSelf(align).Shrink(0).Tooltip(label).Expanded(!collapsed).FocusRing(true).Bind(&a.sidebarToggleBox)
+		Size(32, 32).Radius(sidebarHeaderCorners(a.pal, a.settings.AppTheme).control).AlignSelf(align).Shrink(0).Tooltip(label).Expanded(!collapsed).FocusRing(true).Bind(&a.sidebarToggleBox)
 	if a.sidebarToggleRestore {
 		// The pane contents use a different key while the width animates.
 		// Restore focus to the new button so Enter or Space can undo the move.

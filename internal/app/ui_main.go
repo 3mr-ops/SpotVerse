@@ -188,12 +188,13 @@ func (a *app) view(c *ui.Context) {
 			if materialShell {
 				a.materialDesktopRail(c)
 			} else if !blackoutShell {
-				side := ui.Column(c).Width(a.sidebarSize()).Clip()
+				corners := sidebarHeaderCorners(p, a.settings.AppTheme)
+				side := ui.Column(c).Width(a.sidebarSize()).Radius(corners.panel).Clip()
 				if a.y2kActive() {
 					a.y2kPanelEdge(c, side, y2kAqua)
 				} else if a.chromeActive() {
 					side.Background(p.sidebar)
-					chromeTrim(side, 7, c.Preferences().HighContrast)
+					chromeTrim(side, corners.panel, c.Preferences().HighContrast)
 				} else if a.carbonActive() {
 					a.carbonSidebar(c, side)
 				} else if a.pixelThemeActive() {
@@ -550,6 +551,7 @@ func (a *app) goForward() {
 
 func (a *app) sidebar(c *ui.Context) {
 	p := a.pal
+	corners := sidebarHeaderCorners(p, a.settings.AppTheme)
 	// Keep all parts of an animated sidebar in the mode this pass began
 	// with, even when a button changes the setting mid-build.
 	collapsed := a.settings.SidebarCollapsed
@@ -563,6 +565,11 @@ func (a *app) sidebar(c *ui.Context) {
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
 	padding := float32(14)
+	// The painted glass pane is inset from its hit-test column. Its
+	// actual top corner, not the invisible column edge, determines the
+	// clearance for the search border, glow, and disclosure hover.
+	top = max(top, corners.insetY+corners.clearance)
+	headerInset := max(0, corners.insetX+corners.clearance-padding)
 	if collapsed {
 		padding = 8
 	}
@@ -592,8 +599,8 @@ func (a *app) sidebar(c *ui.Context) {
 				}
 			}
 		} else {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
-				field := a.tour.anchor(tourSearch, ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center))
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, headerInset, 14, headerInset).Children(func() {
+				field := a.tour.anchor(tourSearch, ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(corners.control).AlignItems(ui.Center))
 				focused := c.Focused(a.searchBox)
 				if a.y2kActive() {
 					a.y2kWindow(c, field, p.identity.raised)

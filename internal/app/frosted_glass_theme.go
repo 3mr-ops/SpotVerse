@@ -82,7 +82,7 @@ func (m frostedAppSurface) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]floa
 	if m.role == frostedAppSidebar {
 		// Inset the material only, not the sidebar's hit targets or its
 		// width. Even the compact rail keeps the existing control space.
-		x, y := min(7, r.W*.09), min(6, r.H*.08)
+		x, y := min(frostedSidebarInsetX, r.W*.09), min(frostedSidebarInsetY, r.H*.08)
 		r = ui.Rect{X: r.X + x, Y: r.Y + y, W: r.W - 2*x, H: r.H - 2*y}
 	}
 	radius := min(max(radii[0], radii[1], radii[2], radii[3]), min(r.W, r.H)/2)
@@ -339,7 +339,7 @@ func (a *app) frostedAppSidebarPane(c *ui.Context, e ui.Element, p palette) {
 	w, h := c.Size()
 	strength := float32(min(1, max(0, a.settings.GlassIntensity)))
 	cache := ui.Local(e, "frosted-sidebar-canvas", func() frostedSidebarCache { return frostedSidebarCache{} })
-	e.Radius(23).Material(frostedAppSurface{bed: p.sidebar, role: frostedAppSidebar, strength: strength,
+	e.Material(frostedAppSurface{bed: p.sidebar, role: frostedAppSidebar, strength: strength,
 		scene: frostedSidebarScene{field: a.frostedWindowScene(c, p, strength), w: w, h: h}, cache: cache})
 }
 
