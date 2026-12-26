@@ -213,13 +213,106 @@ func carouselIndex(q []spotify.Track, order []int, pos int) (int, bool) {
 	return i, i >= 0 && i < len(q)
 }
 
+// Connect's queue is current plus upcoming, not the complete collection.
+// A backward gesture must never wrap to the end of that projected suffix.
+func (a *app) carouselProviderControlled() bool {
+	return a.pl.IsRemote() || a.connect != nil && a.connect.ref != nil && !a.connect.lost
+}
+
+// Only the confirmed nearest predecessor can be activated by the existing
+// provider Previous command. Do not invent history from the upcoming queue.
+func (a *app) carouselProviderPrevious(tr *spotify.Track) spotify.Track {
+	state := a.connect
+	if tr == nil || state == nil || state.lost || state.client == nil || !a.carouselProviderControlled() {
+		return spotify.Track{}
+	}
+	remote := a.pl.IsRemote()
+	state.mu.RLock()
+	cluster := state.cluster
+	state.mu.RUnlock()
+	if cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
+		tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
+		return spotify.Track{}
+	}
+	if cluster.Player.Track.URI != tr.URI() {
+		observed := cluster.Track()
+		if !sameJewelTrack(tr, &observed) {
+			return spotify.Track{}
+		}
+	}
+	prev := cluster.PreviousPair()[0]
+	if prev.ID != "" && prev.Album.PicURL == "" {
+		prev.Album.PicURL = state.known[prev.URI()].Album.PicURL
+	}
+	return prev
+}
+
+const carouselPreviousSlot = -1
+const carouselNoRelease = -2
+
+func carouselSlot(q []spotify.Track, order []int, virtual int, provider bool, previous *spotify.Track) (pos, index int, track *spotify.Track, ok bool) {
+	if provider {
+		if virtual == carouselPreviousSlot && previous != nil && previous.ID != "" {
+			return virtual, -1, previous, true
+		}
+		if virtual < 0 || virtual >= len(order) {
+			return 0, 0, nil, false
+		}
+		pos = virtual
+	} else {
+		if len(order) == 0 {
+			return 0, 0, nil, false
+		}
+		pos = carouselWrap(virtual, len(order))
+	}
+	index, ok = carouselIndex(q, order, pos)
+	if !ok {
+		return 0, 0, nil, false
+	}
+	return pos, index, &q[index], true
+}
+
+func carouselProviderBounds(n int, previous *spotify.Track) (int, int) {
+	lo := 0
+	if previous != nil && previous.ID != "" {
+		lo = -1
+	}
+	return lo, n - 1
+}
+
+func carouselVisibleWindow(center float32, n int, provider bool, previous *spotify.Track) (lo, hi int) {
+	if !provider {
+		return carouselWindow(center, n)
+	}
+	lo, hi = carouselProviderBounds(n, previous)
+	mid := int(math.Floor(float64(center + .5)))
+	return max(lo, mid-3), min(hi, mid+3)
+}
+
 // The displayed row is a play-order slot, not a track ID (a playlist can
 // contain a song twice). Validate again before submitting to Connect.
 func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurrence ...string) bool {
 	order, at := a.pl.PlayOrder()
 	q := a.pl.Queue()
+	provider := a.carouselProviderControlled()
+	if provider && (a.connect == nil || a.connect.lost || a.connect.applying || !a.connect.observer || !a.connect.receiver) {
+		a.toast = l10n.T("Connect is reconnecting. Please wait.")
+		return false
+	}
+	if pos == carouselPreviousSlot && expected == -1 && provider && at == 0 {
+		cur := a.pl.Current()
+		prev := a.carouselProviderPrevious(cur)
+		if cur == nil || cur.ID != currentID || prev.ID == "" || !prev.Playable() || len(expectedOccurrence) != 2 || prev.URI() != expectedOccurrence[0] || prev.UID != expectedOccurrence[1] {
+			return false
+		}
+		a.pl.PrevTrack()
+		return true
+	}
 	i, ok := carouselIndex(q, order, pos)
 	if !ok || i != expected || pos == at || !q[i].Playable() || a.pl.Current() == nil || a.pl.Current().ID != currentID {
+		return false
+	}
+	if provider && q[i].UID == "" {
 		return false
 	}
 	if len(expectedOccurrence) == 2 && (q[i].URI() != expectedOccurrence[0] || q[i].UID != expectedOccurrence[1]) {
@@ -253,7 +346,19 @@ func carouselWindow(center float32, count int) (lo, hi int) {
 func (a *app) carouselStep(from, step int, currentID string) bool {
 	q := a.pl.Queue()
 	order, at := a.pl.PlayOrder()
-	if at != from || len(order) < 2 {
+	if at != from || len(order) == 0 || step == 0 {
+		return false
+	}
+	if a.carouselProviderControlled() {
+		if step < 0 && at == 0 {
+			prev := a.carouselProviderPrevious(a.pl.Current())
+			return prev.ID != "" && a.carouselChoose(carouselPreviousSlot, -1, currentID, prev.URI(), prev.UID)
+		}
+		for pos := from + step; pos >= 0 && pos < len(order); pos += step {
+			if i, ok := carouselIndex(q, order, pos); ok && q[i].Playable() {
+				return a.carouselChoose(pos, i, currentID, q[i].URI(), q[i].UID)
+			}
+		}
 		return false
 	}
 	for distance := 1; distance < len(order); distance++ {
@@ -432,13 +537,32 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		stage.Children(func() { a.carouselCard(c, tr, bitmap(art), d, width, side, 0, -1, 0, 0, tr.ID, false) })
 		return
 	}
+	provider := a.carouselProviderControlled()
+	previous := spotify.Track{}
+	if provider && at == 0 {
+		previous = a.carouselProviderPrevious(tr)
+	}
+	count := len(order)
+	if provider && previous.ID != "" {
+		count++
+	}
+	bound := func(v float32) float32 {
+		if !provider {
+			return v
+		}
+		lo, hi := carouselProviderBounds(len(order), &previous)
+		return max(float32(lo), min(float32(hi), v))
+	}
+	resolve := func(virtual int) (int, int, *spotify.Track, bool) {
+		return carouselSlot(q, order, virtual, provider, &previous)
+	}
 	// The stage's input handler captures the press even when its child
 	// cards reorder/recycle. Mark it draggable for native touch routing.
 	stage.Dragged()
 	changed := s.first != &q[0] || s.orderFirst != &order[0] || s.version != a.pl.QueueOrderVersion() ||
 		s.width != width || s.direction != c.Direction()
 	if changed {
-		*s = carouselMotionState{anchor: at, center: float32(at)}
+		*s = carouselMotionState{anchor: at, center: float32(at), releaseTrack: carouselNoRelease}
 		stage.Jump("position", float32(at))
 	} else if at != s.at {
 		s.pressed, s.dragging, s.scrollDragging = false, false, false
@@ -446,10 +570,13 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			// A long swipe can wrap at either end. Retain the explicitly
 			// selected virtual position, not a shortest-path guess.
 			s.anchor = s.releaseGoal
-			s.releaseTrack = -1
+			s.releaseTrack = carouselNoRelease
 		} else {
 			s.settling, s.release = false, false
-			delta := carouselDelta(s.at, at, len(order))
+			delta := at - s.at
+			if !provider {
+				delta = carouselDelta(s.at, at, len(order))
+			}
 			s.anchor += delta
 			if absCarouselInt(delta) > 3 {
 				stage.Jump("position", float32(s.anchor))
@@ -472,27 +599,27 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		goal := s.anchor
 		_, liveAt := a.pl.PlayOrder()
 		if !cancel && s.version == a.pl.QueueOrderVersion() && liveAt == s.at {
-			want := carouselSwipeGoal(s.anchor, from, speed, len(order), reduce)
+			want := int(bound(float32(carouselSwipeGoal(s.anchor, from, speed, count, reduce))))
 			if want != s.anchor {
 				step := 1
 				if want < s.anchor {
 					step = -1
 				}
-				i, ok := carouselIndex(q, order, carouselWrap(want, len(order)))
+				_, _, wantedTrack, ok := resolve(want)
 				// Search back toward the actual current slot before trying
 				// a slightly further playable slot in the same gesture.
-				if !ok || !q[i].Playable() {
+				if !ok || !wantedTrack.Playable() {
 					found := false
 					for j := want - step; j != s.anchor; j -= step {
-						if k, ok := carouselIndex(q, order, carouselWrap(j, len(order))); ok && q[k].Playable() {
+						if _, _, track, ok := resolve(j); ok && track.Playable() {
 							want = j
 							found = true
 							break
 						}
 					}
 					if !found {
-						for j := want + step; absCarouselInt(j-s.anchor) <= carouselSwipeLimit(len(order)); j += step {
-							if k, ok := carouselIndex(q, order, carouselWrap(j, len(order))); ok && q[k].Playable() {
+						for j := want + step; absCarouselInt(j-s.anchor) <= carouselSwipeLimit(count); j += step {
+							if _, _, track, ok := resolve(j); ok && track.Playable() {
 								want = j
 								found = true
 								break
@@ -505,17 +632,18 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 				}
 				// Set the anticipated release before Jump: locally it can
 				// synchronously change the Player's current queue slot.
-				pos := carouselWrap(want, len(order))
-				if index, ok := carouselIndex(q, order, pos); ok && want != s.anchor && a.carouselChoose(pos, index, tr.ID, q[index].URI(), q[index].UID) {
+				if pos, index, track, ok := resolve(want); ok && want != s.anchor && a.carouselChoose(pos, index, tr.ID, track.URI(), track.UID) {
 					goal = want
 				}
 			}
 		}
 		s.release, s.settling = true, true
 		s.releaseFrom, s.releaseGoal, s.releaseSpeed, s.releaseAt = from, goal, speed, now
-		s.releaseTrack = -1
+		s.releaseTrack = carouselNoRelease
 		if goal != s.anchor {
-			s.releaseTrack = carouselWrap(goal, len(order))
+			if pos, _, _, ok := resolve(goal); ok {
+				s.releaseTrack = pos
+			}
 		}
 		s.releaseMotion = carouselSettleAnimation(from, goal, speed)
 	}
@@ -532,12 +660,12 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	}
 
 	goal := float32(s.anchor)
-	if s.settling && s.releaseTrack >= 0 {
+	if s.settling && s.releaseTrack != carouselNoRelease {
 		// Isolate unconfirmed remote playback. If the provider doesn't
 		// confirm in time return gently to the actual playing track.
 		left := 950*time.Millisecond - c.Now().Sub(s.releaseAt)
 		if left <= 0 {
-			s.releaseTrack = -1
+			s.releaseTrack = carouselNoRelease
 			s.releaseGoal = s.anchor
 			s.releaseMotion = carouselSettleAnimation(s.center, s.anchor, 0)
 		} else {
@@ -559,7 +687,7 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			animation = s.releaseMotion
 		}
 		s.center = stage.AnimateTo("position", goal, animation)
-		if s.settling && s.releaseTrack < 0 && stage.Settled("position") {
+		if s.settling && s.releaseTrack == carouselNoRelease && stage.Settled("position") {
 			s.settling = false
 		}
 	}
@@ -577,9 +705,9 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			s.dragOrigin, s.dragCenter = s.center, s.center
 			s.sampleCount = 0
 			s.samplePointer(ev.Time, ev.X)
-			s.tap, s.tapOK = carouselHit(s.center, len(order), width, side, dir, ev.X, ev.Y)
+			s.tap, s.tapOK = carouselHit(s.center, len(order), width, side, dir, ev.X, ev.Y, provider, &previous)
 			s.settling, s.release = false, false
-			s.releaseTrack = -1
+			s.releaseTrack = carouselNoRelease
 			return true
 		case ui.InputPointerMove, ui.InputPointerUp:
 			if !s.pressed || ev.Button != 0 {
@@ -591,14 +719,13 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 				s.dragging = true
 			}
 			if s.dragging {
-				s.dragCenter = carouselDraggedCenter(s.anchor, s.dragOrigin-dx*dir/(side*.70), len(order))
+				s.dragCenter = bound(carouselDraggedCenter(s.anchor, s.dragOrigin-dx*dir/(side*.70), count))
 			}
 			if ev.Kind == ui.InputPointerUp {
 				if ev.Canceled || !s.dragging {
 					if !ev.Canceled && carouselAbs(dx) < 5 && carouselAbs(dy) < 5 && s.tapOK {
-						pos := carouselWrap(s.tap, len(order))
-						if i, ok := carouselIndex(q, order, pos); ok {
-							a.carouselChoose(pos, i, tr.ID, q[i].URI(), q[i].UID)
+						if pos, i, track, ok := resolve(s.tap); ok {
+							a.carouselChoose(pos, i, tr.ID, track.URI(), track.UID)
 						}
 					}
 					s.pressed, s.dragging = false, false
@@ -634,14 +761,14 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 					s.scrollOrigin = s.center
 					s.scrollDragging = true
 					s.settling, s.release = false, false
-					s.releaseTrack = -1
+					s.releaseTrack = carouselNoRelease
 				}
 				s.scrollDX += ev.DX
 				if dt := float32(ev.Time.Sub(s.scrollAt).Seconds()); dt > 0 && dt < .15 {
 					speed := ev.DX * dir / (side * .70) / dt
 					s.scrollV = s.scrollV*.35 + speed*.65
 				}
-				s.dragCenter = carouselDraggedCenter(s.anchor, s.scrollOrigin+s.scrollDX*dir/(side*.70), len(order))
+				s.dragCenter = bound(carouselDraggedCenter(s.anchor, s.scrollOrigin+s.scrollDX*dir/(side*.70), count))
 				if reduce && carouselAbs(s.scrollDX) >= side*.19 {
 					release(s.dragCenter, 0, ev.Time, false)
 					s.scrollConsumed = true
@@ -664,14 +791,12 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		tier = 640
 	}
 	stage.Children(func() {
-		lo, hi := carouselWindow(center, len(order))
+		lo, hi := carouselVisibleWindow(center, len(order), provider, &previous)
 		for virtual := lo; virtual <= hi; virtual++ {
-			pos := carouselWrap(virtual, len(order))
-			i, ok := carouselIndex(q, order, pos)
+			pos, i, track, ok := resolve(virtual)
 			if !ok {
 				continue
 			}
-			track := &q[i]
 			bmp := bitmap(art)
 			if pos != at || bmp == nil {
 				bmp = bitmap(a.art.getCover(track.Album.PicURL, tier, false))
@@ -702,8 +827,8 @@ func absCarouselInt(n int) int {
 // Use the card's exact unskewed rectangle and invert its Y shear at
 // the center transform origin. Closest visual depth wins if covers overlap.
 // This keeps tap selection consistent with the skewed rendered button.
-func carouselHit(center float32, n int, width, side, dir, x, y float32) (int, bool) {
-	lo, hi := carouselWindow(center, n)
+func carouselHit(center float32, n int, width, side, dir, x, y float32, provider bool, previous *spotify.Track) (int, bool) {
+	lo, hi := carouselVisibleWindow(center, n, provider, previous)
 	best, bestDist, ok := 0, float32(1e9), false
 	for virtual := lo; virtual <= hi; virtual++ {
 		offset := (float32(virtual) - center) * dir
@@ -739,7 +864,15 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		ZIndex(10000 - int(carouselAbs(offset)*1000)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
 	if !neighbor {
-		a.nowPlayingHero(c, tr, card, ui.ElementTransition{})
+		// The dock artwork match must be available at rest for the
+		// Now Playing entrance/exit, but never start a second transition
+		// on a moving carousel card (its geometry is already animated).
+		s := &a.coverCarousel
+		if s.pressed || s.scrollDragging || s.settling || carouselAbs(s.center-float32(s.anchor)) > .002 {
+			card.Bind(&a.npHeroCover)
+		} else {
+			a.nowPlayingHero(c, tr, card, ui.ElementTransition{})
+		}
 	}
 
 	if neighbor && !tr.Playable() {

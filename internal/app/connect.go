@@ -896,18 +896,20 @@ func (a *app) connectControl(action string, value any) bool {
 		// A track of the queue Spotify gave is skipped to where it is, as
 		// Spotify's apps do, rather than played as a queue of its own.
 		queue, i := a.pl.Queue(), value.(int)
-		if state.ref == nil && !a.pl.IsRemote() || queue[i].UID == "" {
+		if state.ref == nil && !a.pl.IsRemote() {
 			return false
 		}
+		if i < 0 || i >= len(queue) || queue[i].UID == "" {
+			// Provider snapshots can be partial. Falling through to Play
+			// would replace the full playlist with this visible suffix.
+			a.toast = l10n.T("Connect is reconnecting. Please wait.")
+			return true
+		}
 		track := map[string]string{"uri": queue[i].URI(), "uid": queue[i].UID}
-		request := player.QueueRequest{Tracks: append([]spotify.Track(nil), queue...), Start: i, ContextURI: collectionURI(a.activeCollectionURI())}
 		a.connectJob(func() error {
-			err := connectCommand(state.client, target, "skip_next", map[string]any{"track": track})
-			if err != nil {
-				log.Printf("connect: jump: %v; playing the queue from there instead", err)
-				err = connectCommand(state.client, target, "play", connectPlayBody(request))
-			}
-			return err
+			// A failed jump must leave the provider's context and queue
+			// intact. Never fall back to playing its truncated snapshot.
+			return connectCommand(state.client, target, "skip_next", map[string]any{"track": track})
 		})
 		return true
 	case "queue":
