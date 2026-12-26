@@ -52,7 +52,7 @@ func (p *Painter) draw(e *node, box Rect, after bool) {
 	sp := &rt.paths.spill
 	sp.run++
 	opened := sp.opened
-	p.drawing, p.asked = true, false
+	p.drawing, p.asked, p.repaintsText = true, false, false
 	fn(p, box)
 	p.drawing = false
 	sp.run++
@@ -122,7 +122,7 @@ func (rt *engine) repaintParts() bool {
 		// it painted last stays in the scene.
 		pt.from = len(s.Ops)
 		glyphStart := len(s.Glyphs)
-		p.drawing, p.asked = true, false
+		p.drawing, p.asked, p.repaintsText = true, false, false
 		rt.paths.spill.run++
 		fn(p, pt.box)
 		rt.paths.spill.run++
@@ -131,7 +131,7 @@ func (rt *engine) repaintParts() bool {
 		// A retained plain lyric emits only glyph operations. Once its
 		// shadow/run counts are stable, recycle its own old ranges instead
 		// of retaining another copy of the same words every paint.
-		if pt.e.animatedSpans {
+		if pt.e.animatedSpans || p.repaintsText {
 			reuseAnimatedGlyphRanges(s, s.Ops[pt.start:pt.end], s.Ops[pt.from:pt.to], glyphStart)
 		}
 		rt.under, rt.holes = p.under[:0], p.holes[:0]
@@ -152,7 +152,7 @@ func (rt *engine) repaintParts() bool {
 }
 
 // reuseAnimatedGlyphRanges only touches ranges allocated by this specific
-// AnimatedInlineSpans callback. Its text painter appends independent glyph
+// AnimatedInlineSpans or TextLayoutRepaintScaled callback. Its text painter appends independent glyph
 // ranges for foreground and shadow, never sharing them with other ops or
 // shader masks. A changed count, non-glyph operation or noncontiguous new
 // range keeps the ordinary retained-scene path. Validate every range before

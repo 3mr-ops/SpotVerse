@@ -44,6 +44,7 @@ type Painter struct {
 	// window's scene, and asked that it asked to be painted again (see
 	// paintPart).
 	drawing, asked bool
+	repaintsText   bool // a Draw callback uses retained TextLayout repaint
 	// lifting is the element flying (ElementTransition.Fly) being painted
 	// over the rest of its layer (matches.paint), which elsewhere paints
 	// nothing.

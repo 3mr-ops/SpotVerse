@@ -889,13 +889,53 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				ui.Text(c.Key("translation"), l.Translation).FillWidth().Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).
 					FontSize(size * .43).FontWeight(600).TextColor(white.Alpha(.67))
 			}
-			if cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) && lines[cur+1].At-pos < 5*time.Second {
-				next := lines[cur+1]
-				ui.Text(c.Key("next"), next.Text).FillWidth().Direction(lyricDirection(next.Text)).
-					TextAlign(ui.Center).FontSize(size * .50).FontWeight(550).TextColor(white.Alpha(.30)).MaxLines(2)
-			} else if a.pl.Playing() && cur+1 < len(lines) && lines[cur+1].At-pos >= 5*time.Second {
-				c.After(max(time.Millisecond, time.Duration(float64(lines[cur+1].At-pos-5*time.Second)/max(.1, a.pl.Rate()))))
+			// Keep the preview's two-line area stable, even while it dissolves.
+			// At promotion, finish the old preview in the same slot while
+			// the actual active line enters above and its new preview arrives.
+			var upcoming, promoted *carouselLyricLine
+			var reveal time.Duration
+			previewSize := size * .5
+			nextBox := ui.Box(c.Key("next-words")).Width(width).Height(previewSize*2.5 + 24).Clip()
+			if cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) {
+				reveal = max(l.At, lines[cur+1].At-5*time.Second)
+				if pos >= reveal {
+					upcoming = a.carouselLyrics.line(2, tr.ID, &lines[cur+1], c.Theme().Font, previewSize, width)
+					nextBox.Role(ui.RoleText).Label(lines[cur+1].Text)
+				} else if a.pl.Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(reveal-pos)/max(.1, a.pl.Rate()))))
+				}
 			}
+			if !reduced && cur > 0 && !lyrics.IsCredit(l.Text) &&
+				!carouselWasQuietBefore(lines, cur) && pos < l.At+450*time.Millisecond {
+				promoted = a.carouselLyrics.line(3, tr.ID, &lines[cur], c.Theme().Font, previewSize, width)
+				if a.pl.Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.pl.Rate()))))
+				}
+			}
+			nextBox.Draw(func(p *ui.Painter, r ui.Rect) {
+				at := a.pl.SongPosition()
+				moving := false
+				var next time.Duration
+				if promoted != nil && at >= l.At && at < l.At+450*time.Millisecond {
+					promoted.paintPreview(p, r, at, max(lines[cur-1].At, l.At-5*time.Second), l.At, false)
+					moving = true
+				}
+				if upcoming != nil {
+					upcoming.paintPreview(p, r, at, reveal, upcoming.at, reduced)
+					if !reduced {
+						movingNext, wake := carouselPreviewMoving(at, reveal, upcoming.at)
+						moving = moving || movingNext
+						next = wake
+					}
+				}
+				if !reduced && !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
+					if moving {
+						p.AnimationFrameRate(activePaintFPS)
+					} else if next > at {
+						p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.pl.Rate()))))
+					}
+				}
+			})
 		})
 	})
 }
@@ -933,7 +973,7 @@ func carouselWordGlow(pos time.Duration, word lyrics.Word) float32 {
 	return in * (.65 + .35*sung) * (1 - out)
 }
 
-type carouselLyricCache struct{ lines [2]*carouselLyricLine }
+type carouselLyricCache struct{ lines [4]*carouselLyricLine }
 type carouselLyricLine struct {
 	track, text, font   string
 	at, end             time.Duration
@@ -951,23 +991,42 @@ func (cache *carouselLyricCache) line(slot int, track string, l *lyrics.Line, fo
 	timed := len(words) > 0
 	if !timed {
 		words = []lyrics.Word{{Text: l.Text, Start: l.At, End: l.End}}
+		if slot >= 2 {
+			// Word-separated visual dissolution for plain synchronized lines.
+			// Preview chunks do not invent sung timestamps.
+			words = words[:0]
+			for _, part := range strings.SplitAfter(l.Text, " ") {
+				if part != "" {
+					words = append(words, lyrics.Word{Text: part})
+				}
+			}
+			if len(words) == 0 {
+				words = append(words, lyrics.Word{Text: l.Text})
+			}
+		}
 	}
 	spans := make([]ui.Span, len(words))
 	for i, w := range words {
 		spans[i] = ui.Span{Text: w.Text}
 	}
-	layout := ui.ShapeRichTextWith(spans, ui.Font{Family: font, Size: size, Weight: 800, LineHeight: 1.25}, ui.TextShape{Width: width, Align: ui.Center, Direction: lyricDirection(l.Text)})
+	weight := 800
+	if slot >= 2 {
+		weight = 550
+	}
+	layout := ui.ShapeRichTextWith(spans, ui.Font{Family: font, Size: size, Weight: weight, LineHeight: 1.25}, ui.TextShape{Width: width, Align: ui.Center, Direction: lyricDirection(l.Text)})
 	_, height := layout.Size()
 	result := &carouselLyricLine{track: track, text: l.Text, font: font, at: l.At, end: l.End, size: size, width: width, height: height, words: words, timed: timed, layout: layout}
 	if slot == 0 {
 		cache.lines[1] = cache.lines[0]
+	} else if slot == 2 {
+		cache.lines[3] = cache.lines[2]
 	}
 	cache.lines[slot] = result
 	return result
 }
 func sameCarouselWords(a, b []lyrics.Word) bool {
 	if len(b) == 0 {
-		return len(a) == 1
+		return true // unsynced/line-timed identity is already checked by the full text and times
 	}
 	if len(a) != len(b) {
 		return false
@@ -1000,13 +1059,13 @@ func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Dur
 	if ghost {
 		y -= 36 * (1 - enter)
 	}
-	p.TextLayoutRepaint(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
+	p.TextLayoutRepaintScaled(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
 		w := l.words[i]
 		color := float32(1)
 		glow := float32(0)
 		if l.timed {
 			color = carouselWordOpacity(pos, w, focused, reduced)
-			if focused && !reduced {
+			if !reduced {
 				glow = carouselWordGlow(pos, w)
 			}
 		}
@@ -1020,8 +1079,52 @@ func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Dur
 			shadow = ui.NewTextShadow(0, -2*out, 7, white.Alpha(alpha*(.48*glow+.20*out)))
 		}
 		spread := (float32(i)+.5)/float32(max(1, len(l.words))) - .5
-		return white.Alpha(color * alpha), shadow, ui.Point{X: spread * 30 * out, Y: -22 * out}
+		return white.Alpha(color * alpha), shadow, ui.Point{X: spread * 30 * out, Y: -22 * out}, 1 + .075*glow*(1-out)*enter
 	})
+}
+
+// The upcoming preview is never marked sung. Its reveal and dissolve are
+// tied to the actual next lyric timestamp, and use the desktop stagger.
+func carouselPreviewEnvelope(pos, reveal, change time.Duration, i, n int) (enter, out, tail float32) {
+	f := deskFade{pos: pos, at: reveal, change: change, n: n, enters: true}
+	enter, out = f.easedWord(i, 0)
+	tail = 1 - deskOut(clamp01(float32(pos-change)/float32(450*time.Millisecond)))
+	return
+}
+func (l *carouselLyricLine) paintPreview(p *ui.Painter, r ui.Rect, pos, reveal, change time.Duration, reduced bool) {
+	y := r.Y + 12
+	p.TextLayoutRepaintScaled(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
+		if reduced {
+			return white.Alpha(.30), ui.TextShadow{}, ui.Point{}, 1
+		}
+		enter, out, tail := carouselPreviewEnvelope(pos, reveal, change, i, len(l.words))
+		alpha := enter * (1 - out) * tail
+		spread := (float32(i)+.5)/float32(max(1, len(l.words))) - .5
+		shadow := ui.TextShadow{}
+		if alpha > 0 && (enter < 1 || out > 0) {
+			shadow = ui.NewTextShadow(0, -2*out, 7, white.Alpha(.12*alpha))
+		}
+		return white.Alpha(.30 * alpha), shadow, ui.Point{X: spread * 30 * out, Y: 10*(1-enter) - 18*out}, 1
+	})
+}
+func carouselPreviewMoving(pos, reveal, change time.Duration) (bool, time.Duration) {
+	if pos >= reveal && pos < reveal+deskInSpan+deskInTime {
+		return true, 0
+	}
+	if pos >= change-deskOutFrom && pos < change+450*time.Millisecond {
+		return true, 0
+	}
+	if reveal > pos {
+		return false, reveal
+	}
+	if change-deskOutFrom > pos {
+		return false, change - deskOutFrom
+	}
+	return false, 0
+}
+func carouselWasQuietBefore(lines []lyrics.Line, cur int) bool {
+	prev := lines[cur-1]
+	return prev.End > prev.At && lines[cur].At-prev.End > 4*time.Second
 }
 func carouselLyricMoving(l *lyrics.Line, pos, change time.Duration) (bool, time.Duration) {
 	var next time.Duration

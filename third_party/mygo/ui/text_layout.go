@@ -6,6 +6,7 @@ import (
 	"sync"
 	"unicode/utf16"
 
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
 )
 
@@ -15,14 +16,16 @@ import (
 // Its geometry methods are safe from any goroutine. Drawing uses a Painter
 // during the view's frame. Offsets are UTF-16, matching TextInputClient.
 type TextLayout struct {
-	mu           sync.Mutex
-	l            *text.Layout
-	units        []int // rune offset -> UTF-16 offset
-	boundaries   []int // grapheme boundaries in runes
-	spans        []Span
-	paintSpans   []Span
-	paintStyles  []text.Span
-	paintOffsets []Point
+	mu              sync.Mutex
+	l               *text.Layout
+	units           []int // rune offset -> UTF-16 offset
+	boundaries      []int // grapheme boundaries in runes
+	spans           []Span
+	paintSpans      []Span
+	paintStyles     []text.Span
+	paintOffsets    []Point
+	paintCenters    []Point
+	paintTransforms []scene.Affine
 }
 
 // TextAffinity chooses a caret's preceding or following logical edge. Bidi
@@ -348,24 +351,66 @@ func (p *Painter) TextLayout(layout *TextLayout, x, y float32, color Color) {
 // This is for animation of a retained text paragraph; paint is called once
 // per span in the original order. Transparent colors are explicit.
 func (p *Painter) TextLayoutRepaint(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point)) {
+	if paint == nil {
+		return
+	}
+	p.TextLayoutRepaintScaled(layout, x, y, color, func(i int) (Color, TextShadow, Point, float32) {
+		c, sh, pt := paint(i)
+		return c, sh, pt, 1
+	})
+}
+
+// TextLayoutRepaintScaled also scales each span about its retained visual
+// center. Zero scale means one. Wrapping, advances and caret positions are
+// unchanged; scale reuses the same glyph masks, including bidi text.
+func (p *Painter) TextLayoutRepaintScaled(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point, float32)) {
 	if layout == nil || paint == nil {
 		return
+	}
+	if p.drawing {
+		p.repaintsText = true
 	}
 	layout.mu.Lock()
 	defer layout.mu.Unlock()
 	if layout.paintSpans == nil {
 		layout.paintSpans = slices.Clone(layout.spans)
 		layout.paintOffsets = make([]Point, len(layout.spans))
+		layout.paintCenters = make([]Point, len(layout.spans))
+		layout.paintTransforms = make([]scene.Affine, len(layout.spans))
 		end := 0
-		for _, span := range layout.spans {
+		for i, span := range layout.spans {
+			start := end
 			end += len([]rune(span.Text))
+			var bounds Rect
+			for j, b := range layout.l.SelectionVisual(start, end, false) {
+				if j == 0 {
+					bounds = Rect{b.X, b.Y, b.W, b.H}
+				} else {
+					x, y := min(bounds.X, b.X), min(bounds.Y, b.Y)
+					bounds = Rect{x, y, max(bounds.X+bounds.W, b.X+b.W) - x, max(bounds.Y+bounds.H, b.Y+b.H) - y}
+				}
+			}
+			layout.paintCenters[i] = Point{bounds.X + bounds.W*.5, bounds.Y + bounds.H*.5}
 			layout.paintStyles = append(layout.paintStyles, spanStyle(span, end))
 		}
 	}
+	scaled := false
 	for i := range layout.paintSpans {
 		span := &layout.paintSpans[i]
-		span.Color, span.Shadow, layout.paintOffsets[i] = paint(i)
+		var scale float32
+		span.Color, span.Shadow, layout.paintOffsets[i], scale = paint(i)
+		layout.paintTransforms[i] = scene.Affine{}
+		if scale > 0 && scale != 1 {
+			cx := x + layout.paintCenters[i].X + layout.paintOffsets[i].X
+			cy := y + layout.paintCenters[i].Y + layout.paintOffsets[i].Y
+			layout.paintTransforms[i] = scene.Translation(cx, cy).Mul(scene.Scaling(scale, scale)).Mul(scene.Translation(-cx, -cy))
+			scaled = true
+		}
 		span.colorSet, span.shadowSet = true, true
 	}
-	p.textLayout(layout.l, x, y, color, textStyle{size: layout.l.Params.Style.FontSize()}, &spanPaint{spans: layout.paintSpans, styles: layout.paintStyles, offsets: layout.paintOffsets})
+	sp := spanPaint{spans: layout.paintSpans, styles: layout.paintStyles, offsets: layout.paintOffsets}
+	if scaled {
+		sp.transforms = layout.paintTransforms
+	}
+	p.textLayout(layout.l, x, y, color, textStyle{size: layout.l.Params.Style.FontSize()}, &sp)
 }
