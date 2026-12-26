@@ -18,8 +18,7 @@ GitHub supplies its own source archive links automatically.
 Use a separately provisioned Ed25519 release key. Keep the **private key**
 offline or in an approved signing service with restricted access. Never put
 it into the repository, build arguments, release notes, or an app binary.
-The official baseline build pins the **public key only** from `resources/brand/windows-update-public-key.txt` using
-`-X vinyl/internal/app.portableUpdatePublicKey=BASE64_PUBLIC_KEY` (standard
+The official baseline build selects `-tags=vynero_signed_release`, which pins the **public key only** from `resources/brand/windows-update-public-key.txt` in the matching Windows-amd64 release-only source (standard
 base64 encoding of exactly 32 raw Ed25519 public-key bytes). The repository contains only the reviewed public verification key; the owner retains the separately encrypted private key. A copy with no
 pinned key cannot establish trust from a later network response; it must
 remain a checksum-verified manual downloader. Users must install the first
@@ -120,9 +119,11 @@ installed package inventory. No real key is provisioned in this change.
 
 ## Operator release workflow
 
-After native qualification, use the reviewed public key file and the linker flag
-`-X vinyl/internal/app.portableUpdateInstallValidated=1` for the official Windows
-portable build. The packager now refuses a stable executable missing either flag.
+After native qualification, compile the official Windows portable build with
+`-tags=vynero_signed_release`. The tagged source pins the reviewed public key
+and enables the qualified native installer. The packager checks the recorded
+build tag, the committed public key and release-only source; it refuses an
+unqualified or unkeyed stable executable.
 Sign only the final checked package using `tools/Sign-VyneroPortableRelease.ps1`,
 with `-Version`, `-Package`, `-ExpectedSha256`, `-ExpectedBytes` and the operator's
 external `-SigningDirectory`. The script reads the DPAPI-encrypted credential on

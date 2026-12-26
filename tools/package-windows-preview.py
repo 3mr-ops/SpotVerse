@@ -135,10 +135,13 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
     if channel == "stable":
         public_key = git(repo, "show", "HEAD:resources/brand/windows-update-public-key.txt").decode().strip()
         require(re.fullmatch(r"[A-Za-z0-9+/]{43}=", public_key) is not None, "invalid public update key")
-        require("vinyl/internal/app.portableUpdatePublicKey=" + public_key in metadata,
-                "stable update verification key does not match the committed public key")
-        require("vinyl/internal/app.portableUpdateInstallValidated=1" in metadata,
-                "stable signed portable installer must pass native qualification first")
+        release_key_source = git(repo, "show", "HEAD:internal/app/update_portable_release_windows_amd64.go").decode()
+        require('portableUpdatePublicKey = "' + public_key + '"' in release_key_source and
+                'portableUpdateInstallValidated = "1"' in release_key_source,
+                "release-only verification key or native qualification does not match source")
+        require("\tbuild\t-tags=vynero_signed_release\n" in metadata,
+                "stable signed portable installer requires the native-qualified release build tag")
+        require(public_key.encode() in exe.read_bytes(), "pinned public key absent from executable")
     preview_flag = "main.previewBuild=1" in metadata
     require(preview_flag == (channel == "preview"), "executable profile flag does not match the release channel")
     for field in ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "vcs.modified=false",
