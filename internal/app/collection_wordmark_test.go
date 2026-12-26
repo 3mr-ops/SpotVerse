@@ -399,9 +399,7 @@ func TestCollectionWordmarkThemedHeaders(t *testing.T) {
 					t.Fatal("empty fixture")
 				}
 				art := &artwork{bmp: bmp, wordmarkInk: ink}
-				for _, px := range []int{48, 64, 96, 128, 192, 256, 320, 400, 480, 600, 640} {
-					a.art.art[regularCoverRequest(src, px)] = art
-				}
+				a.art.art[spotify.Sized(src, 1400)] = art
 				tt := ui.NewTester(a.view, 1210, 870)
 				if lang == "ar" {
 					tt.SetDirection(ui.RightToLeft)

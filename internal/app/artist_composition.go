@@ -162,7 +162,7 @@ func paintArtistLayer(c *ui.Context, bmp *ui.Bitmap, r ui.Rect) ui.Element {
 // the panorama. Keep existing unplaced wordmarks and all non-artists intact.
 func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, surface ui.Color, high bool, g layerGeometry, title string) bool {
 	rect := g.rect
-	if bmp == nil || rect.W < 10 || rect.H < 10 {
+	if bmp == nil || rect.W <= 0 || rect.H <= 0 {
 		return false
 	}
 	// A small backing on conflicting surfaces retains the PNG's alpha and

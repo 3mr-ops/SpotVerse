@@ -2,8 +2,10 @@ package app
 
 import (
 	"image"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"vinyl/internal/spotify"
 )
 
 // Calculate the mean ink using premultiplied channels, not transparent
@@ -27,7 +29,7 @@ func wordmarkDetails(img image.Image) (ui.Color, ui.Rect, bool) {
 				minX, minY = min(minX, x), min(minY, y)
 				maxX, maxY = max(maxX, x+1), max(maxY, y+1)
 			}
-			if pa < 4096 {
+			if pa == 0 {
 				continue
 			}
 			r += uint64(pr)
@@ -36,7 +38,7 @@ func wordmarkDetails(img image.Image) (ui.Color, ui.Rect, bool) {
 			alpha += uint64(pa)
 		}
 	}
-	if alpha < 65535*2 || bounds.Empty() {
+	if alpha == 0 || bounds.Empty() {
 		return ui.Color{}, ui.Rect{}, false
 	}
 	w, h := float32(bounds.Dx()), float32(bounds.Dy())
@@ -70,15 +72,39 @@ func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth
 		bg = paletteReadableOn(art.wordmarkInk)
 		pad = 6
 	}
-	fit := min((maxWidth-2*pad)/float32(iw), (maxHeight-2*pad)/float32(ih))
-	w, h := float32(iw)*fit, float32(ih)*fit
-	if w < 10 || h < 10 {
+	// The original PNG is a canvas, not necessarily the ink bounds.
+	// Keep existing normal title proportions. If transparent padding
+	// would make the actual title microscopic, fit the visible ink instead.
+	ink := art.wordmarkBounds
+	if ink.W <= 0 || ink.H <= 0 {
+		ink = ui.Rect{W: 1, H: 1}
+	}
+	baseFit := min(max(1, maxWidth-2*pad)/float32(iw), max(1, maxHeight-2*pad)/float32(ih))
+	crop := ink.W*float32(iw)*baseFit < 10 || ink.H*float32(ih)*baseFit < 10
+	if !crop {
+		ink = ui.Rect{W: 1, H: 1}
+	}
+	fit := min(max(1, maxWidth-2*pad)/(float32(iw)*ink.W), max(1, maxHeight-2*pad)/(float32(ih)*ink.H))
+	w, h := float32(iw)*ink.W*fit, float32(ih)*ink.H*fit
+	// Very wide or tall PNGs are valid. Do not silently substitute text
+	// merely because one dimension is less than ten DIPs.
+	if w <= 0 || h <= 0 {
 		return false
 	}
-	box := ui.Box(c.Key("wordmark-heading")).Size(w+2*pad, h+2*pad).Shrink(1).MinWidth(0).AlignSelf(ui.Start).
-		Padding(pad).Radius(6).Background(bg).Role(ui.RoleHeading).Level(1).Label(title).Tooltip(title)
+	box := ui.Box(c.Key("wordmark-heading")).Size(max(1, w)+2*pad, max(1, h)+2*pad).Shrink(1).MinWidth(0).AlignSelf(ui.Start).
+		Radius(6).Background(bg).Role(ui.RoleHeading).Level(1).Label(title).Tooltip(title)
+	if crop {
+		box.Radius(0).Clip()
+	} else {
+		box.Padding(pad)
+	}
 	box.Children(func() {
-		ui.Image(c.Key("title-png"), bmp).FillWidth().FillHeight().Fit(ui.Contain).PassThrough().AccessHidden(true)
+		if crop {
+			place := ui.Rect{X: pad - float32(iw)*ink.X*fit + (max(1, w)-w)*.5, Y: pad - float32(ih)*ink.Y*fit + (max(1, h)-h)*.5, W: float32(iw) * fit, H: float32(ih) * fit}
+			paintArtistLayer(c, bmp, place).AccessHidden(true)
+		} else {
+			ui.Image(c.Key("title-png"), bmp).FillWidth().FillHeight().Fit(ui.Contain).PassThrough().AccessHidden(true)
+		}
 	})
 	return true
 }
@@ -95,5 +121,15 @@ func (a *app) collectionWordmarkArt(c *ui.Context, uri string, maxWidth float32)
 	if a.art.badAppearances[src] {
 		return nil
 	}
-	return a.art.getCover(src, artPixels(maxWidth, c.PixelScale()), false)
+	return a.art.appearanceWordmark(src)
+}
+
+// Title PNGs are already bounded to 1400px at import. Reuse exactly one
+// lossless source rendition for all previews and page sizes: a tiny
+// derived thumbnail must not globally poison a valid translucent logo.
+func (c *artCache) appearanceWordmark(src string) *artwork {
+	if !strings.HasPrefix(src, appearanceWordmarkPrefix) {
+		return nil
+	}
+	return c.get(spotify.Sized(src, 1400), false)
 }

@@ -38,7 +38,7 @@ func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (pict
 		}
 	}
 	if title == nil && d.wordmark != "" {
-		ar := a.art.getCover(appearanceWordmarkPrefix+d.wordmark, 640, false)
+		ar := a.art.appearanceWordmark(appearanceWordmarkPrefix + d.wordmark)
 		title = bitmap(ar)
 		if ar != nil {
 			ink = ar.wordmarkInk

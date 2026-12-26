@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,12 +179,34 @@ func normalizeAppearanceImage(r io.Reader, wordmark bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	original := img
 	if small := downscale(img, 1400); small != nil {
 		img = small
 	}
 	if wordmark {
 		if _, visible := wordmarkColor(img); !visible {
-			return nil, errAppearance
+			// With a very large transparent canvas a tiny but valid mark
+			// can disappear while reducing to the bounded source size.
+			// Retain every visible source pixel by trimming empty margins
+			// only in this exceptional case; a blank original is rejected.
+			_, ink, originalVisible := wordmarkDetails(original)
+			if !originalVisible {
+				return nil, errAppearance
+			}
+			b := original.Bounds()
+			r := image.Rect(b.Min.X+int(math.Floor(float64(ink.X)*float64(b.Dx()))), b.Min.Y+int(math.Floor(float64(ink.Y)*float64(b.Dy()))), b.Min.X+int(math.Ceil(float64(ink.X+ink.W)*float64(b.Dx()))), b.Min.Y+int(math.Ceil(float64(ink.Y+ink.H)*float64(b.Dy())))).Intersect(b)
+			if r.Empty() {
+				return nil, errAppearance
+			}
+			clipped := image.NewNRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+			draw.Draw(clipped, clipped.Bounds(), original, r.Min, draw.Src)
+			img = clipped
+			if small := downscale(img, 1400); small != nil {
+				img = small
+			}
+			if _, visible := wordmarkColor(img); !visible {
+				return nil, errAppearance
+			}
 		}
 	}
 	var out bytes.Buffer
@@ -231,6 +255,13 @@ func loadAppearanceArt(dir, sized, _ string) (*ui.Bitmap, image.Image, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || (format != "jpeg" && format != "png") || (strings.HasPrefix(url, appearanceWordmarkPrefix) && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 1400 || cfg.Height > 1400 {
 		return nil, nil, errAppearance
+	}
+	if strings.HasPrefix(url, appearanceWordmarkPrefix) {
+		img, decodeErr := png.Decode(bytes.NewReader(raw))
+		if decodeErr != nil {
+			return nil, nil, decodeErr
+		}
+		return ui.BitmapFromDecoded(img, raw), img, nil
 	}
 	var size int
 	fmt.Sscanf(strings.TrimPrefix(sized, url), "#%d", &size)

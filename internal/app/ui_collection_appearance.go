@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"image"
+	"image/png"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -117,13 +118,17 @@ var requestAppearanceWordmark = func(a *app, got func([]byte, *ui.Bitmap, error)
 	parent := a.win
 	title := l10n.T("Choose title image (PNG)")
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}}})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png", "PNG"}, MIMETypes: []string{"image/png"}}}})
 		var b []byte
 		var thumb *ui.Bitmap
 		if err == nil && len(paths) == 1 {
 			b, err = normalizeChosenWordmark(paths[0])
 			if err == nil {
-				thumb, _, err = decodeArt(b, 400)
+				var img image.Image
+				img, err = png.Decode(bytes.NewReader(b))
+				if err == nil {
+					thumb = ui.BitmapFromDecoded(img, b)
+				}
 			}
 		}
 		a.post(func() { got(b, thumb, err) })
@@ -232,7 +237,7 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 			logo := d.wordmarkThumb
 			if logo == nil && d.wordmark != "" && a.art != nil {
 				a.art.appearanceDir = appearanceDir(a.settings.path)
-				logo = bitmap(a.art.getCover(appearanceWordmarkPrefix+d.wordmark, 400, false))
+				logo = bitmap(a.art.appearanceWordmark(appearanceWordmarkPrefix + d.wordmark))
 			}
 			if logo != nil {
 				// Picker preview alternates light and dark surfaces side by side so
