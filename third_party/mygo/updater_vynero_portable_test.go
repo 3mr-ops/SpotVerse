@@ -4,13 +4,16 @@ package mygo
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
+	"time"
 )
 
 func portableSwapFixture(t *testing.T) (string, string) {
@@ -152,4 +155,67 @@ func TestVyneroPortableSwapLockedStageRollback(t *testing.T) {
 	if string(b) != "keep" {
 		t.Fatal("unrelated file modified")
 	}
+}
+
+// Exercise the real relaunchNow process-start path against a replaced
+// test executable. The child records only inert temporary profile marker
+// variables and flags, never initializes an app window/account/profile.
+func TestVyneroPortableRelaunchMarker(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows relaunch fixture")
+	}
+	target, stage := portableSwapFixture(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := os.Open(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.Create(filepath.Join(stage, "Vynero.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.Copy(out, in); err != nil {
+		t.Fatal(err)
+	}
+	if err = out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = swapVerifiedVyneroPortableAt(target, stage); err != nil {
+		t.Fatal(err)
+	}
+	dummy := filepath.Join(target, "Vynero.exe")
+	marker := filepath.Join(t.TempDir(), "launch.json")
+	local := filepath.Join(t.TempDir(), "isolated-local")
+	roaming := filepath.Join(t.TempDir(), "isolated-roaming")
+	t.Setenv("MYGO_TEST_INSTANCE_CHILD", "1")
+	t.Setenv("MYGO_TEST_VYNERO_RELAUNCH_MARKER", marker)
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("APPDATA", roaming)
+	args := []string{"--reuse-preview-profile", "--fixture-option", "argument with spaces"}
+	onMain(func() {
+		oldExe, oldDir, oldArgs, oldRelaunch := startExe, startDir, os.Args, App.relaunchArgs
+		defer func() { startExe, startDir, os.Args, App.relaunchArgs = oldExe, oldDir, oldArgs, oldRelaunch }()
+		startExe, startDir, os.Args, App.relaunchArgs = dummy, target, append([]string{dummy}, args...), nil
+		relaunchNow()
+	})
+	deadline := time.Now().Add(10 * time.Second)
+	var got struct {
+		Args           []string
+		Local, Roaming string
+	}
+	for time.Now().Before(deadline) {
+		b, err := os.ReadFile(marker)
+		if err == nil && json.Unmarshal(b, &got) == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !slices.Equal(got.Args, args) || got.Local != local || got.Roaming != roaming {
+		t.Fatalf("relaunched marker did not preserve original arguments and isolated profile context: %+v", got)
+	}
+	time.Sleep(100 * time.Millisecond)
 }
