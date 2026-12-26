@@ -42,8 +42,8 @@ try {
   $signature=($body | & node -e $code).Trim()
   if($LASTEXITCODE -ne 0 -or [Convert]::FromBase64String($signature).Length -ne 64){throw 'Signing failed'}
   # Public signature/checksum only. The ZIP is not changed.
-  Write-Output "**Windows ZIP SHA-256:** \`\`$hash\`\`"
-  Write-Output "**Windows ZIP Ed25519 signature:** \`\`$signature\`\`"
+  Write-Output ('**Windows ZIP SHA-256:** `{0}`' -f $hash)
+  Write-Output ('**Windows ZIP Ed25519 signature:** `{0}`' -f $signature)
 } finally {
   [Array]::Clear($raw,0,$raw.Length); $body=$null
 }
