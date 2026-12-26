@@ -79,4 +79,8 @@ func TestLocalCandidateVersionPreservesProfile(t *testing.T) {
 	if got := appVersion(); got != releaseVersion+" · "+l10n.T("Local preview")+" 5" {
 		t.Fatalf("fifth candidate label = %q", got)
 	}
+	LocalCandidate = "6"
+	if got := appVersion(); got != releaseVersion+" · "+l10n.T("Local preview")+" 6" {
+		t.Fatalf("sixth candidate label = %q", got)
+	}
 }

@@ -49,8 +49,9 @@ func TestCoverCarouselLongSwipeContinuity(t *testing.T) {
 					t.Fatal("selected while dragging")
 				}
 				tt.Release(x+dx, y)
-				target := 3 + step*3
-				if a.pl.Current().ID != q[target].ID {
+				target := 3 + step*5
+				selected := carouselWrap(target, len(q))
+				if a.pl.Current().ID != q[selected].ID {
 					t.Fatalf("flick chose %s, want slot %d", a.pl.Current().ID, target)
 				}
 				if carouselAbs(a.coverCarousel.center-prev) > .15 {
@@ -70,7 +71,7 @@ func TestCoverCarouselLongSwipeContinuity(t *testing.T) {
 					t.Fatalf("settle rebuilt faster than target cadence: %d", builds-start)
 				}
 				tt.Advance(300 * time.Millisecond)
-				box, ok := tt.Find(q[target].Name)
+				box, ok := tt.Find(q[selected].Name)
 				if !ok || carouselAbs(a.coverCarousel.center-float32(target)) > .002 || carouselAbs(box.X+box.W/2-340) > 3 {
 					t.Fatalf("did not settle at actual song: %+v pos %.3f", box, a.coverCarousel.center)
 				}

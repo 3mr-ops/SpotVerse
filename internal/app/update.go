@@ -373,7 +373,7 @@ func appVersion() string {
 	if PrivatePreview {
 		return "Preview"
 	}
-	if LocalCandidate == "1" || LocalCandidate == "2" || LocalCandidate == "3" || LocalCandidate == "4" || LocalCandidate == "5" {
+	if LocalCandidate == "1" || LocalCandidate == "2" || LocalCandidate == "3" || LocalCandidate == "4" || LocalCandidate == "5" || LocalCandidate == "6" {
 		label := releaseVersion + " · " + l10n.T("Local preview")
 		if LocalCandidate != "1" {
 			label += " " + LocalCandidate

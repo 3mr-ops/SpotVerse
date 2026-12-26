@@ -134,7 +134,7 @@ func TestCarouselHoverLiftAndReturn(t *testing.T) {
 			mid := top()
 			tt.Advance(420 * time.Millisecond)
 			peak := top()
-			if !(peak < mid && mid < home && home-peak <= 11) {
+			if !(peak < mid && mid < home && home-peak <= carouselHoverMax+1) {
 				t.Fatalf("no eased lift: %d, %d, %d", home, mid, peak)
 			}
 			if b, _ := tt.Find(q[3].Name); b != r {
