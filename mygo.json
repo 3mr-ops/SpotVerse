@@ -2,7 +2,7 @@
   "name": "Vynero",
   "identifier": "dev.margbug.vinyl.spotverse",
   "slug": "vynero",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "out": "build.noindex",
   "resources": ["LICENSE", "SOURCE-PROVENANCE.md", "licenses", "scripts/install-linux-webview.sh"],
   "macos": {

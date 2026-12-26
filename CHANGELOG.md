@@ -2,6 +2,14 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.8
+
+- Artist pages use immersive artwork, including a full-width portrait fallback when no panoramic artist image is supplied. Customize local artist and album names, pictures and PNG title art; position and resize artist picture and title independently with a live editor. Valid transparent or unusually proportioned PNG titles remain visible.
+- Album and playlist menus now expose supported save, queue, radio, playlist and sharing actions. Owner-only editing remains limited to owned playlists.
+- CD Case preserves its collection selector and rear-disc continuity across incomplete playback acknowledgements. Incoming and outgoing rear cases dissolve smoothly, including rapid skips, and the actual playback queue is not rewritten for display.
+- Cover Carousel offers symmetric animated hover, continuous bidirectional multi-cover drag/flick and centered landing. Verified playlist context and known nearby artwork survive delayed or incomplete track-change responses; ambiguous controls stay unavailable until the provider confirms the playback order.
+- Improved English and Arabic layout and interaction coverage. Resource and gesture regressions use offline fixtures; the release does not claim a new physical FPS, CPU or memory benchmark.
+
 ## 1.3.7
 
 - Expand the first-use and replayable Vynero tour with interactive, settings-preserving previews of all available app themes and all 14 visualizers, with direct navigation to the real Appearance settings and Now Playing.
