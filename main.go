@@ -2,10 +2,12 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"vinyl/internal/app"
 )
@@ -20,7 +22,7 @@ func main() {
 	// Users of the isolated Windows preview can explicitly retain that
 	// profile in place, without copying credentials, databases or settings.
 	reusePreviewProfile := false
-	args := os.Args[:1]
+	args := []string{os.Args[0]}
 	for _, arg := range os.Args[1:] {
 		if arg == "--reuse-preview-profile" && runtime.GOOS == "windows" {
 			reusePreviewProfile = true
@@ -28,17 +30,15 @@ func main() {
 		}
 		args = append(args, arg)
 	}
-	os.Args = args
 	app.PrivatePreview = previewBuild == "1" && runtime.GOOS == "windows"
 	app.ReusePreviewProfile = reusePreviewProfile && !app.PrivatePreview
 	if app.PrivatePreview || app.ReusePreviewProfile {
 		// Process-only settings isolate even subprocesses and the installer handoff.
 		for _, key := range []string{"LOCALAPPDATA", "APPDATA"} {
-			original := os.Getenv(key)
-			if !filepath.IsAbs(original) {
-				log.Fatal("Vynero requires a Windows app data folder for its isolated profile")
+			dir, err := previewDataRoot(os.Getenv(key))
+			if err != nil {
+				log.Fatal(err)
 			}
-			dir := filepath.Join(original, "SpotVersePreview")
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				log.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func main() {
 			}
 		}
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--install-m2m-translation" {
+	if len(args) == 2 && args[1] == "--install-m2m-translation" {
 		if err := app.InstallM2MTranslation(translationAssets); err != nil {
 			log.Fatal(err)
 		}
@@ -56,4 +56,16 @@ func main() {
 	if err := app.Run(translationAssets); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// A relaunch inherits the process-only redirected environment. Keep the
+// established Preview root rather than nesting a new profile on every restart.
+func previewDataRoot(original string) (string, error) {
+	if !filepath.IsAbs(original) {
+		return "", fmt.Errorf("Vynero requires an absolute app data folder for its isolated profile")
+	}
+	if strings.EqualFold(filepath.Base(filepath.Clean(original)), "SpotVersePreview") {
+		return filepath.Clean(original), nil
+	}
+	return filepath.Join(original, "SpotVersePreview"), nil
 }
