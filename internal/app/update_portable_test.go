@@ -204,7 +204,7 @@ func TestPortableUpdateUserAction(t *testing.T) {
 				t.Fatal(err)
 			}
 			v.Frame()
-			if a.settingsSection != settingsSystem || a.route.page != pageSettings {
+			if a.settingsSection != settingsAbout || a.route.page != pageSettings {
 				t.Fatal("badge failed to open update settings")
 			}
 			// Settings contain explicit action; no automatic installation.

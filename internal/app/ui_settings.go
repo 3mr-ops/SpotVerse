@@ -24,9 +24,40 @@ const (
 	settingsAudio
 	settingsSystem
 	settingsTaskbar
+	settingsAbout
 )
 
 const settingsControls = settingsAudio
+
+type settingsTab struct {
+	section settingsSection
+	title   string
+	icon    *ui.SVG
+}
+
+// Explicit tab IDs keep the About page distinct on platforms which do
+// not offer the Windows taskbar/macOS menu bar integration.
+func settingsTabs() []settingsTab {
+	tabs := []settingsTab{
+		{settingsAppearance, "Appearance", iconBrowse},
+		{settingsLyrics, "Lyrics", iconLyrics},
+		{settingsAudio, "Playback & controls", iconVolume},
+		{settingsSystem, "Account & system", iconUser},
+	}
+	switch runtime.GOOS {
+	case "windows":
+		tabs = append(tabs, settingsTab{settingsTaskbar, "Taskbar player", iconTaskbarPlayer})
+	case "darwin":
+		tabs = append(tabs, settingsTab{settingsTaskbar, "Menu bar player", iconTaskbarPlayer})
+	}
+	return append(tabs, settingsTab{settingsAbout, "About & Updates", iconInfoSettings})
+}
+
+func (a *app) settingsNavStack(c *ui.Context) bool {
+	w, _ := c.Size()
+	return a.materialSettingsStack(c) || a.carbonSettingsStack(c) || a.pixelSettingsStack(c) ||
+		w-a.sidebarSize()-2*pagePad < 560
+}
 
 func (a *app) openTaskbarSettings() {
 	a.settingsSection = settingsTaskbar
@@ -71,7 +102,7 @@ func (a *app) settingsPage(c *ui.Context) {
 	top, bottom := a.insets(c)
 	material, carbon := a.materialTheme() && p.identity != nil, a.carbonActive()
 	pixel := a.pixelThemeActive()
-	stack := a.materialSettingsStack(c) || a.carbonSettingsStack(c) || a.pixelSettingsStack(c)
+	stack := a.settingsNavStack(c)
 	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
 	if stack {
 		shell.Column().Gap(10)
@@ -99,22 +130,15 @@ func (a *app) settingsPage(c *ui.Context) {
 			if a.y2kActive() {
 				a.y2kTitleBar(c.Key("settings-caption"), l10n.T("Settings"), y2kLime, iconSettings, nil)
 			}
-			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
-			icons := []*ui.SVG{iconBrowse, iconLyrics, iconVolume, iconUser}
-			sections := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
-			if runtime.GOOS == "windows" {
-				sections = append(sections, "Taskbar player")
-				icons = append(icons, iconTaskbarPlayer)
-			} else if runtime.GOOS == "darwin" {
-				sections = append(sections, "Menu bar player")
-				icons = append(icons, iconTaskbarPlayer)
+			if ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings")).Changed() {
+				a.pageScroll = ui.ScrollState{}
 			}
+			tabs := settingsTabs()
 			sectionButtons := func() {
-				for i, title := range sections {
-					section := settingsSection(i)
-					label := l10n.T(title)
+				for _, tab := range tabs {
+					section, label := tab.section, l10n.T(tab.title)
 					b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
-						AlignItems(ui.Center).Justify(ui.Start).Gap(7)
+						AlignItems(ui.Center).Justify(ui.Start).Gap(7).Role(ui.RoleTab).AccessSelected(a.settingsSection == section).FocusRing(true)
 					if material || carbon || pixel {
 						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
 							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
@@ -163,7 +187,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						if !material && !carbon && !pixel {
 							ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
 						}
-						identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
+						identityIcon(c, tab.icon).Size(15, 15).TextColor(ink).Shrink(0)
 						ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
 					})
 					if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
@@ -183,7 +207,8 @@ func (a *app) settingsPage(c *ui.Context) {
 				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
 					FocusGroup(ui.Vertical).Children(sectionButtons)
 			} else {
-				sectionButtons()
+				ui.Column(c.Key("settings-tab-list")).FillWidth().Gap(5).Role(ui.RoleTabList).
+					FocusGroup(ui.Vertical).Children(sectionButtons)
 			}
 		})
 		pane := ui.Scroll(c.Key(a.settingsSection)).TrackScroll(&a.pageScroll).Grow(1).
@@ -200,14 +225,17 @@ func (a *app) settingsPage(c *ui.Context) {
 				return
 			}
 			if query == "" {
-				titles := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
-				if int(a.settingsSection) >= 0 && int(a.settingsSection) < len(titles) {
-					label := l10n.T(titles[a.settingsSection])
+				for _, tab := range settingsTabs() {
+					if a.settingsSection != tab.section {
+						continue
+					}
+					label := l10n.T(tab.title)
 					head := p.identityHeading(c, ui.Text(c, label).TextColor(p.text).LetterSpacing(-0.45), 25, 750).
-						Margin(2, 1, 8, 1)
+						Margin(2, 1, 8, 1).Role(ui.RoleHeading).Level(1)
 					if carbon {
 						carbonDisplay(c, head, label, 28)
 					}
+					break
 				}
 			}
 			matches := 0
@@ -230,7 +258,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					rows()
 					return
 				}
-				wide := title == l10n.T("Equalizer") || title == l10n.T("About") || title == l10n.T("Global shortcuts")
+				wide := title == l10n.T("Equalizer") || title == l10n.T("About") || title == l10n.T("Updates") || title == l10n.T("Global shortcuts")
 				cards = append(cards, settingsCard{key: title, fullWidth: wide, draw: func(half bool) {
 					halfCard = half
 					defer func() { halfCard = false }()
@@ -264,7 +292,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					glyph = iconTuneSettings
 				case l10n.T("Cache"):
 					glyph = iconDatabaseSettings
-				case l10n.T("About"):
+				case l10n.T("About"), l10n.T("Updates"):
 					glyph = iconInfoSettings
 				case l10n.T("Global shortcuts"):
 					glyph = iconKeyboardSettings
@@ -302,10 +330,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					group(title, rows)
 				}
 			}
-			rowWithIcon := func(icon *ui.SVG, label, desc string, control func()) {
-				if query != "" && !strings.Contains(strings.ToLower(label+" "+desc), query) {
-					return
-				}
+			drawRow := func(icon *ui.SVG, label, desc string, control func()) {
 				matches++
 				labelBlock := func() {
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
@@ -317,7 +342,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				// Wide compound controls get their own line inside a half-card.
 				// Toggles and short fields stay inline rather than wasting space.
-				if halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
+				if query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
 					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
@@ -336,6 +361,12 @@ func (a *app) settingsPage(c *ui.Context) {
 				})
 			}
 
+			rowWithIcon := func(icon *ui.SVG, label, desc string, control func()) {
+				if query != "" && !strings.Contains(strings.ToLower(label+" "+desc), query) {
+					return
+				}
+				drawRow(icon, label, desc, control)
+			}
 			row := func(label, desc string, control func()) { rowWithIcon(nil, label, desc, control) }
 
 			sectionGroup(settingsSystem, l10n.T("Account [2]"), func() {
@@ -900,7 +931,12 @@ func (a *app) settingsPage(c *ui.Context) {
 				})
 			})
 
-			sectionGroup(settingsSystem, l10n.T("About"), func() { a.aboutRows(c, row) })
+			// Do not surface install controls or unfiltered release notes in
+			// search results. The result below opens the dedicated review page.
+			if query == "" {
+				sectionGroup(settingsAbout, l10n.T("About"), func() { a.aboutRows(c, row) })
+				sectionGroup(settingsAbout, l10n.T("Updates"), func() { a.updateRows(c, row) })
+			}
 			if query == "" {
 				switch a.settingsSection {
 				case settingsAppearance:
@@ -910,15 +946,20 @@ func (a *app) settingsPage(c *ui.Context) {
 				case settingsAudio:
 					cards = orderSettingsCards(cards, l10n.T("Playback"), l10n.T("Window"), l10n.T("Global shortcuts"), l10n.T("Equalizer"))
 				case settingsSystem:
-					if a.upd.chooseDownload != nil {
-						cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"))
-					} else {
-						cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"), l10n.T("About"))
-					}
+					cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"))
+				case settingsAbout:
+					cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Updates"))
 				}
 				settingsCards(c, a.settingsContentWidth(c), cards)
 			}
 			if query != "" {
+				if a.aboutSettingsMatch(query) {
+					drawRow(iconInfoSettings, l10n.T("About & Updates"), l10n.T("Version, release notes, credits and update controls."), func() {
+						if motionButton(c.Key("open-about-settings"), l10n.T("Open")).Label(l10n.T("Open About & Updates")).Clicked() {
+							a.openUpdateSettings()
+						}
+					})
+				}
 				if runtime.GOOS == "windows" {
 					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius", "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyrics font"} {
 						label := l10n.T(key)

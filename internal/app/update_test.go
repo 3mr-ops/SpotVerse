@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -41,11 +40,7 @@ func settingsTester(a *app, sections ...settingsSection) *ui.Tester {
 }
 
 func updateSettingsTester(a *app) *ui.Tester {
-	tt := settingsTester(a, settingsSystem)
-	tt.Scroll(950, 1000, 0, 10000)
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	return tt
+	return settingsTester(a, settingsAbout)
 }
 
 func click(t *testing.T, tt *ui.Tester, label string) {
@@ -95,33 +90,45 @@ func TestUpdateInstalls(t *testing.T) {
 	}
 }
 
-// 更新并重启 installs the latest version out, not an older one an earlier
-// check found: installing that one left another update to do after it.
-func TestUpdateInstallsTheLatest(t *testing.T) {
+// A release that changes during the legacy install-time freshness
+// check is reviewed before a second click. An offline recheck still
+// uses the previously reviewed signed release.
+func TestUpdateRequiresReviewOfChangedRelease(t *testing.T) {
 	var installed []string
-	rel := func(v string) *release {
-		r := &release{Version: v}
-		r.install = func(context.Context, func(int64, int64)) error { installed = append(installed, v); return nil }
+	rel := func(v, notes string) *release {
+		r := &release{Version: v, Notes: notes}
+		r.install = func(context.Context, func(int64, int64)) error {
+			installed = append(installed, v+":"+notes)
+			return nil
+		}
 		return r
 	}
-	a, _ := updateApp(rel("9.9.0"), nil)
-	a.checkUpdate(false)
-	a.upd.check = func(context.Context) (*release, error) { return rel("9.9.1"), nil }
-	tt := updateSettingsTester(a)
-	click(t, tt, "Update and restart")
-	if !reflect.DeepEqual(installed, []string{"9.9.1"}) || a.upd.found.Version != "9.9.1" {
-		t.Fatalf("installed %v, found %s", installed, a.upd.found.Version)
+	for _, latest := range []*release{rel("9.9.1", "Newer notes"), rel("9.9.0", "Revised notes")} {
+		installed = nil
+		a, relaunched := updateApp(rel("9.9.0", "Original notes"), nil)
+		a.checkUpdate(false)
+		a.upd.check = func(context.Context) (*release, error) { return latest, nil }
+		tt := updateSettingsTester(a)
+		click(t, tt, "Update and restart")
+		if len(installed) != 0 || *relaunched != 0 || a.upd.stage != updateAvailable || a.upd.found != latest {
+			t.Fatalf("changed release was not held for review: installed=%v found=%v", installed, a.upd.found)
+		}
+		if !tt.HasText(latest.Notes) || tt.HasText("Original notes") || !tt.HasText("The available update changed.") {
+			t.Fatal("the new release review was not displayed")
+		}
+		click(t, tt, "Update and restart")
+		if !reflect.DeepEqual(installed, []string{latest.Version + ":" + latest.Notes}) || *relaunched != 1 {
+			t.Fatalf("reviewed release was not installed: %v", installed)
+		}
 	}
-
-	// Asking again fails: what was found is installed still.
 	installed = nil
-	a, _ = updateApp(rel("9.9.0"), nil)
+	a, _ := updateApp(rel("9.9.0", "Original notes"), nil)
 	a.checkUpdate(false)
 	a.upd.check = func(context.Context) (*release, error) { return nil, errors.New("offline") }
-	tt = updateSettingsTester(a)
+	tt := updateSettingsTester(a)
 	click(t, tt, "Update and restart")
-	if !reflect.DeepEqual(installed, []string{"9.9.0"}) {
-		t.Fatalf("installed %v", installed)
+	if !reflect.DeepEqual(installed, []string{"9.9.0:Original notes"}) {
+		t.Fatalf("offline refresh did not retain the reviewed release: %v", installed)
 	}
 }
 

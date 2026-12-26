@@ -10,10 +10,7 @@ type settingsCard struct {
 
 func (a *app) settingsContentWidth(c *ui.Context) float32 {
 	w, _ := c.Size()
-	if a.carbonSettingsStack(c) {
-		return w - a.sidebarSize() - 2*pagePad
-	}
-	if a.materialSettingsStack(c) {
+	if a.settingsNavStack(c) {
 		return w - a.sidebarSize() - 2*pagePad
 	}
 	return w - a.sidebarSize() - 154 - 16 - 2*pagePad

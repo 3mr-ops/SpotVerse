@@ -1325,5 +1325,15 @@
   "Windows: Settings \u203a Taskbar player \u203a Taskbar lyrics": "Windows: Settings \u203a Taskbar player \u203a Taskbar lyrics",
   "Position taskbar lyrics separately from the player, and choose a background, font and presentation. Available on Windows.": "Position taskbar lyrics separately from the player, and choose a background, font and presentation. Available on Windows.",
   "A quiet morning begins": "A quiet morning begins",
-  "Play lyric demo": "Play lyric demo"
+  "Play lyric demo": "Play lyric demo",
+  "About & Updates": "About & Updates",
+  "Updates": "Updates",
+  "What's new": "What's new",
+  "Release notes": "Release notes",
+  "Version": "Version",
+  "Version, release notes, credits and update controls.": "Version, release notes, credits and update controls.",
+  "Open About & Updates": "Open About & Updates",
+  "No release notes were provided.": "No release notes were provided.",
+  "The available update changed. Review its release notes, then choose the update again.": "The available update changed. Review its release notes, then choose the update again.",
+  "Install update": "Install update"
 }

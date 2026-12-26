@@ -1201,5 +1201,15 @@
   "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.": "Chiudi Vynero, estrai lo ZIP completo in una nuova cartella, quindi apri Vynero.exe. Il profilo ufficiale esistente viene mantenuto.",
   "Show downloaded ZIP": "Mostra ZIP scaricato",
   "Could not open the download folder.": "Impossibile aprire la cartella di download.",
-  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "Per mantenere il profilo Preview isolato, avvia il nuovo Vynero.exe con --reuse-preview-profile."
+  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "Per mantenere il profilo Preview isolato, avvia il nuovo Vynero.exe con --reuse-preview-profile.",
+  "About & Updates": "Informazioni e aggiornamenti",
+  "Updates": "Aggiornamenti",
+  "What's new": "Novità",
+  "Release notes": "Note di rilascio",
+  "Version": "Versione",
+  "Version, release notes, credits and update controls.": "Versione, note di rilascio, riconoscimenti e aggiornamenti.",
+  "Open About & Updates": "Apri Informazioni e aggiornamenti",
+  "No release notes were provided.": "Non sono disponibili note di rilascio.",
+  "The available update changed. Review its release notes, then choose the update again.": "L'aggiornamento disponibile è cambiato. Controlla le note di rilascio, poi scegli di nuovo l'aggiornamento.",
+  "Install update": "Installa aggiornamento"
 }

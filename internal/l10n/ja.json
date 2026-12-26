@@ -1200,5 +1200,15 @@
   "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.": "Vynero を終了し、ZIP 全体を新しいフォルダーに展開してから Vynero.exe を開きます。既存の正式版プロファイルは維持されます。",
   "Show downloaded ZIP": "ダウンロード済み ZIP を表示",
   "Could not open the download folder.": "ダウンロードフォルダーを開けませんでした。",
-  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "独立した Preview プロファイルを維持するには、新しい Vynero.exe を --reuse-preview-profile 付きで起動してください。"
+  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "独立した Preview プロファイルを維持するには、新しい Vynero.exe を --reuse-preview-profile 付きで起動してください。",
+  "About & Updates": "アプリ情報と更新",
+  "Updates": "アップデート",
+  "What's new": "新機能",
+  "Release notes": "リリースノート",
+  "Version": "バージョン",
+  "Version, release notes, credits and update controls.": "バージョン、リリースノート、クレジット、更新の管理。",
+  "Open About & Updates": "アプリ情報と更新を開く",
+  "No release notes were provided.": "リリースノートはありません。",
+  "The available update changed. Review its release notes, then choose the update again.": "利用できる更新が変わりました。リリースノートを確認し、もう一度更新を選択してください。",
+  "Install update": "更新をインストール"
 }
