@@ -425,14 +425,17 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	}
 	body.Children(func() {
 		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
-		rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
+		rasters := ui.Local(stage, "jewel-stack-motion", func() jewelStackMotion { return jewelStackMotion{} })
 		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
 			stack := a.jewelStackCoverArt(c, presentation.stack, l.side)
 			art = seen.handoff(tr.Album.PicURL, art, &stack)
-			stage.Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, l.side, stack, rasters) })
+			hidden := c.WindowHidden()
+			stage.Draw(func(p *ui.Painter, r ui.Rect) {
+				paintJewelArtworkStackMotion(p, r, d, l.side, stack, rasters, !hidden && !p.Preferences().ReduceMotion)
+			})
 		} else {
-			*rasters = [4]jewelDecorRaster{}
+			*rasters = jewelStackMotion{}
 			*seen = jewelVisiblePrints{}
 		}
 		stage.Children(func() {

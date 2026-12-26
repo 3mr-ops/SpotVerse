@@ -2,9 +2,7 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -364,90 +362,14 @@ func paintJewelAcrylic(p *ui.Painter, r ui.Rect, d jewelTones, tray bool) {
 }
 
 func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack jewelStack, rasters *[4]jewelDecorRaster) {
-	cy := r.Y + r.H*.46
-	n := side * .73
-	d = jewelPrismTones(d)
-	budget := 1
-	// Source faces are immutable, so the real neighbors that move to a
-	// new position on a skip share the same plastic/art/shadow texture.
-	// Retain the final tilted image as well: warm disc damage remains a
-	// simple axis-aligned image, including on the software renderer.
-	old := *rasters
-	var next [4]jewelDecorRaster
-	for _, i := range []int{1, 0, 3, 2} {
-		art := stack.bitmaps[i]
-		if art == nil && !stack.present[i] {
-			continue
-		}
-		angle := []float32{-21, -12, 23, 34}[i]
-		x, y := r.X+side*.035+float32(i)*side*.105, cy-side*.78-float32(i)*side*.035
-		if i >= 2 {
-			x = r.X + r.W - n - side*.02 - float32(i-2)*side*.14
-			y = cy + side*.13 + float32(i-2)*side*.045
-		}
-		sin, cos := math.Sincos(float64(angle) * math.Pi / 180)
-		const margin = 22
-		extent := n*float32(math.Abs(sin)+math.Abs(cos)) + 2*margin
-		outer := ui.Rect{X: x + (n-extent)*.5, Y: y + (n-extent)*.5, W: extent, H: extent}
-		key := jewelDecorKey{tones: d, arts: [4]*ui.Bitmap{art}, measure: n}
-		if old[i].ready(p, outer, key) {
-			next[i] = old[i]
-			p.ImageRegion(next[i].canvas.Bitmap(), ui.Rect{}, outer, ui.ImageOptions{})
-			continue
-		}
-		faceRect := ui.Rect{W: n + 2*margin, H: n + 2*margin}
-		var shared *jewelDecorRaster
-		for _, bank := range [2][4]jewelDecorRaster{next, old} {
-			for _, slot := range bank {
-				if slot.face != nil && slot.face.ready(p, faceRect, key) {
-					shared = slot.face
-					break
-				}
-			}
-			if shared != nil {
-				break
-			}
-		}
-		if shared == nil {
-			if budget == 0 {
-				// Deferring a cold raster must not erase the entire disc and
-				// case. If the slot was painted already, hold that physical
-				// pose for this one-shot handoff, otherwise draw its shell.
-				if old[i].ready(p, outer, old[i].key) && !p.Preferences().ReduceMotion {
-					next[i] = old[i]
-					p.ImageRegion(old[i].canvas.Bitmap(), ui.Rect{}, outer, ui.ImageOptions{})
-				} else {
-					b := ui.Rect{X: x, Y: y, W: n, H: n}
-					p.Transform(ui.Rotation(angle), x+n*.5, y+n*.5, func() {
-						p.Fill(b, d.plate.Alpha(.75), 4)
-						p.Stroke(b, d.rim, 4, 1)
-						disc := insetLiquidRect(b, n*.055)
-						p.Fill(disc, d.shine, disc.W*.5)
-						hub := insetLiquidRect(b, n*.414)
-						p.Fill(hub, d.bed, hub.W*.5)
-					})
-				}
-				p.After(12 * time.Millisecond)
-				continue
-			}
-			budget--
-			shared = &jewelDecorRaster{}
-		}
-		face := shared.bitmap(p, faceRect, key, func(cp *ui.Painter, _ ui.Rect) {
-			b := ui.Rect{X: margin, Y: margin, W: n, H: n}
-			cp.Shadow(b, 5, 4, 8, 10, -3, ui.Hex("#00070d").Alpha(.67))
-			paintJewelStackFace(cp, b, art, d)
-		})
-		next[i] = old[i]
-		next[i].face = shared
-		next[i].paint(p, outer, key, func(cp *ui.Painter, b ui.Rect) {
-			draw := ui.Rect{X: (b.W - faceRect.W) * .5, Y: (b.H - faceRect.H) * .5, W: faceRect.W, H: faceRect.H}
-			cp.Transform(ui.Rotation(angle), b.W*.5, b.H*.5, func() {
-				cp.ImageRegion(face, ui.Rect{}, draw, ui.ImageOptions{})
-			})
-		})
+	var motion jewelStackMotion
+	for i := range motion.slots {
+		motion.slots[i].shown = rasters[i]
 	}
-	*rasters = next
+	paintJewelArtworkStackMotion(p, r, d, side, stack, &motion, false)
+	for i := range motion.slots {
+		rasters[i] = motion.slots[i].shown
+	}
 }
 
 func paintJewelStackFace(p *ui.Painter, b ui.Rect, art *ui.Bitmap, d jewelTones) {
