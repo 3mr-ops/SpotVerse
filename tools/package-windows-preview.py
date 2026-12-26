@@ -209,13 +209,19 @@ def package(args) -> dict:
                 blob = source_zip.read(prefix + path)
                 actual_oid = hashlib.sha1(f"blob {len(blob)}\0".encode() + blob, usedforsecurity=False).hexdigest()
                 require(actual_oid == oid, f"source archive differs from Git blob: {path}")
+            package_files = {path: source_zip.read(prefix + path) for path in notice_paths}
+            package_files[notice_name] = preview_txt.encode("utf-8")
+            package_files[exe_name] = payload
+            # A future signed portable updater verifies its old and new
+            # managed file inventories before allowing any replacement.
+            if not preview:
+                inventory = {"version": version, "files": {name: sha(data) for name, data in package_files.items()}}
+                package_files[".vynero-package.json"] = (json.dumps(inventory, sort_keys=True, indent=2) + "\n").encode("utf-8")
             with zipfile.ZipFile(binary, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as outzip:
-                for path in notice_paths:
-                    outzip.writestr(path, source_zip.read(prefix + path))
-                outzip.writestr(notice_name, preview_txt.encode("utf-8"))
-                outzip.writestr(exe_name, payload)
+                for name, data in package_files.items():
+                    outzip.writestr(name, data)
             with zipfile.ZipFile(binary) as outzip:
-                require(outzip.testzip() is None and len(outzip.namelist()) == len(notice_paths) + 2,
+                require(outzip.testzip() is None and len(outzip.namelist()) == len(package_files),
                         "portable archive integrity failed")
                 require(outzip.read(exe_name) == payload, "portable executable differs")
                 for path in notice_paths:

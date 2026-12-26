@@ -34,6 +34,7 @@ var (
 
 type portableUpdateAsset struct {
 	name, url, sha256 string
+	signature         string
 	size              int64
 	download          func(context.Context, string, func(int64, int64)) error
 }
@@ -183,6 +184,21 @@ func checkPortableUpdate(ctx context.Context, client *http.Client, current strin
 	}
 	if selected == nil {
 		return nil, errors.New("404: stable release has no Windows update package")
+	}
+	signatures := portableNoteSignature.FindAllStringSubmatch(metadata.Body, -1)
+	if len(signatures) > 1 {
+		return nil, errors.New("ambiguous Windows update signature")
+	}
+	if len(signatures) == 1 {
+		selected.signature = signatures[0][1]
+	}
+	// This groundwork is deliberately fail-closed when a future official
+	// build pins a key. The current unkeyed release keeps its manual,
+	// checksum-verified download workflow.
+	if portableUpdatePublicKey != "" {
+		if err := verifyPortableSignature(portableUpdatePublicKey, version, *selected); err != nil {
+			return nil, err
+		}
 	}
 	selected.download = func(ctx context.Context, dest string, progress func(int64, int64)) error {
 		return downloadPortableUpdate(ctx, client, *selected, dest, progress)
