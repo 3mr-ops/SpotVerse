@@ -1017,7 +1017,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 					}
 					current.paint(p, r, at, change, focused, reduced, false)
 					if a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() && !hidden && !reduced {
-						moving, next := carouselLyricMoving(&l, at, change)
+						moving, next := carouselLyricMoving(&l, at, change, len(current.words))
 						if previous != nil && at < l.At+450*time.Millisecond {
 							moving = true
 						}
@@ -1145,18 +1145,21 @@ func (cache *carouselLyricCache) line(slot int, track string, l *lyrics.Line, fo
 	words := append([]lyrics.Word(nil), l.Words...)
 	timed := len(words) > 0
 	if !timed {
-		words = []lyrics.Word{{Text: l.Text, Start: l.At, End: l.End}}
-		if slot >= 2 {
-			// Word-separated visual dissolution for plain synchronized lines.
-			// Preview chunks do not invent sung timestamps.
-			words = words[:0]
-			for _, part := range strings.SplitAfter(l.Text, " ") {
-				if part != "" {
-					words = append(words, lyrics.Word{Text: part})
-				}
+		// Split plain synchronized lines into visual spans for the same
+		// entrance/exit dissolve as timed lyrics. Every active span shares
+		// the real line bounds; timed remains false, so no sung-word clock
+		// is invented. Preview chunks keep their visual-only timing.
+		for _, part := range strings.SplitAfter(l.Text, " ") {
+			if part != "" {
+				words = append(words, lyrics.Word{Text: part})
 			}
-			if len(words) == 0 {
-				words = append(words, lyrics.Word{Text: l.Text})
+		}
+		if len(words) == 0 {
+			words = append(words, lyrics.Word{Text: l.Text})
+		}
+		if slot < 2 {
+			for i := range words {
+				words[i].Start, words[i].End = l.At, l.End
 			}
 		}
 	}
@@ -1194,25 +1197,41 @@ func sameCarouselWords(a, b []lyrics.Word) bool {
 	return true
 }
 
-// Desktop dissolve uses a staggered actual-word clock. Reuse its timing
-// but paint the retained paragraph with fixed-radius glow and a gentle
-// overall lift, rather than allocating a blurred layer per word per frame.
+// A line enters on its real cue, with the same staggered desktop ease
+// and inverse spatial dissolve as its outgoing words. Compress the entrance
+// into the existing 450ms handoff so the just-sung words stay responsive.
+const (
+	carouselLineInTime = 320 * time.Millisecond
+	carouselLineInSpan = 130 * time.Millisecond
+)
+
+func carouselLineInStep(n int) time.Duration {
+	if n <= 1 {
+		return 0
+	}
+	return min(45*time.Millisecond, carouselLineInSpan/time.Duration(n-1))
+}
+
+func carouselLineIn(pos, at time.Duration, i, n int) float32 {
+	return deskIn(clamp01(float32(pos-at-time.Duration(i)*carouselLineInStep(n)) / float32(carouselLineInTime)))
+}
+
+// Desktop dissolve uses retained glyph geometry at the animation cadence.
+// A fixed-radius shadow approximates the soft focus at both ends without
+// allocating a blurred layer or reshaping the text on every frame.
 func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Duration, focused, reduced, ghost bool) {
 	f := deskFade{pos: pos, at: l.at, change: change, n: len(l.words)}
-	enter := float32(1)
-	if !reduced && !ghost {
-		enter = deskIn(clamp01(float32(pos-l.at) / float32(320*time.Millisecond)))
-	}
 	shift := float32(0)
 	if !reduced && change > 0 {
 		shift = 5 * deskOut(clamp01(float32(pos-(change-deskOutFrom))/float32(deskOutFrom+450*time.Millisecond)))
 	}
+	tail := float32(1)
 	if ghost {
-		enter *= 1 - deskOut(clamp01(float32(pos-change)/float32(450*time.Millisecond)))
+		tail = 1 - deskOut(clamp01(float32(pos-change)/float32(450*time.Millisecond)))
 	}
-	y := r.Y + (r.H-l.height)*.5 + 18*(1-enter) - shift
+	y := r.Y + (r.H-l.height)*.5 - shift
 	if ghost {
-		y -= 36 * (1 - enter)
+		y -= 18 * (1 - tail)
 	}
 	p.TextLayoutRepaintScaled(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
 		w := l.words[i]
@@ -1224,17 +1243,21 @@ func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Dur
 				glow = carouselWordGlow(pos, w)
 			}
 		}
-		out := float32(0)
+		in, out := float32(1), float32(0)
 		if !reduced {
+			if !ghost {
+				in = carouselLineIn(pos, l.at, i, len(l.words))
+			}
 			_, out = f.easedWord(i, w.End)
 		}
-		alpha := enter * (1 - out)
+		arriving := 1 - in
+		alpha := in * (1 - out) * tail
 		shadow := ui.TextShadow{}
-		if glow > 0 || out > 0 && out < 1 {
-			shadow = ui.NewTextShadow(0, -2*out, 7, white.Alpha(alpha*(.48*glow+.20*out)))
+		if alpha > 0 && (glow > 0 || arriving > 0 || out > 0 && out < 1) {
+			shadow = ui.NewTextShadow(0, 2*arriving-2*out, 7, white.Alpha(alpha*(.48*glow+.20*max(arriving, out))))
 		}
 		spread := (float32(i)+.5)/float32(max(1, len(l.words))) - .5
-		return white.Alpha(color * alpha), shadow, ui.Point{X: spread * 30 * out, Y: -22 * out}, 1 + .075*glow*(1-out)*enter
+		return white.Alpha(color * alpha), shadow, ui.Point{X: spread * 30 * (arriving + out), Y: 18*arriving - 22*out}, 1 + .075*glow*(1-out)*in*tail
 	})
 }
 
@@ -1281,14 +1304,15 @@ func carouselWasQuietBefore(lines []lyrics.Line, cur int) bool {
 	prev := lines[cur-1]
 	return prev.End > prev.At && lines[cur].At-prev.End > 4*time.Second
 }
-func carouselLyricMoving(l *lyrics.Line, pos, change time.Duration) (bool, time.Duration) {
+func carouselLyricMoving(l *lyrics.Line, pos, change time.Duration, spans int) (bool, time.Duration) {
 	var next time.Duration
 	add := func(t time.Duration) {
 		if t > pos && (next == 0 || t < next) {
 			next = t
 		}
 	}
-	if pos < l.At+320*time.Millisecond {
+	// Include the complete staggered entrance in paint-only motion.
+	if pos < l.At+carouselLineInTime+time.Duration(max(0, spans-1))*carouselLineInStep(spans) {
 		return true, 0
 	}
 	if change > 0 {
