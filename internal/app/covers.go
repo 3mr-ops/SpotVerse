@@ -73,7 +73,7 @@ func boundedCoverBytes(r io.Reader, limit int64) ([]byte, error) {
 }
 
 func fetchCachedCover(dir, url string, limit int64, fetch func(string) ([]byte, error)) ([]byte, error) {
-	if strings.HasPrefix(url, appearancePrefix) {
+	if localAppearanceSource(url) {
 		return nil, errAppearance
 	} // only the local artwork resolver may serve app-owned pictures
 	host, _, _ := strings.Cut(strings.TrimPrefix(url, "https://"), "/")

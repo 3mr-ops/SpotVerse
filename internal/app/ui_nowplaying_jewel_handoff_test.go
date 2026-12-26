@@ -189,14 +189,14 @@ func TestJewelCaseDelayedDiscCompletion(t *testing.T) {
 	delete(a.art.busy, key)
 	art = replacement
 	v.Frame()
-	v.Advance(220 * time.Millisecond)
+	v.Advance(jewelDissolve + 40*time.Millisecond)
 	v.Frame()
 	if state.shown != replacement.bmp || state.old != nil {
 		t.Fatal("completed replacement did not settle cleanly")
 	}
 	source, art = "fixture:failed", &artwork{failed: true}
 	v.Frame()
-	v.Advance(220 * time.Millisecond)
+	v.Advance(jewelDissolve + 40*time.Millisecond)
 	v.Frame()
 	if state.shown != nil || state.old != nil {
 		t.Fatal("failed art retained the last track indefinitely")

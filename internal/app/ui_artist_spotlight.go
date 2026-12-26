@@ -166,7 +166,10 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(700).TextColor(ink)
 			size := min(72, max(31, min(w*.070, h*.145)))
-			metadataText(c, a.appearanceTitle(pg.ID, pg.Name)).Role(ui.RoleHeading).Level(1).FontSize(size).FontWeight(800).LetterSpacing(-.7).LineHeight(1.02).MaxLines(2).TextColor(ink)
+			title := a.appearanceTitle(pg.ID, pg.Name)
+			if !a.collectionTitleWordmark(c, pg.ID, title, min(570, max(60, w*.62)), min(112, size*1.35), bed) {
+				metadataText(c, a.appearanceTitle(pg.ID, pg.Name)).Role(ui.RoleHeading).Level(1).FontSize(size).FontWeight(800).LetterSpacing(-.7).LineHeight(1.02).MaxLines(2).TextColor(ink)
+			}
 			if facts := artistAudience(pg); len(facts) > 0 {
 				ui.Text(c, strings.Join(facts, " · ")).FontSize(13).FontWeight(550).SingleLine().TextColor(ink)
 			}

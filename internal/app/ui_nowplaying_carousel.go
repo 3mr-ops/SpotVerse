@@ -269,17 +269,22 @@ func (a *app) carouselProviderPrevious(tr *spotify.Track) [3]spotify.Track {
 	remote := a.pl.IsRemote()
 	state.mu.RLock()
 	cluster := state.cluster
+	scope := state.clusterCollectionURI()
 	previous := state.previousCovers
 	blocked := state.previousCoversBlocked
 	state.mu.RUnlock()
 	if blocked || cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
-		tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
+		state.collectionSwitchURI != "" && state.collectionSwitchURI != scope ||
+		state.user != "" && (a.profile == nil || state.user != a.profile.UserID) {
 		return [3]spotify.Track{}
+	}
+	if tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
+		return a.jewelAcknowledgedSkipHistory(tr)
 	}
 	if cluster.Player.Track.URI != tr.URI() {
 		observed := cluster.Track()
 		if !sameJewelTrack(tr, &observed) {
-			return [3]spotify.Track{}
+			return a.jewelAcknowledgedSkipHistory(tr)
 		}
 	}
 	// Some local fixtures/direct cluster assignments have not gone through

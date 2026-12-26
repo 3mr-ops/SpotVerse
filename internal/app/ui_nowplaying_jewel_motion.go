@@ -8,7 +8,7 @@ import (
 	"vinyl/internal/spotify"
 )
 
-const jewelDissolve = 180 * time.Millisecond
+const jewelDissolve = 240 * time.Millisecond
 const jewelWaitForArt = 1200 * time.Millisecond
 
 const (
@@ -220,6 +220,13 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 			p.After(wait)
 		}
 	}
+	if !reduced && !hidden && s.shown != bmp && !s.changedAt.IsZero() && now.Sub(s.changedAt) < jewelDissolve {
+		// Never promote a partially visible incoming print to full opacity
+		// on a rapid succession of skips or a late sharper rendition.
+		// Finish the bounded active blend before taking the latest cover.
+		// No extra composite texture or queue of intermediate bitmaps.
+		bmp = s.shown
+	}
 	if s.shown != bmp {
 		if reduced || hidden {
 			s.current, s.previous, s.old, s.changedAt = coverFaceRaster{}, coverFaceRaster{}, nil, time.Time{}
@@ -230,6 +237,13 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 		s.shown = bmp
 	}
 	playing := a.pl.Playing() && a.pl.Ready() && !a.pl.Loading()
+	// The loading gap of a skip is not a user pause. Let the turn
+	// coast through the short artwork handoff, then settle if the
+	// player is still waiting instead of requesting idle paint.
+	if !playing && a.pl.Playing() && a.pl.Loading() && s.running &&
+		now.Sub(s.waitingAt) < jewelDissolve {
+		playing = true
+	}
 	var position, duration time.Duration
 	if playing && !hidden && !reduced {
 		position, duration = a.pl.Position(), a.pl.Duration()

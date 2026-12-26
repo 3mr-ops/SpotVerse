@@ -30,7 +30,9 @@ func (a *app) studioPaperRelease(c *ui.Context, pl *spotify.Playlist, orig []int
 			ui.Box(c.Key("paper-mat")).Size(cover+10, cover+10).Shrink(0).Padding(5).
 				Radius(4).Background(mat).Border(1, rule).Children(func() { a.playlistHeaderArt(c, pl, cover, 2) })
 			ui.Column(c.Key("paper-credits")).Grow(1).Basis(0).MinWidth(0).Gap(5).Children(func() {
-				studioPaperPageTitle(c, a.appearanceTitle(pl.ID, pl.DisplayName()), min(45, max(32, width*.047)), ink)
+				if !a.collectionTitleWordmark(c, pl.ID, a.appearanceTitle(pl.ID, pl.DisplayName()), min(510, max(64, width-250)), 64, mat) {
+					studioPaperPageTitle(c, a.appearanceTitle(pl.ID, pl.DisplayName()), min(45, max(32, width*.047)), ink)
+				}
 				if len(pl.Artists) > 0 {
 					a.artistLinks(c.Key("by"), pl.Artists, 15, ink, p.accent)
 				} else if pl.Creator.Nickname != "" {

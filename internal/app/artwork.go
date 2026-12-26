@@ -24,6 +24,7 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
+	wordmarkInk      ui.Color
 	bmp              *ui.Bitmap
 	backdrop         *ui.Bitmap
 	neutralBackdrop  *ui.Bitmap // lazy, color-faithful Material lyric background
@@ -179,7 +180,7 @@ func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *a
 }
 
 func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
-	if strings.HasPrefix(url, appearancePrefix) {
+	if localAppearanceSource(url) {
 		dir := c.appearanceDir
 		return c.getWithLoader(url, backdrop, source, func(_ string, sized, supplied string) (*ui.Bitmap, image.Image, error) {
 			return loadAppearanceArt(dir, sized, supplied)
@@ -234,8 +235,17 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		bmp, img, err := load(c.dir, url, source)
 		var blurred, matrix *image.RGBA
 		var pal coverPalette
+		var wordmarkInk ui.Color
 		if err == nil {
-			pal = paletteOf(img)
+			if strings.HasPrefix(url, appearanceWordmarkPrefix) {
+				var visible bool
+				wordmarkInk, visible = wordmarkColor(img)
+				if !visible {
+					err = errAppearance
+				}
+			} else {
+				pal = paletteOf(img)
+			}
 			if backdrop {
 				blurred = blurImage(img)
 				matrix = shrink(img, 112)
@@ -245,7 +255,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 			<-c.sem
 			delete(c.busy, key)
 			if err != nil {
-				if strings.HasPrefix(url, appearancePrefix) {
+				if localAppearanceSource(url) {
 					local, _, _ := strings.Cut(url, "#")
 					if c.badAppearances == nil {
 						c.badAppearances = map[string]bool{}
@@ -255,7 +265,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 				c.store(failureKey, &artwork{failed: true, used: c.now()})
 				return
 			}
-			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now()}
+			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now(), wordmarkInk: wordmarkInk}
 			if blurred != nil {
 				a.backdrop, a.matrixSource = ui.NewBitmap(blurred), matrix
 			}

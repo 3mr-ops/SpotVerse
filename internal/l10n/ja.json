@@ -1,4 +1,9 @@
 {
+  "Choose title image (PNG)": "タイトル画像を選択 (PNG)",
+  "Use text title": "テキストのタイトルを使用",
+  "Title image": "タイトル画像",
+  "Choose a PNG under 12 MB and 16 megapixels.": "12 MB 未満、1600 万画素未満の PNG を選択してください。",
+  "Your display title is still used for navigation and accessibility.": "表示タイトルは引き続きナビゲーションとアクセシビリティに使用されます。",
   "Local preview": "ローカルプレビュー",
   "Customize appearance": "外観をカスタマイズ",
   "Only on this device. Spotify’s artwork and titles stay unchanged.": "このデバイスのみ。Spotify 上のアートワークやタイトルは変更されません。",

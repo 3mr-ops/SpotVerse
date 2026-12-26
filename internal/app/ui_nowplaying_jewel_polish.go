@@ -254,9 +254,12 @@ func (a *app) jewelAcknowledgedSkipHistory(tr *spotify.Track) [3]spotify.Track {
 	}
 	s.mu.RLock()
 	cluster, history, blocked := s.cluster, s.previousCovers, s.previousCoversBlocked
+	scope := s.clusterCollectionURI()
 	s.mu.RUnlock()
-	if blocked || cluster.Active == "" || cluster.Active != s.client.ID || cluster.Player.ContextURI == "" ||
-		cluster.Player.ContextURI != a.activeCollectionURI() || cluster.Player.Track.UID == "" ||
+	if blocked || cluster.Active == "" || cluster.Active != s.client.ID || scope == "" ||
+		s.collectionSwitchURI != "" && s.collectionSwitchURI != scope ||
+		s.user != "" && (a.profile == nil || s.user != a.profile.UserID) ||
+		scope != a.activeCollectionURI() || cluster.Player.Track.UID == "" ||
 		(cluster.Player.Track.UID == tr.UID && cluster.Player.Track.URI == tr.URI()) {
 		return none
 	}

@@ -26,7 +26,13 @@ func (a *app) studioPaperArtist(c *ui.Context, pg *spotify.ArtistPage, stats []s
 	}
 	actions := func() { a.artistHeaderActions(c, pg, true) }
 	words := func() {
-		studioPaperPageTitle(c, a.appearanceTitle(pg.ID, pg.Name), titleSize, ink)
+		titleWidth := width - 16
+		if wide && photo {
+			titleWidth -= min(242, width*.30) + 30
+		}
+		if !a.collectionTitleWordmark(c, pg.ID, a.appearanceTitle(pg.ID, pg.Name), min(530, max(64, titleWidth)), titleSize*1.45, mat) {
+			studioPaperPageTitle(c, a.appearanceTitle(pg.ID, pg.Name), titleSize, ink)
+		}
 		studioPaperPageFacts(c, stats, quiet)
 		if wide {
 			actions()

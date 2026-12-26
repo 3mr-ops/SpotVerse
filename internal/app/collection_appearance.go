@@ -23,6 +23,7 @@ import (
 )
 
 const appearancePrefix = "vynero-picture:"
+const appearanceWordmarkPrefix = "vynero-title:"
 const appearanceInputLimit int64 = 12 << 20
 const appearanceStoreLimit = 1024
 
@@ -30,8 +31,9 @@ var errAppearance = errors.New("invalid local collection appearance")
 
 // Only app-owned filenames and normalized images are kept; the source path never leaves the picker.
 type collectionAppearance struct {
-	Title   string `json:"title,omitempty"`
-	Picture string `json:"picture,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Picture  string `json:"picture,omitempty"`
+	Wordmark string `json:"wordmark,omitempty"`
 }
 type appearanceIndex map[string]collectionAppearance
 
@@ -92,7 +94,7 @@ func readAppearanceIndex(dir string) (appearanceIndex, error) {
 		return nil, errAppearance
 	}
 	for k, o := range index {
-		if !validHex64(k) || !validAppearanceTitle(o.Title) || (o.Picture != "" && (!validPictureID(o.Picture) || !strings.HasPrefix(o.Picture, k+"-"))) {
+		if !validHex64(k) || !validAppearanceTitle(o.Title) || !validAppearanceImage(k, o.Picture) || !validAppearanceImage(k, o.Wordmark) {
 			return nil, errAppearance
 		}
 	}
@@ -133,6 +135,12 @@ func appearanceRead(dir, name string, limit int64) ([]byte, error) {
 	return boundedCoverBytes(f, limit)
 }
 func normalizeChosenPicture(path string) ([]byte, error) {
+	return normalizeChosenAppearance(path, false)
+}
+func normalizeChosenWordmark(path string) ([]byte, error) {
+	return normalizeChosenAppearance(path, true)
+}
+func normalizeChosenAppearance(path string, wordmark bool) ([]byte, error) {
 	if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") {
 		return nil, errAppearance
 	}
@@ -149,15 +157,18 @@ func normalizeChosenPicture(path string) ([]byte, error) {
 	if err != nil || !os.SameFile(st, now) {
 		return nil, errAppearance
 	}
-	return normalizeAppearancePicture(f)
+	return normalizeAppearanceImage(f, wordmark)
 }
 func normalizeAppearancePicture(r io.Reader) ([]byte, error) {
+	return normalizeAppearanceImage(r, false)
+}
+func normalizeAppearanceImage(r io.Reader, wordmark bool) ([]byte, error) {
 	raw, err := boundedCoverBytes(r, appearanceInputLimit)
 	if err != nil {
 		return nil, err
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {
+	if err != nil || (format != "jpeg" && format != "png") || (wordmark && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {
 		return nil, errAppearance
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
@@ -166,6 +177,11 @@ func normalizeAppearancePicture(r io.Reader) ([]byte, error) {
 	}
 	if small := downscale(img, 1400); small != nil {
 		img = small
+	}
+	if wordmark {
+		if _, visible := wordmarkColor(img); !visible {
+			return nil, errAppearance
+		}
 	}
 	var out bytes.Buffer
 	if format == "png" {
@@ -178,12 +194,22 @@ func normalizeAppearancePicture(r io.Reader) ([]byte, error) {
 	}
 	return out.Bytes(), err
 }
+func localAppearanceSource(source string) bool {
+	return strings.HasPrefix(source, appearancePrefix) || strings.HasPrefix(source, appearanceWordmarkPrefix)
+}
+func validAppearanceImage(key, id string) bool {
+	return id == "" || validPictureID(id) && strings.HasPrefix(id, key+"-")
+}
 func appearancePictureBytes(dir, source string) ([]byte, error) {
-	id, ok := strings.CutPrefix(source, appearancePrefix)
+	prefix, suffix := appearancePrefix, ".img"
+	if strings.HasPrefix(source, appearanceWordmarkPrefix) {
+		prefix, suffix = appearanceWordmarkPrefix, ".wordmark.png"
+	}
+	id, ok := strings.CutPrefix(source, prefix)
 	if !ok || !validPictureID(id) {
 		return nil, errAppearance
 	}
-	raw, err := appearanceRead(dir, id+".img", appearanceInputLimit)
+	raw, err := appearanceRead(dir, id+suffix, appearanceInputLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +227,7 @@ func loadAppearanceArt(dir, sized, _ string) (*ui.Bitmap, image.Image, error) {
 	}
 	// A hand-edited index or local file must never feed an unbounded decoder.
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 1400 || cfg.Height > 1400 {
+	if err != nil || (format != "jpeg" && format != "png") || (strings.HasPrefix(url, appearanceWordmarkPrefix) && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 1400 || cfg.Height > 1400 {
 		return nil, nil, errAppearance
 	}
 	var size int
@@ -269,6 +295,9 @@ func (a *app) collectionAppearanceView(pl *spotify.Playlist) *spotify.Playlist {
 	return &d
 }
 func (a *app) saveAppearance(key string, o collectionAppearance, picture []byte) error {
+	return a.saveAppearanceImages(key, o, picture, nil)
+}
+func (a *app) saveAppearanceImages(key string, o collectionAppearance, picture, wordmark []byte) error {
 	dir := appearanceDir(a.settings.path)
 	if !validHex64(key) || dir == "" || a.settings.appearanceProblem || !validAppearanceTitle(o.Title) {
 		return errAppearance
@@ -288,10 +317,14 @@ func (a *app) saveAppearance(key string, o collectionAppearance, picture []byte)
 	if len(picture) > 0 {
 		o.Picture = fmt.Sprintf("%s-%x", key, sha256.Sum256(picture))
 	}
-	if o.Picture != "" && (!validPictureID(o.Picture) || !strings.HasPrefix(o.Picture, key+"-") || len(picture) == 0 && o.Picture != old.Picture) {
+	if len(wordmark) > 0 {
+		o.Wordmark = fmt.Sprintf("%s-%x", key, sha256.Sum256(wordmark))
+	}
+	if !validAppearanceImage(key, o.Picture) || !validAppearanceImage(key, o.Wordmark) ||
+		(len(picture) == 0 && o.Picture != "" && o.Picture != old.Picture) || (len(wordmark) == 0 && o.Wordmark != "" && o.Wordmark != old.Wordmark) {
 		return errAppearance
 	}
-	if o.Title == "" && o.Picture == "" {
+	if o.Title == "" && o.Picture == "" && o.Wordmark == "" {
 		delete(next, key)
 	} else {
 		next[key] = o
@@ -303,31 +336,57 @@ func (a *app) saveAppearance(key string, o collectionAppearance, picture []byte)
 	if err != nil || len(b) > 1<<20 {
 		return errAppearance
 	}
-	if len(picture) > 0 {
-		if err = writeAtomic(filepath.Join(dir, o.Picture+".img"), picture); err != nil {
+	// Stage independent files and commit the index last. A failed second write
+	// must not lose an existing picture/title or leave a new unreferenced file.
+	files := []struct {
+		id, old, suffix string
+		data            []byte
+	}{
+		{o.Picture, old.Picture, ".img", picture}, {o.Wordmark, old.Wordmark, ".wordmark.png", wordmark}}
+	var created []string
+	clean := func() {
+		for _, path := range created {
+			_ = os.Remove(path)
+		}
+	}
+	for _, f := range files {
+		if len(f.data) == 0 {
+			continue
+		}
+		path := filepath.Join(dir, f.id+f.suffix)
+		if err = writeAtomic(path, f.data); err != nil {
+			clean()
 			return err
+		}
+		if f.id != f.old {
+			created = append(created, path)
 		}
 	}
 	if err = writeAtomic(filepath.Join(dir, "index.json"), b); err != nil {
-		if len(picture) > 0 && o.Picture != old.Picture {
-			_ = os.Remove(filepath.Join(dir, o.Picture+".img"))
-		}
+		clean()
 		return err
 	}
 	a.settings.appearances = next
-	if old.Picture != "" && old.Picture != o.Picture {
-		_ = os.Remove(filepath.Join(dir, old.Picture+".img"))
+	for _, f := range files {
+		if f.old != "" && f.old != f.id {
+			_ = os.Remove(filepath.Join(dir, f.old+f.suffix))
+		}
 	}
 	if a.art != nil {
-		if o.Picture != "" && a.art.badAppearances[appearancePrefix+o.Picture] {
-			for k, v := range a.art.art {
-				if v.failed && strings.HasPrefix(k, appearancePrefix+o.Picture+"#") {
-					a.art.drop(k)
-				}
-			}
-		}
-		delete(a.art.badAppearances, appearancePrefix+o.Picture)
-		delete(a.art.badAppearances, appearancePrefix+old.Picture)
+		a.art.clearAppearanceFailures(appearancePrefix, o.Picture, old.Picture)
+		a.art.clearAppearanceFailures(appearanceWordmarkPrefix, o.Wordmark, old.Wordmark)
 	}
 	return nil
+}
+
+func (c *artCache) clearAppearanceFailures(prefix, id, old string) {
+	if id != "" && c.badAppearances[prefix+id] {
+		for k, v := range c.art {
+			if v.failed && strings.HasPrefix(k, prefix+id+"#") {
+				c.drop(k)
+			}
+		}
+	}
+	delete(c.badAppearances, prefix+id)
+	delete(c.badAppearances, prefix+old)
 }

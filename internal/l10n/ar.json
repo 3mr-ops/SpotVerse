@@ -1,4 +1,9 @@
 {
+  "Choose title image (PNG)": "اختر صورة العنوان (PNG)",
+  "Use text title": "استخدام العنوان النصي",
+  "Title image": "صورة العنوان",
+  "Choose a PNG under 12 MB and 16 megapixels.": "اختر صورة PNG أقل من 12 ميغابايت و16 ميغابكسل.",
+  "Your display title is still used for navigation and accessibility.": "يظل عنوان العرض مستخدمًا للتنقل وإمكانية الوصول.",
   "Local preview": "نسخة تجريبية محلية",
   "Customize appearance": "تخصيص المظهر",
   "Only on this device. Spotify’s artwork and titles stay unchanged.": "على هذا الجهاز فقط. تبقى الصور والعناوين على Spotify دون تغيير.",

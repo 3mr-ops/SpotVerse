@@ -118,14 +118,20 @@ func (a *app) observedCollectionURI() string {
 	if state == nil || state.lost || a.pl.Current() == nil {
 		return ""
 	}
+	if state.user != "" && (a.profile == nil || state.user != a.profile.UserID) {
+		return ""
+	}
 	if state.ref != nil && !a.pl.IsRemote() {
+		if state.localCollectionHeld && !state.sourceChanging {
+			return state.localCollection
+		}
 		if uri := collectionURI(state.machine.Attributes.ContextURI); uri != "" {
 			return uri
 		}
 		return state.localCollection
 	}
 	state.mu.RLock()
-	contextURI, trackURI, device := state.cluster.Player.ContextURI, state.cluster.Player.Track.URI, state.cluster.Active
+	contextURI, trackURI, device := state.clusterCollectionURI(), state.cluster.Player.Track.URI, state.cluster.Active
 	requestedURI := state.cluster.Player.Track.Metadata["requested_uri"]
 	state.mu.RUnlock()
 	cur := a.pl.Current()

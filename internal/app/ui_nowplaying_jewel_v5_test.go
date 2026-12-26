@@ -152,7 +152,7 @@ func TestJewelCaseDiscSmoothSkipAndIdle(t *testing.T) {
 	if state.old == nil || state.angle <= oldAngle {
 		t.Fatal("dissolve or spin did not continue")
 	}
-	v.Advance(150 * time.Millisecond)
+	v.Advance(jewelDissolve - 90*time.Millisecond + 60*time.Millisecond)
 	if state.previous.canvas != nil || state.old != nil || !state.changedAt.IsZero() {
 		t.Fatal("outgoing print leaked after transition")
 	}

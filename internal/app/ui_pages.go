@@ -378,14 +378,22 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		if kind == l10n.T("Album") || a.carbonActive() || a.pixelThemeActive() {
 			text = metadataText
 		}
-		title := text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
-		if a.carbonActive() {
-			title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
-			carbonDisplay(c, title, a.appearanceTitle(pl.ID, pl.DisplayName()), 34)
-		} else if a.pixelThemeActive() {
-			title.FontSize(28).FontWeight(760).Role(ui.RoleHeading).Level(1)
-		} else {
-			title.LetterSpacing(-0.6)
+		w, _ := c.Size()
+		surface := p.bg
+		if p.identity != nil {
+			surface = p.identity.raised
+		}
+		titleWidth := min(float32(540), max(64, w-a.sidebarSize()-2*pagePad-270))
+		if !a.collectionTitleWordmark(c, pl.ID, a.appearanceTitle(pl.ID, pl.DisplayName()), titleWidth, 55, surface) {
+			title := text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
+			if a.carbonActive() {
+				title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
+				carbonDisplay(c, title, a.appearanceTitle(pl.ID, pl.DisplayName()), 34)
+			} else if a.pixelThemeActive() {
+				title.FontSize(28).FontWeight(760).Role(ui.RoleHeading).Level(1)
+			} else {
+				title.LetterSpacing(-0.6)
+			}
 		}
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			if len(pl.Artists) > 0 {

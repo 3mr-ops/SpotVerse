@@ -270,7 +270,8 @@ func (a *app) jewelBook(tr *spotify.Track) jewelBooklet {
 func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
 	uri := a.activeCollectionURI()
 	playlist := !albumOnly && jewelPlaylistContext(uri)
-	if !playlist {
+	unknownQueue := !albumOnly && !playlist && uri == "" && a.carouselProviderControlled()
+	if !playlist && !unknownQueue {
 		uri = tr.Album.ID
 	}
 	book := jewelBooklet{active: -1, context: uri, playlist: playlist, name: tr.Album.Name, by: tr.ArtistNames()}
@@ -278,7 +279,9 @@ func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
 	if detail != nil && detail.ID != uri {
 		detail = nil
 	}
-	if playlist {
+	if unknownQueue {
+		book.name, book.by = l10n.T("Queue"), ""
+	} else if playlist {
 		book.name, book.by = l10n.T("Playlist"), ""
 		if uri == spotify.LikedURI {
 			book.name = l10n.T("Liked Songs")
@@ -343,7 +346,7 @@ func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
 		book.tracks = append(book.tracks, q[i])
 		book.queueIndices = append(book.queueIndices, i)
 	}
-	if playlist {
+	if playlist || unknownQueue {
 		// As a fallback this is the actual playback order, including
 		// manual and suggested songs. The label explicitly says queue.
 		for _, i := range order {

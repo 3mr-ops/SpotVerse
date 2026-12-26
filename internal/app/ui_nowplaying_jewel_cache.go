@@ -65,7 +65,7 @@ type jewelBookCache struct {
 func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool) jewelBooklet {
 	state := ui.Local(el, "jewel-book-cache", func() jewelBookCache { return jewelBookCache{} })
 	uri := a.activeCollectionURI()
-	if albumOnly || !jewelPlaylistContext(uri) {
+	if albumOnly || (!jewelPlaylistContext(uri) && !(uri == "" && a.carouselProviderControlled())) {
 		uri = tr.Album.ID
 	}
 	detail := a.playlists[uri]
