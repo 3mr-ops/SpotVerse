@@ -57,3 +57,7 @@ assets against the manifest and hashes; then update the existing bilingual site.
 Do not imply macOS/Linux runtime qualification, signed installers, live
 same-song taskbar lyric visibility, or physical 90 FPS across contexts from
 headless tests alone.
+
+## Official Windows portable release
+
+Build the clean reviewed source with `go build -trimpath '-ldflags=-H windowsgui -s -w' -o "$OUT/Vynero.exe" .` — without the `main.previewBuild=1` flag — and qualify its normal startup separately with an isolated synthetic app-data environment. Package via `tools/package-windows-preview.py --channel stable` using the same actual validation/notes/exact-source checks above. The stable ZIP is `Vynero-<version>-windows-x64.zip`, executable `Vynero.exe`, and tag `v<version>`. It uses the historic normal Vynero storage identity rather than the isolated Preview profile: do not copy credentials or overwrite the user's existing settings during promotion. Keep the existing prerelease available. This is an unsigned portable build, not a signed installer or signed automatic update. Experimental Preview-only widgets remain gated as in prior releases. Results from the shared renderer fixtures are distinct from full real-app process-tree or physical-display qualification.

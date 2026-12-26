@@ -112,7 +112,7 @@ def git(repo: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", "-C", str(repo), *args])
 
 
-def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str) -> tuple:
+def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, channel: str) -> tuple:
     require(re.fullmatch(r"[0-9a-f]{40}", expected_commit) is not None, "full source SHA required")
     require(git(repo, "rev-parse", "HEAD").decode().strip() == expected_commit,
             "checkout is not the validated candidate")
@@ -130,6 +130,8 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str) -> t
             "Windows resource JSON version mismatch")
     metadata = subprocess.check_output([str(go), "version", "-m", str(exe)], text=True)
     require("\tpath\tvinyl\n" in metadata, "not the Vynero app executable")
+    preview_flag = "main.previewBuild=1" in metadata
+    require(preview_flag == (channel == "preview"), "executable profile flag does not match the release channel")
     for field in ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "vcs.modified=false",
                   "vcs.revision=" + expected_commit):
         require("\tbuild\t" + field + "\n" in metadata, f"build metadata missing: {field}")
@@ -162,7 +164,7 @@ def source_tree(repo: Path) -> dict[str, str]:
 
 def package(args) -> dict:
     repo, exe, go, out = (Path(getattr(args, name)).resolve() for name in ("repo", "exe", "go", "out"))
-    version, tree, payload = verify_candidate(repo, exe, go, args.commit)
+    version, tree, payload = verify_candidate(repo, exe, go, args.commit, args.channel)
     require(not out.exists() and out.parent.is_dir() and repo not in out.parents,
             "output must be a new directory outside the clean repository")
     validations = json.loads(Path(args.validation_json).read_text(encoding="utf-8"))
@@ -181,15 +183,21 @@ def package(args) -> dict:
         source = stage / f"Vynero-{version}-exact-source.zip"
         subprocess.run(["git", "-C", str(repo), "archive", "--format=zip", "--prefix=" + prefix,
                         "-o", str(source), "HEAD"], check=True)
-        binary = stage / f"Vynero-{version}-windows-x64-PREVIEW.zip"
+        binary = stage / (f"Vynero-{version}-windows-x64-PREVIEW.zip" if args.channel == "preview" else f"Vynero-{version}-windows-x64.zip")
         notice_paths = ["LICENSE", "SOURCE-PROVENANCE.md"] + sorted(p for p in expected if p.startswith("licenses/"))
         require(len(notice_paths) > 25, "license notices unexpectedly missing")
-        preview_txt = (notes + "\n\nWindows x64 portable prerelease. Extract the complete archive to a new folder, "
-                       "quit any other running Preview, then start VyneroPreview.exe. Windows WebView2 is required. "
-                       "No signed installer or Mac package.\n\n"
+        preview = args.channel == "preview"
+        exe_name = "VyneroPreview.exe" if preview else "Vynero.exe"
+        notice_name = "PREVIEW.txt" if preview else "RELEASE.txt"
+        tag = f"v{version}-preview" if preview else f"v{version}"
+        description = ("Windows x64 portable prerelease. This uses the isolated Preview profile. " if preview else
+                       "Windows x64 portable official release. This uses the existing normal Vynero profile; the isolated Preview profile stays separate. ")
+        preview_txt = (notes + "\n\n" + description + "Extract the complete archive to a new folder, "
+                       f"quit any other running Vynero, then start {exe_name}. Windows WebView2 is required. "
+                       "Unsigned portable executable; no signed installer or Mac package.\n\n"
                        f"Source: {args.commit}\n"
                        f"Source tree: {tree}\n"
-                       f"Exact source: https://github.com/3mr-ops/Vynero/releases/download/v{version}-preview/{source.name}\n"
+                       f"Exact source: https://github.com/3mr-ops/Vynero/releases/download/{tag}/{source.name}\n"
                        f"Executable SHA256: {sha(payload)}\n")
         with zipfile.ZipFile(source) as source_zip:
             actual = set(i.filename for i in source_zip.infolist() if not i.is_dir())
@@ -202,16 +210,16 @@ def package(args) -> dict:
             with zipfile.ZipFile(binary, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as outzip:
                 for path in notice_paths:
                     outzip.writestr(path, source_zip.read(prefix + path))
-                outzip.writestr("PREVIEW.txt", preview_txt.encode("utf-8"))
-                outzip.writestr("VyneroPreview.exe", payload)
+                outzip.writestr(notice_name, preview_txt.encode("utf-8"))
+                outzip.writestr(exe_name, payload)
             with zipfile.ZipFile(binary) as outzip:
                 require(outzip.testzip() is None and len(outzip.namelist()) == len(notice_paths) + 2,
                         "portable archive integrity failed")
-                require(outzip.read("VyneroPreview.exe") == payload, "portable executable differs")
+                require(outzip.read(exe_name) == payload, "portable executable differs")
                 for path in notice_paths:
                     require(outzip.read(path) == source_zip.read(prefix + path), f"portable notice differs: {path}")
         assets = [file_record(binary), file_record(source)]
-        manifest = {"version": version, "channel": "preview", "platform": "windows-x64",
+        manifest = {"version": version, "channel": args.channel, "platform": "windows-x64",
                     "sourceCommit": args.commit, "sourceTree": tree,
                     "executableSHA256": sha(payload), "executableBytes": len(payload),
                     "assets": assets, "validation": validations}
@@ -223,6 +231,7 @@ def package(args) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--channel", choices=("preview", "stable"), default="preview")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--exe", required=True)
     parser.add_argument("--go", required=True)
