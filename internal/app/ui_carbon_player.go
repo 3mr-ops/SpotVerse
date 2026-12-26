@@ -29,7 +29,8 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			ui.Text(c, l10n.T("Now Playing")).FontSize(11).TextColor(p.accent)
 			carbonTitle(c, tr.Name, min(38, max(25, w*.034)), p.text).SingleLine().Role(ui.RoleHeading).Level(1)
 			a.artistLinks(c.Key("performers"), tr.Artists, 12, p.muted, p.text)
-			ui.Divider(c).Background(p.hairline)
+			// The reader below has its own divider; a full-width title rule
+			// would unnecessarily cut across the separate album sleeve.
 		})
 	}
 	chassis := ui.Row(c.Key("carbon-stage")).Grow(1).MinHeight(0).Margin(9, inset, 9, inset).
