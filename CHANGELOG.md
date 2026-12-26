@@ -4,11 +4,11 @@
 
 ## 1.3.5
 
-- Added artwork-to-header transitions and an animated, theme-aware playing-track marker in album and playlist rows.
-- Added Cover Carousel with real playlist/album context, smoothly masked neighboring artwork, title and artist navigation, and centered word-timed lyrics with a continuous glow, staggered dissolve and a moving blurred artwork backdrop.
-- Reworked CD Case: a playlist/album booklet with the context switch in its heading, a switchable queue or lyrics panel, stable case positioning, a short artwork crossfade, prismatic disc reflections, and previous/upcoming case stacks ordered by actual playback.
+- Added matched artwork-to-header and dock-to-Now-Playing transitions across both left-to-right and right-to-left layouts, and animated, theme-aware playing-track markers in album, playlist, home and navigation entries.
+- Added Cover Carousel with real playlist/album context, smoothly masked neighboring artwork, title and artist navigation, and centered word-timed lyrics with a continuous glow, gently scaling sung words, upcoming-line reveal and outgoing staggered dissolve, a moving blurred artwork backdrop, and inertial swipes that settle on a real playlist or album track.
+- Reworked CD Case: a playlist/album booklet with the context switch in its heading, a switchable queue or lyrics panel, stable case positioning, a short artwork crossfade, prismatic disc reflections, and previous/upcoming case stacks ordered by actual playback. The CD smoothly slows near the end of the song and accelerates at the start of the next one.
 - Updated Vynero-managed Smart Shuffle to insert related tracks from already-loaded collection and artist metadata. Spotify-managed Connect queues explain that Spotify does not expose a documented native Smart Shuffle switch; local recommendations do not take over a provider-owned queue.
-- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced unnecessary Carousel view rebuilds, capped the slide animation target at 90 Hz, bounded spinning-disc redraws, retained the CD hinge only during motion, limited cold artwork work, and optimized exact affine clip-mask rasterization.
+- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced unnecessary Carousel view rebuilds, capped the slide animation target at 90 Hz, bounded spinning-disc redraws, retained the CD hinge only during motion, limited cold artwork work, bounded retained artwork memory, optimized exact affine clip-mask rasterization, and retained shaped animated lyric glyphs. The Windows UI renderer requests fewer internal Direct3D 11 driver threads, keeping its hardware-rendering path and original creation fallback.
 - This is a Windows x64 portable preview, not a signed installer or a native macOS/Linux release. See the accompanying release manifest for tested behavior and remaining limitations; reduced headless renderer work does not by itself guarantee physical display FPS.
 
 ## 1.3.0
