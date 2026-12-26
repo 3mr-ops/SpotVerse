@@ -1,28 +1,28 @@
 {
   "schemaVersion": 1,
   "release": {
-    "tag": "v1.3.4-preview",
-    "channel": "preview",
-    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.4-preview",
-    "source_commit": "af8fd2c01bb88b44d2c16bbe61f9ecfa1f49f96a",
+    "tag": "v1.3.5",
+    "channel": "stable",
+    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.5",
+    "source_commit": "bdb47600c07a9928043d09a51a67f774c9c46f1c",
+    "source_tree": "8df2085496b00f746bcd319c3309546b7339bc69",
     "source_archive": {
-      "file": "Vynero-1.3.4-exact-source.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/Vynero-1.3.4-exact-source.zip",
-      "sha256": "40bdf098aab6bacff46127e70160b5b263fa5e0f3fab40d4d90d12e6d4717e46",
-      "size_bytes": 34593343
+      "file": "Vynero-1.3.5.zip",
+      "url": "https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.5.zip",
+      "sha256": "fe106c5548dc5c6437809e3ca466507311c21f4d59e8d3b8da0daaef48c461d7",
+      "size_bytes": 33967759
     },
-    "checksums_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/SHA256SUMS.txt",
-    "release_manifest_url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/release-manifest.json"
+    "published_on": "2026-12-26"
   },
   "downloads": [
     {
       "platform": "windows",
       "architecture": "x64",
       "kind": "portable-zip",
-      "file": "Vynero-1.3.4-windows-x64-PREVIEW.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.4-preview/Vynero-1.3.4-windows-x64-PREVIEW.zip",
-      "sha256": "d8233359da3223c7d41ac28218ce7f45a12285432adcf4119528fbe9fddba43d",
-      "size_bytes": 20685462
+      "file": "Vynero-1.3.5-windows-x64.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.5/Vynero-1.3.5-windows-x64.zip",
+      "sha256": "b9a124c81882c6f08b2ce0b79564581253a9559502caad50febca16cc378ff6c",
+      "size_bytes": 20582429
     }
   ],
   "screenshots": {
@@ -315,7 +315,7 @@
       "altAr": "Nothing — Widget Deck — لقطة فعلية من نسخة ويندوز التجريبية السابقة"
     }
   },
-  "note": "Windows early-access preview; actual prior Windows preview screenshots included with private account details obscured where applicable; lyrics unchanged; no approved macOS download; real-display 90 FPS and sample-accurate gapless playback not independently verified.",
+  "note": "Official Windows 1.3.5 release; actual prior Windows preview screenshots preserved and lyrics unchanged; no approved macOS download; synthetic benchmarks are not physical-display FPS or whole-process-tree usage.",
   "taskbar_renderer_previews": {
     "theme-blue-hour-horizontal": {
       "file": "vynero/rendered-players/v1.3.1/theme-blue-hour-horizontal.png",
