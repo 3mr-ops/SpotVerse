@@ -455,6 +455,9 @@ func (p *Painter) element(e *node) {
 		}
 		switch e.kind {
 		case kindText:
+			if e.animatedSpans {
+				break
+			} // its Draw callback painted the same laid-out text
 			cw := e.w - e.padX()
 			if e.maxLines > 0 && !e.noWrap && cw <= 0 {
 				break
@@ -1092,7 +1095,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
 	shade := text.ShadeOf(color.R, color.G, color.B)
 	// Inline transforms do not change while the text paints; look for them once.
-	moves := p.inlineTransforms()
+	moves := p.inlineTransforms() || (sp != nil && len(sp.transforms) != 0)
 	clips := !p.transform.Set && !moves
 	if shadow := textShadowFuncs.Load(); shadow != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
 		var spans spanPaint
@@ -1161,10 +1164,14 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 			if offset.Y != 0 && g.Y == line.Baseline {
 				gb = sys.Baseline((y+line.Baseline+offset.Y)*s + gs.dy)
 			}
+			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
+			if sp != nil {
+				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+			}
 			sg := scene.Glyph{
 				X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-				Transform: gs.inlineTransform(p, g.Cluster, moves),
+				Transform: glyphTransform,
 				Color:     glyphColor.scene(), Wide: p.glyphWide(glyphColor), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 			}
 			if run != nil {
@@ -1313,8 +1320,9 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			sh := ts.shadow
 			glyphShade := shade
 			var offset Point
+			k := -1
 			if sp != nil {
-				k := sp.at(g.Cluster)
+				k = sp.at(g.Cluster)
 				offset = sp.offset(k)
 				c := sp.color(k, color)
 				if c.A == 0 {
@@ -1341,10 +1349,14 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 				continue
 			}
 			c := sh.color.Alpha(p.opacity)
+			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
+			if sp != nil {
+				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+			}
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
 				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y+offset.Y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-				Transform: gs.inlineTransform(p, g.Cluster, moves),
+				Transform: glyphTransform,
 				Color:     c.scene(), Wide: p.glyphWide(c),
 			})
 		}

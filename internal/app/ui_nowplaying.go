@@ -901,6 +901,42 @@ func lyricWordMotion(words []lyrics.Word, pos, nextLine time.Duration, rich bool
 	return false, next
 }
 
+// liveLyricWordPaint is the original live word rendering envelope. Only
+// paint attributes change, not the paragraph's wrapped text or timing.
+func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration, richSong, folio, jewel, reduced bool) ui.InlineSpanFrame {
+	wd := words[i]
+	lit := clamp01(float32((pos - wd.Start).Seconds() / max(.05, (wd.End-wd.Start).Seconds())))
+	opacity := float32(.38 + .62*lit)
+	if richSong {
+		opacity = .46 + .54*smoothWordRamp(lit)
+	}
+	if jewel {
+		if pos >= wd.Start && pos < wd.End {
+			opacity = 1
+		} else if pos >= wd.End {
+			opacity = .86
+		}
+	}
+	f := ui.InlineSpanFrame{Color: white.Alpha(opacity)}
+	if richSong && (!folio || jewel) && !reduced {
+		releaseBefore := time.Duration(0)
+		if i == len(words)-1 {
+			releaseBefore = nextLine
+		}
+		emphasis := sungWordEmphasis(pos, wd, releaseBefore)
+		if emphasis > 0 {
+			f.Scale = 1 + .11*emphasis
+			blur := float32(12)
+			if jewel {
+				f.Scale = 1 + .045*emphasis
+				blur = 9
+			}
+			f.Shadow = ui.NewTextShadow(0, 0, blur, white.Alpha(.55*emphasis))
+		}
+	}
+	return f
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 	a.lyricsPaneStyled(c, tr, h, false)
 }
@@ -1079,60 +1115,45 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							showWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
 						}
 						if showWords && len(l.Words) > 0 {
-							// The line sung lights up word by word as it is sung.
-							ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
+							// Keep the shaped paragraph and its inline word geometry.
+							// Only its ink, glow and scale change with the song clock.
+							reduced := c.Preferences().ReduceMotion
+							paintOnly := !reduced && !tr.Episode
+							paragraph := ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4)
+							paragraph.Children(func() {
 								for wi, wd := range l.Words {
-									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-									opacity := float32(0.38 + 0.62*lit)
-									if richSong {
-										opacity = 0.46 + 0.54*smoothWordRamp(lit)
-									}
-									if jewel {
-										if pos >= wd.Start && pos < wd.End {
-											opacity = 1
-										} else if pos >= wd.End {
-											opacity = .86
-										}
-									}
-									if richSong && (!folio || jewel) && !c.Preferences().ReduceMotion {
-										var releaseBefore time.Duration
-										if wi == len(l.Words)-1 {
-											releaseBefore = nextLine
-										}
-										emphasis := sungWordEmphasis(pos, wd, releaseBefore)
-										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
-										if emphasis > 0 {
-											scale := 1 + 0.11*emphasis
-											// Reuse a single peak-radius glyph mask per scale. The
-											// glow grows and recedes continuously via alpha and scale,
-											// instead of caching dozens of slightly different blurs.
-											blur := float32(12)
-											if jewel {
-												scale = 1 + .045*emphasis
-												blur = 9
-											}
-											word.Scale(scale, scale).TextShadow(0, 0, blur, white.Alpha(.55*emphasis))
-										}
-									} else {
-										ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
-									}
+									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
+									ui.Text(c.Key(wi), wd.Text).TextColor(ink.Color)
 								}
 							})
-							if pl.Playing() {
-								if tr.Episode || c.Preferences().ReduceMotion {
-									if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
-										c.After(wait)
+							if paintOnly {
+								hidden := c.WindowHidden()
+								paragraph.AnimatedInlineSpans(func(p *ui.Painter, frame []ui.InlineSpanFrame) {
+									at := pl.SongPosition()
+									for i := range frame {
+										frame[i] = liveLyricWordPaint(l.Words, i, at, nextLine, richSong, folio, jewel, false)
 									}
-								} else if pl.Ready() && !pl.Loading() {
-									// Follow the display at an even divisor while text changes.
-									// At 180Hz this avoids shaping all visible lyric words twice
-									// per 90Hz motion frame. Timing remains tied to playback.
-									moving, next := lyricWordMotion(l.Words, pos, nextLine, richSong)
-									if moving {
-										c.PacedAnimationFrame(activePaintFPS)
-									} else if next > 0 {
-										c.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
+									if !hidden && pl.Playing() && pl.Ready() && !pl.Loading() {
+										moving, next := lyricWordMotion(l.Words, at, nextLine, richSong)
+										if moving {
+											p.AnimationFrameRate(activePaintFPS)
+										} else if next > 0 {
+											p.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
+										}
 									}
+								})
+								// Previous focused lines return to static white text
+								// at release completion even if no other view rebuilds.
+								if !on && pl.Playing() {
+									last := l.Words[len(l.Words)-1]
+									until := last.Start + max(120*time.Millisecond, last.End-last.Start) + lyricWordRelease(last, nextLine) - pos
+									if until > 0 {
+										c.After(max(time.Millisecond, time.Duration(float64(until)/pl.Rate())))
+									}
+								}
+							} else if pl.Playing() {
+								if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
+									c.After(wait)
 								}
 							}
 						} else {

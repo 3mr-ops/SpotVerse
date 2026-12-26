@@ -50,14 +50,8 @@ func TestVisibleSungLyricsFollowRefresh(t *testing.T) {
 				if got < 20 || got > 26 {
 					t.Fatalf("reduced motion built %d frames in a second; want ~25", got)
 				}
-			} else {
-				want := tc.hz
-				if tc.hz == 180 {
-					want = 90
-				}
-				if got < want-1 || got > want+1 {
-					t.Fatalf("built %d active frames in a second; want ~%d", got, want)
-				}
+			} else if got > 2 {
+				t.Fatalf("built %d active semantic frames; word paint should not rebuild the tree", got)
 			}
 			out.position = 14 * time.Second // silent gap between the two words
 			if tc.reduced {
@@ -105,5 +99,58 @@ func TestLyricWordMotionStopsBetweenWords(t *testing.T) {
 		if active != tc.active || next != tc.next {
 			t.Errorf("position %v, rich %t: got (%t,%v), want (%t,%v)", tc.position, tc.rich, active, next, tc.active, tc.next)
 		}
+	}
+}
+
+// A real line boundary must trigger the ordinary semantic recentering even
+// when the preceding lyric only asked for paint-only frames.
+func TestRetainedLyricsLineBoundaryAndSeek(t *testing.T) {
+	for _, arabic := range []bool{false, true} {
+		t.Run(fmt.Sprint(arabic), func(t *testing.T) {
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.LyricsStyle = "focused"
+			a.pl.Cue([]spotify.Track{{ID: "retained-line-boundary", Duration: 90000}})
+			texts := []string{"First word", "Next phrase"}
+			words := [][]string{{"First ", "word"}, {"Next ", "phrase"}}
+			if arabic {
+				texts = []string{"أول كلمة", "جملة أخرى"}
+				words = [][]string{{"أول ", "كلمة"}, {"جملة ", "أخرى"}}
+			}
+			a.pl.SetLyrics([]lyrics.Line{{Text: texts[0], At: 0, End: 4 * time.Second, Timed: true, Words: []lyrics.Word{{Text: words[0][0], Start: 0, End: time.Second}, {Text: words[0][1], Start: time.Second, End: 4 * time.Second}}}, {Text: texts[1], At: 4 * time.Second, End: 8 * time.Second, Timed: true, Words: []lyrics.Word{{Text: words[1][0], Start: 4 * time.Second, End: 6 * time.Second}, {Text: words[1][1], Start: 6 * time.Second, End: 8 * time.Second}}}})
+			out := &findTestOutput{position: 3 * time.Second}
+			a.pl.AttachFixtureOutput(out)
+			builds := 0
+			v := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				c.Root().Background(ui.Hex("#14161a"))
+				a.lyricsPane(c, a.pl.Current(), 300)
+			}, 520, 300, ui.TesterOptions{Dark: true, RefreshHz: 180})
+			v.Advance(100 * time.Millisecond)
+			if a.lyricAt != 0 {
+				t.Fatalf("initial active=%d", a.lyricAt)
+			}
+			for i := 1; i <= 200; i++ {
+				out.position = 3*time.Second + time.Duration(i)*time.Second/180
+				v.Advance(time.Second / 180)
+			}
+			if a.lyricAt != 1 {
+				t.Fatalf("line boundary was missed: active=%d position=%v", a.lyricAt, out.position)
+			}
+			// A seek backwards gets the semantic redraw immediately, using the
+			// existing scroll and word clock rather than retained stale styles.
+			out.position = 500 * time.Millisecond
+			v.Frame()
+			v.Advance(500 * time.Millisecond)
+			if a.lyricAt != 0 {
+				t.Fatalf("seek kept stale lyric=%d", a.lyricAt)
+			}
+			if !v.HasText(texts[0]) || !v.HasText(texts[1]) {
+				t.Fatal("line accessibility/text missing")
+			}
+			if builds == 0 {
+				t.Fatal("missing lyric view builds")
+			}
+		})
 	}
 }
