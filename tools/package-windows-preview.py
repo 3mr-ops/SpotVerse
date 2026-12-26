@@ -190,6 +190,8 @@ def package(args) -> dict:
         exe_name = "VyneroPreview.exe" if preview else "Vynero.exe"
         notice_name = "PREVIEW.txt" if preview else "RELEASE.txt"
         tag = f"v{version}-preview" if preview else f"v{version}"
+        source_url = (f"https://github.com/3mr-ops/Vynero/releases/download/{tag}/{source.name}" if preview else
+                      f"https://github.com/3mr-ops/Vynero/archive/refs/tags/{tag}.zip")
         description = ("Windows x64 portable prerelease. This uses the isolated Preview profile. " if preview else
                        "Windows x64 portable official release. This uses the existing normal Vynero profile; the isolated Preview profile stays separate. ")
         preview_txt = (notes + "\n\n" + description + "Extract the complete archive to a new folder, "
@@ -197,7 +199,7 @@ def package(args) -> dict:
                        "Unsigned portable executable; no signed installer or Mac package.\n\n"
                        f"Source: {args.commit}\n"
                        f"Source tree: {tree}\n"
-                       f"Exact source: https://github.com/3mr-ops/Vynero/releases/download/{tag}/{source.name}\n"
+                       f"Exact tagged source: {source_url}\n"
                        f"Executable SHA256: {sha(payload)}\n")
         with zipfile.ZipFile(source) as source_zip:
             actual = set(i.filename for i in source_zip.infolist() if not i.is_dir())
