@@ -20,7 +20,7 @@ func (a *app) broadcastHome(c *ui.Context, items []spotify.HomeItem, hero int, r
 	if v.editing {
 		layout = v.draft.broadcast()
 	}
-	if (layout.Widget == broadcastWidgetWeather || layout.Widget == broadcastWidgetQuickLook) && !PrivatePreview {
+	if (layout.Widget == broadcastWidgetWeather || layout.Widget == broadcastWidgetQuickLook) && !previewUtilitiesEnabled() {
 		layout.Widget = broadcastWidgetFolders
 	}
 	g := broadcastLayoutFor(width, len(items) != 0, len(rest) != 0, layout)

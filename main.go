@@ -16,12 +16,27 @@ var translationAssets embed.FS
 var previewBuild string // enabled only by the private Windows preview build flags
 
 func main() {
-	if previewBuild == "1" && runtime.GOOS == "windows" {
+	// The official release defaults to the established normal profile.
+	// Users of the isolated Windows preview can explicitly retain that
+	// profile in place, without copying credentials, databases or settings.
+	reusePreviewProfile := false
+	args := os.Args[:1]
+	for _, arg := range os.Args[1:] {
+		if arg == "--reuse-preview-profile" && runtime.GOOS == "windows" {
+			reusePreviewProfile = true
+			continue
+		}
+		args = append(args, arg)
+	}
+	os.Args = args
+	app.PrivatePreview = previewBuild == "1" && runtime.GOOS == "windows"
+	app.ReusePreviewProfile = reusePreviewProfile && !app.PrivatePreview
+	if app.PrivatePreview || app.ReusePreviewProfile {
 		// Process-only settings isolate even subprocesses and the installer handoff.
 		for _, key := range []string{"LOCALAPPDATA", "APPDATA"} {
 			original := os.Getenv(key)
 			if !filepath.IsAbs(original) {
-				log.Fatal("Vynero preview requires a Windows app data folder")
+				log.Fatal("Vynero requires a Windows app data folder for its isolated profile")
 			}
 			dir := filepath.Join(original, "SpotVersePreview")
 			if err := os.MkdirAll(dir, 0700); err != nil {
@@ -31,7 +46,6 @@ func main() {
 				log.Fatal(err)
 			}
 		}
-		app.PrivatePreview = true
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--install-m2m-translation" {
 		if err := app.InstallM2MTranslation(translationAssets); err != nil {

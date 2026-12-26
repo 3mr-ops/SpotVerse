@@ -207,7 +207,12 @@ func noteLines(md string, max int) []string {
 // releaseVersion is shared by the app and its version label.
 const releaseVersion = "1.3.5"
 
-var PrivatePreview bool // set before app startup for the isolated Windows preview
+var PrivatePreview bool      // set before app startup for the isolated Windows preview
+var ReusePreviewProfile bool // explicit official Windows launch against the existing isolated profile
+
+// Keep experimental utility availability consistent for an explicitly reused
+// preview profile. Ordinary official installs keep the original restrictions.
+func previewUtilitiesEnabled() bool { return PrivatePreview || ReusePreviewProfile }
 
 // appVersion is the user-facing release label.
 

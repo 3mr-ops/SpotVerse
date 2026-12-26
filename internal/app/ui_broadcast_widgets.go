@@ -50,7 +50,7 @@ func (a *app) broadcastWidgetOptions(c *ui.Context, draft *homeLayoutPanel) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
 		ui.Text(c.Key("title"), l10n.T("Choose a widget")).FontSize(13).FontWeight(700).TextColor(p.text).Margin(0, 4)
 		for w := broadcastWidgetFolders; w <= broadcastWidgetQuickLook; w++ {
-			if (w == broadcastWidgetWeather || w == broadcastWidgetQuickLook) && !PrivatePreview {
+			if (w == broadcastWidgetWeather || w == broadcastWidgetQuickLook) && !previewUtilitiesEnabled() {
 				continue
 			}
 			spec := w.spec()

@@ -478,6 +478,9 @@ func runtimeAppNames(preview bool) (display, storage string) {
 	if preview {
 		return appName + " Preview", "SpotVerse Preview"
 	}
+	if ReusePreviewProfile {
+		return appName, "SpotVerse Preview"
+	}
 	return appName, "Vinyl Lyrics"
 }
 

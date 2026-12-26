@@ -28,3 +28,26 @@ func TestVyneroBrandNamesPreservePrivateIdentity(t *testing.T) {
 		})
 	}
 }
+
+// The official build can explicitly reuse the isolated Preview profile in
+// place; the default normal storage, title and release label stay distinct.
+func TestOfficialReusePreviewProfile(t *testing.T) {
+	old, oldReuse := PrivatePreview, ReusePreviewProfile
+	t.Cleanup(func() { PrivatePreview, ReusePreviewProfile = old, oldReuse })
+	PrivatePreview = false
+	ReusePreviewProfile = false
+	if display, storage := runtimeAppNames(false); display != "Vynero" || storage != "Vinyl Lyrics" || previewUtilitiesEnabled() {
+		t.Fatal("normal profile changed")
+	}
+	ReusePreviewProfile = true
+	if display, storage := runtimeAppNames(false); display != "Vynero" || storage != "SpotVerse Preview" || !previewUtilitiesEnabled() {
+		t.Fatal("official existing-preview profile lost identity or utility availability")
+	}
+	if appVersion() != releaseVersion {
+		t.Fatal("official existing-preview profile still labeled preview")
+	}
+	PrivatePreview = true
+	if display, storage := runtimeAppNames(true); display != "Vynero Preview" || storage != "SpotVerse Preview" || appVersion() != "Preview" {
+		t.Fatal("original preview identity changed")
+	}
+}

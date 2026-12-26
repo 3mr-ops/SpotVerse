@@ -109,7 +109,7 @@ func broadcastReadConditions(ctx context.Context, city broadcastWeatherCity) (fl
 func (a *app) broadcastWeatherSearch(v *homeLayoutPanel) {
 	s := &v.weather
 	q := strings.Join(strings.Fields(s.query), " ")
-	if !PrivatePreview || len([]rune(q)) < 2 || len(q) > 160 || s.searching || s.refreshing || v.editing || v.preview || a.win == nil {
+	if !previewUtilitiesEnabled() || len([]rune(q)) < 2 || len(q) > 160 || s.searching || s.refreshing || v.editing || v.preview || a.win == nil {
 		return
 	}
 	s.searching, s.notice, s.choices = true, "", nil
@@ -137,7 +137,7 @@ func (a *app) broadcastWeatherSearch(v *homeLayoutPanel) {
 
 func (a *app) broadcastWeatherRefresh(v *homeLayoutPanel, city broadcastWeatherCity) {
 	s := &v.weather
-	if !PrivatePreview || !city.valid() || s.refreshing || v.editing || v.preview || a.win == nil {
+	if !previewUtilitiesEnabled() || !city.valid() || s.refreshing || v.editing || v.preview || a.win == nil {
 		return
 	}
 	s.refreshing, s.notice = true, ""
