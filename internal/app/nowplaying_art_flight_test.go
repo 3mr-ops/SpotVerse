@@ -17,9 +17,10 @@ func heroDistance(a, b ui.Rect) float64 {
 }
 
 // Real button and actual visualizer layouts, including the native
-// Material sheet, dark and glass identities, the etched record, CD case
-// and the carousel. Capture the visual transform of the bound cover, not
-// an inferred position or the layout's final rectangle.
+// Material sheet, dark and glass identities, the etched record and the
+// carousel. CD Case travels as a complete layer instead; see
+// TestJewelCaseCloseGenieActualDock. Capture the visual transform of the
+// bound cover, not an inferred position or the layout's final rectangle.
 func TestNowPlayingSharedArtworkFlight(t *testing.T) {
 	flatGenie(t)
 	cases := []struct {
@@ -41,7 +42,6 @@ func TestNowPlayingSharedArtworkFlight(t *testing.T) {
 		{"blue-hour", "blue-hour", "album", 1160, 740},
 		{"velvet-room", "velvet-room", "album", 1160, 740},
 		{"material-light", materialLightAppID, "", 1160, 740},
-		{"jewel", "", jewelCaseMode, 1160, 740},
 		{"carousel", "", coverCarouselMode, 1160, 740},
 		{"wash", "", "artwork-wash", 1160, 740},
 		{"portrait", "", artworkGlowMode, 1160, 740},

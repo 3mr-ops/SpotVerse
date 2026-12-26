@@ -63,7 +63,8 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
 	w, h := c.Size()
-	instant := c.Preferences().ReduceMotion && a.materialExpandedActive(w, h) || a.jewelCaseActive(w, h)
+	jewel := a.jewelCaseActive(w, h)
+	instant := c.Preferences().ReduceMotion && (a.materialExpandedActive(w, h) || jewel)
 	if open != a.npOpen {
 		a.npFrom = a.genieAmount(now)
 		a.npOpen, a.npChangedAt = open, now
@@ -86,6 +87,10 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 			a.win.SetWindowButtonsTheme(buttons)
 		}
 	}
+	if jewel && instant {
+		// Reduced motion ends the transition in its actual resting pose.
+		a.npFrom = 1 - b2f(open)
+	}
 	return open, instant || now.Sub(a.npChangedAt) >= npSettle
 }
 
@@ -104,7 +109,11 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	w, h := c.Size()
 	materialExpanded := a.materialExpandedActive(w, h)
 	jewel := a.jewelCaseActive(w, h)
-	genie := !a.pl.VideoOn() && !materialExpanded && !jewel
+	// The CD's case, hinge and printed disc travel as one layer in both
+	// directions, through the same actual-dock Genie as the other decks.
+	// Jewel is already gated on there being no visible native video page;
+	// preferring music videos must not disable the effect on audio tracks.
+	genie := (!a.pl.VideoOn() || jewel) && !materialExpanded
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
 	if materialExpanded {
 		// Pose the same node closed, even before a track opens it. A
