@@ -1103,7 +1103,10 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
 										if emphasis > 0 {
 											scale := 1 + 0.11*emphasis
-											blur := 5 + 7*emphasis
+											// Reuse a single peak-radius glyph mask per scale. The
+											// glow grows and recedes continuously via alpha and scale,
+											// instead of caching dozens of slightly different blurs.
+											blur := float32(12)
 											if jewel {
 												scale = 1 + .045*emphasis
 												blur = 9
