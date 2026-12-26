@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="250" viewBox="0 0 900 250" role="img" aria-labelledby="title">
-<title id="title">Vynero Windows Preview</title>
+<title id="title">Vynero — Native desktop player</title>
 <defs><clipPath id="frame"><rect width="900" height="250" rx="18"/></clipPath><pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0v5" stroke="#67424e" stroke-opacity=".14"/></pattern></defs>
 <g clip-path="url(#frame)"><rect width="900" height="250" fill="#ead4b5"/><rect width="900" height="250" fill="url(#lines)"/>
 <circle cx="718" cy="126" r="217" fill="#311522"/>
