@@ -2,6 +2,12 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.10
+
+- Animate the complete CD Case into and out of the actual bottom player, using the same two-way Genie transition as supported Now Playing visualizers.
+- Reverse opening or closing mid-flight without snapping the case or launching a second floating artwork copy. Keep the physical case, disc and actual playback context intact.
+- Respect reduced motion, English and Arabic RTL, and a music-video preference when the current track is audio-only. The listener tested the private Windows CD candidate; offline actual-render regressions passed. No new physical FPS, CPU or memory benchmark is claimed.
+
 ## 1.3.9
 
 - Add a dedicated About & Updates tab in Settings for version information, credits, and update controls.
