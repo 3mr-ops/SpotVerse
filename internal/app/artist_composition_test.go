@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"image/color"
 	"math"
 	"strings"
 	"testing"
@@ -25,10 +27,32 @@ func TestArtistCompositionGeometry(t *testing.T) {
 			if m.rect.X <= g.rect.X || m.rect.Y >= g.rect.Y {
 				t.Fatal("physical drag mirrored incorrectly")
 			}
-			title := artistTitleGeometry(w, h, 18, 900, 300, p, rtl)
-			r := title.rect
-			if r.X < 17.99 || r.X+r.W > w-17.99 || r.Y < 0 || r.Y+r.H > h-99.99 || math.Abs(float64(r.W/r.H-3)) > .01 {
-				t.Fatalf("title out of safe region %+v", r)
+			controls := ui.Rect{X: 0, Y: h - 100, W: min(230, w*.5), H: 100}
+			if rtl {
+				controls.X = w - controls.W
+			}
+			ink := ui.Rect{X: .17, Y: .11, W: .66, H: .78}
+			for _, x := range []float64{0, .3, 1} {
+				for _, y := range []float64{0, .7, 1} {
+					titlePose := artistPlacement{Set: true, X: x, Y: y, Scale: 1.75}
+					title := artistTitleGeometry(w, h, 46, 900, 300, titlePose, rtl, ink, controls)
+					r := title.rect
+					if r.X < -0.01 || r.X+r.W > w+.01 || r.Y < 45.99 || r.Y+r.H > h+.01 || math.Abs(float64(title.imageRect.W/title.imageRect.H-3)) > .01 {
+						t.Fatalf("title clipped or stretched %+v", title)
+					}
+					if r.X < controls.X+controls.W && r.X+r.W > controls.X && r.Y+r.H > controls.Y+.01 {
+						t.Fatalf("title overlaps controls %+v", r)
+					}
+					if x == 0 || x == 1 {
+						left := (x == 0) != rtl
+						if left && math.Abs(float64(r.X)) > .01 || !left && math.Abs(float64(r.X+r.W-w)) > .01 {
+							t.Fatalf("ink did not reach actual panorama edge %+v", r)
+						}
+					}
+					if y == 0 && r.Y != 46 {
+						t.Fatal("could not reach top edge")
+					}
+				}
 			}
 			if !validArtistPlacement(moved) {
 				t.Fatal("invalid result")
@@ -69,8 +93,8 @@ func TestArtistCompositionActualUI(t *testing.T) {
 					t.Fatal(err)
 				}
 				pal := paletteOf(img)
-				ink, _ := wordmarkColor(img)
-				art := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, wordmarkInk: ink}
+				ink, inkBounds, _ := wordmarkDetails(img)
+				art := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, wordmarkInk: ink, wordmarkBounds: inkBounds}
 				for _, px := range []int{48, 64, 96, 128, 192, 256, 320, 400, 480, 600, 640, 800, 1024, 1400} {
 					a.art.art[spotify.Sized(src, px)] = art
 				}
@@ -197,6 +221,64 @@ func TestArtistCompositionActualUI(t *testing.T) {
 			ctl("Cancel")
 			if a.appearanceFor(pg.ID).TitleLayout != aTitle {
 				t.Fatal("cancel lost title")
+			}
+			// Move the same title all the way to each edge using its actual
+			// slider and verify the resulting heading's ink is visible.
+			for _, x := range []float64{0, 1} {
+				open()
+				ctl("Move title image")
+				slider("Size", .15)
+				slider("Vertical position", .01)
+				slider("Horizontal position", .50)
+				if x == 0 {
+					tt.Key(0, ui.KeyHome)
+				} else {
+					tt.Key(0, ui.KeyEnd)
+				}
+				tt.Frame()
+				if math.Abs(a.appearanceEditor.titleLayout.X-x) > .001 {
+					t.Fatalf("slider edge unreachable %+v", a.appearanceEditor.titleLayout)
+				}
+				ctl("Save [2]")
+				tt.Frame()
+				n, ok := tt.AccessByRole(ui.RoleHeading, customTitle)
+				if !ok {
+					t.Fatal("edge title missing")
+				}
+				pageLeft := float32(0)
+				pageRight := float32(w)
+				if lang == "ar" {
+					pageRight -= a.sidebarSize()
+				} else {
+					pageLeft = a.sidebarSize()
+				}
+				if (x == 0) != (lang == "ar") {
+					if math.Abs(float64(n.Bounds.X-pageLeft)) > 2 {
+						t.Fatalf("did not reach actual left: %+v want %v", n.Bounds, pageLeft)
+					}
+				} else if math.Abs(float64(n.Bounds.X+n.Bounds.W-pageRight)) > 2 {
+					t.Fatalf("did not reach actual right: %+v want %v", n.Bounds, pageRight)
+				}
+				// Bounds alone missed a title previously hidden underneath
+				// the application's top toolbar. Require actual painted white
+				// logo pixels in the upper half of the heading on the screen.
+				if n.Bounds.Y < 45 {
+					t.Fatalf("logo hidden beneath title bar %+v", n.Bounds)
+				}
+				shot := tt.Image()
+				count := 0
+				for yy := int(n.Bounds.Y + 3); yy < int(n.Bounds.Y+n.Bounds.H*.5); yy++ {
+					for xx := int(n.Bounds.X + 3); xx < int(n.Bounds.X+n.Bounds.W-3); xx++ {
+						v := color.NRGBAModel.Convert(shot.At(xx, yy)).(color.NRGBA)
+						if v.R > 225 && v.G > 225 && v.B > 220 {
+							count++
+						}
+					}
+				}
+				if count < 30 {
+					t.Fatalf("logo clipped or hidden despite accessible bounds: %d ink pixels", count)
+				}
+				saveTestFrame(t, tt, "artist-layout-edge-"+lang+fmt.Sprintf("-%g.png", x))
 			}
 			open()
 			ctl("Move title image")

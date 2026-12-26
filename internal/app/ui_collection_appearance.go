@@ -17,6 +17,7 @@ type appearanceEditor struct {
 	wordmarkPicked                              []byte
 	wordmarkThumb                               *ui.Bitmap
 	wordmarkInk                                 ui.Color
+	wordmarkBounds                              ui.Rect
 	photoLayout, titleLayout                    artistPlacement
 	layout, layoutTitle                         bool
 	open, choosing                              bool
@@ -148,7 +149,7 @@ func (a *app) chooseAppearanceWordmark(d *appearanceEditor) {
 			d.wordmarkPicked, d.wordmarkThumb, d.wordmark = b, thumb, ""
 			d.titleLayout = artistPlacement{}
 			if img, _, e := image.Decode(bytes.NewReader(b)); e == nil {
-				d.wordmarkInk, _ = wordmarkColor(img)
+				d.wordmarkInk, d.wordmarkBounds, _ = wordmarkDetails(img)
 			}
 		}
 	})

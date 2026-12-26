@@ -9,11 +9,24 @@ import (
 // Calculate the mean ink using premultiplied channels, not transparent
 // pixels' RGB. A fully empty image would hide the title; don't accept it.
 func wordmarkColor(img image.Image) (ui.Color, bool) {
+	ink, _, ok := wordmarkDetails(img)
+	return ink, ok
+}
+
+// Include every nonzero alpha pixel in the movable image bounds, even a
+// faint antialiased edge. The original bitmap and file are never cropped.
+func wordmarkDetails(img image.Image) (ui.Color, ui.Rect, bool) {
 	var r, g, b, alpha uint64
 	bounds := img.Bounds()
+	minX, minY := bounds.Max.X, bounds.Max.Y
+	maxX, maxY := bounds.Min.X, bounds.Min.Y
 	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 		for x := bounds.Min.X; x < bounds.Max.X; x++ {
 			pr, pg, pb, pa := img.At(x, y).RGBA()
+			if pa > 0 {
+				minX, minY = min(minX, x), min(minY, y)
+				maxX, maxY = max(maxX, x+1), max(maxY, y+1)
+			}
 			if pa < 4096 {
 				continue
 			}
@@ -23,10 +36,12 @@ func wordmarkColor(img image.Image) (ui.Color, bool) {
 			alpha += uint64(pa)
 		}
 	}
-	if alpha < 65535*2 {
-		return ui.Color{}, false
+	if alpha < 65535*2 || bounds.Empty() {
+		return ui.Color{}, ui.Rect{}, false
 	}
-	return ui.RGB(uint8(min(r*255/alpha, 255)), uint8(min(g*255/alpha, 255)), uint8(min(b*255/alpha, 255))), true
+	w, h := float32(bounds.Dx()), float32(bounds.Dy())
+	inkRect := ui.Rect{X: float32(minX-bounds.Min.X) / w, Y: float32(minY-bounds.Min.Y) / h, W: float32(maxX-minX) / w, H: float32(maxY-minY) / h}
+	return ui.RGB(uint8(min(r*255/alpha, 255)), uint8(min(g*255/alpha, 255)), uint8(min(b*255/alpha, 255))), inkRect, true
 }
 
 // Only the page heading uses the image. Navigation, cards, menus, screen

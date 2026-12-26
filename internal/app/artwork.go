@@ -25,6 +25,7 @@ import (
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
 	wordmarkInk      ui.Color
+	wordmarkBounds   ui.Rect
 	bmp              *ui.Bitmap
 	backdrop         *ui.Bitmap
 	neutralBackdrop  *ui.Bitmap // lazy, color-faithful Material lyric background
@@ -236,10 +237,11 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		var blurred, matrix *image.RGBA
 		var pal coverPalette
 		var wordmarkInk ui.Color
+		var wordmarkBounds ui.Rect
 		if err == nil {
 			if strings.HasPrefix(url, appearanceWordmarkPrefix) {
 				var visible bool
-				wordmarkInk, visible = wordmarkColor(img)
+				wordmarkInk, wordmarkBounds, visible = wordmarkDetails(img)
 				if !visible {
 					err = errAppearance
 				}
@@ -265,7 +267,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 				c.store(failureKey, &artwork{failed: true, used: c.now()})
 				return
 			}
-			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now(), wordmarkInk: wordmarkInk}
+			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now(), wordmarkInk: wordmarkInk, wordmarkBounds: wordmarkBounds}
 			if blurred != nil {
 				a.backdrop, a.matrixSource = ui.NewBitmap(blurred), matrix
 			}

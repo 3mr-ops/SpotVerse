@@ -158,16 +158,23 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 		}
 		overlay([]ui.GradientStop{{Color: shade.Alpha(.72), At: 0}, {Color: shade.Alpha(.38), At: .4}, {Color: shade.Alpha(0), At: .82}}, angle)
 		overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		var controls ui.Rect
 		placedTitle := false
 		if appearance.TitleLayout.Set && appearance.Wordmark != "" {
 			logo := a.collectionWordmarkArt(c, pg.ID, min(1400, w))
 			if bm := bitmap(logo); bm != nil {
 				iw, ih := bm.Size()
-				geom := artistTitleGeometry(w, h, pad, iw, ih, appearance.TitleLayout, c.Direction() == ui.RightToLeft)
-				placedTitle = artistPositionedTitle(c, bm, logo.wordmarkInk, bed, high, geom.rect, a.appearanceTitle(pg.ID, pg.Name))
+				controls = artistTitleControlRegion(c, pg, w, h, pad)
+				geom := artistTitleGeometry(w, h, top, iw, ih, appearance.TitleLayout, c.Direction() == ui.RightToLeft, logo.wordmarkBounds, controls)
+				placedTitle = artistPositionedTitle(c, bm, logo.wordmarkInk, bed, high, geom, a.appearanceTitle(pg.ID, pg.Name))
 			}
 		}
-		box := ui.Column(c.Key("artist-identity")).Absolute().Start(pad).End(pad).Bottom(16).AlignItems(ui.Start).Gap(5)
+		box := ui.Column(c.Key("artist-identity")).Absolute().Start(pad).Bottom(16).AlignItems(ui.Start).Gap(5)
+		if placedTitle {
+			box.Width(controls.W)
+		} else {
+			box.End(pad)
+		}
 		if high {
 			box.Background(p.bg).Radius(9).Padding(8)
 			ink = p.text

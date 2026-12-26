@@ -2,6 +2,9 @@ package app
 
 import (
 	"math"
+	"strings"
+	"vinyl/internal/l10n"
+	"vinyl/internal/spotify"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -43,6 +46,7 @@ func artistTitleSize(w, h float32) float32 { return min(72, max(31, min(w*.070, 
 type layerGeometry struct {
 	rect             ui.Rect
 	travelX, travelY float32
+	imageRect        ui.Rect
 }
 
 // The picture can be reduced below its cover fit, zoomed in above it,
@@ -61,26 +65,78 @@ func artistPhotoGeometry(w, h float32, iw, ih int, p artistPlacement, rtl bool) 
 	if rtl {
 		x = 1 - x
 	}
-	return layerGeometry{ui.Rect{X: minX + (maxX-minX)*x, Y: minY + (maxY-minY)*float32(p.Y), W: rw, H: rh}, maxX - minX, maxY - minY}
+	return layerGeometry{rect: ui.Rect{X: minX + (maxX-minX)*x, Y: minY + (maxY-minY)*float32(p.Y), W: rw, H: rh}, travelX: maxX - minX, travelY: maxY - minY}
 }
 
-// Free title placement above the fixed play/follow/audience controls.
-// Keep the full transparent image in the usable area at all window sizes.
-func artistTitleGeometry(w, h, pad float32, iw, ih int, p artistPlacement, rtl bool) layerGeometry {
+// Reserve only the actual anchored identity controls, not the full bottom
+// strip of the panorama. Opposite that group the logo may reach the floor.
+func artistTitleControlRegion(c *ui.Context, pg *spotify.ArtistPage, w, h, pad float32) ui.Rect {
+	kind := l10n.T("Artist")
+	facts := ""
+	if pg != nil {
+		if pg.Verified {
+			kind += "  ·  " + l10n.T("Verified")
+		}
+		facts = strings.Join(artistAudience(pg), " · ")
+	}
+	kw, kh := c.MeasureText(0, ui.Span{Text: kind, Size: 12, Weight: 700})
+	fw, fh := float32(0), float32(0)
+	if facts != "" {
+		fw, fh = c.MeasureText(0, ui.Span{Text: facts, Size: 13, Weight: 550})
+	}
+	controlW := float32(220) // 44 + 4*36 + 4*8, all actual hero actions
+	controlH := float32(44+7+5) + kh
+	if fh > 0 {
+		controlH += fh + 5
+	}
+	width := max(controlW, kw, fw) + 8
+	if c.Preferences().HighContrast {
+		width += 16
+		controlH += 16
+	}
+	width = min(max(1, w-pad), width)
+	controlH = min(h, controlH+16)
+	x := pad
+	if c.Direction() == ui.RightToLeft {
+		x = max(0, w-pad-width)
+	}
+	return ui.Rect{X: x, Y: max(0, h-controlH), W: width, H: controlH}
+}
+
+// Keep the visible PNG ink, rather than its transparent canvas margins,
+// inside the entire panorama. The normalized X/Y values are unchanged;
+// physical RTL edges mirror, and the control cluster alone blocks the floor.
+func artistTitleGeometry(w, h, top float32, iw, ih int, p artistPlacement, rtl bool, ink, controls ui.Rect) layerGeometry {
 	if iw <= 0 || ih <= 0 || w <= 0 || h <= 0 {
 		return layerGeometry{}
 	}
 	p = artistPlacementOrDefault(p, true)
-	usableW, usableH := max(1, w-2*pad), max(1, h-100-pad*.35)
+	if ink.W <= 0 || ink.H <= 0 {
+		ink = ui.Rect{W: 1, H: 1}
+	}
+	top = min(max(0, top), max(0, h-1))
+	inkW, inkH := float32(iw)*ink.W, float32(ih)*ink.H
 	base := min(min(570, max(60, w*.62))/float32(iw), min(112, artistTitleSize(w, h)*1.35)/float32(ih))
-	fit := min(base*float32(p.Scale), min(usableW/float32(iw), usableH/float32(ih)))
-	rw, rh := float32(iw)*fit, float32(ih)*fit
-	tx, ty := max(0, usableW-rw), max(0, usableH-rh)
+	fit := min(base*float32(p.Scale), min(w/inkW, (h-top)/inkH))
 	x := float32(p.X)
 	if rtl {
 		x = 1 - x
 	}
-	return layerGeometry{ui.Rect{X: pad + tx*x, Y: pad*.35 + ty*float32(p.Y), W: rw, H: rh}, tx, ty}
+	usableH := h - top
+	// The title fits the available space above the fixed identity group
+	// when horizontally overlapping it. Beside it, all vertical space is
+	// available, including the bottom edge. No artificial horizontal inset.
+	rw := inkW * fit
+	left := max(0, w-rw) * x
+	if controls.W > 0 && left < controls.X+controls.W && left+rw > controls.X {
+		usableH = max(1, controls.Y-top)
+		fit = min(fit, usableH/inkH)
+	}
+	rw, rh := inkW*fit, inkH*fit
+	tx, ty := max(0, w-rw), max(0, usableH-rh)
+	visible := ui.Rect{X: tx * x, Y: top + ty*float32(p.Y), W: rw, H: rh}
+	full := ui.Rect{X: visible.X - float32(iw)*ink.X*fit, Y: visible.Y - float32(ih)*ink.Y*fit, W: float32(iw) * fit, H: float32(ih) * fit}
+	return layerGeometry{rect: visible, travelX: tx, travelY: ty, imageRect: full}
 }
 func dragArtistPlacement(p artistPlacement, g layerGeometry, dx, dy float32, rtl bool) artistPlacement {
 	if rtl {
@@ -104,7 +160,8 @@ func paintArtistLayer(c *ui.Context, bmp *ui.Bitmap, r ui.Rect) ui.Element {
 
 // Use the same physical placement and dimensions in the editing canvas and
 // the panorama. Keep existing unplaced wordmarks and all non-artists intact.
-func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, surface ui.Color, high bool, rect ui.Rect, title string) bool {
+func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, surface ui.Color, high bool, g layerGeometry, title string) bool {
+	rect := g.rect
 	if bmp == nil || rect.W < 10 || rect.H < 10 {
 		return false
 	}
@@ -114,7 +171,20 @@ func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, surface ui.Color,
 	if high || paletteContrast(ink, surface) < 3.5 {
 		bg = paletteReadableOn(ink)
 	}
-	box := ui.Box(c.Key("placed-artist-title")).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Background(bg).Radius(4).Role(ui.RoleHeading).Level(1).Label(title).Tooltip(title).PassThrough()
-	box.Children(func() { ui.Image(c, bmp).FillWidth().FillHeight().Fit(ui.Contain).PassThrough().AccessHidden(true) })
+	box := ui.Box(c.Key("placed-artist-title")).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Background(bg).Clip().Role(ui.RoleHeading).Level(1).Label(title).Tooltip(title).PassThrough()
+	box.Children(func() {
+		r := g.imageRect
+		r.X -= rect.X
+		r.Y -= rect.Y
+		paintArtistLayer(c, bmp, r).AccessHidden(true)
+	})
 	return true
+}
+
+func scaledTitleGeometry(g layerGeometry, s float32) layerGeometry {
+	g.rect = scaledLayerRect(g.rect, s)
+	g.imageRect = scaledLayerRect(g.imageRect, s)
+	g.travelX *= s
+	g.travelY *= s
+	return g
 }

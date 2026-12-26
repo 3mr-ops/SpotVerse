@@ -13,9 +13,10 @@ type appearanceEditButton func(key, label string, primary, disabled bool) bool
 // Draft bitmaps are from the picker or the same bounded local cache used
 // by the artist page. No source path, provider writes, or network request
 // is needed to move a layer.
-func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (picture, title *ui.Bitmap, ink, tint ui.Color) {
+func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (picture, title *ui.Bitmap, ink, tint ui.Color, inkBounds ui.Rect) {
 	picture, title = d.thumb, d.wordmarkThumb
 	ink = d.wordmarkInk
+	inkBounds = d.wordmarkBounds
 	tint = a.pal.accent
 	if a.art == nil {
 		return
@@ -52,6 +53,7 @@ func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (pict
 		title = bitmap(ar)
 		if ar != nil {
 			ink = ar.wordmarkInk
+			inkBounds = ar.wordmarkBounds
 		}
 	}
 	if ink.A == 0 {
@@ -65,7 +67,7 @@ func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (pict
 // nothing persists until the existing appearance Save button is chosen.
 func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button appearanceEditButton) {
 	p := a.pal
-	photo, title, ink, tint := a.artistCompositionBitmaps(c, d)
+	photo, title, ink, tint, inkBounds := a.artistCompositionBitmaps(c, d)
 	hasPhoto := d.picture != "" || len(d.picked) > 0
 	hasTitle := d.wordmark != "" || len(d.wordmarkPicked) > 0
 	if !hasPhoto {
@@ -100,7 +102,8 @@ func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button
 	}
 	if title != nil {
 		iw, ih := title.Size()
-		titleG = artistTitleGeometry(heroW, heroH, pad, iw, ih, titlePose, rtl)
+		top, _ := a.insets(c)
+		titleG = artistTitleGeometry(heroW, heroH, top, iw, ih, titlePose, rtl, inkBounds, artistTitleControlRegion(c, a.artists[d.uri], heroW, heroH, pad))
 	}
 	bed := paletteSurface(p.bg, tint, p.text, .24)
 	if c.Preferences().HighContrast {
@@ -129,10 +132,14 @@ func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button
 			name = d.original
 		}
 		if title != nil {
-			artistPositionedTitle(c.Key("preview-title"), title, ink, bed, c.Preferences().HighContrast, scaledLayerRect(titleG.rect, k), name)
+			artistPositionedTitle(c.Key("preview-title"), title, ink, bed, c.Preferences().HighContrast, scaledTitleGeometry(titleG, k), name)
 		} else {
 			metadataText(c, name).Absolute().Start(pad * k).End(pad * k).Bottom(100 * k).FontSize(max(12, artistTitleSize(heroW, heroH)*k)).FontWeight(700).MaxLines(1).TextColor(paletteReadableOn(bed)).PassThrough()
 		}
+		// Preview the real titlebar exclusion as a dimmed overlay; title
+		// positioning begins just below it, not underneath app chrome.
+		top, _ := a.insets(c)
+		ui.Box(c.Key("titlebar-guide")).Absolute().Top(0).Left(0).Right(0).Height(top * k).Background(bed.Alpha(.75)).PassThrough()
 		// Non-interactive cue for the control strip reserved on the actual page.
 		ui.Row(c.Key("controls-guide")).Absolute().Start(pad * k).Bottom(16 * k).Gap(max(3, 8*k)).PassThrough().Children(func() {
 			for i := range 5 {
