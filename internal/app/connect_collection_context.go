@@ -81,6 +81,7 @@ func (a *app) rememberCollectionTransport(action string, index int) {
 	}
 	a.captureJewelVisualHold(action, index)
 	s.transportGeneration++
+	a.jewelRememberRearIntent(action, index)
 	s.collectionTarget = connectCollectionTarget{}
 	if s.ref == nil || s.lost || a.pl.IsRemote() || s.sourceChanging {
 		return

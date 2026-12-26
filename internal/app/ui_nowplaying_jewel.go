@@ -273,8 +273,14 @@ func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
 }
 
 func (a *app) jewelBookAtScope(tr *spotify.Track, albumOnly bool, uri string) jewelBooklet {
+	return a.jewelBookForView(tr, albumOnly, uri, false)
+}
+func (a *app) jewelBookForView(tr *spotify.Track, albumOnly bool, uri string, queueOnly bool) jewelBooklet {
+	if queueOnly {
+		uri = ""
+	}
 	playlist := !albumOnly && jewelPlaylistContext(uri)
-	unknownQueue := !albumOnly && !playlist && uri == "" && a.carouselProviderControlled()
+	unknownQueue := queueOnly || !albumOnly && !playlist && uri == "" && a.carouselProviderControlled()
 	if !playlist && !unknownQueue {
 		uri = tr.Album.ID
 	}
@@ -399,11 +405,17 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	choice := ui.Local(body, "jewel-book-choice", func() jewelBookChoiceState { return jewelBookChoiceState{} })
 	presentation := a.jewelPresentation(c, tr)
 	context := presentation.scope
-	if choice.context != context {
-		*choice = jewelBookChoiceState{context: context}
+	if !choice.initialized || !choice.chosen && context != "" && choice.context != context {
+		choice.album = !jewelPlaylistContext(context) && (context != "" || !a.carouselProviderControlled())
+		choice.initialized = true
 	}
-	book := a.jewelCachedBook(body, tr, choice.album, context)
-	book.updating = presentation.updating
+	// A temporary missing URI must not reset the user's selected side.
+	choice.context = context
+	queueOnly := !choice.album && !jewelPlaylistContext(context)
+	book := a.jewelCachedBook(body, tr, choice.album, context, queueOnly)
+	book.updating = presentation.updating && !choice.album
+	rear := ui.Local(body, "jewel-rear-observations", func() jewelRearHistory { return jewelRearHistory{} })
+	presentation.stack = a.jewelRetainRear(tr, presentation.stack, rear)
 	if book.updating && book.collection == nil {
 		// If an incomplete provider projection cannot map a duplicate,
 		// retain the real cached catalog as a noninteractive booklet.

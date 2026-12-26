@@ -54,7 +54,7 @@ type jewelBookKey struct {
 	first                                                                       *spotify.Track
 	length                                                                      int
 	context, language, albumID, albumName, title, metadataName, metadataCreator string
-	albumOnly, remote                                                           bool
+	albumOnly, remote, queueOnly                                                bool
 }
 type jewelBookCache struct {
 	key   jewelBookKey
@@ -62,10 +62,12 @@ type jewelBookCache struct {
 	book  jewelBooklet
 }
 
-func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool, scope string) jewelBooklet {
+func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool, scope string, queueOnly bool) jewelBooklet {
 	state := ui.Local(el, "jewel-book-cache", func() jewelBookCache { return jewelBookCache{} })
 	uri := scope
-	if albumOnly || (!jewelPlaylistContext(uri) && !(uri == "" && a.carouselProviderControlled())) {
+	if queueOnly {
+		uri = ""
+	} else if albumOnly || (!jewelPlaylistContext(uri) && !(uri == "" && a.carouselProviderControlled())) {
 		uri = tr.Album.ID
 	}
 	detail := a.playlists[uri]
@@ -86,12 +88,12 @@ func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool, 
 	order, at := a.pl.PlayOrder()
 	key := jewelBookKey{queue: jewelQueueKeyFor(q, order, at, a.pl.QueueOrderVersion()), track: tr, detail: detail, meta: meta,
 		first: first, length: count, context: uri, language: l10n.Language(), albumID: tr.Album.ID, albumName: tr.Album.Name, title: tr.Name,
-		metadataName: name, metadataCreator: creator, albumOnly: albumOnly, remote: a.isRemote()}
+		metadataName: name, metadataCreator: creator, albumOnly: albumOnly, remote: a.isRemote(), queueOnly: queueOnly}
 	if state.ready && state.key == key {
 		return state.book
 	}
 	// Queue versions cover in-place shuffle and moves; pointer/length
 	// cover replacement and append. Playlist edits replace Tracks slices.
-	state.key, state.ready, state.book = key, true, a.jewelBookAtScope(tr, albumOnly, scope)
+	state.key, state.ready, state.book = key, true, a.jewelBookForView(tr, albumOnly, scope, queueOnly)
 	return state.book
 }

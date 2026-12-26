@@ -24,7 +24,7 @@ type jewelVisualHold struct {
 // The previous discs are decorative; no retained queue IDs become actions.
 func (a *app) captureJewelVisualHold(action string, index int) {
 	s := a.connect
-	if s == nil || s.client == nil || s.lost || s.sourceChanging || !a.nowPlaying || a.settings.LyricsVisualizer != jewelCaseMode || !a.carouselProviderControlled() {
+	if s == nil || s.client == nil || s.lost || s.sourceChanging || !a.nowPlaying || a.lyricsVisualizerMode() != jewelCaseMode || !a.carouselProviderControlled() {
 		return
 	}
 	tr := a.pl.Current()

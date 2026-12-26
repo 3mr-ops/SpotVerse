@@ -71,6 +71,8 @@ type connectState struct {
 	collectionSwitchURI    string
 	collectionTarget       connectCollectionTarget
 	jewelVisual            jewelVisualHold
+	jewelRearEpoch         uint64
+	jewelRearIntent        jewelRearIntent
 	// options are shuffle and repeat as Spotify last said; shuffle and
 	// repeat what the listener set since, which it may not say yet.
 	options spotify.ConnectOptions
@@ -456,6 +458,7 @@ func (a *app) connectTurnedDown(state *connectState, sent string) {
 	a.playingFrom = a.observedCollectionURI()
 	state.ref, state.lost = nil, true
 	state.jewelVisual = jewelVisualHold{}
+	state.clearJewelRear()
 	state.localCollection, state.localCollectionHeld = "", false
 	state.collectionTarget = connectCollectionTarget{}
 }
@@ -525,6 +528,9 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 		state.clusterCollection, state.clusterCollectionKnown = source, true
 		if oldActive != cluster.Active || (state.sourceChanging && cluster.Active != state.client.ID && source == state.sourceRequestURI && source != oldSource) {
 			state.jewelVisual = jewelVisualHold{}
+			if cluster.Active != "" && oldActive != "" || cluster.Active != "" && cluster.Active != state.client.ID || cluster.Active == "" && oldActive != state.client.ID {
+				state.clearJewelRear()
+			}
 			state.sourceChanging = false
 			state.sourceGeneration++
 			state.transportGeneration++
@@ -650,6 +656,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 		case "replace_state":
 			if command.Ref == nil {
 				state.jewelVisual = jewelVisualHold{}
+				state.clearJewelRear()
 				state.ref = nil
 				state.localCollection, state.localCollectionHeld = "", false
 				state.collectionTarget = connectCollectionTarget{}
@@ -706,6 +713,7 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			}
 		case "log_out":
 			state.jewelVisual = jewelVisualHold{}
+			state.clearJewelRear()
 			state.ref = nil
 			state.localCollection, state.localCollectionHeld = "", false
 			state.collectionTarget = connectCollectionTarget{}
@@ -928,6 +936,7 @@ func (a *app) connectControl(action string, value any) bool {
 	switch action {
 	case "play":
 		state.jewelVisual = jewelVisualHold{}
+		state.clearJewelRear()
 		state.sourceChanging = true
 		state.sourceGeneration++
 		state.sourceRequestURI = collectionURI(value.(player.QueueRequest).ContextURI)
@@ -1074,6 +1083,7 @@ func (a *app) connectControl(action string, value any) bool {
 		queue := append([]spotify.Track{*a.pl.Current()}, value.([]spotify.Track)...)
 		action, extra = "play", connectPlayBody(player.QueueRequest{Tracks: queue})
 		state.jewelVisual = jewelVisualHold{}
+		state.clearJewelRear()
 		state.sourceChanging = true
 		state.sourceGeneration++
 		state.sourceRequestURI = ""

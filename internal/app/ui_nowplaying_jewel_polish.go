@@ -13,8 +13,8 @@ import (
 )
 
 type jewelBookChoiceState struct {
-	context string
-	album   bool
+	context                    string
+	album, initialized, chosen bool
 }
 
 func jewelFloatingSurface(e ui.Element, d jewelTones, radius float32) ui.Element {
@@ -36,10 +36,14 @@ func jewelFloatingSurface(e ui.Element, d jewelTones, radius float32) ui.Element
 }
 
 func (a *app) jewelContextToggle(c *ui.Context, d jewelTones, choice *jewelBookChoiceState, side float32) {
-	if jewelPlaylistContext(choice.context) {
+	{
+		sourceLabel := l10n.T("Queue")
+		if jewelPlaylistContext(choice.context) {
+			sourceLabel = l10n.T("Playlist")
+		}
 		ui.Row(c.Key("jewel-context-toggle")).AlignSelf(ui.Center).Shrink(0).Gap(2).Padding(2).Radius(999).
 			Background(d.paper.Alpha(.84)).Border(.9, d.rim.Alpha(.42)).Children(func() {
-			for i, label := range []string{l10n.T("Playlist"), l10n.T("Album")} {
+			for i, label := range []string{sourceLabel, l10n.T("Album")} {
 				selected := (i == 1) == choice.album
 				pad := float32(7)
 				if side < 340 {
@@ -53,7 +57,7 @@ func (a *app) jewelContextToggle(c *ui.Context, d jewelTones, choice *jewelBookC
 				}
 				b.Children(func() { ui.Text(c, label).FontSize(10).FontWeight(650).TextColor(d.ink) })
 				if b.Clicked() {
-					choice.album = i == 1
+					choice.album, choice.chosen = i == 1, true
 				}
 			}
 		})
