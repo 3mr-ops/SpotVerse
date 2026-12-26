@@ -2,6 +2,13 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.6
+
+- Retain up to three confirmed previous tracks in Cover Carousel and two in the CD Case, including successive provider skips; never fabricate or replace the provider queue. A backward provider gesture requests the documented single previous-track action rather than an unsafe indexed jump.
+- Match the Carousel's incoming lyric dissolve to its outgoing effect, retaining synchronized word glow and scale, line-only timing, and paint-only animation pacing in English and Arabic.
+- Align the sidebar and search/disclosure corner geometry with the selected theme, including the actual inset Frosted Glass rim and keyboard focus outline; preserve Pixel Deck and Nothing geometry in both directions and at interface zoom.
+- Add in-app stable Windows release checks and a verified-download action. Only official stable GitHub releases with a matching ZIP size and SHA-256 are offered; account settings and portable data are not changed by the download.
+
 ## 1.3.5
 
 - Added matched artwork-to-header and dock-to-Now-Playing transitions across both left-to-right and right-to-left layouts, and animated, theme-aware playing-track markers in album, playlist, home and navigation entries.
