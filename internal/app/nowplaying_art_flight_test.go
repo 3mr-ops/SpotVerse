@@ -44,7 +44,7 @@ func TestNowPlayingSharedArtworkFlight(t *testing.T) {
 		{"jewel", "", jewelCaseMode, 1160, 740},
 		{"carousel", "", coverCarouselMode, 1160, 740},
 		{"wash", "", "artwork-wash", 1160, 740},
-		{"portrait", "", artworkGlowMode, 392, 780},
+		{"portrait", "", artworkGlowMode, 1160, 740},
 	}
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestNowPlayingSharedArtworkFlight(t *testing.T) {
 					v.Frame()
 					start := dock
 					if start.W < 1 {
-						t.Skip("compact dock does not display a thumbnail")
+						t.Fatal("wide fixture must display artwork")
 					}
 					click(t, v, l10n.T("Open Now Playing"))
 					v.Frame()
