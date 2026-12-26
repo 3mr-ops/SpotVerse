@@ -1,4 +1,13 @@
 {
+  "Artist layout": "تخطيط صفحة الفنان",
+  "Move picture": "تحريك الصورة",
+  "Move title image": "تحريك صورة العنوان",
+  "Drag the selected layer to reposition it.": "اسحب الطبقة المحددة لتغيير موضعها.",
+  "Size": "الحجم",
+  "Horizontal position": "الموضع الأفقي",
+  "Vertical position": "الموضع الرأسي",
+  "Reset placement": "إعادة ضبط الموضع",
+  "Artist layout preview": "معاينة تخطيط الفنان",
   "Choose title image (PNG)": "اختر صورة العنوان (PNG)",
   "Use text title": "استخدام العنوان النصي",
   "Title image": "صورة العنوان",

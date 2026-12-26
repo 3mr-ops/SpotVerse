@@ -1,4 +1,13 @@
 {
+  "Artist layout": "アーティストのレイアウト",
+  "Move picture": "画像を移動",
+  "Move title image": "タイトル画像を移動",
+  "Drag the selected layer to reposition it.": "選択したレイヤーをドラッグして位置を調整します。",
+  "Size": "サイズ",
+  "Horizontal position": "水平位置",
+  "Vertical position": "垂直位置",
+  "Reset placement": "配置をリセット",
+  "Artist layout preview": "アーティストのレイアウトのプレビュー",
   "Choose title image (PNG)": "タイトル画像を選択 (PNG)",
   "Use text title": "テキストのタイトルを使用",
   "Title image": "タイトル画像",

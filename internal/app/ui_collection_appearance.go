@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"image"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -14,6 +16,9 @@ type appearanceEditor struct {
 	wordmark                                    string
 	wordmarkPicked                              []byte
 	wordmarkThumb                               *ui.Bitmap
+	wordmarkInk                                 ui.Color
+	photoLayout, titleLayout                    artistPlacement
+	layout, layoutTitle                         bool
 	open, choosing                              bool
 	picked                                      []byte
 	thumb                                       *ui.Bitmap
@@ -28,7 +33,7 @@ func (a *app) beginAppearance(uri, name string) {
 		return
 	}
 	o := a.appearanceFor(uri)
-	a.appearanceEditor = &appearanceEditor{key: k, uri: uri, original: name, title: o.Title, picture: o.Picture, wordmark: o.Wordmark, open: true}
+	a.appearanceEditor = &appearanceEditor{key: k, uri: uri, original: name, title: o.Title, picture: o.Picture, wordmark: o.Wordmark, photoLayout: o.PhotoLayout, titleLayout: o.TitleLayout, open: true}
 }
 func (a *app) collectionAppearanceMenu(m *ui.Menu, pl *spotify.Playlist) {
 	if pl == nil || !a.canCustomize(pl.ID) {
@@ -56,7 +61,7 @@ func (a *app) finishAppearance(d *appearanceEditor) {
 	if t == d.original {
 		t = ""
 	}
-	if err := a.saveAppearanceImages(d.key, collectionAppearance{Title: t, Picture: d.picture, Wordmark: d.wordmark}, d.picked, d.wordmarkPicked); err != nil {
+	if err := a.saveAppearanceImages(d.key, collectionAppearance{Title: t, Picture: d.picture, Wordmark: d.wordmark, PhotoLayout: d.photoLayout, TitleLayout: d.titleLayout}, d.picked, d.wordmarkPicked); err != nil {
 		d.problem = l10n.T("Could not save appearance")
 		return
 	}
@@ -83,6 +88,7 @@ func (a *app) chooseAppearancePicture(d *appearanceEditor) {
 			d.picked = b
 			d.thumb = thumb
 			d.picture = ""
+			d.photoLayout = artistPlacement{}
 		}
 	})
 }
@@ -97,7 +103,7 @@ var requestAppearancePicture = func(a *app, got func([]byte, *ui.Bitmap, error))
 		if err == nil && len(paths) == 1 {
 			b, err = normalizeChosenPicture(paths[0])
 			if err == nil {
-				thumb, _, err = decodeArt(b, 160)
+				thumb, _, err = decodeArt(b, 640)
 			}
 		}
 		a.post(func() { got(b, thumb, err) })
@@ -140,6 +146,10 @@ func (a *app) chooseAppearanceWordmark(d *appearanceEditor) {
 		}
 		if len(b) > 0 {
 			d.wordmarkPicked, d.wordmarkThumb, d.wordmark = b, thumb, ""
+			d.titleLayout = artistPlacement{}
+			if img, _, e := image.Decode(bytes.NewReader(b)); e == nil {
+				d.wordmarkInk, _ = wordmarkColor(img)
+			}
 		}
 	})
 }
@@ -156,7 +166,11 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 	ui.DialogBase(c.Key("collection-appearance-editor"), &d.open, func(bg, panel ui.Element) {
 		bg.Background(ui.RGBA(0, 0, 0, .42))
 		w, h := c.Size()
-		panel.Width(min(450, max(200, w-24))).MaxHeight(max(160, h-24)).Padding(18).Gap(9).Radius(16).Background(p.bg).Border(1, p.hairline)
+		maxWidth := float32(450)
+		if d.layout {
+			maxWidth = 640
+		}
+		panel.Width(min(maxWidth, max(200, w-24))).MaxHeight(max(160, h-24)).Padding(18).Gap(9).Radius(16).Background(p.bg).Border(1, p.hairline)
 		a.materialDialogPanel(c, panel)
 		if a.y2kActive() {
 			a.y2kWindow(c, panel, p.identity.raised)
@@ -171,7 +185,23 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 			b := pillButton(c.Key(key), nil, l10n.T(label), fill, fg).Label(l10n.T(label)).FocusRing(true).Disabled(disabled)
 			return b.Clicked() && !disabled
 		}
+		isArtist := strings.HasPrefix(d.uri, "spotify:artist:")
+		hasPic := d.picture != "" || len(d.picked) > 0
+		hasTitle := d.wordmark != "" || len(d.wordmarkPicked) > 0
+		if isArtist && (hasPic || hasTitle) && !d.layout {
+			if button("layout", "Artist layout", false, d.choosing) {
+				d.layout = true
+				d.layoutTitle = !hasPic
+			}
+		}
 		ui.Scroll(c.Key("appearance-editor-form")).FillWidth().Shrink(1).MinHeight(0).Gap(8).Children(func() {
+			if d.layout {
+				if button("back-layout", "Back", false, false) {
+					d.layout = false
+				}
+				a.artistCompositionEditor(c.Key("artist-composition-editor"), d, button)
+				return
+			}
 			caption := ui.Text(c, l10n.T("Display title")).FontSize(13).FontWeight(650)
 			in := ui.TextInput(c.Key("display-title"), &d.title).LabelledBy(caption).Placeholder(d.original).FillWidth().AutoFocus()
 			if in.Submitted() {
@@ -191,6 +221,7 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 			if len(d.picked) > 0 || d.picture != "" {
 				if button("original-picture", "Use original picture", false, d.choosing) {
 					d.picked = nil
+					d.photoLayout = artistPlacement{}
 					d.picture = ""
 					d.thumb = nil
 					d.problem = ""
@@ -219,6 +250,7 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 			if len(d.wordmarkPicked) > 0 || d.wordmark != "" {
 				if button("original-wordmark", "Use text title", false, d.choosing) {
 					d.wordmark = ""
+					d.titleLayout = artistPlacement{}
 					d.wordmarkPicked = nil
 					d.wordmarkThumb = nil
 					d.problem = ""
@@ -228,7 +260,9 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 			if d.title != "" || d.picture != "" || len(d.picked) > 0 || d.wordmark != "" || len(d.wordmarkPicked) > 0 {
 				if button("reset", "Reset to original", false, d.choosing) {
 					d.title = ""
+					d.photoLayout, d.titleLayout = artistPlacement{}, artistPlacement{}
 					d.wordmark = ""
+					d.titleLayout = artistPlacement{}
 					d.wordmarkPicked = nil
 					d.wordmarkThumb = nil
 					d.picture = ""

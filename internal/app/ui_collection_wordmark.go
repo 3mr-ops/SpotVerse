@@ -34,18 +34,10 @@ func wordmarkColor(img image.Image) (ui.Color, bool) {
 // Until the cached image loads, or if the local file is gone, the usual text
 // heading remains. The image is never stretched or re-tinted.
 func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth, maxHeight float32, surface ui.Color) bool {
-	o := a.appearanceFor(uri)
-	if o.Wordmark == "" || a.art == nil || maxWidth < 40 || maxHeight < 20 {
+	if maxWidth < 40 || maxHeight < 20 {
 		return false
 	}
-	if a.art.appearanceDir == "" {
-		a.art.appearanceDir = appearanceDir(a.settings.path)
-	}
-	src := appearanceWordmarkPrefix + o.Wordmark
-	if a.art.badAppearances[src] {
-		return false
-	}
-	art := a.art.getCover(src, artPixels(maxWidth, c.PixelScale()), false)
+	art := a.collectionWordmarkArt(c, uri, maxWidth)
 	bmp := bitmap(art)
 	if bmp == nil || art.wordmarkInk.A == 0 {
 		return false
@@ -74,4 +66,19 @@ func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth
 		ui.Image(c.Key("title-png"), bmp).FillWidth().FillHeight().Fit(ui.Contain).PassThrough().AccessHidden(true)
 	})
 	return true
+}
+
+func (a *app) collectionWordmarkArt(c *ui.Context, uri string, maxWidth float32) *artwork {
+	o := a.appearanceFor(uri)
+	if o.Wordmark == "" || a.art == nil {
+		return nil
+	}
+	if a.art.appearanceDir == "" {
+		a.art.appearanceDir = appearanceDir(a.settings.path)
+	}
+	src := appearanceWordmarkPrefix + o.Wordmark
+	if a.art.badAppearances[src] {
+		return nil
+	}
+	return a.art.getCover(src, artPixels(maxWidth, c.PixelScale()), false)
 }

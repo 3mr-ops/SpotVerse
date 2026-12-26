@@ -1,4 +1,13 @@
 {
+  "Artist layout": "Layout artista",
+  "Move picture": "Sposta immagine",
+  "Move title image": "Sposta immagine del titolo",
+  "Drag the selected layer to reposition it.": "Trascina il livello selezionato per riposizionarlo.",
+  "Size": "Dimensione",
+  "Horizontal position": "Posizione orizzontale",
+  "Vertical position": "Posizione verticale",
+  "Reset placement": "Ripristina posizione",
+  "Artist layout preview": "Anteprima layout artista",
   "Choose title image (PNG)": "Scegli immagine del titolo (PNG)",
   "Use text title": "Usa titolo testuale",
   "Title image": "Immagine del titolo",

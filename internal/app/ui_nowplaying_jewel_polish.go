@@ -290,7 +290,10 @@ type jewelStack struct {
 }
 
 func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) jewelStack {
-	stack := a.jewelStackSlots(tr)
+	return a.jewelStackCoverArt(c, a.jewelStackSlots(tr), side)
+}
+
+func (a *app) jewelStackCoverArt(c *ui.Context, stack jewelStack, side float32) jewelStack {
 	urls := stack.urls
 	if a.art == nil {
 		return stack

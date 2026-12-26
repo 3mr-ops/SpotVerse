@@ -62,9 +62,9 @@ type jewelBookCache struct {
 	book  jewelBooklet
 }
 
-func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool) jewelBooklet {
+func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool, scope string) jewelBooklet {
 	state := ui.Local(el, "jewel-book-cache", func() jewelBookCache { return jewelBookCache{} })
-	uri := a.activeCollectionURI()
+	uri := scope
 	if albumOnly || (!jewelPlaylistContext(uri) && !(uri == "" && a.carouselProviderControlled())) {
 		uri = tr.Album.ID
 	}
@@ -92,6 +92,6 @@ func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool) 
 	}
 	// Queue versions cover in-place shuffle and moves; pointer/length
 	// cover replacement and append. Playlist edits replace Tracks slices.
-	state.key, state.ready, state.book = key, true, a.jewelBookChoice(tr, albumOnly)
+	state.key, state.ready, state.book = key, true, a.jewelBookAtScope(tr, albumOnly, scope)
 	return state.book
 }

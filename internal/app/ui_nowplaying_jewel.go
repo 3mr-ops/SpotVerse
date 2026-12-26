@@ -92,6 +92,7 @@ type jewelBooklet struct {
 	collection        *spotify.Playlist
 	context, name, by string
 	playlist, canLoad bool
+	updating          bool
 	active            int
 }
 
@@ -268,7 +269,10 @@ func (a *app) jewelBook(tr *spotify.Track) jewelBooklet {
 }
 
 func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
-	uri := a.activeCollectionURI()
+	return a.jewelBookAtScope(tr, albumOnly, a.activeCollectionURI())
+}
+
+func (a *app) jewelBookAtScope(tr *spotify.Track, albumOnly bool, uri string) jewelBooklet {
 	playlist := !albumOnly && jewelPlaylistContext(uri)
 	unknownQueue := !albumOnly && !playlist && uri == "" && a.carouselProviderControlled()
 	if !playlist && !unknownQueue {
@@ -367,7 +371,7 @@ func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
 }
 
 func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
-	if index < 0 || index >= len(book.tracks) || !book.tracks[index].Playable() {
+	if book.updating || index < 0 || index >= len(book.tracks) || !book.tracks[index].Playable() {
 		return
 	}
 	if index == book.active {
@@ -393,17 +397,26 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	l := jewelCaseLayout(w, h)
 	body := ui.Row(c.Key("jewel-case-content")).Grow(1).MinHeight(0).Width(l.width).AlignSelf(ui.Center).Gap(l.gap).Padding(12, 0, 0, 0).AlignItems(ui.Stretch)
 	choice := ui.Local(body, "jewel-book-choice", func() jewelBookChoiceState { return jewelBookChoiceState{} })
-	context := a.activeCollectionURI()
+	presentation := a.jewelPresentation(c, tr)
+	context := presentation.scope
 	if choice.context != context {
 		*choice = jewelBookChoiceState{context: context}
 	}
-	book := a.jewelCachedBook(body, tr, choice.album)
+	book := a.jewelCachedBook(body, tr, choice.album, context)
+	book.updating = presentation.updating
+	if book.updating && book.collection == nil {
+		// If an incomplete provider projection cannot map a duplicate,
+		// retain the real cached catalog as a noninteractive booklet.
+		if detail := a.playlists[book.context]; detail != nil && detail.ID == book.context && len(detail.Tracks) > 0 {
+			book.collection, book.tracks, book.queueIndices, book.active = detail, detail.Tracks, nil, -1
+		}
+	}
 	body.Children(func() {
 		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
 		rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
 		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
-			stack := a.jewelStackCovers(c, tr, l.side)
+			stack := a.jewelStackCoverArt(c, presentation.stack, l.side)
 			art = seen.handoff(tr.Album.PicURL, art, &stack)
 			stage.Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, l.side, stack, rasters) })
 		} else {
@@ -492,6 +505,9 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 			if book.collection == nil {
 				label = l10n.T("Tracks in queue")
 			}
+			if book.updating {
+				label = l10n.T("Loading…")
+			}
 			ui.Row(c.Key("jewel-booklet-label")).AlignItems(ui.Center).Gap(5).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().FontSize(11).TextColor(d.muted)
 				ui.Text(c, fmt.Sprint(len(book.tracks))).FontSize(11).FontFeatures("tnum").TextColor(d.action)
@@ -513,7 +529,7 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 				song := book.tracks[i]
 				active := i == book.active
 				row := ui.ButtonBase(c.Key(i)).Height(27).FillWidth().Gap(7).Radius(4).PaddingX(4).
-					AlignItems(ui.Center).Label(song.Name).AccessSelected(active).FocusRing(true).Disabled(!song.Playable())
+					AlignItems(ui.Center).Label(song.Name).AccessSelected(active).FocusRing(true).Disabled(book.updating || !song.Playable()).DimDisabled(!book.updating)
 				if active {
 					row.Background(d.action.Alpha(.16))
 				} else if row.Hovered() || row.FocusVisible() {
@@ -544,7 +560,7 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 					a.jewelPlayTrack(book, i)
 				}
 			}).Grow(1).MinHeight(0).Gap(1)
-			if book.collection == nil && book.canLoad {
+			if !book.updating && book.collection == nil && book.canLoad {
 				if a.loadingPl[book.context] {
 					ui.Text(c, l10n.T("Loading…")).FontSize(11).TextColor(d.muted)
 				} else {

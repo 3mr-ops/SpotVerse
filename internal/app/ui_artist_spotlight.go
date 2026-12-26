@@ -110,10 +110,7 @@ func (a *app) artistSpotlightPage(c *ui.Context, pg *spotify.ArtistPage) {
 			if c.Preferences().HighContrast {
 				bed = a.pal.bg
 			}
-			height := min(460, max(255, min(w*.39, h*.49)))
-			if !widePhoto {
-				height = min(height, 318)
-			}
+			height := artistHeaderHeight(w, h, widePhoto)
 			a.spotlightHero(c, pg, art, widePhoto, bed, tint, w, height, pad, top)
 			a.spotlightSongs(c, pg, bed, w, pad, count, keys)
 		})
@@ -123,13 +120,20 @@ func (a *app) artistSpotlightPage(c *ui.Context, pg *spotify.ArtistPage) {
 func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork, widePhoto bool, bed, tint ui.Color, w, h, pad, top float32) {
 	p := a.pal
 	high := c.Preferences().HighContrast
-	ui.Box(c.Key("artist-panorama")).FillWidth().Height(h).Background(bed).Children(func() {
+	appearance := a.appearanceFor(pg.ID)
+	ui.Box(c.Key("artist-panorama")).FillWidth().Height(h).Background(bed).Clip().Children(func() {
 		overlay := func(stops []ui.GradientStop, angle float32) {
 			ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Right(0).LinearGradient(ui.LinearGradient{Angle: angle, Stops: stops}).PassThrough()
 		}
 		bmp := bitmap(art)
 		if widePhoto && bmp != nil {
-			ui.Image(c, bmp).Absolute().Top(0).Bottom(0).Left(0).Right(0).Fit(ui.Cover).PassThrough()
+			if appearance.Picture != "" && appearance.PhotoLayout.Set && !a.art.badAppearances[appearancePrefix+appearance.Picture] {
+				iw, ih := bmp.Size()
+				geom := artistPhotoGeometry(w, h, iw, ih, appearance.PhotoLayout, c.Direction() == ui.RightToLeft)
+				paintArtistLayer(c.Key("artist-custom-picture"), bmp, geom.rect)
+			} else {
+				ui.Image(c, bmp).Absolute().Top(0).Bottom(0).Left(0).Right(0).Fit(ui.Cover).PassThrough()
+			}
 		} else {
 			angle := float32(90)
 			if c.Direction() == ui.RightToLeft {
@@ -154,6 +158,15 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 		}
 		overlay([]ui.GradientStop{{Color: shade.Alpha(.72), At: 0}, {Color: shade.Alpha(.38), At: .4}, {Color: shade.Alpha(0), At: .82}}, angle)
 		overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		placedTitle := false
+		if appearance.TitleLayout.Set && appearance.Wordmark != "" {
+			logo := a.collectionWordmarkArt(c, pg.ID, min(1400, w))
+			if bm := bitmap(logo); bm != nil {
+				iw, ih := bm.Size()
+				geom := artistTitleGeometry(w, h, pad, iw, ih, appearance.TitleLayout, c.Direction() == ui.RightToLeft)
+				placedTitle = artistPositionedTitle(c, bm, logo.wordmarkInk, bed, high, geom.rect, a.appearanceTitle(pg.ID, pg.Name))
+			}
+		}
 		box := ui.Column(c.Key("artist-identity")).Absolute().Start(pad).End(pad).Bottom(16).AlignItems(ui.Start).Gap(5)
 		if high {
 			box.Background(p.bg).Radius(9).Padding(8)
@@ -165,9 +178,9 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 				kind += "  ·  " + l10n.T("Verified")
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(700).TextColor(ink)
-			size := min(72, max(31, min(w*.070, h*.145)))
+			size := artistTitleSize(w, h)
 			title := a.appearanceTitle(pg.ID, pg.Name)
-			if !a.collectionTitleWordmark(c, pg.ID, title, min(570, max(60, w*.62)), min(112, size*1.35), bed) {
+			if !placedTitle && !a.collectionTitleWordmark(c, pg.ID, title, min(570, max(60, w*.62)), min(112, size*1.35), bed) {
 				metadataText(c, a.appearanceTitle(pg.ID, pg.Name)).Role(ui.RoleHeading).Level(1).FontSize(size).FontWeight(800).LetterSpacing(-.7).LineHeight(1.02).MaxLines(2).TextColor(ink)
 			}
 			if facts := artistAudience(pg); len(facts) > 0 {

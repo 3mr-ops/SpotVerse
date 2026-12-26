@@ -31,9 +31,11 @@ var errAppearance = errors.New("invalid local collection appearance")
 
 // Only app-owned filenames and normalized images are kept; the source path never leaves the picker.
 type collectionAppearance struct {
-	Title    string `json:"title,omitempty"`
-	Picture  string `json:"picture,omitempty"`
-	Wordmark string `json:"wordmark,omitempty"`
+	Title       string          `json:"title,omitempty"`
+	Picture     string          `json:"picture,omitempty"`
+	Wordmark    string          `json:"wordmark,omitempty"`
+	PhotoLayout artistPlacement `json:"photo_layout,omitzero"`
+	TitleLayout artistPlacement `json:"title_layout,omitzero"`
 }
 type appearanceIndex map[string]collectionAppearance
 
@@ -94,7 +96,7 @@ func readAppearanceIndex(dir string) (appearanceIndex, error) {
 		return nil, errAppearance
 	}
 	for k, o := range index {
-		if !validHex64(k) || !validAppearanceTitle(o.Title) || !validAppearanceImage(k, o.Picture) || !validAppearanceImage(k, o.Wordmark) {
+		if !validHex64(k) || !validAppearanceTitle(o.Title) || !validAppearanceImage(k, o.Picture) || !validAppearanceImage(k, o.Wordmark) || !validArtistPlacement(o.PhotoLayout) || !validArtistPlacement(o.TitleLayout) {
 			return nil, errAppearance
 		}
 	}
@@ -299,7 +301,7 @@ func (a *app) saveAppearance(key string, o collectionAppearance, picture []byte)
 }
 func (a *app) saveAppearanceImages(key string, o collectionAppearance, picture, wordmark []byte) error {
 	dir := appearanceDir(a.settings.path)
-	if !validHex64(key) || dir == "" || a.settings.appearanceProblem || !validAppearanceTitle(o.Title) {
+	if !validHex64(key) || dir == "" || a.settings.appearanceProblem || !validAppearanceTitle(o.Title) || !validArtistPlacement(o.PhotoLayout) || !validArtistPlacement(o.TitleLayout) {
 		return errAppearance
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -323,6 +325,12 @@ func (a *app) saveAppearanceImages(key string, o collectionAppearance, picture, 
 	if !validAppearanceImage(key, o.Picture) || !validAppearanceImage(key, o.Wordmark) ||
 		(len(picture) == 0 && o.Picture != "" && o.Picture != old.Picture) || (len(wordmark) == 0 && o.Wordmark != "" && o.Wordmark != old.Wordmark) {
 		return errAppearance
+	}
+	if o.Picture == "" {
+		o.PhotoLayout = artistPlacement{}
+	}
+	if o.Wordmark == "" {
+		o.TitleLayout = artistPlacement{}
 	}
 	if o.Title == "" && o.Picture == "" && o.Wordmark == "" {
 		delete(next, key)
