@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -192,10 +193,10 @@ func (a *app) jewelFloatingDock(c *ui.Context, tr *spotify.Track, tint ui.Color,
 
 // Only the four exact adjacent queue occurrences are used. A real neighboring
 // song may naturally have the same cover; its actual side is never fabricated.
-func jewelStackURLs(q []spotify.Track, order []int, at int, _ string) [4]string {
-	var urls [4]string
+func jewelStackQueueSlots(q []spotify.Track, order []int, at int) jewelStack {
+	var stack jewelStack
 	if at < 0 || at >= len(order) {
-		return urls
+		return stack
 	}
 	// PlayOrder is the real context, including shuffle and queued
 	// occurrences. Exact positions (even duplicate album artwork) retain
@@ -205,11 +206,12 @@ func jewelStackURLs(q []spotify.Track, order []int, at int, _ string) [4]string 
 		if p >= 0 && p < len(order) {
 			i := order[p]
 			if i >= 0 && i < len(q) {
-				urls[slot] = q[i].Album.PicURL
+				stack.urls[slot] = q[i].Album.PicURL
+				stack.present[slot] = q[i].ID != "" || q[i].Album.PicURL != ""
 			}
 		}
 	}
-	return urls
+	return stack
 }
 
 // Connect deliberately projects only current+upcoming into Player.Queue,
@@ -217,28 +219,76 @@ func jewelStackURLs(q []spotify.Track, order []int, at int, _ string) [4]string 
 // stack must instead use the provider's actual preceding occurrences. This
 // is presentation-only: don't add history to the live queue or change what
 // its skip/jump/reorder operations mean.
-func (a *app) jewelStackCoverURLs(tr *spotify.Track) [4]string {
+func (a *app) jewelStackSlots(tr *spotify.Track) jewelStack {
 	if tr == nil {
-		return [4]string{}
+		return jewelStack{}
 	}
 	order, at := a.pl.PlayOrder()
-	urls := jewelStackURLs(a.pl.Queue(), order, at, tr.Album.PicURL)
+	stack := jewelStackQueueSlots(a.pl.Queue(), order, at)
 	if at != 0 {
-		return urls
+		return stack
 	}
 	previous := a.carouselProviderPrevious(tr)
+	if previous[0].ID == "" {
+		previous = a.jewelAcknowledgedSkipHistory(tr)
+	}
 	for i := range 2 {
 		if previous[i].ID != "" {
-			urls[i] = previous[i].Album.PicURL
+			stack.urls[i], stack.present[i] = previous[i].Album.PicURL, true
 		}
 	}
 
-	return urls
+	return stack
 }
 
-func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [4]*ui.Bitmap {
-	urls := a.jewelStackCoverURLs(tr)
-	var stack [4]*ui.Bitmap
+// A local Connect skip can acknowledge the new track before the updated
+// cluster arrives. That short gap used to hide both previous cases even on
+// same-art albums. A matching occurrence in the last observed adjacent slot
+// proves the step; a URI alone cannot distinguish duplicates. This is
+// presentation only and never feeds the live queue or the skip controls.
+func (a *app) jewelAcknowledgedSkipHistory(tr *spotify.Track) [3]spotify.Track {
+	var none [3]spotify.Track
+	s := a.connect
+	if tr == nil || tr.UID == "" || s == nil || s.client == nil || s.lost || s.ref == nil || a.pl.IsRemote() {
+		return none
+	}
+	s.mu.RLock()
+	cluster, history, blocked := s.cluster, s.previousCovers, s.previousCoversBlocked
+	s.mu.RUnlock()
+	if blocked || cluster.Active == "" || cluster.Active != s.client.ID || cluster.Player.ContextURI == "" ||
+		cluster.Player.ContextURI != a.activeCollectionURI() || cluster.Player.Track.UID == "" ||
+		(cluster.Player.Track.UID == tr.UID && cluster.Player.Track.URI == tr.URI()) {
+		return none
+	}
+	if history[0].ID == "" {
+		history = cluster.PreviousThree()
+	}
+	if previousOccurrence(history[0], *tr) {
+		return [3]spotify.Track{history[1], history[2]}
+	}
+	for _, item := range cluster.Player.Next {
+		if item.Metadata["hidden"] == "true" || !(strings.HasPrefix(item.URI, "spotify:track:") || strings.HasPrefix(item.URI, "spotify:episode:")) {
+			continue
+		}
+		if item.UID == tr.UID && item.URI == tr.URI() {
+			return [3]spotify.Track{cluster.Track(), history[0], history[1]}
+		}
+		break // only a direct, explicitly observed next is evidence of a skip
+	}
+	return none
+}
+
+// Source identity is independent of bitmap readiness. A confirmed upcoming
+// record with pending art still has a case; an absent record has neither.
+type jewelStack struct {
+	present [4]bool
+	urls    [4]string
+	bitmaps [4]*ui.Bitmap
+}
+
+func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) jewelStack {
+	stack := a.jewelStackSlots(tr)
+	urls := stack.urls
 	if a.art == nil {
 		return stack
 	}
@@ -263,7 +313,7 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [
 			w, h := bmp.Size()
 			if min(w, h) >= px {
 				art.used = a.art.now()
-				stack[i] = bmp
+				stack.bitmaps[i] = bmp
 				continue
 			}
 		}
@@ -277,7 +327,7 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) [
 				art = request
 			}
 		}
-		stack[i] = bitmap(art)
+		stack.bitmaps[i] = bitmap(art)
 	}
 	return stack
 }
@@ -303,7 +353,7 @@ func paintJewelAcrylic(p *ui.Painter, r ui.Rect, d jewelTones, tray bool) {
 	}
 }
 
-func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack [4]*ui.Bitmap, rasters *[4]jewelDecorRaster) {
+func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32, stack jewelStack, rasters *[4]jewelDecorRaster) {
 	cy := r.Y + r.H*.46
 	n := side * .73
 	d = jewelPrismTones(d)
@@ -315,8 +365,8 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 	old := *rasters
 	var next [4]jewelDecorRaster
 	for _, i := range []int{1, 0, 3, 2} {
-		art := stack[i]
-		if art == nil {
+		art := stack.bitmaps[i]
+		if art == nil && !stack.present[i] {
 			continue
 		}
 		angle := []float32{-21, -12, 23, 34}[i]
@@ -350,6 +400,23 @@ func paintJewelArtworkStack(p *ui.Painter, r ui.Rect, d jewelTones, side float32
 		}
 		if shared == nil {
 			if budget == 0 {
+				// Deferring a cold raster must not erase the entire disc and
+				// case. If the slot was painted already, hold that physical
+				// pose for this one-shot handoff, otherwise draw its shell.
+				if old[i].ready(p, outer, old[i].key) && !p.Preferences().ReduceMotion {
+					next[i] = old[i]
+					p.ImageRegion(old[i].canvas.Bitmap(), ui.Rect{}, outer, ui.ImageOptions{})
+				} else {
+					b := ui.Rect{X: x, Y: y, W: n, H: n}
+					p.Transform(ui.Rotation(angle), x+n*.5, y+n*.5, func() {
+						p.Fill(b, d.plate.Alpha(.75), 4)
+						p.Stroke(b, d.rim, 4, 1)
+						disc := insetLiquidRect(b, n*.055)
+						p.Fill(disc, d.shine, disc.W*.5)
+						hub := insetLiquidRect(b, n*.414)
+						p.Fill(hub, d.bed, hub.W*.5)
+					})
+				}
 				p.After(12 * time.Millisecond)
 				continue
 			}
@@ -380,7 +447,9 @@ func paintJewelStackFace(p *ui.Painter, b ui.Rect, art *ui.Bitmap, d jewelTones)
 	print := insetLiquidRect(b, n*.055)
 	p.Fill(print, ui.Hex("#ced9e1"), print.W*.5)
 	p.Clip(print, print.W*.5, func() {
-		p.Image(art, print, ui.Cover)
+		if art != nil {
+			p.Image(art, print, ui.Cover)
+		}
 		p.FillGradient(print, ui.LinearGradient{Angle: 138, From: d.shine.Alpha(.10), To: d.bed.Alpha(.39)}, print.W*.5)
 	})
 	p.Stroke(print, d.shine.Alpha(.88), print.W*.5, 1.4)

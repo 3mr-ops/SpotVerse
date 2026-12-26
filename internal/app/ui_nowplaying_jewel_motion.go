@@ -94,6 +94,48 @@ func jewelPrismTones(d jewelTones) jewelTones {
 	return jewelNeutralMaterial
 }
 
+// Retain only the five visible, screen-sized prints. On a skip a print
+// frequently changes role (main disc -> top left, bottom right -> main).
+// Reuse it by actual cover URL even when the new slot requests a different
+// rendition. Never carry the previous occupant's art into an unrelated slot.
+type jewelPrint struct {
+	source string
+	bmp    *ui.Bitmap
+}
+type jewelVisiblePrints [5]jewelPrint
+
+func (s *jewelVisiblePrints) handoff(source string, current *artwork, stack *jewelStack) *artwork {
+	var next jewelVisiblePrints
+	reuse := func(i int, url string, bmp *ui.Bitmap) *ui.Bitmap {
+		if url == "" {
+			return nil
+		}
+		if bmp == nil {
+			for _, old := range *s {
+				if old.source == url && old.bmp != nil {
+					bmp = old.bmp
+					break
+				}
+			}
+		}
+		if bmp != nil {
+			w, h := bmp.Size()
+			if max(w, h) <= 1024 {
+				next[i] = jewelPrint{url, bmp}
+			}
+		}
+		return bmp
+	}
+	if bmp := reuse(4, source, bitmap(current)); bmp != nil && bmp != bitmap(current) {
+		current = &artwork{bmp: bmp}
+	}
+	for i := range stack.bitmaps {
+		stack.bitmaps[i] = reuse(i, stack.urls[i], stack.bitmaps[i])
+	}
+	*s = next
+	return current
+}
+
 type jewelDiscMotion struct {
 	current, previous            coverFaceRaster
 	shown, old                   *ui.Bitmap
@@ -150,7 +192,15 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 	}
 	// Cover loads asynchronously. Keep the prior real print briefly while
 	// loading; fail closed to a neutral disc when unavailable or unresolved.
-	pending := bmp == nil && art == nil && source != "" && now.Sub(s.waitingAt) < jewelWaitForArt
+	wait := jewelWaitForArt - now.Sub(s.waitingAt)
+	pending := bmp == nil && art == nil && source != "" && wait > 0
+	if bmp == nil && art == nil && source != "" && wait <= 0 && a.art != nil {
+		// A genuine slow download is not a negative result. Its completion
+		// posts a frame even while paused; do not spin a timer while waiting.
+		px := min(1024, artPixels(r.W, p.Scale()))
+		pending = a.art.busy[regularCoverRequest(source, min(640, px))] ||
+			(px > 640 && a.art.busy[spotify.OriginalCover(source, px)])
+	}
 	// A real thumbnail is a valid fallback, but give its sharp rendition
 	// a brief chance to arrive before swapping from the previous print.
 	qualityWait := false
@@ -166,8 +216,8 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 	}
 	if pending {
 		bmp = s.shown
-		if !hidden && s.shown != nil {
-			p.After(max(time.Millisecond, jewelWaitForArt-now.Sub(s.waitingAt)))
+		if !hidden && s.shown != nil && wait > 0 {
+			p.After(wait)
 		}
 	}
 	if s.shown != bmp {

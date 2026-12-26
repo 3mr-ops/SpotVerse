@@ -63,4 +63,8 @@ func TestLocalCandidateVersionPreservesProfile(t *testing.T) {
 	if display, storage := runtimeAppNames(false); display != "Vynero" || storage != "SpotVerse Preview" {
 		t.Fatal("candidate changed the existing profile")
 	}
+	LocalCandidate = "2"
+	if got := appVersion(); got != releaseVersion+" · "+l10n.T("Local preview")+" 2" {
+		t.Fatalf("second candidate label = %q", got)
+	}
 }

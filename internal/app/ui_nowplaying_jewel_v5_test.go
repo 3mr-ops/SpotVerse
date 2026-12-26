@@ -198,7 +198,9 @@ func TestJewelCaseColdStackBudget(t *testing.T) {
 		return n
 	}
 	v := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(d.bed).Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, 320, stack, &rasters) })
+		ui.Box(c).Fill().Background(d.bed).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintJewelArtworkStack(p, r, d, 320, jewelStack{bitmaps: stack}, &rasters)
+		})
 	}, 760, 600, ui.TesterOptions{RefreshHz: 90})
 	if n := count(); n > 1 {
 		t.Fatalf("cold first paint generated %d neighbor rasters", n)
@@ -288,7 +290,9 @@ func TestJewelCaseNeighborSlotTextureReuse(t *testing.T) {
 	stack := [4]*ui.Bitmap{art[0], art[1], art[2], art[3]}
 	d := jewelCaseColors(ui.Hex("#376491"), ui.Preferences{})
 	v := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(d.bed).Clip().Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, 320, stack, &rasters) })
+		ui.Box(c).Fill().Background(d.bed).Clip().Draw(func(p *ui.Painter, r ui.Rect) {
+			paintJewelArtworkStack(p, r, d, 320, jewelStack{bitmaps: stack}, &rasters)
+		})
 	}, 760, 600, ui.TesterOptions{RefreshHz: 90})
 	v.Advance(100 * time.Millisecond)
 	v.Frame()

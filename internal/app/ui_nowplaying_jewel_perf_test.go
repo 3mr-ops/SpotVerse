@@ -200,7 +200,7 @@ func BenchmarkJewelCaseNeighborDamage(b *testing.B) {
 					if legacy {
 						paintJewelArtworkStackLegacy(p, r, tones, 500, stack, &before)
 					} else {
-						paintJewelArtworkStack(p, r, tones, 500, stack, &after)
+						paintJewelArtworkStack(p, r, tones, 500, jewelStack{bitmaps: stack}, &after)
 					}
 					// Actual stage damage across case/disc overlap, with distinct
 					// poses as playback advances; stand-in foreground is the same

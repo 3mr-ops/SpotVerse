@@ -31,7 +31,40 @@ func (a *app) coverCarouselActive(w, h float32) bool {
 		!(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 
+// A provider can publish a fresh, current-first projection on every skip.
+// Keep world coordinates for the seven *painted* occurrences, independently
+// of their current actionable queue indexes. Never feed these back to playback.
+type carouselOccurrence struct {
+	id, uid string
+	episode bool
+}
+
+func carouselOccurrenceOf(t *spotify.Track) carouselOccurrence {
+	return carouselOccurrence{t.ID, t.UID, t.Episode}
+}
+
+type carouselSeen struct {
+	occurrence carouselOccurrence
+	world      int
+	epoch      uint64
+	source     string
+	bmp        *ui.Bitmap // only bounded renditions; the original always belongs to the active slot
+}
+
+// Allocated once while the carousel is open, released together on exit.
+// Other visualizers don't clear a seven-card cache on every build.
+type carouselPaintMemory struct {
+	epoch                       uint64
+	seen                        [7]carouselSeen
+	largeCurrent, largePrevious carouselSeen
+}
 type carouselMotionState struct {
+	basis         int // add to the projection coordinate to get the motion channel's coordinate
+	memory        *carouselPaintMemory
+	scope, device string
+	provider      bool
+	bed           *ui.Bitmap
+
 	first      *spotify.Track
 	orderFirst *int
 	version    uint64
@@ -147,6 +180,9 @@ func carouselSettleAnimation(from float32, goal int, speed float32) ui.Animation
 		Ease: ui.CubicBezier(.25, slope*.25, .35, 1), PacedFPS: activePaintFPS}
 }
 
+// A critically damped paint-only channel keeps velocity on hover reversals.
+var carouselHoverLift = ui.Animation{Spring: ui.SpringOptions{Duration: 230 * time.Millisecond, Precision: .025}}
+
 type carouselPose struct{ x, scale, angle, emphasis float32 }
 
 func carouselAbs(v float32) float32 { return float32(math.Abs(float64(v))) }
@@ -165,6 +201,9 @@ func carouselGeometry(offset, side float32) carouselPose {
 	nearTravel := near + near*near - near*near*near
 	x := direction * side * (.39*dist + .31*nearTravel)
 	softNear := smoothWordRamp(near)
+	// Ease into the distant planes, too: the old linear tail changed
+	// angular and scale velocity abruptly at exactly one card of travel.
+	far = far * far / (.22 + far)
 	scale := 1 - .18*softNear - .055*min(far, 3)
 	return carouselPose{x: x, scale: scale, angle: -direction * (10*softNear + 2*min(far, 2)), emphasis: 1 - softNear}
 }
@@ -440,6 +479,15 @@ func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) 
 	if bmp == nil {
 		bmp = backdrop(art)
 	}
+	if a.npPane == paneCarousel {
+		// The wash is decorative and already bounded. Keep its last pixels
+		// while the new backdrop loads instead of flashing the flat base.
+		if bmp != nil {
+			a.coverCarousel.bed = bmp
+		} else {
+			bmp = a.coverCarousel.bed
+		}
+	}
 	if bmp == nil {
 		return
 	}
@@ -577,11 +625,51 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	// The stage's input handler captures the press even when its child
 	// cards reorder/recycle. Mark it draggable for native touch routing.
 	stage.Dragged()
+	if s.memory == nil {
+		s.memory = new(carouselPaintMemory)
+	}
+	mem := s.memory
 	changed := s.first != &q[0] || s.orderFirst != &order[0] || s.version != a.pl.QueueOrderVersion() ||
-		s.width != width || s.direction != c.Direction()
+		s.width != width || s.direction != c.Direction() || s.provider != provider
 	if changed {
-		*s = carouselMotionState{anchor: at, center: float32(at), releaseTrack: carouselNoRelease}
-		stage.Jump("position", float32(at))
+		scope, device := a.activeCollectionURI(), ""
+		if provider && a.connect != nil {
+			a.connect.mu.RLock()
+			device = a.connect.cluster.Active
+			a.connect.mu.RUnlock()
+		}
+		world, continuous := mem.worldOf(carouselOccurrenceOf(tr))
+		continuous = continuous && scope != "" && scope == s.scope && device == s.device &&
+			s.provider == provider && s.width == width && s.direction == c.Direction()
+		if continuous {
+			// Leave the actual animation channel in its original coordinate system:
+			// a second provider snapshot mid-glide cannot reset elapsed time or speed.
+			shift := world - at - s.basis
+			if s.settling && s.releaseTrack != carouselNoRelease && s.releaseGoal == at+shift {
+				s.releaseGoal, s.releaseTrack = at, carouselNoRelease
+				s.releaseFrom -= float32(shift)
+			} else if shift == 0 && s.settling && s.releaseTrack != carouselNoRelease {
+				// A provider heartbeat can arrive before it confirms the request.
+				// Continue only if that exact occurrence still occupies the target.
+				remembered := mem.seen[carouselWrap(s.releaseGoal+s.basis, len(mem.seen))]
+				_, _, live, ok := resolve(s.releaseGoal)
+				if !ok || remembered.epoch != mem.epoch || remembered.world != s.releaseGoal+s.basis || remembered.occurrence != carouselOccurrenceOf(live) {
+					s.release, s.settling = false, false
+					s.releaseTrack = carouselNoRelease
+				}
+			} else if shift != 0 || s.releaseTrack != carouselNoRelease {
+				s.release, s.settling = false, false
+				s.releaseTrack = carouselNoRelease
+			}
+			s.basis += shift
+			s.center -= float32(shift)
+			s.anchor, s.pressed, s.dragging, s.scrollDragging = at, false, false, false
+		} else {
+			*s = carouselMotionState{anchor: at, center: float32(at), releaseTrack: carouselNoRelease, bed: s.bed, memory: mem}
+			*mem = carouselPaintMemory{}
+			stage.Jump("position", float32(at))
+		}
+		s.scope, s.device, s.provider = scope, device, provider
 	} else if at != s.at {
 		s.pressed, s.dragging, s.scrollDragging = false, false, false
 		if s.releaseTrack == at && s.settling {
@@ -597,13 +685,13 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			}
 			s.anchor += delta
 			if absCarouselInt(delta) > 3 {
-				stage.Jump("position", float32(s.anchor))
+				stage.Jump("position", float32(s.anchor+s.basis))
 			}
 		}
 	}
 	// Rebase only at rest; a wrapped queue must not teleport mid-gesture.
-	if absCarouselInt(s.anchor) > len(order)*4+100 && !s.pressed && !s.scrollDragging && !s.settling && stage.Settled("position") {
-		s.anchor = at
+	if (absCarouselInt(s.anchor) > len(order)*4+100 || absCarouselInt(s.basis) > 100000) && !s.pressed && !s.scrollDragging && !s.settling && stage.Settled("position") {
+		s.anchor, s.basis = at, 0
 		stage.Jump("position", float32(at))
 	}
 	s.first, s.orderFirst, s.version, s.at, s.direction, s.width = &q[0], &order[0], a.pl.QueueOrderVersion(), at, c.Direction(), width
@@ -693,18 +781,18 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	}
 	if s.release {
 		if !reduce {
-			stage.Jump("position", s.releaseFrom)
+			stage.Jump("position", s.releaseFrom+float32(s.basis))
 		}
 		s.release = false
 	}
 	if (s.pressed || s.scrollDragging) && !reduce {
-		s.center = stage.Jump("position", s.dragCenter)
+		s.center = stage.Jump("position", s.dragCenter+float32(s.basis)) - float32(s.basis)
 	} else {
 		animation := carouselSlide
 		if s.settling {
 			animation = s.releaseMotion
 		}
-		s.center = stage.AnimateTo("position", goal, animation)
+		s.center = stage.AnimateTo("position", goal+float32(s.basis), animation) - float32(s.basis)
 		if s.settling && s.releaseTrack == carouselNoRelease && stage.Settled("position") {
 			s.settling = false
 		}
@@ -808,7 +896,13 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	if pixels > 480 {
 		tier = 640
 	}
+	mem.epoch++
+	cur := carouselOccurrenceOf(tr)
+	if mem.largeCurrent.bmp != nil && cur != mem.largeCurrent.occurrence {
+		mem.largePrevious, mem.largeCurrent = mem.largeCurrent, carouselSeen{}
+	}
 	stage.Children(func() {
+		usedPrevious := false
 		lo, hi := carouselVisibleWindow(center, len(order), provider, &previous)
 		for virtual := lo; virtual <= hi; virtual++ {
 			pos, i, track, ok := resolve(virtual)
@@ -819,10 +913,73 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			if pos != at || bmp == nil {
 				bmp = bitmap(a.art.getCover(track.Album.PicURL, tier, false))
 			}
+			bmp, used := mem.remember(virtual+s.basis, track, bmp, pos == at)
+			usedPrevious = usedPrevious || used
 			a.carouselCard(c, track, bmp, d, width, side, (float32(virtual)-center)*dir, pos, i, at, tr.ID, pos != at)
 		}
+		if !usedPrevious {
+			mem.largePrevious = carouselSeen{}
+		}
 	})
+}
 
+func (s *carouselPaintMemory) remember(world int, track *spotify.Track, bmp *ui.Bitmap, current bool) (*ui.Bitmap, bool) {
+	usedPrevious := false
+	slot := &s.seen[carouselWrap(world, len(s.seen))]
+	occurrence, source := carouselOccurrenceOf(track), track.Album.PicURL
+	// A selected original and the neighbor's thumbnail load independently.
+	// Preserve only art for this exact occurrence and compatible source;
+	// never show the outgoing cover as the incoming track's artwork.
+	inherited := slot.world == world && slot.occurrence == occurrence && (source == "" || source == slot.source)
+	if source == "" && inherited {
+		source = slot.source
+	}
+	if bmp == nil {
+		if inherited {
+			bmp = slot.bmp
+		}
+		if bmp == nil && s.largeCurrent.occurrence == occurrence && (source == "" || source == s.largeCurrent.source) {
+			bmp = s.largeCurrent.bmp
+		}
+		if bmp == nil && s.largePrevious.occurrence == occurrence && (source == "" || source == s.largePrevious.source) {
+			bmp = s.largePrevious.bmp
+			usedPrevious = bmp != nil
+		}
+	}
+	memo := carouselSeen{world: world, epoch: s.epoch, occurrence: occurrence, source: source, bmp: bmp}
+	if bmp != nil {
+		if bw, bh := bmp.Size(); max(bw, bh) > 640 {
+			if current {
+				s.largeCurrent = memo
+			}
+			// Retain at most one outgoing original, not seven large textures.
+			memo.bmp = nil
+			if inherited {
+				memo.bmp = slot.bmp
+			}
+		}
+	}
+	*slot = memo
+	return bmp, usedPrevious
+}
+
+// Ambiguous/replaced queues start at rest; a projection handoff only follows
+// an occurrence already seen in the last frame, never a guess by track title.
+func (s *carouselPaintMemory) worldOf(want carouselOccurrence) (int, bool) {
+	if s.epoch == 0 || want.id == "" {
+		return 0, false
+	}
+	world, found := 0, false
+	for i := range s.seen {
+		v := &s.seen[i]
+		if v.epoch == s.epoch && v.occurrence == want {
+			if found {
+				return 0, false
+			}
+			world, found = v.world, true
+		}
+	}
+	return world, found
 }
 
 // The outside slot changes at +/-3.5. Fade to zero before it changes
@@ -877,8 +1034,8 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	fold := 1 - .22*(1-pose.emphasis)
 	cardW, cardH := side*pose.scale*fold, side*pose.scale
 	left := (width-cardW)*.5 + pose.x
-	card := ui.ButtonBase(c.Key(pos)).Absolute().Top(15+(side-cardH)*.5).Left(left).Size(cardW, cardH).
-		Radius(10).Background(d.reader.Alpha(fade*(1-soft))).Border(1+2*pose.emphasis, edge.Alpha(fade*(1-soft))).
+	card := ui.ButtonBase(c.Key(pos+a.coverCarousel.basis)).Absolute().Top(15+(side-cardH)*.5).Left(left).Size(cardW, cardH).
+		Radius(10).
 		ZIndex(10000 - int(carouselAbs(offset)*1000)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
 	if !neighbor {
@@ -900,24 +1057,34 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 	if neighbor && !tr.Playable() {
 		card.Disabled(true).Opacity(.46)
 	}
+	// The surface moves inside a stationary hit target: a pointer over the
+	// lower rim doesn't repeatedly lose/reacquire hover as the cover rises.
+	lift := float32(0)
+	if card.Hovered() && !c.Preferences().ReduceMotion && !a.coverCarousel.pressed && !a.coverCarousel.scrollDragging {
+		lift = -min(float32(10), side*.035)
+	}
 	card.Children(func() {
-		if bmp == nil {
-			ui.Box(c.Key("cover")).Absolute().Top(3).Left(3).Right(3).Bottom(3).
-				Center().PassThrough().AccessHidden(true).Children(func() { identityIconAt(c, iconNote, 50).TextColor(d.secondary) })
-		} else {
-			// Crossfade to the immutable frosted edge texture as the
-			// plane recedes. No MaskLinearGradient, no moving clip
-			// texture, no per-frame pixel generation or GPU upload.
-			opacity := fade * (1 - .17*(1-pose.emphasis))
-			if opacity*(1-soft) > .003 {
-				ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
-					Opacity(opacity * (1 - soft)).PassThrough().AccessHidden(true)
+		ui.Box(c.Key("surface")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
+			Radius(10).Background(d.reader.Alpha(fade*(1-soft))).Border(1+2*pose.emphasis, edge.Alpha(fade*(1-soft))).
+			AnimatePose(ui.Pose{Y: lift}, carouselHoverLift).Children(func() {
+			if bmp == nil {
+				ui.Box(c.Key("cover")).Absolute().Top(3).Left(3).Right(3).Bottom(3).
+					Center().PassThrough().AccessHidden(true).Children(func() { identityIconAt(c, iconNote, 50).TextColor(d.secondary) })
+			} else {
+				// Crossfade to the immutable frosted edge texture as the
+				// plane recedes. No MaskLinearGradient, no moving clip
+				// texture, no per-frame pixel generation or GPU upload.
+				opacity := fade * (1 - .17*(1-pose.emphasis))
+				if opacity*(1-soft) > .003 {
+					ui.Image(c.Key("art"), bmp).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+						Opacity(opacity * (1 - soft)).PassThrough().AccessHidden(true)
+				}
+				if opacity*soft > .003 {
+					ui.Image(c.Key("edge-soft"), bmp.FrostedEdge(offset < 0)).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
+						Opacity(opacity * soft).PassThrough().AccessHidden(true)
+				}
 			}
-			if opacity*soft > .003 {
-				ui.Image(c.Key("edge-soft"), bmp.FrostedEdge(offset < 0)).Absolute().Top(3).Left(3).Right(3).Bottom(3).Fit(ui.FillBox).Radius(8).
-					Opacity(opacity * soft).PassThrough().AccessHidden(true)
-			}
-		}
+		})
 	})
 	// Keyboard/accessibility activation remains native. Pointer selection
 	// is handled by the stable stage capture, rather than a recycled card.

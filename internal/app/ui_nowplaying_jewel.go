@@ -398,11 +398,14 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	body.Children(func() {
 		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
 		rasters := ui.Local(stage, "jewel-stack-raster", func() [4]jewelDecorRaster { return [4]jewelDecorRaster{} })
+		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
 			stack := a.jewelStackCovers(c, tr, l.side)
+			art = seen.handoff(tr.Album.PicURL, art, &stack)
 			stage.Draw(func(p *ui.Painter, r ui.Rect) { paintJewelArtworkStack(p, r, d, l.side, stack, rasters) })
 		} else {
 			*rasters = [4]jewelDecorRaster{}
+			*seen = jewelVisiblePrints{}
 		}
 		stage.Children(func() {
 			ui.Row(c.Key("open-jewel-case")).Size(l.side*2+l.spine, l.side).AlignItems(ui.Stretch).
