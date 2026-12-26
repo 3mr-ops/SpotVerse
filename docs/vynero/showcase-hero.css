@@ -90,3 +90,12 @@
 @media(max-width:760px){.header .nav{grid-template-columns:repeat(3,minmax(0,1fr))}.header .nav a{white-space:normal;line-height:1.3}.performance-method{display:grid}.performance-details-content{padding:0 9px 10px}}
 
 .feature-capture-credit{grid-column:2;margin:8px 0 0;color:#aab2b8;font-size:.73rem;line-height:1.55}.feature-capture-credit a{color:#e2afba;text-underline-offset:2px}@media(max-width:760px){.feature-capture-credit{grid-column:1/-1}}
+
+
+/* Photo navigation stays within the zoomed preview; sides reflect reading order. */
+.vynero-lightbox-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:clamp(38px,4vw,48px);height:clamp(38px,4vw,48px);padding:0;border:1px solid #fff6;border-radius:50%;background:#151c27d9;color:#fff;font:400 33px/1 system-ui;cursor:pointer;box-shadow:0 6px 26px #0006}
+.vynero-lightbox-left{left:clamp(6px,1.8vw,25px)}
+.vynero-lightbox-right{right:clamp(6px,1.8vw,25px)}
+.vynero-lightbox-arrow:hover,.vynero-lightbox-arrow:focus-visible{background:#465565;outline:2px solid #d5efef;outline-offset:3px}
+.vynero-lightbox-count{position:absolute;bottom:clamp(9px,2vh,20px);left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid #fff3;border-radius:99px;background:#111720d9;color:#eee;font:600 .75rem/1.2 system-ui}
+.vynero-lightbox-arrow[hidden],.vynero-lightbox-count[hidden]{display:none}
