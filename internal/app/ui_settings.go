@@ -910,7 +910,11 @@ func (a *app) settingsPage(c *ui.Context) {
 				case settingsAudio:
 					cards = orderSettingsCards(cards, l10n.T("Playback"), l10n.T("Window"), l10n.T("Global shortcuts"), l10n.T("Equalizer"))
 				case settingsSystem:
-					cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"), l10n.T("About"))
+					if a.upd.chooseDownload != nil {
+						cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"))
+					} else {
+						cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"), l10n.T("About"))
+					}
 				}
 				settingsCards(c, a.settingsContentWidth(c), cards)
 			}

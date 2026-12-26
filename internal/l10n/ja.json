@@ -1157,5 +1157,16 @@
   "Fog": "霧",
   "Rain": "雨",
   "Snow": "雪",
-  "Thunderstorm": "雷雨"
+  "Thunderstorm": "雷雨",
+  "Save verified Windows update": "検証済み Windows 更新を保存",
+  "Could not save the update.": "更新を保存できませんでした。",
+  "Update verification failed. Nothing was installed.": "更新の検証に失敗しました。何もインストールされていません。",
+  "Download a verified Windows ZIP. Your current app and profile stay unchanged.": "検証済み Windows ZIP をダウンロードします。現在のアプリとプロファイルは変更されません。",
+  "Download update": "更新をダウンロード",
+  "%d%%. Verifying Windows update.": "%d%%。Windows 更新を検証しています。",
+  "Verified update downloaded": "検証済み更新のダウンロード完了",
+  "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.": "Vynero を終了し、ZIP 全体を新しいフォルダーに展開してから Vynero.exe を開きます。既存の正式版プロファイルは維持されます。",
+  "Show downloaded ZIP": "ダウンロード済み ZIP を表示",
+  "Could not open the download folder.": "ダウンロードフォルダーを開けませんでした。",
+  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "独立した Preview プロファイルを維持するには、新しい Vynero.exe を --reuse-preview-profile 付きで起動してください。"
 }

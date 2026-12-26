@@ -638,6 +638,7 @@ func (a *app) sidebar(c *ui.Context) {
 		})
 
 		if collapsed {
+			a.compactUpdateBadge(c)
 			if a.tour.anchor(tourSettings, iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center)).Clicked() {
 				a.openSettings()
 			}

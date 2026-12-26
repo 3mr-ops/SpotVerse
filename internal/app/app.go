@@ -697,7 +697,7 @@ func Run(translationAssets fs.FS) error {
 		}
 		a.win.OnFocus(func() { a.refreshMine(time.Now()) })
 		a.scheduleMine()
-		a.upd = myGoUpdates(a.post)
+		a.upd = myGoUpdates(a.post, a.win)
 		if PrivatePreview {
 			a.upd.enabled = false
 		}

@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -35,16 +39,20 @@ const (
 type release struct {
 	Version, Notes string
 	install        func(ctx context.Context, progress func(done, total int64)) error
+	portable       *portableUpdateAsset
 }
 
 // updates is where updating is at. Like the rest of app it belongs to the
 // main thread: checks and downloads run with spawn and come back with post.
 type updates struct {
-	enabled  bool
-	check    func(context.Context) (*release, error) // nil when up to date
-	relaunch func()
-	spawn    func(func()) // runs off the main thread
-	post     func(func()) // runs on it
+	enabled        bool
+	check          func(context.Context) (*release, error) // nil when up to date
+	relaunch       func()
+	spawn          func(func()) // runs off the main thread
+	post           func(func()) // runs on it
+	chooseDownload func(string) (string, error)
+	revealDownload func(string) error
+	downloadPath   string
 
 	stage    updateStage
 	found    *release
@@ -56,7 +64,33 @@ type updates struct {
 }
 
 // myGoUpdates is the updater of a build of mygo build.
-func myGoUpdates(post func(func())) updates {
+func myGoUpdates(post func(func()), parent *mygo.Window) updates {
+	if !mygo.Updater.Enabled() && runtime.GOOS == "windows" && runtime.GOARCH == "amd64" && !PrivatePreview {
+		client := officialUpdateClient()
+		return updates{
+			enabled: true,
+			check:   func(ctx context.Context) (*release, error) { return checkPortableUpdate(ctx, client, releaseVersion) },
+			spawn:   func(fn func()) { go fn() }, post: post,
+			chooseDownload: func(name string) (string, error) {
+				return mygo.Dialog.Save(mygo.SaveDialogOptions{
+					Parent: parent, Title: l10n.T("Save verified Windows update"), DefaultPath: name,
+					Filters: []mygo.FileFilter{{Name: "ZIP", Extensions: []string{"zip"}}},
+				})
+			},
+			revealDownload: func(path string) error {
+				// Reveal a selected local file; never invoke/open executable content.
+				system := os.Getenv("SystemRoot")
+				if !filepath.IsAbs(system) {
+					return errors.New("Windows system directory unavailable")
+				}
+				cmd := exec.Command(filepath.Join(system, "explorer.exe"), "/select,", path)
+				if err := cmd.Start(); err != nil {
+					return err
+				}
+				return cmd.Process.Release()
+			},
+		}
+	}
 	return updates{
 		enabled: mygo.Updater.Enabled(),
 		check: func(ctx context.Context) (*release, error) {
@@ -76,10 +110,11 @@ func myGoUpdates(post func(func())) updates {
 // asking, who is told why it failed; a check of the app's own fails quietly.
 func (a *app) checkUpdate(manual bool) {
 	u := &a.upd
-	if !u.enabled || u.stage == updateChecking || u.stage == updateDownloading || u.stage == updateReady {
+	if !u.enabled || u.stage == updateChecking || u.stage == updateDownloading ||
+		u.stage == updateReady && (u.found == nil || u.found.portable == nil) {
 		return
 	}
-	before, check := u.stage, u.check
+	before, check, prior := u.stage, u.check, u.found
 	u.stage, u.err, u.detail = updateChecking, "", ""
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -96,7 +131,13 @@ func (a *app) checkUpdate(manual bool) {
 			case found == nil:
 				u.stage, u.found, u.latest = updateIdle, nil, true
 			default:
+				if before == updateReady && prior != nil && prior.portable != nil && found.portable != nil &&
+					prior.Version == found.Version && prior.portable.sha256 == found.portable.sha256 {
+					u.stage, u.found, u.latest = updateReady, found, false
+					return
+				}
 				u.stage, u.found, u.latest = updateAvailable, found, false
+				u.downloadPath = ""
 			}
 		})
 	})
@@ -108,6 +149,10 @@ func (a *app) installUpdate() {
 	u := &a.upd
 	found := u.found
 	if u.stage != updateAvailable || found == nil {
+		return
+	}
+	if found.portable != nil {
+		a.downloadPortable(found)
 		return
 	}
 	u.stage, u.progress, u.err, u.detail = updateDownloading, 0, "", ""
@@ -151,6 +196,58 @@ func (a *app) installUpdate() {
 	})
 }
 
+// A single-asset release has no signed MyGo installer. Download only after
+// the listener picks a destination; verification completes before showing
+// the local ZIP. Do not silently overwrite app files or switch profiles.
+func (a *app) downloadPortable(found *release) {
+	u := &a.upd
+	if u.chooseDownload == nil || found.portable.download == nil {
+		return
+	}
+	path, err := u.chooseDownload(found.portable.name)
+	if err != nil {
+		u.err, u.detail = l10n.T("Could not save the update."), err.Error()
+		return
+	}
+	if path == "" {
+		return
+	}
+	if filepath.Ext(path) == "" {
+		path += ".zip"
+	}
+	u.stage, u.progress, u.err, u.detail, u.downloadPath = updateDownloading, 0, "", "", ""
+	u.spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		shown := -1
+		err := found.portable.download(ctx, path, func(done, total int64) {
+			if total <= 0 {
+				return
+			}
+			pct := int(done * 100 / total)
+			if pct == shown {
+				return
+			}
+			shown = pct
+			u.post(func() {
+				if u.stage == updateDownloading {
+					u.progress = float64(pct) / 100
+				}
+			})
+		})
+		u.post(func() {
+			if err != nil {
+				u.stage, u.err, u.detail = updateAvailable, l10n.T("Could not save the update."), err.Error()
+				if errors.Is(err, errPortableIntegrity) {
+					u.err = l10n.T("Update verification failed. Nothing was installed.")
+				}
+				return
+			}
+			u.stage, u.downloadPath = updateReady, path
+		})
+	})
+}
+
 // watchUpdates checks a while after opening and every 12 hours after,
 // unless the settings say not to.
 func (a *app) watchUpdates() {
@@ -174,6 +271,8 @@ func (a *app) watchUpdates() {
 // updateError says why, for people.
 func updateError(err error) string {
 	switch {
+	case errors.Is(err, errPortableIntegrity):
+		return l10n.T("Update verification failed. Nothing was installed.")
 	case errors.Is(err, context.DeadlineExceeded):
 		return l10n.T("Connection to GitHub timed out")
 	case strings.Contains(err.Error(), "404"):
@@ -234,11 +333,19 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 	case !u.enabled:
 		row(l10n.T("This copy cannot update itself"), l10n.T("Use an updated Vynero package from your verified release source."), func() {})
 	case u.stage == updateAvailable:
-		row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), func() {
-			if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
-				a.installUpdate()
-			}
-		})
+		if u.found.portable != nil {
+			row(l10n.T("New version ")+u.found.Version, l10n.T("Download a verified Windows ZIP. Your current app and profile stay unchanged."), func() {
+				if motionPrimaryButton(c.Key("install-update"), l10n.T("Download update")).Clicked() {
+					a.installUpdate()
+				}
+			})
+		} else {
+			row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), func() {
+				if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
+					a.installUpdate()
+				}
+			})
+		}
 		if lines := noteLines(u.found.Notes, 8); len(lines) > 0 {
 			ui.Column(c).Padding(10, 16).Gap(4).Children(func() {
 				for _, line := range lines {
@@ -247,15 +354,33 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 			})
 		}
 	case u.stage == updateDownloading:
-		row(l10n.T("Downloading ")+u.found.Version, fmt.Sprintf(l10n.T("%d%%. Vynero will restart when ready."), int(u.progress*100)), func() {
+		desc := fmt.Sprintf(l10n.T("%d%%. Vynero will restart when ready."), int(u.progress*100))
+		if u.found.portable != nil {
+			desc = fmt.Sprintf(l10n.T("%d%%. Verifying Windows update."), int(u.progress*100))
+		}
+		row(l10n.T("Downloading ")+u.found.Version, desc, func() {
 			ui.Progress(c, u.progress).Width(140)
 		})
 	case u.stage == updateReady:
-		row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart Vynero to use it"), func() {
-			if motionPrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
-				u.relaunch()
+		if u.found.portable != nil {
+			row(l10n.T("Verified update downloaded"), l10n.T("Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained."), func() {
+				if motionPrimaryButton(c.Key("open-update-download"), l10n.T("Show downloaded ZIP")).Clicked() && u.revealDownload != nil {
+					if err := u.revealDownload(u.downloadPath); err != nil {
+						u.err, u.detail = l10n.T("Could not open the download folder."), err.Error()
+					}
+				}
+			})
+			ui.Text(c, u.downloadPath).FontSize(11).TextColor(p.muted).Padding(8, 16).Direction(ui.LeftToRight)
+			if ReusePreviewProfile {
+				ui.Text(c, l10n.T("To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.")).FontSize(12).TextColor(p.muted).Padding(8, 16)
 			}
-		})
+		} else {
+			row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart Vynero to use it"), func() {
+				if motionPrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
+					u.relaunch()
+				}
+			})
+		}
 	default: // not asked, up to date, asking
 		title, desc := l10n.T("Check for a new version"), l10n.T("Not checked yet")
 		if u.latest {
@@ -310,6 +435,29 @@ func (a *app) updateBadge(c *ui.Context) {
 		ui.Text(c, text).FontSize(12.5).FontWeight(600).TextColor(p.accent).SingleLine().Margin(0, 0, 0, 8)
 	})
 	if b.Clicked() {
-		a.openSettings()
+		a.openUpdateSettings()
 	}
+}
+
+func (a *app) compactUpdateBadge(c *ui.Context) {
+	u := &a.upd
+	if u.found == nil || u.stage != updateAvailable && u.stage != updateDownloading && u.stage != updateReady {
+		return
+	}
+	text := l10n.T("New version  [2]") + u.found.Version
+	b := ui.ButtonBase(c.Key("compact-update-badge")).Size(32, 32).AlignSelf(ui.Center).Center().Label(text).Tooltip(text).Radius(8)
+	if b.Hovered() {
+		b.Background(a.pal.hover)
+	}
+	b.Children(func() { ui.Box(c).Size(10, 10).Radius(5).Background(a.pal.accent) })
+	if b.Clicked() {
+		a.openUpdateSettings()
+	}
+}
+
+func (a *app) openUpdateSettings() {
+	a.settingsQuery = ""
+	a.settingsSection = settingsSystem
+	a.openSettings()
+	a.pageScroll = ui.ScrollState{}
 }

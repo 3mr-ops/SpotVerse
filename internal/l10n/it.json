@@ -1158,5 +1158,16 @@
   "Fog": "Nebbia",
   "Rain": "Pioggia",
   "Snow": "Neve",
-  "Thunderstorm": "Temporale"
+  "Thunderstorm": "Temporale",
+  "Save verified Windows update": "Salva aggiornamento Windows verificato",
+  "Could not save the update.": "Impossibile salvare l'aggiornamento.",
+  "Update verification failed. Nothing was installed.": "Verifica dell'aggiornamento non riuscita. Non è stato installato nulla.",
+  "Download a verified Windows ZIP. Your current app and profile stay unchanged.": "Scarica uno ZIP Windows verificato. L'app e il profilo attuali restano invariati.",
+  "Download update": "Scarica aggiornamento",
+  "%d%%. Verifying Windows update.": "%d%%. Verifica aggiornamento Windows.",
+  "Verified update downloaded": "Aggiornamento verificato scaricato",
+  "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.": "Chiudi Vynero, estrai lo ZIP completo in una nuova cartella, quindi apri Vynero.exe. Il profilo ufficiale esistente viene mantenuto.",
+  "Show downloaded ZIP": "Mostra ZIP scaricato",
+  "Could not open the download folder.": "Impossibile aprire la cartella di download.",
+  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "Per mantenere il profilo Preview isolato, avvia il nuovo Vynero.exe con --reuse-preview-profile."
 }

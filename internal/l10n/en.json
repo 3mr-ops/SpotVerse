@@ -1251,5 +1251,16 @@
   "Could not position the lyrics window.": "Could not position the lyrics window.",
   "Ready for synchronized lyrics.": "Ready for synchronized lyrics.",
   "Waiting for taskbar placement.": "Waiting for taskbar placement.",
-  "Retry lyrics": "Retry lyrics"
+  "Retry lyrics": "Retry lyrics",
+  "Save verified Windows update": "Save verified Windows update",
+  "Could not save the update.": "Could not save the update.",
+  "Update verification failed. Nothing was installed.": "Update verification failed. Nothing was installed.",
+  "Download a verified Windows ZIP. Your current app and profile stay unchanged.": "Download a verified Windows ZIP. Your current app and profile stay unchanged.",
+  "Download update": "Download update",
+  "%d%%. Verifying Windows update.": "%d%%. Verifying Windows update.",
+  "Verified update downloaded": "Verified update downloaded",
+  "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.": "Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained.",
+  "Show downloaded ZIP": "Show downloaded ZIP",
+  "Could not open the download folder.": "Could not open the download folder.",
+  "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.": "To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile."
 }

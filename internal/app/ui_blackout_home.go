@@ -159,6 +159,7 @@ func (a *app) blackoutTop(c *ui.Context) {
 		})
 		a.suggest(c, field, focused)
 		ui.Box(c).Grow(1).MinWidth(0)
+		a.compactUpdateBadge(c)
 		if a.tour.anchor(tourSettings, iconButton(c.Key("blackout-settings"), iconSettings, 16, p.text, l10n.T("Settings"))).Clicked() {
 			a.openSettings()
 		}

@@ -79,7 +79,7 @@ func (a *app) setMenu() {
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("About %s"), name)},
 		{Label: l10n.T("Check for Updates…"), Click: run(func() {
-			a.openSettings()
+			a.openUpdateSettings()
 			a.checkUpdate(true)
 		})},
 		mygo.Separator(),
