@@ -130,6 +130,15 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
             "Windows resource JSON version mismatch")
     metadata = subprocess.check_output([str(go), "version", "-m", str(exe)], text=True)
     require("\tpath\tvinyl\n" in metadata, "not the Vynero app executable")
+    # Official signed portable builds pin the reviewed public key. Do not
+    # accidentally publish an unkeyed or not-native-qualified stable build.
+    if channel == "stable":
+        public_key = git(repo, "show", "HEAD:resources/brand/windows-update-public-key.txt").decode().strip()
+        require(re.fullmatch(r"[A-Za-z0-9+/]{43}=", public_key) is not None, "invalid public update key")
+        require("vinyl/internal/app.portableUpdatePublicKey=" + public_key in metadata,
+                "stable update verification key does not match the committed public key")
+        require("vinyl/internal/app.portableUpdateInstallValidated=1" in metadata,
+                "stable signed portable installer must pass native qualification first")
     preview_flag = "main.previewBuild=1" in metadata
     require(preview_flag == (channel == "preview"), "executable profile flag does not match the release channel")
     for field in ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "vcs.modified=false",

@@ -7,7 +7,8 @@
 - Retain up to three confirmed previous tracks in Cover Carousel and two in the CD Case, including successive provider skips; never fabricate or replace the provider queue. A backward provider gesture requests the documented single previous-track action rather than an unsafe indexed jump.
 - Match the Carousel's incoming lyric dissolve to its outgoing effect, retaining synchronized word glow and scale, line-only timing, and paint-only animation pacing in English and Arabic.
 - Align the sidebar and search/disclosure corner geometry with the selected theme, including the actual inset Frosted Glass rim and keyboard focus outline; preserve Pixel Deck and Nothing geometry in both directions and at interface zoom.
-- Add in-app stable Windows release checks and a verified-download action. Only official stable GitHub releases with a matching ZIP size and SHA-256 are offered; account settings and portable data are not changed by the download.
+- Fix the redundant Nothing lyrics-header separator and inset the Frosted Glass sidebar scrollbar inside its painted rim while retaining native scrolling and drag behavior.
+- Add in-app stable Windows release checks, a verified download fallback, and an explicit **Update and restart** action for managed portable installations. Future official Windows ZIPs are authenticated by the pinned Ed25519 release key and hashed inventory; package replacement and rollback preserve unrelated files and profile launch arguments. The first signed baseline must be installed manually.
 
 ## 1.3.5
 
