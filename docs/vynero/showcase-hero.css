@@ -1,0 +1,46 @@
+/* Real app visualizer chooser. No autoplay, no continuous animation. */
+.record-hero{padding-block-start:clamp(35px,4.7vw,65px);gap:clamp(20px,3vw,44px);align-items:center}
+.record-hero-showcase{background:linear-gradient(145deg,#263744,#15181e 60%);border-color:#647683;box-shadow:0 24px 64px #0006}
+.record-hero-showcase .record-capture-label{color:#d0dce5}.record-hero-showcase .record-capture-label i{background:#a7d6e5}
+.record-hero-showcase .capture-image{aspect-ratio:16/9;background:#14181e;border-color:#48535e}
+.record-hero-showcase [data-showcase-image]{aspect-ratio:auto;width:100%;height:100%;object-fit:contain;display:block}
+.record-showcase-caption{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:2.55em}
+.record-showcase-caption strong{color:var(--vynero-cream);font-weight:680}
+.record-showcase-caption>a{white-space:nowrap;flex:none;color:#b8dce8;font-weight:650;text-decoration:none}
+.record-showcase-caption>a:hover{text-decoration:underline}
+.record-view-heading{font-size:.68rem;font-weight:650;color:#b8c2c9;margin-block:8px 7px}
+.record-view-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;min-inline-size:0}
+.record-view-option{display:grid;align-content:start;min-width:0;border:1px solid #48545e;background:#1a222b;border-radius:8px;padding:4px;gap:4px;color:#c2cbd0;text-decoration:none;outline-offset:3px}
+.record-view-option img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#11171c;border-radius:4px}
+.record-view-option span{font-size:.66rem;font-weight:620;line-height:1.35;overflow-wrap:anywhere;padding-inline:1px}
+.record-view-option:hover,.record-view-option[aria-current="true"]{color:#fff;border-color:#b5e1f1;background:#30434d}
+.record-view-option[aria-current="true"]{box-shadow:0 0 0 1px #b5e1f1 inset}
+.record-simple-stats{grid-template-columns:minmax(0,1.05fr) repeat(3,minmax(0,1fr)) auto;padding:clamp(16px,2.4vw,25px)}
+.record-simple-stats a{color:inherit;text-decoration:none;min-inline-size:0}
+.record-simple-stats a:hover strong,.record-simple-stats a:hover small{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.record-simple-stats .record-stat-intro small{display:block;color:#ccbdc2;font-size:.73rem;line-height:1.45;margin-block-start:6px}
+.record-simple-stats .record-stat bdi{font-size:clamp(1.35rem,3vw,2.85rem)}
+.record-simple-stats .record-stat bdi span{font-size:.48em;letter-spacing:0}
+.record-theme-strip{margin-block:14px 28px;border:1px solid #41454c;padding:clamp(13px,2.4vw,25px);border-radius:16px;background:#171b20}
+.record-theme-strip-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-block-end:15px}
+.record-theme-strip-head h2{font-size:clamp(1.45rem,2.5vw,2.3rem);margin-block:0 .2rem;line-height:1.15;letter-spacing:-.04em}
+.record-theme-strip-head p{font-size:.82rem;color:#c1bfc2;line-height:1.6;margin:0}
+.record-theme-link{color:#e2afba;font-size:.82rem;font-weight:650;flex:none;text-decoration:none}
+.record-theme-link:hover{text-decoration:underline}
+.record-theme-samples{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.record-theme-sample{display:grid;min-inline-size:0;gap:7px;padding:6px;border:1px solid #434951;border-radius:9px;background:#21262d;color:#e3e3e6;text-decoration:none}
+.record-theme-sample:hover{border-color:#d6a5b1}
+.record-theme-sample img{display:block;width:100%;height:auto;aspect-ratio:1800/968;object-fit:contain;background:#12161a;border-radius:5px}
+.record-theme-sample>span{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-inline:3px;font-size:.72rem;line-height:1.3;min-width:0;font-weight:650}
+.record-theme-sample>span>bdi{overflow-wrap:anywhere;min-width:0}.record-theme-sample>span>span{color:#d8a4b4;flex:none}
+.performance-comparison{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);align-items:center;gap:16px;margin-block-start:20px;padding:clamp(14px,2vw,24px);background:#1b2024;border:1px solid #45535d;border-radius:12px}
+.performance-comparison h3{margin:.35rem 0 0;font-size:clamp(1.05rem,2vw,1.4rem);line-height:1.4}
+.performance-comparison p{margin:0;color:#d0cbd0;font-size:.9rem;line-height:1.65}
+[dir=rtl] .record-theme-strip-head h2{letter-spacing:normal;line-height:1.5}
+[dir=rtl] .record-view-option span{line-height:1.5}
+@media(max-width:1090px){.record-simple-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.record-simple-stats .record-stat-intro{display:grid;grid-template-columns:auto 1fr}.record-simple-stats .record-stat-intro strong{font-size:1.1rem}.record-simple-stats .record-stat-intro small{grid-column:1/-1;margin:0}}
+@media(max-width:900px){.record-hero-showcase{max-inline-size:100%}.record-theme-samples{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}
+@media(max-width:700px){.record-view-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.record-view-option{padding:3px}.record-showcase-caption{min-height:0;font-size:.7rem;align-items:flex-start}.record-simple-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.record-simple-stats .record-stat-intro{display:block}.record-simple-stats .record-stat-intro small{margin-block-start:4px}.record-simple-stats .record-stat:last-of-type{grid-column:1/-1}.record-simple-stats .record-stat bdi{font-size:1.65rem}.record-simple-stats .record-stat bdi span{font-size:.51em}.record-simple-stats .record-stat:nth-child(4){grid-column:1/-1;border-inline-start:0;border-block-start:1px solid #694955;padding:10px 0 0}.record-theme-strip-head{display:grid;gap:8px}.record-theme-samples{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.record-theme-sample{padding:4px}.performance-comparison{grid-template-columns:1fr}}
+@media(max-width:360px){.record-simple-stats{grid-template-columns:1fr}.record-simple-stats .record-stat{border-inline-start:0;padding:10px 0 0;border-block-start:1px solid #694955}.record-view-option span{font-size:.59rem}.record-view-options{gap:4px}.record-showcase-caption>a{white-space:normal}}
+.record-mobile-perf{display:none}
+@media(max-width:700px){.record-mobile-perf{display:grid;gap:4px;padding:10px 12px;border:1px solid #6c4a55;border-radius:9px;background:#281d24;color:var(--vynero-cream);text-decoration:none;margin-block:12px 0}.record-mobile-perf bdi{font-size:clamp(.95rem,4.4vw,1.2rem);font-weight:720;letter-spacing:-.03em}.record-mobile-perf small{font-size:.68rem;line-height:1.5;color:#d9bdc7}.record-mobile-perf:hover{border-color:#e2afba}}
