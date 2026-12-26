@@ -219,41 +219,50 @@ func (a *app) carouselProviderControlled() bool {
 	return a.pl.IsRemote() || a.connect != nil && a.connect.ref != nil && !a.connect.lost
 }
 
-// Only the confirmed nearest predecessor can be activated by the existing
-// provider Previous command. Do not invent history from the upcoming queue.
-func (a *app) carouselProviderPrevious(tr *spotify.Track) spotify.Track {
+// Actual preceding occurrences, nearest first. For provider-owned queues
+// only the nearest is actionable through skip_prev; farther covers remain
+// visual history, never a request to recreate a queue or blind multi-skip.
+func (a *app) carouselProviderPrevious(tr *spotify.Track) [3]spotify.Track {
 	state := a.connect
 	if tr == nil || state == nil || state.lost || state.client == nil || !a.carouselProviderControlled() {
-		return spotify.Track{}
+		return [3]spotify.Track{}
 	}
 	remote := a.pl.IsRemote()
 	state.mu.RLock()
 	cluster := state.cluster
+	previous := state.previousCovers
+	blocked := state.previousCoversBlocked
 	state.mu.RUnlock()
-	if cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
+	if blocked || cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
 		tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
-		return spotify.Track{}
+		return [3]spotify.Track{}
 	}
 	if cluster.Player.Track.URI != tr.URI() {
 		observed := cluster.Track()
 		if !sameJewelTrack(tr, &observed) {
-			return spotify.Track{}
+			return [3]spotify.Track{}
 		}
 	}
-	prev := cluster.PreviousPair()[0]
-	if prev.ID != "" && prev.Album.PicURL == "" {
-		prev.Album.PicURL = state.known[prev.URI()].Album.PicURL
+	// Some local fixtures/direct cluster assignments have not gone through
+	// an observation event. The server-provided prefix is still authoritative.
+	if previous[0].ID == "" {
+		previous = cluster.PreviousThree()
 	}
-	return prev
+	for i, prev := range previous {
+		if prev.ID != "" && prev.Album.PicURL == "" {
+			previous[i].Album.PicURL = state.known[prev.URI()].Album.PicURL
+		}
+	}
+	return previous
 }
 
 const carouselPreviousSlot = -1
-const carouselNoRelease = -2
+const carouselNoRelease = -4
 
-func carouselSlot(q []spotify.Track, order []int, virtual int, provider bool, previous *spotify.Track) (pos, index int, track *spotify.Track, ok bool) {
+func carouselSlot(q []spotify.Track, order []int, virtual int, provider bool, previous *[3]spotify.Track) (pos, index int, track *spotify.Track, ok bool) {
 	if provider {
-		if virtual == carouselPreviousSlot && previous != nil && previous.ID != "" {
-			return virtual, -1, previous, true
+		if virtual < 0 && virtual >= -3 && previous != nil && previous[-virtual-1].ID != "" {
+			return virtual, -1, &previous[-virtual-1], true
 		}
 		if virtual < 0 || virtual >= len(order) {
 			return 0, 0, nil, false
@@ -272,15 +281,20 @@ func carouselSlot(q []spotify.Track, order []int, virtual int, provider bool, pr
 	return pos, index, &q[index], true
 }
 
-func carouselProviderBounds(n int, previous *spotify.Track) (int, int) {
+func carouselProviderBounds(n int, previous *[3]spotify.Track) (int, int) {
 	lo := 0
-	if previous != nil && previous.ID != "" {
-		lo = -1
+	if previous != nil {
+		for _, prev := range previous {
+			if prev.ID == "" {
+				break
+			}
+			lo--
+		}
 	}
 	return lo, n - 1
 }
 
-func carouselVisibleWindow(center float32, n int, provider bool, previous *spotify.Track) (lo, hi int) {
+func carouselVisibleWindow(center float32, n int, provider bool, previous *[3]spotify.Track) (lo, hi int) {
 	if !provider {
 		return carouselWindow(center, n)
 	}
@@ -301,7 +315,7 @@ func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurr
 	}
 	if pos == carouselPreviousSlot && expected == -1 && provider && at == 0 {
 		cur := a.pl.Current()
-		prev := a.carouselProviderPrevious(cur)
+		prev := a.carouselProviderPrevious(cur)[0]
 		if cur == nil || cur.ID != currentID || prev.ID == "" || !prev.Playable() || len(expectedOccurrence) != 2 || prev.URI() != expectedOccurrence[0] || prev.UID != expectedOccurrence[1] {
 			return false
 		}
@@ -351,7 +365,7 @@ func (a *app) carouselStep(from, step int, currentID string) bool {
 	}
 	if a.carouselProviderControlled() {
 		if step < 0 && at == 0 {
-			prev := a.carouselProviderPrevious(a.pl.Current())
+			prev := a.carouselProviderPrevious(a.pl.Current())[0]
 			return prev.ID != "" && a.carouselChoose(carouselPreviousSlot, -1, currentID, prev.URI(), prev.UID)
 		}
 		for pos := from + step; pos >= 0 && pos < len(order); pos += step {
@@ -538,20 +552,24 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		return
 	}
 	provider := a.carouselProviderControlled()
-	previous := spotify.Track{}
+	previous := [3]spotify.Track{}
 	if provider && at == 0 {
 		previous = a.carouselProviderPrevious(tr)
 	}
 	count := len(order)
-	if provider && previous.ID != "" {
-		count++
+	if provider {
+		for _, prev := range previous {
+			if prev.ID != "" {
+				count++
+			}
+		}
 	}
 	bound := func(v float32) float32 {
 		if !provider {
 			return v
 		}
 		lo, hi := carouselProviderBounds(len(order), &previous)
-		return max(float32(lo), min(float32(hi), v))
+		return max(float32(max(lo, -1)), min(float32(hi), v))
 	}
 	resolve := func(virtual int) (int, int, *spotify.Track, bool) {
 		return carouselSlot(q, order, virtual, provider, &previous)
@@ -827,7 +845,7 @@ func absCarouselInt(n int) int {
 // Use the card's exact unskewed rectangle and invert its Y shear at
 // the center transform origin. Closest visual depth wins if covers overlap.
 // This keeps tap selection consistent with the skewed rendered button.
-func carouselHit(center float32, n int, width, side, dir, x, y float32, provider bool, previous *spotify.Track) (int, bool) {
+func carouselHit(center float32, n int, width, side, dir, x, y float32, provider bool, previous *[3]spotify.Track) (int, bool) {
 	lo, hi := carouselVisibleWindow(center, n, provider, previous)
 	best, bestDist, ok := 0, float32(1e9), false
 	for virtual := lo; virtual <= hi; virtual++ {
@@ -875,6 +893,10 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		}
 	}
 
+	if pos < carouselPreviousSlot {
+		// A deeper historical cover has no exact provider jump target.
+		card.Disabled(true).DimDisabled(false)
+	}
 	if neighbor && !tr.Playable() {
 		card.Disabled(true).Opacity(.46)
 	}

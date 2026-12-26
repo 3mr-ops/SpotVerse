@@ -223,40 +223,16 @@ func (a *app) jewelStackCoverURLs(tr *spotify.Track) [4]string {
 	}
 	order, at := a.pl.PlayOrder()
 	urls := jewelStackURLs(a.pl.Queue(), order, at, tr.Album.PicURL)
-	state := a.connect
-	if at != 0 || state == nil || state.lost || state.client == nil {
+	if at != 0 {
 		return urls
 	}
-	remote := a.pl.IsRemote()
-	if !remote && state.ref == nil {
-		return urls // a locally controlled queue; never borrow remote history
-	}
-	state.mu.RLock()
-	cluster := state.cluster
-	state.mu.RUnlock()
-	if cluster.Active == "" || remote == (cluster.Active == state.client.ID) ||
-		tr.UID != "" && cluster.Player.Track.UID != "" && cluster.Player.Track.UID != tr.UID {
-		return urls // wrong device or wrong song occurrence
-	}
-	if cluster.Player.Track.URI != tr.URI() {
-		// Different provider metadata may use an explicitly relinked
-		// edition of the same requested entry. Do not compare titles.
-		observed := cluster.Track()
-		if !sameJewelTrack(tr, &observed) {
-			return urls // stale current track
+	previous := a.carouselProviderPrevious(tr)
+	for i := range 2 {
+		if previous[i].ID != "" {
+			urls[i] = previous[i].Album.PicURL
 		}
 	}
-	for i, prev := range cluster.PreviousPair() {
-		if prev.ID == "" {
-			continue
-		}
-		urls[i] = prev.Album.PicURL
-		if urls[i] == "" {
-			// A prior queue decoration may already have the exact track's
-			// cover. Do not infer the order or art from unrelated recents.
-			urls[i] = state.known[prev.URI()].Album.PicURL
-		}
-	}
+
 	return urls
 }
 

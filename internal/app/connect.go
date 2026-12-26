@@ -27,6 +27,8 @@ type connectState struct {
 	client                       *spotify.Connect
 	mu                           sync.RWMutex
 	cluster                      spotify.ConnectCluster
+	previousCovers               [3]spotify.Track // observed provider history, presentation only
+	previousCoversBlocked        bool             // local ownership changed before its confirmed cluster
 	machine                      spotify.ConnectMachine
 	ref                          *spotify.ConnectRef
 	observer, receiver, applying bool
@@ -484,6 +486,12 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			return
 		}
 		oldActive, oldTimestamp := state.cluster.Active, state.cluster.Timestamp
+		if state.previousCoversBlocked {
+			state.previousCovers = cluster.PreviousThree()
+			state.previousCoversBlocked = false
+		} else {
+			state.previousCovers = observeConnectPrevious(state.cluster, cluster, state.previousCovers)
+		}
 		state.cluster = cluster
 		state.mu.Unlock()
 		if cluster.Active != "" && cluster.Active != oldActive {
@@ -646,6 +654,10 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	state.ref, state.lost = &copyRef, false
 	wasRemote := a.isRemote()
 	state.mu.Lock()
+	if state.cluster.Active != state.client.ID {
+		state.previousCovers = [3]spotify.Track{}
+		state.previousCoversBlocked = true
+	}
 	state.cluster.Active = state.client.ID
 	state.mu.Unlock()
 	position := time.Duration(-1)

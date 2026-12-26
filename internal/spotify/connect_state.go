@@ -98,7 +98,13 @@ func (c ConnectCluster) Queue() []Track {
 // and delimiter rows are not visible song occurrences. Do not deduplicate
 // actual repeated songs, substitute upcoming songs, or infer missing entries.
 func (c ConnectCluster) PreviousPair() [2]Track {
-	var previous [2]Track
+	previous := c.PreviousThree()
+	return [2]Track{previous[0], previous[1]}
+}
+
+// PreviousThree provides the bounded previous-cover display, nearest first.
+func (c ConnectCluster) PreviousThree() [3]Track {
+	var previous [3]Track
 	n := 0
 	for i := len(c.Player.Prev) - 1; i >= 0 && n < len(previous); i-- {
 		item := c.Player.Prev[i]
