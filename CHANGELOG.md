@@ -2,6 +2,12 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.7
+
+- Expand the first-use and replayable Vynero tour with interactive, settings-preserving previews of all available app themes and all 14 visualizers, with direct navigation to the real Appearance settings and Now Playing.
+- Demonstrate classic and focused lyrics, a short optional silent word-timed glow-and-scale sample, provider/background/translation options, desktop lyric styles and the independently positioned Windows taskbar lyric strip.
+- Keep the original accessible control spotlight, skip/back/replay, and reduced-motion behavior; fit the new visual showcase to compact and wide windows with English and Arabic layout support.
+
 ## 1.3.6
 
 - Retain up to three confirmed previous tracks in Cover Carousel and two in the CD Case, including successive provider skips; never fabricate or replace the provider queue. A backward provider gesture requests the documented single previous-track action rather than an unsafe indexed jump.
