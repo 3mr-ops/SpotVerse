@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,13 @@ const (
 	tourTargetCount
 )
 
+const (
+	tourThemes = int(tourTargetCount) + iota
+	tourVisualizers
+	tourLyrics
+	tourOverlays
+)
+
 var onboardingSteps = [...]struct {
 	title, summary string
 }{
@@ -28,6 +36,10 @@ var onboardingSteps = [...]struct {
 	{"Tour: Playback", "The playback controls stay in reach. Play, pause, skip tracks or drag the progress bar to seek."},
 	{"Tour: More playback tools", "Once a song is playing, use these controls to see lyrics, open the queue or switch to the mini player."},
 	{"Tour: Make it yours", "Open Settings to choose a theme, change the language and adjust playback. You can replay this tour in Account & system."},
+	{"Tour: Themes", "Explore the actual theme choices. Change the app's primary and secondary colors, icons and appearance in Settings."},
+	{"Tour: Visualizers", "Open Now Playing and select the Visualizer icon. Choose a visualizer globally or for an individual album."},
+	{"Tour: Lyrics options", "Customize synchronized lyrics, backgrounds, translations and providers in Settings. Preview the two reading styles below."},
+	{"Tour: Lyrics outside the app", "Desktop lyrics on supported systems and the separate Windows taskbar lyrics strip offer independent styles and controls."},
 }
 
 type onboardingTour struct {
@@ -37,6 +49,9 @@ type onboardingTour struct {
 	highlight                                  ui.Rect
 	viewportW, viewportH                       float32
 	lastStep                                   int
+	previewTheme, previewVisualizer            string
+	previewLyrics, previewDesk, previewTaskbar int
+	previewLyricAt                             time.Time
 }
 
 func (s *onboardingTour) begin() {
@@ -44,6 +59,9 @@ func (s *onboardingTour) begin() {
 	s.open, s.sounds, s.initialLayout = true, false, false
 	s.step, s.lastStep = 0, -1
 	s.highlight = ui.Rect{}
+	s.previewTheme, s.previewVisualizer = materialLightAppID, coverCarouselMode
+	s.previewLyrics, s.previewDesk, s.previewTaskbar = 1, 0, 0
+	s.previewLyricAt = time.Time{}
 }
 
 func (s *onboardingTour) anchor(target onboardingTarget, element ui.Element) ui.Element {
@@ -83,6 +101,7 @@ func (a *app) moveOnboardingTour(c *ui.Context, delta int) {
 		a.finishOnboardingTour()
 	} else {
 		s.step = step
+		s.previewLyricAt = time.Time{}
 	}
 	c.AnimationFrame()
 }
@@ -196,14 +215,17 @@ func (a *app) onboardingTourView(c *ui.Context) {
 	}
 	w, h := c.Size()
 	var spot ui.Rect
-	if anchor := s.anchors[s.step]; c.Resolve(anchor).Valid() {
-		spot = onboardingSpotlight(anchor.Bounds(c), w, h)
+	showcase := s.step >= tourThemes
+	if !showcase {
+		if anchor := s.anchors[s.step]; c.Resolve(anchor).Valid() {
+			spot = onboardingSpotlight(anchor.Bounds(c), w, h)
+		}
 	}
 	// Bounds are from the committed frame. Request just the follow-up
 	// needed when opening or when an anchor has moved/resized.
 	s.layoutPending = !s.initialLayout || spot != s.highlight ||
 		w != s.viewportW || h != s.viewportH || s.lastStep != s.step
-	if s.layoutPending {
+	if s.layoutPending && !showcase {
 		c.AnimationFrame()
 	}
 	s.initialLayout = true
@@ -213,6 +235,14 @@ func (a *app) onboardingTourView(c *ui.Context) {
 	// repositioning when wrapped text changes the card's intrinsic height.
 	desiredHeight := float32(250) * max(1, c.Preferences().TextScale)
 	geom := placeOnboardingCard(w, h, spot, desiredHeight)
+	if showcase {
+		maxHeight := float32(738)
+		if s.step >= tourLyrics {
+			maxHeight = 640
+		}
+		width, height := min(float32(840), max(0, w-28)), min(maxHeight, max(0, h-28))
+		geom = onboardingCardGeometry{x: (w - width) * .5, y: (h - height) * .5, width: width, height: height}
+	}
 	step := onboardingSteps[s.step]
 	p := a.pal
 	high := c.Preferences().HighContrast
@@ -255,13 +285,20 @@ func (a *app) onboardingTourView(c *ui.Context) {
 				ui.Box(c.Key(i)).Grow(1).Height(3).Radius(2).Background(color)
 			}
 		})
-		ui.Scroll(c.Key("tour-copy")).FillWidth().Grow(1).Shrink(1).MinHeight(0).Gap(5).Children(func() {
+		ui.Scroll(c.Key(fmt.Sprintf("tour-copy-%d", s.step))).FillWidth().Grow(1).Shrink(1).MinHeight(0).Gap(8).Children(func() {
 			ui.Text(c, l10n.T(step.title)).Role(ui.RoleHeading).Level(2).FillWidth().
 				FontSize(20).FontWeight(750).TextColor(p.text)
-			ui.Text(c, l10n.T(step.summary)).FillWidth().LineHeight(1.35).FontSize(14).TextColor(p.text)
+			ui.Text(c, l10n.T(step.summary)).FillWidth().LineHeight(1.38).FontSize(14).TextColor(p.text)
+			if showcase {
+				a.onboardingShowcase(c, geom.width-34)
+			} else if s.step == 0 {
+				if motionButton(c.Key("explore-features"), l10n.T("Explore features first")).FocusRing(true).Clicked() {
+					a.moveOnboardingTour(c, tourThemes)
+				}
+			}
 		})
 		ui.Row(c.Key("tour-actions")).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-			if !c.Preferences().ReduceMotion {
+			if !c.Preferences().ReduceMotion && !showcase {
 				label := l10n.T("Tour sounds off")
 				if s.sounds {
 					label = l10n.T("Tour sounds on")

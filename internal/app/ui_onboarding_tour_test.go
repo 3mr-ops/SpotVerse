@@ -67,7 +67,7 @@ func TestOnboardingTourNativeENAR(t *testing.T) {
 					check := func(step int) {
 						t.Helper()
 						v.Frame()
-						if a.tour.step != step || !a.tour.open || a.tour.highlight.W <= 0 || a.tour.highlight.H <= 0 {
+						if a.tour.step != step || !a.tour.open || step < int(tourTargetCount) && (a.tour.highlight.W <= 0 || a.tour.highlight.H <= 0) {
 							t.Fatalf("step %d missing highlight or closed: step %d, open %v, spotlight %+v", step, a.tour.step, a.tour.open, a.tour.highlight)
 						}
 						if !v.HasText(l10n.T(onboardingSteps[step].title)) || !v.HasText(l10n.T(onboardingSteps[step].summary)) {
@@ -96,7 +96,7 @@ func TestOnboardingTourNativeENAR(t *testing.T) {
 							t.Fatal("idle spotlight still requests frames")
 						}
 					}
-					for n := range onboardingSteps {
+					for n := range int(tourTargetCount) {
 						check(n)
 						if theme == "carbon" && (n == 0 || n == 2 || n == 4) {
 							saveTestFrame(t, v, "tour-"+lang+"-"+[]string{"search", "home", "playback", "tools", "settings"}[n]+".png")
@@ -107,8 +107,8 @@ func TestOnboardingTourNativeENAR(t *testing.T) {
 							click(t, v, l10n.T("Tour next"))
 							check(1)
 						}
-						if n == len(onboardingSteps)-1 {
-							click(t, v, l10n.T("Finish tour"))
+						if n == int(tourTargetCount)-1 {
+							click(t, v, l10n.T("Skip tour"))
 						} else {
 							click(t, v, l10n.T("Tour next"))
 						}
