@@ -61,6 +61,7 @@ type updates struct {
 	progress float64 // of the download, 0–1
 	err      string  // why the last check or download the listener asked for failed
 	detail   string  // and what it said
+	notice   string  // a changed release must be reviewed again
 	checked  time.Time
 	latest   bool // the last check found nothing newer
 }
@@ -122,7 +123,7 @@ func (a *app) checkUpdate(manual bool) {
 		return
 	}
 	before, check, prior := u.stage, u.check, u.found
-	u.stage, u.err, u.detail = updateChecking, "", ""
+	u.stage, u.err, u.detail, u.notice = updateChecking, "", "", ""
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -166,21 +167,29 @@ func (a *app) installUpdate() {
 		}
 		return
 	}
-	u.stage, u.progress, u.err, u.detail = updateDownloading, 0, "", ""
+	u.stage, u.progress, u.err, u.detail, u.notice = updateDownloading, 0, "", "", ""
 	check := u.check
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
-		// What was found may be hours old, with a later version out since:
-		// asking again installs the latest at once, not one to update from.
+		// Check freshness as before, but never silently substitute a
+		// different release or revised notes for the one the listener saw.
 		cctx, ccancel := context.WithTimeout(ctx, 30*time.Second)
-		if latest, err := check(cctx); err == nil && latest != nil {
+		latest, err := check(cctx)
+		ccancel()
+		if err == nil && latest != nil {
+			if latest.Version != found.Version || latest.Notes != found.Notes || latest.portable != nil {
+				u.post(func() {
+					u.stage, u.found = updateAvailable, latest
+					u.notice = l10n.T("The available update changed. Review its release notes, then choose the update again.")
+				})
+				return
+			}
 			found = latest
 			u.post(func() { u.found = latest })
 		}
-		ccancel()
 		shown := -1
-		err := found.install(ctx, func(done, total int64) {
+		err = found.install(ctx, func(done, total int64) {
 			if total <= 0 {
 				return
 			}
@@ -226,7 +235,7 @@ func (a *app) downloadPortable(found *release) {
 	if filepath.Ext(path) == "" {
 		path += ".zip"
 	}
-	u.stage, u.progress, u.err, u.detail, u.downloadPath = updateDownloading, 0, "", "", ""
+	u.stage, u.progress, u.err, u.detail, u.downloadPath, u.notice = updateDownloading, 0, "", "", "", ""
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
@@ -264,7 +273,7 @@ func (a *app) downloadPortable(found *release) {
 func (a *app) installSignedPortable(found *release) {
 	u := &a.upd
 	install := u.installPortable
-	u.stage, u.progress, u.err, u.detail, u.downloadPath = updateDownloading, 0, "", "", ""
+	u.stage, u.progress, u.err, u.detail, u.downloadPath, u.notice = updateDownloading, 0, "", "", "", ""
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
@@ -353,8 +362,51 @@ func noteLines(md string, max int) []string {
 	return out
 }
 
+// Prefer the actual changelog section to the package manifest/checksum
+// text appended by GitHub release tooling. Other releases retain their
+// existing plain-text summary.
+func updateReviewLines(md string) []string {
+	var body []string
+	depth := 0
+	for _, line := range strings.Split(md, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "#") {
+			head := strings.ToLower(strings.TrimSpace(strings.TrimLeft(t, "#")))
+			level := len(t) - len(strings.TrimLeft(t, "#"))
+			if depth != 0 {
+				if level <= depth {
+					break
+				}
+				continue
+			}
+			if strings.HasPrefix(head, "what's new") || strings.HasPrefix(head, "what’s new") || strings.HasPrefix(head, "changes") || strings.HasPrefix(head, "highlights") || strings.HasPrefix(head, "changelog") || strings.HasPrefix(head, "release notes") {
+				depth = level
+			}
+			continue
+		}
+		if depth != 0 {
+			body = append(body, line)
+		}
+	}
+	if lines := noteLines(strings.Join(body, "\n"), 8); len(lines) > 0 {
+		return lines
+	}
+	return noteLines(md, 8)
+}
+
+// Search uses translated aliases as well as common English update terms;
+// matching opens the complete review, not a detached install action.
+func (a *app) aboutSettingsMatch(query string) bool {
+	for _, term := range []string{"About & Updates", "About", "Updates", "What's new", "Release notes", "Credits", "Version", "Vynero", "Check for updates", "Check for a new version", "Check automatically", "Update and restart", "Download update", "Restart now", "Install update", "New version "} {
+		if strings.Contains(strings.ToLower(term), query) || strings.Contains(strings.ToLower(l10n.T(term)), query) {
+			return true
+		}
+	}
+	return strings.Contains(strings.ToLower(appVersion()), query) || a.upd.found != nil && strings.Contains(strings.ToLower(a.upd.found.Version), query)
+}
+
 // releaseVersion is shared by the app and its version label.
-const releaseVersion = "1.3.8"
+const releaseVersion = "1.3.9"
 
 var PrivatePreview bool      // set before app startup for the isolated Windows preview
 var ReusePreviewProfile bool // explicit official Windows launch against the existing isolated profile
@@ -383,37 +435,52 @@ func appVersion() string {
 	return releaseVersion
 }
 
-// aboutRows are the settings' 关于: the version, and updating. row is the
-// settings' row: a label, what it says below it, and its control.
+// aboutRows identifies the installed application and credits. Update actions
+// appear separately below it in the same About & Updates tab.
 func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func())) {
-	p := a.pal
-	u := &a.upd
 	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() { brandMark(c.Key("about-brand"), 44) })
 	row(l10n.T("Credits"), l10n.T("Original project and third-party notices are included with the source."), func() {})
+}
+
+func (a *app) updateRows(c *ui.Context, row func(label, desc string, control func())) {
+	p := a.pal
+	u := &a.upd
 	switch {
 	case !u.enabled:
 		row(l10n.T("This copy cannot update itself"), l10n.T("Use an updated Vynero package from your verified release source."), func() {})
 	case u.stage == updateAvailable:
-		if u.found.portable != nil && u.installPortable == nil {
-			row(l10n.T("New version ")+u.found.Version, l10n.T("Download a verified Windows ZIP. Your current app and profile stay unchanged."), func() {
-				if motionPrimaryButton(c.Key("install-update"), l10n.T("Download update")).Clicked() {
-					a.installUpdate()
-				}
-			})
-		} else {
-			row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), func() {
-				if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
-					a.installUpdate()
-				}
-			})
+		found := u.found
+		if found == nil {
+			return
 		}
-		if lines := noteLines(u.found.Notes, 8); len(lines) > 0 {
-			ui.Column(c).Padding(10, 16).Gap(4).Children(func() {
+		// Keep the version, summary, and explicit action in the same card.
+		// The notes come first, even on a narrow scrolling page. Changing
+		// the release changes the button identity as well.
+		ui.Column(c.Key("update-review")).Padding(14, 16).Gap(8).Children(func() {
+			ui.Text(c, l10n.T("New version ")+found.Version).FontSize(18).FontWeight(750).TextColor(p.text).Role(ui.RoleHeading).Level(3)
+			ui.Text(c, l10n.T("What's new")).FontSize(13.5).FontWeight(650).TextColor(p.accent).Role(ui.RoleHeading).Level(4)
+			lines := updateReviewLines(found.Notes)
+			if len(lines) == 0 {
+				ui.Text(c, l10n.T("No release notes were provided.")).FontSize(12).TextColor(p.muted)
+			} else {
 				for _, line := range lines {
-					ui.Text(c, line).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+					metadataText(c, line).FontSize(12.5).TextColor(p.text.Mix(p.muted, .30)).LineHeight(1.45)
 				}
-			})
+			}
+			if u.notice != "" {
+				ui.Text(c, u.notice).FontSize(12.5).TextColor(p.accent).LineHeight(1.4)
+			}
+		})
+		manual := found.portable != nil && u.installPortable == nil
+		desc, action := l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), l10n.T("Update and restart")
+		if manual {
+			desc, action = l10n.T("Download a verified Windows ZIP. Your current app and profile stay unchanged."), l10n.T("Download update")
 		}
+		row(l10n.T("Install update"), desc, func() {
+			if motionPrimaryButton(c.Key(found), action).Clicked() && u.found == found {
+				a.installUpdate()
+			}
+		})
 	case u.stage == updateDownloading:
 		desc := fmt.Sprintf(l10n.T("%d%%. Vynero will restart when ready."), int(u.progress*100))
 		if u.found.portable != nil && u.installPortable == nil {
@@ -518,7 +585,10 @@ func (a *app) compactUpdateBadge(c *ui.Context) {
 
 func (a *app) openUpdateSettings() {
 	a.settingsQuery = ""
-	a.settingsSection = settingsSystem
+	a.settingsSection = settingsAbout
+	a.settingsGroup = ""
+	a.settingsColorOpen = false
 	a.openSettings()
+	a.settingsTabMoved = true
 	a.pageScroll = ui.ScrollState{}
 }

@@ -1643,5 +1643,15 @@
   "Windows: Settings \u203a Taskbar player \u203a Taskbar lyrics": "\u0648\u064a\u0646\u062f\u0648\u0632: \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u203a \u0645\u0634\u063a\u0651\u0644 \u0634\u0631\u064a\u0637 \u0627\u0644\u0645\u0647\u0627\u0645 \u203a \u0643\u0644\u0645\u0627\u062a \u0634\u0631\u064a\u0637 \u0627\u0644\u0645\u0647\u0627\u0645",
   "Position taskbar lyrics separately from the player, and choose a background, font and presentation. Available on Windows.": "\u0636\u0639 \u0643\u0644\u0645\u0627\u062a \u0634\u0631\u064a\u0637 \u0627\u0644\u0645\u0647\u0627\u0645 \u0628\u0634\u0643\u0644 \u0645\u0633\u062a\u0642\u0644 \u0639\u0646 \u0627\u0644\u0645\u0634\u063a\u0651\u0644\u060c \u0648\u0627\u062e\u062a\u0631 \u0627\u0644\u062e\u0644\u0641\u064a\u0629 \u0648\u0627\u0644\u062e\u0637 \u0648\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u0639\u0631\u0636. \u0645\u062a\u0627\u062d \u0639\u0644\u0649 \u0648\u064a\u0646\u062f\u0648\u0632.",
   "A quiet morning begins": "\u064a\u0628\u062f\u0623 \u0635\u0628\u0627\u062d \u0647\u0627\u062f\u0626",
-  "Play lyric demo": "\u0634\u063a\u0651\u0644 \u0645\u0639\u0627\u064a\u0646\u0629 \u062d\u0631\u0643\u0629 \u0627\u0644\u0643\u0644\u0645\u0627\u062a"
+  "Play lyric demo": "\u0634\u063a\u0651\u0644 \u0645\u0639\u0627\u064a\u0646\u0629 \u062d\u0631\u0643\u0629 \u0627\u0644\u0643\u0644\u0645\u0627\u062a",
+  "About & Updates": "حول التطبيق والتحديثات",
+  "Updates": "التحديثات",
+  "What's new": "ما الجديد؟",
+  "Release notes": "ملاحظات الإصدار",
+  "Version": "الإصدار",
+  "Version, release notes, credits and update controls.": "الإصدار وملاحظاته والاعتمادات وإدارة التحديثات.",
+  "Open About & Updates": "فتح معلومات التطبيق والتحديثات",
+  "No release notes were provided.": "لم يتم توفير ملاحظات لهذا الإصدار.",
+  "The available update changed. Review its release notes, then choose the update again.": "تغيّر التحديث المتاح. راجع ملاحظات الإصدار، ثم اختر التحديث مرة أخرى.",
+  "Install update": "تثبيت التحديث"
 }

@@ -2,6 +2,14 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.9
+
+- Add a dedicated About & Updates tab in Settings for version information, credits, and update controls.
+- Show the new version's release notes above the explicit Update and restart action.
+- Open the update review directly from sidebar notifications and Settings search.
+- If an install-time recheck discovers a different version or revised notes, require the listener to review and choose the update again.
+- Support English and Arabic RTL, keyboard access, and compact responsive settings layouts. Preserve the existing pinned portable-update verification and rollback safeguards.
+
 ## 1.3.8
 
 - Artist pages use immersive artwork, including a full-width portrait fallback when no panoramic artist image is supplied. Customize local artist and album names, pictures and PNG title art; position and resize artist picture and title independently with a live editor. Valid transparent or unusually proportioned PNG titles remain visible.
