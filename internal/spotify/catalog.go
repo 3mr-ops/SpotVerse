@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,7 +131,8 @@ type Playlist struct {
 	Artists []Artist
 	// Note is what a card says under the name, as a release's year and
 	// kind; the creator if empty.
-	Note string
+	Note        string
+	ReleaseDate string // ISO day, month, or year, only as supplied by the album
 	// Owner is the username of who made a playlist, for their profile.
 	Owner  string
 	Tracks []Track
@@ -187,8 +189,7 @@ func (p *Playlist) DisplayNote() string {
 
 // Sized asks the image CDN for a picture at least n pixels across, where
 // it serves more than one size, and says after "#", which no request
-// sends, the n the picture is to be shrunk to: Spotify's sizes jump from
-// 300 to 640 pixels.
+// sends, the maximum size for the decoded texture.
 func Sized(pic string, n int) string {
 	if pic == "" {
 		return ""
@@ -196,16 +197,123 @@ func Sized(pic string, n int) string {
 	return cdnSized(pic, n) + "#" + strconv.Itoa(n)
 }
 
+// OriginalCover asks for Spotify's real original when available, while
+// independently bounding the physical size of the decoded texture.
+func OriginalCover(pic string, pixels int) string {
+	if _, ok := albumCoverCode(pic); ok {
+		return cdnSized(pic, max(pixels, 641)) + "#" + strconv.Itoa(pixels)
+	}
+	return Sized(pic, pixels)
+}
+
+// CoverSources returns candidates for a Sized cover. A Spotify album
+// master may be unavailable even though its regular rendition is served.
+// Fallbacks never change the art ID or leave Spotify's own source hosts.
+func CoverSources(sized, supplied string) []string {
+	pic, _, _ := strings.Cut(sized, "#")
+	supplied, _, _ = strings.Cut(supplied, "#")
+	if pic == "" {
+		return nil
+	}
+	list := []string{pic}
+	if _, ok := albumCoverCode(pic); ok {
+		regular := cdnSized(pic, 640)
+		if regular != pic {
+			list = append(list, regular)
+		}
+	}
+	if supplied != "" && supplied != pic && (len(list) == 1 || supplied != list[1]) {
+		list = append(list, supplied)
+	}
+	return list
+}
+
+func albumCoverCode(pic string) (int, bool) {
+	const prefix = "https://"
+	host, path, ok := strings.Cut(strings.TrimPrefix(pic, prefix), "/")
+	if !ok || !strings.HasPrefix(pic, prefix) ||
+		(host != "i.scdn.co" && !strings.HasSuffix(host, ".spotifycdn.com")) ||
+		!strings.HasPrefix(path, "image/ab67616d0000") || len(path) < len("image/ab67616d")+32 {
+		return 0, false
+	}
+	return len(prefix) + len(host) + len("/image/ab67616d"), true
+}
+
+// FolderCoverUpgrade yields a larger regular rendition of the same Spotify
+// art only for source kinds where the CDN exposes a real alias. It does not
+// follow redirects or try to promote arbitrary supplied playlist images.
+func FolderCoverUpgrade(source string, pixels int) (string, bool) {
+	switch pixels {
+	case 128, 160, 192, 256, 320, 480, 640:
+	default:
+		return "", false
+	}
+	if len(source) > 255 {
+		return "", false
+	}
+	u, err := url.Parse(source)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
+		u.Hostname() != u.Host || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
+		u.RawPath != "" || u.String() != source {
+		return "", false
+	}
+	isHex := func(s string) bool {
+		for _, ch := range s {
+			if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+				return false
+			}
+		}
+		return true
+	}
+	if u.Host == "mosaic.scdn.co" {
+		releases, ok := strings.CutPrefix(u.Path, "/640/")
+		if !ok || len(releases) < 40 || len(releases) > 160 || len(releases)%40 != 0 || !isHex(releases) {
+			return "", false
+		}
+	} else {
+		artID, ok := strings.CutPrefix(u.Path, "/image/")
+		if _, resize := albumCoverCode(source); !resize || !ok || len(artID) != 40 || !isHex(artID) {
+			return "", false
+		}
+	}
+	low, _, _ := strings.Cut(Sized(source, 48), "#")
+	key := Sized(source, pixels)
+	high, _, _ := strings.Cut(key, "#")
+	if high == low {
+		return "", false
+	}
+	return key, true
+}
+
+// AppendSizedCoverKey appends the same cache key as Sized to reusable scratch
+// space. This is for lookups only: it doesn't retain the URL or fetch artwork.
+func AppendSizedCoverKey(dst []byte, pic string, n int) []byte {
+	if pic == "" {
+		return dst
+	}
+	head, rendition, tail := cdnSizedParts(pic, n)
+	dst = append(dst, head...)
+	dst = append(dst, rendition...)
+	dst = append(dst, tail...)
+	dst = append(dst, '#')
+	return strconv.AppendInt(dst, int64(n), 10)
+}
+
 func cdnSized(pic string, n int) string {
+	head, rendition, tail := cdnSizedParts(pic, n)
+	return head + rendition + tail
+}
+
+func cdnSizedParts(pic string, n int) (head, rendition, tail string) {
 	if rest, ok := strings.CutPrefix(pic, "https://mosaic.scdn.co/640/"); ok {
-		size := "640"
+		prefix := "https://mosaic.scdn.co/640/"
 		switch {
 		case n <= 60:
-			size = "60"
+			prefix = "https://mosaic.scdn.co/60/"
 		case n <= 300:
-			size = "300"
+			prefix = "https://mosaic.scdn.co/300/"
 		}
-		return "https://mosaic.scdn.co/" + size + "/" + rest
+		return prefix, rest, ""
 	}
 	if i := strings.Index(pic, "/ab676161"); i >= 0 && len(pic) >= i+17 {
 		// An artist's picture: as album art, but its own sizes.
@@ -216,20 +324,21 @@ func cdnSized(pic string, n int) string {
 		case n <= 320:
 			code = "00005174"
 		}
-		return pic[:i+9] + code + pic[i+17:]
+		return pic[:i+9], code, pic[i+17:]
 	}
-	if i := strings.Index(pic, "/ab67616d"); i >= 0 && len(pic) >= i+17 {
-		// Album art: its size is coded in the ID.
+	if i, ok := albumCoverCode(pic); ok {
 		code := "0000b273"
 		switch {
+		case n > 640:
+			code = "000082c1"
 		case n <= 64:
 			code = "00004851"
 		case n <= 300:
 			code = "00001e02"
 		}
-		return pic[:i+9] + code + pic[i+17:]
+		return pic[:i], code, pic[i+8:]
 	}
-	return pic
+	return pic, "", ""
 }
 
 func idOf(uri string) string { return uri[strings.LastIndexByte(uri, ':')+1:] }
@@ -998,12 +1107,54 @@ func playlistPage(uri string, offset, limit int) (*pagedPlaylist, error) {
 	return &pagedPlaylist{Playlist: pl, fetched: len(items)}, nil
 }
 
+func albumReleaseDate(iso, precision string, year, month, day int) string {
+	date, _, _ := strings.Cut(iso, "T")
+	for _, layout := range []string{"2006-01-02", "2006-01", "2006"} {
+		if t, err := time.Parse(layout, date); err == nil && t.Year() > 0 {
+			switch strings.ToLower(precision) {
+			case "year":
+				return t.Format("2006")
+			case "month":
+				if len(date) >= 7 {
+					return t.Format("2006-01")
+				}
+				return t.Format("2006")
+			}
+			return date
+		}
+	}
+	if year < 1 || year > 9999 {
+		return ""
+	}
+	y := fmt.Sprintf("%04d", year)
+	if month < 1 || month > 12 || strings.EqualFold(precision, "year") {
+		return y
+	}
+	m := fmt.Sprintf("%s-%02d", y, month)
+	if day < 1 || strings.EqualFold(precision, "month") {
+		return m
+	}
+	d := fmt.Sprintf("%s-%02d", m, day)
+	if _, err := time.Parse("2006-01-02", d); err == nil {
+		return d
+	}
+	return m
+}
+
 func album(uri string) (*Playlist, error) {
 	var pl *Playlist
 	for offset := 0; ; {
 		var res struct {
 			AlbumUnion struct {
 				gqlEntity
+				Type string `json:"type"`
+				Date struct {
+					Year      int    `json:"year"`
+					Month     int    `json:"month"`
+					Day       int    `json:"day"`
+					ISO       string `json:"isoString"`
+					Precision string `json:"precision"`
+				} `json:"date"`
 				TracksV2 struct {
 					TotalCount int `json:"totalCount"`
 					Items      []struct {
@@ -1024,6 +1175,8 @@ func album(uri string) (*Playlist, error) {
 			a.Typename = "Album"
 			p, _ := a.gqlEntity.playlist()
 			p.TrackCount = a.TracksV2.TotalCount
+			p.Note = releaseNote(a.Date.Year, a.Type)
+			p.ReleaseDate = albumReleaseDate(a.Date.ISO, a.Date.Precision, a.Date.Year, a.Date.Month, a.Date.Day)
 			pl = &p
 		}
 		al := Album{ID: uri, Name: pl.Name, PicURL: pl.CoverURL}

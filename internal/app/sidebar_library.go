@@ -50,7 +50,7 @@ func (a *app) libraryViewButton(c *ui.Context) {
 	b.Menu(func(m *ui.Menu) {
 		current := a.libraryView()
 		for _, view := range libraryViews {
-			if m.Item(l10n.T(view.title)).Icon(menuIcon(view.icon)).Radio(current == view.mode).Chosen() {
+			if m.Item(l10n.T(view.title)).Icon(a.menuIcon(view.icon)).Radio(current == view.mode).Chosen() {
 				a.settings.SidebarLibraryView = string(view.mode)
 				a.changed()
 			}
@@ -76,14 +76,14 @@ func playlistSidebarNote(pl *spotify.Playlist) string {
 	return kind
 }
 
-func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context)) ui.Element {
+func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context), artBounds ...*ui.Element) ui.Element {
 	mode := a.libraryView()
-	collapsed := a.settings.SidebarCollapsed
+	collapsed := (a.settings.SidebarCollapsed && !a.materialShell())
 	grid := mode.grid()
 	b := ui.ButtonBase(c.Key(key)).Radius(9).FocusRing(false).Label(name)
 	switch {
 	case collapsed:
-		b.Height(34).Center().Tooltip(name)
+		b.Height(34).Center().FocusRing(true).Tooltip(name)
 	case grid:
 		b.Column().Padding(5).Gap(5).AlignItems(ui.Stretch)
 	case mode == libraryText:
@@ -91,35 +91,73 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 	default:
 		b.Height(54).PaddingX(6).Gap(9).AlignItems(ui.Center)
 	}
+	if a.pal.identity != nil && a.pal.identity.instrument {
+		b.Radius(4).Border(1, a.pal.hairline).FocusRing(true)
+	}
 	if mode == libraryCovers {
 		b.Tooltip(name)
 	}
-	if selected {
+	p := a.pal
+	noteColor := p.muted
+	if a.materialTheme() && p.identity != nil {
+		m := p.identity
+		ink := p.text
+		fill := a.materialTone(materialContainerLow)
+		if selected {
+			fill, ink, noteColor = m.selected, m.onSelected, m.onSelected
+			b.Current(ui.CurrentPage)
+		} else if b.Hovered() || b.FocusVisible() {
+			fill = a.materialTone(materialContainerHigh)
+		}
+		b.Radius(14).Background(fill).TextColor(ink).FocusRing(true)
+		if c.Preferences().HighContrast {
+			b.Border(1, ink)
+		}
+		if !grid && !collapsed && mode != libraryText {
+			b.PaddingX(8)
+		}
+	} else if a.carbonActive() {
+		ink := p.text
+		fill := p.identity.raised
+		if selected {
+			fill, ink, noteColor = p.identity.selected, p.identity.onSelected, p.identity.onSelected
+			b.Current(ui.CurrentPage)
+		} else if b.Hovered() || b.FocusVisible() {
+			fill = fill.Mix(ink, .09)
+		}
+		a.carbonSheet(c, b, fill, 13).TextColor(ink).FocusRing(true)
+	} else if selected {
 		a.glassHighlight(b, a.pal.press)
 	} else if b.Hovered() {
 		a.glassHighlight(b, a.pal.hover)
 	}
+	captureArt := func(box ui.Element) {
+		if len(artBounds) != 0 && artBounds[0] != nil {
+			*artBounds[0] = box
+		}
+		box.Children(func() { art(c) })
+	}
 	b.Children(func() {
 		if collapsed {
-			ui.Box(c).Size(24, 24).Shrink(0).Children(func() { art(c) })
+			captureArt(ui.Box(c).Size(24, 24).Shrink(0))
 			return
 		}
 		if mode == libraryText {
 			ui.Text(c, name).FontSize(13).SingleLine().MinWidth(0).Shrink(1)
-			ui.Text(c, "· "+note).FontSize(11).TextColor(a.pal.muted).SingleLine().MinWidth(0).Shrink(1)
+			ui.Text(c, "· "+note).FontSize(11).TextColor(noteColor).SingleLine().MinWidth(0).Shrink(1)
 			return
 		}
 		if grid {
-			ui.Box(c).AspectRatio(1).Children(func() { art(c) })
+			captureArt(ui.Box(c).AspectRatio(1))
 			if mode == libraryCovers {
 				return
 			}
 		} else {
-			ui.Box(c).Size(40, 40).Shrink(0).Children(func() { art(c) })
+			captureArt(ui.Box(c).Size(40, 40).Shrink(0))
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, name).FontSize(13).FontWeight(600).SingleLine()
-			ui.Text(c, note).FontSize(11).TextColor(a.pal.muted).SingleLine()
+			ui.Text(c, note).FontSize(11).TextColor(noteColor).SingleLine()
 		})
 	})
 	return b
@@ -135,15 +173,6 @@ var librarySortOptions = []struct{ key, title string }{
 func (a *app) sidebarLibraryControls(c *ui.Context) {
 	p := a.pal
 	ui.Row(c.Key("library-actions")).Gap(6).AlignItems(ui.Center).PaddingX(4).Margin(10, 0, 2, 0).Children(func() {
-		label := l10n.T("Search your library")
-		search := toggleIconButton(c.Key("library-search"), iconSearch, 15, p.muted, label, a.librarySearchOpen)
-		if search.Clicked() {
-			a.librarySearchOpen = !a.librarySearchOpen
-			if !a.librarySearchOpen {
-				a.libraryFilter = ""
-			}
-		}
-		ui.Box(c).Grow(1)
 		sortTitle := librarySortOptions[0].title
 		for _, option := range librarySortOptions {
 			if a.settings.SidebarLibrarySort == option.key {
@@ -163,14 +192,25 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 		}
 		button.Children(func() {
 			ui.Text(c, l10n.T(sortTitle)).FontSize(12).FontWeight(600).TextColor(p.text).SingleLine()
-			ui.Icon(c, modeIcon).Size(16, 16).TextColor(p.muted)
+			identityIconAt(c, modeIcon, 16).TextColor(p.muted)
 		})
 		if button.Clicked() {
 			a.libraryMenuOpen = !a.libraryMenuOpen
 		}
+		ui.Box(c).Grow(1)
+		label := l10n.T("Search your library")
+		search := toggleIconButton(c.Key("library-search"), iconSearch, 15, p.muted, label, a.librarySearchOpen)
+		if search.Clicked() {
+			a.librarySearchOpen = !a.librarySearchOpen
+			a.librarySearchFocus = a.librarySearchOpen
+			if !a.librarySearchOpen {
+				a.libraryFilter = ""
+			}
+		}
+
 		ui.PopoverBase(c.Key("library-options"), button, &a.libraryMenuOpen, func(panel ui.Element) {
 			colors := popoverColors(p.dark)
-			panel.AttachTo(button, ui.AnchorBottomEnd, ui.AnchorTopEnd).Width(218).Margin(6, 0, 0, 0).Padding(8).Gap(4).
+			panel.AttachTo(button, ui.AnchorBottomStart, ui.AnchorTopStart).Width(218).Margin(6, 0, 0, 0).Padding(8).Gap(4).
 				Radius(14).Background(colors.fill).Border(0.5, colors.edge).Transition(popoverTransition)
 			a.glassHighlight(panel, colors.fill.Alpha(0.82))
 			ui.Text(c, l10n.T("Sort by")).FontSize(11).FontWeight(600).TextColor(p.muted).Padding(5, 8)
@@ -184,7 +224,7 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 				row.Children(func() {
 					ui.Text(c, label).FontSize(13).TextColor(p.text).Grow(1).MinWidth(0).SingleLine()
 					if selected {
-						ui.Icon(c, iconCheck).Size(14, 14).TextColor(p.accent).Shrink(0)
+						identityIconAt(c, iconCheck, 14).TextColor(p.accent).Shrink(0)
 					}
 				})
 				if row.Clicked() {
@@ -212,8 +252,12 @@ func (a *app) sidebarLibraryControls(c *ui.Context) {
 	})
 	if a.librarySearchOpen {
 		label := l10n.T("Search your library")
-		ui.SearchField(c.Key("library-filter"), &a.libraryFilter).
-			Label(label).Placeholder(label).AutoFocus().Height(30).Radius(8).Margin(1, 4, 4, 4)
+		field := ui.SearchField(c.Key("library-filter"), &a.libraryFilter).
+			Label(label).Placeholder(label).Height(30).Radius(8).Margin(1, 4, 4, 4).Bind(&a.librarySearchBox)
+		if a.librarySearchFocus {
+			field.Focus()
+			a.librarySearchFocus = false
+		}
 	}
 }
 
@@ -245,7 +289,7 @@ func (a *app) sidebarArtists() []spotify.ArtistCard {
 }
 
 func (a *app) sidebarLibraryFilter() string {
-	if a.settings.SidebarCollapsed {
+	if a.settings.SidebarCollapsed && !a.materialShell() {
 		return ""
 	}
 	return searchText(a.libraryFilter)

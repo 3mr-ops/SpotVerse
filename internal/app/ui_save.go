@@ -27,13 +27,13 @@ func (a *app) toggleSaved(pl *spotify.Playlist) {
 		return
 	}
 	save := !a.isSaved(pl.ID)
-	uri, user := pl.ID, a.profile.UserID
+	uri, user, epoch := pl.ID, a.profile.UserID, a.libraryEpoch
 	kept := *pl
 	kept.Tracks = nil
 	if save {
-		a.saved = append([]spotify.Playlist{kept}, a.saved...)
+		a.setLibrarySaved(append([]spotify.Playlist{kept}, a.saved...))
 	} else {
-		a.saved = slices.DeleteFunc(slices.Clone(a.saved), func(p spotify.Playlist) bool { return p.ID == uri })
+		a.setLibrarySaved(slices.DeleteFunc(slices.Clone(a.saved), func(p spotify.Playlist) bool { return p.ID == uri }))
 	}
 	go func() {
 		var err error
@@ -43,11 +43,14 @@ func (a *app) toggleSaved(pl *spotify.Playlist) {
 			err = saveToLibrary(uri, save)
 		}
 		a.post(func() {
+			if epoch != a.libraryEpoch {
+				return
+			}
 			if err != nil {
 				if save {
-					a.saved = slices.DeleteFunc(slices.Clone(a.saved), func(p spotify.Playlist) bool { return p.ID == uri })
+					a.setLibrarySaved(slices.DeleteFunc(slices.Clone(a.saved), func(p spotify.Playlist) bool { return p.ID == uri }))
 				} else if !a.isSaved(uri) {
-					a.saved = append([]spotify.Playlist{kept}, a.saved...)
+					a.setLibrarySaved(append([]spotify.Playlist{kept}, a.saved...))
 				}
 				a.toast = l10n.T("Action failed. Please try again later.")
 				return

@@ -3,10 +3,14 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
 
@@ -211,5 +215,146 @@ func TestArabicTaskbarTimeline(t *testing.T) {
 	view.ClickAt(slider.Bounds.X+slider.Bounds.W*0.75, slider.Bounds.Y+slider.Bounds.H/2)
 	if seek < 117*time.Second || seek > 153*time.Second {
 		t.Fatalf("the RTL taskbar timeline sought to %v", seek)
+	}
+}
+
+func TestTaskbarCoveringWindowOverlap(t *testing.T) {
+	player := taskbarRect{-320, 1000, -20, 1040}
+	for _, tc := range []struct {
+		w    taskbarRect
+		want bool
+	}{
+		{taskbarRect{-500, 300, 0, 1000}, false},
+		{taskbarRect{-500, 300, 0, 1001}, true},
+		{taskbarRect{0, 300, 900, 1040}, false},
+		{taskbarRect{-350, 1030, -50, 1060}, true},
+	} {
+		if got := taskbarRectsOverlap(tc.w, player); got != tc.want {
+			t.Errorf("overlap of %+v = %v, want %v", tc.w, got, tc.want)
+		}
+	}
+}
+
+// The slider reaches both physical monitor edges and the middle, even
+// on a secondary monitor whose signed coordinate origin is negative.
+func TestTaskbarWidgetFullRangeUsesOnlyWidth(t *testing.T) {
+	for _, test := range []struct {
+		left, right, width int32
+		percent            float64
+		want               int32
+	}{
+		{0, 1920, 398, 0, 0},
+		{0, 1920, 398, 50, 761},
+		{0, 1920, 398, 100, 1522},
+		{-1920, 0, 398, 0, -1920},
+		{-1920, 0, 398, 50, -1159},
+		{-1920, 0, 398, 100, -398},
+	} {
+		if got := taskbarWidgetLeft(test.left, test.right, test.width, test.percent); got != test.want {
+			t.Errorf("physical placement %v at %.2f = %d, want %d", test, test.percent, got, test.want)
+		}
+	}
+}
+
+// Import old relative positions without moving the widget's screen X.
+func TestTaskbarWidgetFullRangePreservesOldSlot(t *testing.T) {
+	for _, test := range []struct {
+		start, end, width, barWidth int32
+		old                         float64
+		wantX                       int32
+	}{
+		{8, 720, 398, 1920, 0, 8},
+		{8, 720, 398, 1920, 50, 165},
+		{1056, 1477, 398, 1920, 100, 1079},
+		{8, 540, 440, 1440, 100, 100},
+	} {
+		p := taskbarMigratePosition(test.start, test.end, test.width, test.barWidth, test.old)
+		if got := taskbarWidgetLeft(0, test.barWidth, test.width, p); got != test.wantX {
+			t.Fatalf("migrated percentage %.3f preserves x=%d, want %d", p, got, test.wantX)
+		}
+	}
+}
+
+// The user-facing slider uses physical left/right even in a mirrored
+// locale, writes the new setting only, and reaches the real endpoints.
+func TestTaskbarFullWidthSettingsSlider(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings.TaskbarSide = "left"
+	a.settings.TaskbarPosition = 15
+	view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 600, 150)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	acc, ok := view.AccessByRole(ui.RoleSlider, "Taskbar position")
+	if !ok {
+		t.Fatal("missing full taskbar slider")
+	}
+	r := acc.Bounds
+	view.ClickAt(r.X+r.W-2, r.Y+r.H/2)
+	view.Frame()
+	if p := a.settings.TaskbarFullPosition; p == nil || *p != 100 {
+		t.Fatalf("physical right ended at full position %v (actual %.3f)", p, a.settings.taskbarPositionValue())
+	}
+	view.ClickAt(r.X+2, r.Y+r.H/2)
+	view.Frame()
+	if p := a.settings.TaskbarFullPosition; p == nil || *p != 0 || a.settings.TaskbarPosition != 15 || a.settings.TaskbarSide != "left" {
+		t.Fatalf("physical left did not preserve legacy data: %v, actual %.3f, legacy %.2f/%s", p, a.settings.taskbarPositionValue(), a.settings.TaskbarPosition, a.settings.TaskbarSide)
+	}
+	if view.HasText("Left side") || view.HasText("Right side") {
+		t.Fatal("obsolete half-taskbar selector remains")
+	}
+}
+
+// The exact-center shortcut saves 50% on the selected monitor and does not
+// affect the continuous slider's ability to leave that point afterward.
+func TestTaskbarCenterPositionSavesExactMidpoint(t *testing.T) {
+	testLanguage(t, "en")
+	for _, rtl := range []bool{false, true} {
+		a := newTestApp()
+		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+		a.settings.TaskbarDisplay = "secondary-monitor"
+		pos := 17.3
+		a.settings.TaskbarFullPosition = &pos
+		view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 600, 150)
+		if rtl {
+			view.SetDirection(ui.RightToLeft)
+		}
+		view.Frame()
+		click(t, view, "Center taskbar player")
+		if a.settings.taskbarPositionValue() != 50 || a.settings.TaskbarDisplay != "secondary-monitor" {
+			t.Fatalf("RTL=%t centered %.9f on %q", rtl, a.settings.taskbarPositionValue(), a.settings.TaskbarDisplay)
+		}
+		raw, err := os.ReadFile(a.settings.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var persisted settings
+		if err := json.Unmarshal(raw, &persisted); err != nil || persisted.taskbarPositionValue() != 50 || persisted.TaskbarDisplay != "secondary-monitor" {
+			t.Fatalf("incorrect midpoint persistence: err %v, position %.9f, monitor %q", err, persisted.taskbarPositionValue(), persisted.TaskbarDisplay)
+		}
+		slider, ok := view.AccessByRole(ui.RoleSlider, "Taskbar position")
+		if !ok {
+			t.Fatal("center action removed the taskbar slider")
+		}
+		r := slider.Bounds
+		view.ClickAt(r.X+r.W*.52, r.Y+r.H/2)
+		view.Frame()
+		if got := a.settings.taskbarPositionValue(); got <= 50 || got >= 55 {
+			t.Fatalf("RTL=%t slider snapped or could not leave center: %.9f", rtl, got)
+		}
+	}
+}
+
+func TestArabicTaskbarCenterUsesLocalizedControl(t *testing.T) {
+	testLanguage(t, "ar")
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.TaskbarDisplay = "secondary-monitor"
+	view := ui.NewTester(func(c *ui.Context) { a.taskbarPlacementSettings(c, paletteFor(c.Theme())) }, 560, 140)
+	view.SetDirection(ui.RightToLeft)
+	view.Frame()
+	click(t, view, l10n.T("Center taskbar player"))
+	if a.settings.taskbarPositionValue() != 50 || a.settings.TaskbarDisplay != "secondary-monitor" {
+		t.Fatal("Arabic Center did not use the exact midpoint of the selected display")
 	}
 }

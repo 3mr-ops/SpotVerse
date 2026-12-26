@@ -32,10 +32,10 @@ var turntableArmBitmap = sync.OnceValue(func() *ui.Bitmap {
 	return ui.NewBitmap(img)
 })
 
-var turntableBitmap = sync.OnceValue(func() *ui.Bitmap {
+var turntableDeck = sync.OnceValue(func() photoTintAsset {
 	img, err := png.Decode(bytes.NewReader(turntablePhoto))
 	if err != nil {
-		return nil
+		return photoTintAsset{}
 	}
 	bounds := img.Bounds()
 	deck := image.NewNRGBA(bounds)
@@ -49,8 +49,10 @@ var turntableBitmap = sync.OnceValue(func() *ui.Bitmap {
 			}
 		}
 	}
-	return ui.NewBitmap(deck)
+	return newPhotoTintAsset(deck, photoTintParams{low: .018, high: .13, strength: .62, base: .32, slope: .82, againstGreen: true})
 })
+
+func turntableBitmap() *ui.Bitmap { return turntableDeck().original }
 
 const (
 	platterX      = 0.425
@@ -93,7 +95,7 @@ var turntableRecordBitmap = sync.OnceValue(func() *ui.Bitmap {
 const cassetteReelPeriod = 3200 * time.Millisecond
 
 type cassetteParts struct {
-	shell *ui.Bitmap
+	shell photoTintAsset
 	reels [2]*ui.Bitmap
 }
 
@@ -146,7 +148,7 @@ var cassetteArtwork = sync.OnceValue(func() cassetteParts {
 		}
 		parts.reels[i] = ui.NewBitmap(reel)
 	}
-	parts.shell = ui.NewBitmap(clean)
+	parts.shell = newPhotoTintAsset(clean, photoTintParams{low: .06, high: .20, strength: .75, base: .32, slope: .88})
 	return parts
 })
 
@@ -169,8 +171,8 @@ func (t *coverTintEffect) forColor(s *shader.Shader, accent ui.Color) shader.Eff
 var cassetteShellTint = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 var Tint vec3
-func LayerEffect(pos vec2) vec4 {
-	pixel := layerSample(pos)
+func Fragment(_ vec4, pos vec2) vec4 {
+	pixel := image0Sample(pos / rectSize() * image0Size())
 	warm := smoothstep(0.06, 0.20, pixel.r - pixel.b)
 	light := dot(pixel.rgb, vec3(0.25, 0.60, 0.15))
 	shell := mix(vec3(light), Tint * (0.32 + light * 0.88), 0.75)
@@ -185,44 +187,28 @@ func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float
 	height := width * photoRatio
 	ui.Box(c).Fill().Center().Children(func() {
 		ui.Box(c.Key("cassette-tape")).
-			Size(width, height).Radius(width * 0.037).Clip().Opacity(opacity).
+			Size(width, height).Opacity(opacity).
 			Direction(ui.LeftToRight).Children(func() {
 			parts := cassetteArtwork()
-			shell := ui.Image(c.Key("cassette-shell"), parts.shell).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
+			print := ui.Box(c.Key("cassette-print")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+			cache := ui.Local(print, "cassette-face-raster", func() coverFaceRaster { return coverFaceRaster{} })
+			accent := ui.Color{}
 			if art != nil {
-				accent := a.trackAccent(a.pl.Current(), ui.Hex("#9AA8C8"))
-				shell.Effect(a.cassetteTintEffect.forColor(cassetteShellTint(), accent))
+				accent = a.trackAccent(a.pl.Current(), ui.Hex("#9AA8C8"))
 			}
+			print.Draw(func(p *ui.Painter, r ui.Rect) {
+				if parts.shell.original != nil {
+					bmp := cache.bitmap(p, r, art, accent, func(cp *ui.Painter, box ui.Rect) {
+						paintCassetteFace(cp, box, parts.shell, art, accent)
+					})
+					p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
+				}
+			})
 			title, artist, album, duration := "Mix tape", "", "", ""
 			if song := a.pl.Current(); song != nil {
 				title, artist = song.Name, song.ArtistNames()
 				album, duration = song.Album.Name, clock(song.Length())
 			}
-			// Print the artwork on the tape label itself. The cutout keeps
-			// the photographed reels and tape window visible.
-			ui.Box(c.Key("cassette-print")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Cache().
-				Draw(func(p *ui.Painter, r ui.Rect) {
-					label := ui.Rect{X: r.X + r.W*0.075, Y: r.Y + r.H*0.105, W: r.W * 0.85, H: r.H * 0.61}
-					window := ui.Rect{X: r.X + r.W*0.198, Y: r.Y + r.H*0.327, W: r.W * 0.605, H: r.H * 0.254}
-					var shape ui.Path
-					for _, box := range []ui.Rect{label, window} {
-						shape.MoveTo(box.X, box.Y).LineTo(box.X+box.W, box.Y).
-							LineTo(box.X+box.W, box.Y+box.H).LineTo(box.X, box.Y+box.H).Close()
-					}
-					shape.FillRule(ui.EvenOdd)
-					p.ClipPath(&shape, func() {
-						p.Fill(label, ui.Hex("#201D24"), 0)
-						if art != nil {
-							w, h := art.Size()
-							p.ImageRegion(art, ui.Rect{W: float32(w), H: float32(h)}, coverRect(label, float32(w), float32(h)), ui.ImageOptions{})
-						}
-						p.FillGradient(label, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-							{Color: ui.RGBA(12, 10, 15, 0.82), At: 0},
-							{Color: ui.RGBA(12, 10, 15, 0.15), At: 0.47},
-							{Color: ui.RGBA(12, 10, 15, 0.86), At: 1},
-						}}, 0)
-					})
-				})
 			ink := ui.Hex("#FFF7E9")
 			ui.Column(c).Absolute().Left(width * 0.115).Right(width * 0.115).Top(height * 0.135).Gap(1).Children(func() {
 				ui.Text(c, title).FontSize(width * 0.048).FontWeight(800).TextColor(ink).SingleLine()
@@ -236,25 +222,55 @@ func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float
 				ui.Text(c, album).FontSize(width * 0.031).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 				ui.Text(c, duration).FontSize(width * 0.031).FontFeatures("tnum").TextColor(ink).Shrink(0)
 			})
-			angle := float32(0)
-			if animate && !c.Preferences().ReduceMotion {
-				angle = float32(a.pl.Position()%cassetteReelPeriod) * 360 / float32(cassetteReelPeriod)
-				if a.pl.Playing() {
-					c.After(time.Second / 60)
-				}
-			}
-			if art != nil {
-				ui.Box(c.Key("cassette-window-art")).Absolute().Left(width*0.191).Top(height*0.321).
-					Size(width*0.618, height*0.266).Radius(width * 0.024).Clip().PassThrough().Cache().
-					Children(func() {
-						ui.Image(c, art).Fill().Fit(ui.Cover).Opacity(0.76)
-					})
-			}
+			hidden := c.WindowHidden()
 			d := width * cassetteReelDiameter
 			for i, x := range cassetteReelX {
-				ui.Image(c.Key(i), parts.reels[i]).Absolute().Left(width*x-d/2).
-					Top(height*cassetteReelY-d/2).Size(d, d).Opacity(0.90).Cache().Rotate(angle)
+				reel := parts.reels[i]
+				ui.Box(c.Key(i)).Absolute().Left(width*x-d/2).
+					Top(height*cassetteReelY-d/2).Size(d, d).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					angle := a.coverSpinAngle(p, cassetteReelPeriod, animate, hidden)
+					p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+						p.ImageRegion(reel, ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(.90)})
+					})
+				})
 			}
+		})
+	})
+}
+
+func paintCassetteFace(p *ui.Painter, r ui.Rect, shell photoTintAsset, art *ui.Bitmap, tint ui.Color) {
+	p.Clip(r, r.W*.037, func() {
+		if art == nil {
+			p.ImageRegion(shell.original, ui.Rect{}, r, ui.ImageOptions{})
+		} else {
+			paintPhotoTint(p, r, shell, tint, cassetteShellTint)
+		}
+		label := ui.Rect{X: r.X + r.W*.075, Y: r.Y + r.H*.105, W: r.W * .85, H: r.H * .61}
+		window := ui.Rect{X: r.X + r.W*.198, Y: r.Y + r.H*.327, W: r.W * .605, H: r.H * .254}
+		var shape ui.Path
+		for _, box := range []ui.Rect{label, window} {
+			shape.MoveTo(box.X, box.Y).LineTo(box.X+box.W, box.Y).
+				LineTo(box.X+box.W, box.Y+box.H).LineTo(box.X, box.Y+box.H).Close()
+		}
+		shape.FillRule(ui.EvenOdd)
+		p.ClipPath(&shape, func() {
+			p.Fill(label, ui.Hex("#201D24"), 0)
+			if art != nil {
+				p.Image(art, label, ui.Cover)
+			}
+			p.FillGradient(label, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: ui.RGBA(12, 10, 15, .82), At: 0},
+				{Color: ui.RGBA(12, 10, 15, .15), At: .47},
+				{Color: ui.RGBA(12, 10, 15, .86), At: 1},
+			}}, 0)
+		})
+		if art == nil {
+			return
+		}
+		window = ui.Rect{X: r.X + r.W*.191, Y: r.Y + r.H*.321, W: r.W * .618, H: r.H * .266}
+		p.Clip(window, r.W*.024, func() {
+			w, h := art.Size()
+			p.ImageRegion(art, ui.Rect{}, coverRect(window, float32(w), float32(h)), ui.ImageOptions{Tint: white.Alpha(.76)})
 		})
 	})
 }

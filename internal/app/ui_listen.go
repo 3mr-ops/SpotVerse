@@ -115,7 +115,7 @@ func (a *app) listenButton(c *ui.Context, busy bool) {
 			if busy {
 				icon = iconStop
 			}
-			ui.Icon(c, icon).Size(40, 40)
+			identityIcon(c, icon).Size(40, 40)
 		})
 		if b.Clicked() {
 			a.startListening()

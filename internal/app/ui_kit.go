@@ -9,7 +9,6 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/player"
-	"vinyl/internal/spotify"
 )
 
 // palette holds the app's colors, for the light and the dark appearance.
@@ -26,6 +25,7 @@ type palette struct {
 	accent    ui.Color
 	onAccent  ui.Color
 	cardShade ui.Color
+	identity  *surfaceIdentity
 }
 
 func paletteFor(t *ui.Theme) palette {
@@ -64,7 +64,7 @@ func paletteFor(t *ui.Theme) palette {
 // marks under the pointer and which gives a little as it is pressed.
 func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
 	b := roundButton(c, size, color, label)
-	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
+	b.Children(func() { identityIconAt(c, icon, size) })
 	return b
 }
 
@@ -77,10 +77,10 @@ func toggleIconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color,
 	glow := b.AnimateTo("active-icon-glow", target, ui.Snappy)
 	b.Children(func() {
 		if glow > 0.01 {
-			ui.Icon(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
+			identityIconGlow(c.Key("glow"), icon).Absolute().Top(8).Left(8).Size(size, size).
 				TextColor(color.Alpha(0.75 * glow)).Blur(3).PassThrough()
 		}
-		ui.Icon(c.Key("icon"), icon).Size(size, size)
+		identityIconAt(c.Key("icon"), icon, size)
 	})
 	return b
 }
@@ -93,27 +93,53 @@ func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.El
 	return b
 }
 
-// playPause draws the icon of b, a button that plays and pauses: as it
-// goes from one to the other, the icon going shrinks and fades as the one
-// coming grows in, with a little spring.
+// playPause keeps both glyphs in one stable slot. The actual play state
+// changes at once; only the two glyphs slide across one another.
 func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 	to := float32(0)
 	if playing {
 		to = 1
 	}
-	v := b.AnimateTo("playing", to, ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.3}})
-	ui.Box(c).Size(size, size).Children(func() {
-		for _, icon := range []struct {
+	v := b.AnimateTo("playing", to, ui.Animation{
+		Duration: 280 * time.Millisecond,
+		Ease:     ui.CubicBezier(0.42, 0, 0.58, 1),
+	})
+	ui.Box(c).Size(size, size).Shrink(0).PassThrough().Children(func() {
+		const travel = 0.28
+		for _, glyph := range []struct {
+			key   string
 			svg   *ui.SVG
-			shown float32
-		}{{iconPlay, 1 - v}, {iconPause, v}} {
-			if icon.shown <= 0.01 {
+			alpha float32
+			y     float32
+		}{{"play-glyph", iconPlay, 1 - v, -size * travel * v}, {"pause-glyph", iconPause, v, size * travel * (1 - v)}} {
+			if glyph.alpha <= 0.001 {
 				continue
 			}
-			s := 0.4 + 0.6*icon.shown
-			ui.Icon(c, icon.svg).Absolute().Top(0).Left(0).Size(size, size).Scale(s, s).Opacity(min(icon.shown, 1))
+			scale := 0.86 + 0.14*glyph.alpha
+			identityIconAt(c.Key(glyph.key), glyph.svg, size).Absolute().Top(0).Left(0).
+				Translate(0, glyph.y).Scale(scale, scale).Opacity(glyph.alpha).PassThrough()
 		}
 	})
+}
+
+// playPausePill preserves the width of the wider translated label, so
+// switching play state does not jostle Shuffle or another adjacent action.
+func playPausePill(c *ui.Context, playing bool, bg, fg ui.Color) ui.Element {
+	play, pause := l10n.T("Play"), l10n.T("Pause")
+	measure := func(label string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 14, Weight: 600})
+		return w
+	}
+	label := play
+	if playing {
+		label = pause
+	}
+	b := pillButtonBase(c, bg, fg).MinWidth(58 + max(measure(play), measure(pause)))
+	b.Children(func() {
+		playPause(c, b, playing, 14)
+		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
+	})
+	return b
 }
 
 // roundButton is the button of iconButton, without its icon.
@@ -130,33 +156,30 @@ func styleRoundButton(b ui.Element, size float32, color ui.Color, label string, 
 		bg = ui.RGBA(128, 128, 128, 0.14)
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.88
-	}
-	b.AnimatePose(pose, ui.Snappy)
+	buttonPressMotion(b)
 	return b
 }
 
 // pillButton is a rounded button with an icon and a label.
 func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
+	b := pillButtonBase(c, bg, fg)
+	b.Children(func() {
+		if icon != nil {
+			identityIcon(c, icon).Size(14, 14)
+		}
+		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
+	})
+	return b
+}
+
+func pillButtonBase(c *ui.Context, bg, fg ui.Color) ui.Element {
 	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
 	fill := bg
 	if b.Hovered() {
 		fill = bg.Mix(ui.RGB(255, 255, 255), 0.12)
 	}
 	b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.96
-	}
-	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(14, 14)
-		}
-		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
-	})
+	buttonPressMotion(b)
 	return b
 }
 
@@ -164,14 +187,21 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
 	p := a.pal
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
-	bmp := bitmap(a.art.get(spotify.Sized(url, px), false))
+	pixels := artPixels(size, c.PixelScale())
+	var art *artwork
+	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
+		art = a.homePreviewCover(url, pixels)
+	} else {
+		art = a.art.getCover(url, pixels, false)
+	}
+	bmp := bitmap(art)
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(p.hover)
 	}
 	box.Children(func() {
 		if in < 1 {
-			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
+			identityIcon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
 		}
 		artImage(c, bmp, radius, in)
 	})

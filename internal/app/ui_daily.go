@@ -97,8 +97,12 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 	card.Children(func() {
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 			spin := &a.dailySpin
-			if spin.step(p.Now(), turn) {
-				p.AnimationFrameRate(dailyRate)
+			if p.Preferences().ReduceMotion {
+				// Freeze the visible record angle even on incidental paints;
+				// resume from it without integrating the reduced interval.
+				spin.speed, spin.last = 0, p.Now()
+			} else if spin.step(p.Now(), turn) {
+				p.AnimationFrameRate(activePaintFPS)
 			}
 			// Where the record turns: at the right, in its sleeve's stack.
 			cx := r.X + r.W - dailyPadX - 120
@@ -148,13 +152,6 @@ const (
 	sleeveSize  = 156
 	recordSize  = 146
 )
-
-// dailyRate is how many frames a second the daily card draws what moves
-// on it, its record turning and the bars on its play button: every frame
-// of a 120 Hz display, it redrew the whole card 120 times a second, for
-// motion that looks as smooth at half of that; at a quarter, the record's
-// label steps.
-const dailyRate = 60
 
 // recordOut is how far right of its sleeve's middle the record's is, as
 // far out as out.
@@ -323,22 +320,34 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []spotify.Track, ours, playin
 	}
 	b.Label(label)
 	b.Children(func() {
-		if playing && !b.Hovered() {
+		if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) && c.Preferences().ReduceMotion {
+			ui.Box(c).Size(14, 13).Center().Children(func() {
+				identityIconAt(c, iconPlayingIndicator, 13).TextColor(a.pal.accent).PassThrough().AccessHidden(true)
+			})
+		} else if playing && !b.Hovered() && hasIdentityIcon(c, iconIDPlayingIndicator) {
+			accent := a.pal.accent
+			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) { paintCollectionPlayingBars(p, r, accent, true, false) })
+		} else if playing && !b.Hovered() {
 			accent := a.pal.accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
-				lv, live := a.pl.Levels()
-				a.dailyBars.step(p.Now(), lv, live)
-				drawBars(p, r, &a.dailyBars, 4, accent, 2.5)
-				if live || a.dailyBars.group(0, player.Bands) > 0.01 {
-					p.AnimationFrameRate(dailyRate)
+				if p.Preferences().ReduceMotion {
+					// Keep the indicator still even when another painter runs.
+					a.dailyBars.last = p.Now()
+				} else {
+					lv, live := a.pl.Levels()
+					a.dailyBars.step(p.Now(), lv, live)
+					if live || a.dailyBars.group(0, player.Bands) > 0.01 {
+						p.AnimationFrameRate(activePaintFPS)
+					}
 				}
+				drawBars(p, r, &a.dailyBars, 4, accent, 2.5)
 			})
 		} else {
 			icon := iconPlay
 			if playing {
 				icon = iconPause
 			}
-			ui.Icon(c, icon).Size(14, 14)
+			identityIconAt(c, icon, 14)
 		}
 		ui.Text(c, label).FontSize(14).FontWeight(650).SingleLine()
 	})
@@ -369,7 +378,7 @@ func (a *app) dailyPicks(c *ui.Context, songs []spotify.Track, ours bool) {
 			row.Children(func() {
 				ui.Box(c).Width(18).Center().Children(func() {
 					if current {
-						ui.Icon(c, iconPlay).Size(11, 11).TextColor(white)
+						identityIcon(c, iconPlay).Size(11, 11).TextColor(white)
 					} else {
 						ui.Textf(c, "%02d", i+1).FontSize(12).FontWeight(700).FontFeatures("tnum").TextColor(white.Alpha(0.45))
 					}

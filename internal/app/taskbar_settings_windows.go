@@ -13,21 +13,28 @@ import (
 type taskbarStyle struct {
 	surface, body, edge, accent, ink ui.Color
 	button, buttonInk                ui.Color
+	tinted                           bool
 }
 
-var taskbarThemes = [...]struct{ id, label string }{
-	{"", "Soft Glass"},
-	{"frost", "Glacier"},
-	{"midnight", "Midnight"},
-	{"pearl", "Pearl"},
-	{"ember", "Ember"},
-	{"matte-frost", "Frosted Glass"},
-	{"clear", "Transparent"},
-	{"paper", "Paper texture"},
-}
+var taskbarThemes = func() []struct{ id, label string } {
+	themes := []struct{ id, label string }{
+		{"", "Soft Glass"},
+		{"frost", "Glacier"},
+		{"midnight", "Midnight"},
+		{"pearl", "Pearl"},
+		{"ember", "Ember"},
+		{"matte-frost", "Frosted Glass"},
+		{"clear", "Transparent"},
+		{"paper", "Paper texture"},
+	}
+	for _, spec := range taskbarConcepts {
+		themes = append(themes, struct{ id, label string }{spec.id, spec.label})
+	}
+	return themes
+}()
 
 func taskbarUsesAlpha(theme string) bool {
-	return theme == "matte-frost" || theme == "clear" || theme == "paper"
+	return theme == "matte-frost" || theme == "clear" || theme == "paper" || theme == "theme-frosted"
 }
 
 var taskbarPalettes = [...]struct{ id, label, swatch string }{
@@ -38,6 +45,7 @@ var taskbarPalettes = [...]struct{ id, label, swatch string }{
 	{"rose", "Rose", "#FA9FBE"},
 	{"peach", "Peach", "#FFB587"},
 	{"mint", "Mint", "#78DEBA"},
+	{"theme-default", "Theme default", "#B8B2B4"},
 }
 
 func taskbarWidgetColors(theme, paletteID, custom string, cover ui.Color) taskbarStyle {
@@ -48,8 +56,14 @@ func taskbarWidgetColors(theme, paletteID, custom string, cover ui.Color) taskba
 			break
 		}
 	}
+	if paletteID == "theme-default" {
+		accent = cover
+	}
 	if color, ok := customThemeColor(custom); ok {
 		accent = color
+	}
+	if concept, ok := conceptTaskbarColors(theme, paletteID, custom, accent); ok {
+		return concept
 	}
 	ink := ui.Hex("#F6F7FC")
 	dark := ui.Hex("#171B27")
@@ -83,6 +97,9 @@ func drawTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbarStyle, 
 	radius := float32(10)
 	if len(radii) > 0 {
 		radius = radii[0]
+	}
+	if drawConceptTaskbarSurface(p, r, theme, s, radius) {
+		return
 	}
 	if theme == "clear" {
 		return
@@ -134,34 +151,75 @@ func drawTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbarStyle, 
 func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	s := &a.settings
 	cover := p.accent
-	if a.art != nil {
+	if a.art != nil && a.taskbarTab != 2 {
 		cover = a.trackAccent(a.pl.Current(), cover)
 	}
 	w, _ := c.Size()
 	maxPreview := min(float32(460), max(float32(220), w-a.sidebarSize()-268))
 	width := min(maxPreview, float32(taskbarPreferredWidth(s.TaskbarWidth)))
 	ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(3, 0, 5, 0).Children(func() {
-		ui.Icon(c, iconTaskbarPlayer).Size(24, 24).TextColor(p.accent).Shrink(0)
+		identityIconAt(c, iconTaskbarPlayer, 24).TextColor(p.accent).Shrink(0)
 		ui.Text(c, l10n.T("Taskbar player")).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1)
-		a.taskbarWidgetButton(c)
+		if a.taskbarTab != 2 {
+			a.taskbarWidgetButton(c)
+		}
 	})
-	ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
-		LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
-		Children(func() {
-			ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
-			a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
-		})
-	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"))
+	if a.taskbarTab != 2 {
+		ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
+			LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
+			Children(func() {
+				ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
+				a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
+			})
+	}
+	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"), l10n.T("Taskbar lyrics"))
+	cards := make([]settingsCard, 0, 4)
+	defer func() {
+		if a.taskbarTab == 1 {
+			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Volume")
+		}
+		settingsCards(c, a.settingsContentWidth(c), cards)
+	}()
 	card := func(label string, children func()) {
-		ui.Column(c.Key(label)).Padding(14, 16).Gap(12).Radius(14).Background(p.text.Alpha(0.04)).Border(1, p.hairline).Children(func() {
-			ui.Text(c, l10n.T(label)).FontSize(14).FontWeight(700)
-			children()
-		})
+		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme" || label == "Taskbar lyrics", draw: func(_ bool) {
+			glyph := iconTaskbarPlayer
+			if label == "Visibility" || label == "Taskbar position" {
+				glyph = iconSidebar
+			}
+			if label == "Volume" {
+				glyph = iconVolume
+			}
+			ui.Column(c.Key(label)).Padding(12, 14).Gap(9).Radius(12).Background(p.text.Alpha(0.065)).Border(1, p.hairline).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					identityIconAt(c, glyph, 16).TextColor(p.accent)
+					ui.Text(c, l10n.T(label)).FontSize(14).FontWeight(700).TextColor(p.text)
+				})
+				children()
+			})
+		}})
+	}
+	if a.taskbarTab == 2 {
+		card("Taskbar lyrics", func() { a.taskbarLyricsOptions(c.Key("taskbar-lyrics"), p) })
+		return
 	}
 	if a.taskbarTab == 0 {
 		card("Widget theme", func() {
+			group := 0
+			if _, ok := taskbarConcept(s.TaskbarTheme); ok {
+				group = 1
+			}
+			if a.taskbarThemeGroup > 0 {
+				group = a.taskbarThemeGroup - 1
+			}
+			if segmented(c.Key("taskbar-theme-group"), &group, l10n.T("Classic"), l10n.T("Theme appearances")) {
+				a.taskbarThemeGroup = group + 1
+			}
 			ui.Row(c).Gap(10).Wrap().Children(func() {
 				for _, theme := range taskbarThemes {
+					_, concept := taskbarConcept(theme.id)
+					if concept != (group == 1) {
+						continue
+					}
 					label := l10n.T(theme.label)
 					selected := s.TaskbarTheme == theme.id
 					b := ui.ButtonBase(c.Key(theme.id)).Column().Width(120).Padding(6).Gap(7).Radius(12).Label(label)
@@ -176,28 +234,35 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 							LinearGradient(ui.LinearGradient{Angle: 140, From: ui.Hex("#606570"), To: ui.Hex("#30343C")}).
 							PaddingX(6).Center().Children(func() {
 							ui.Row(c).Direction(ui.LeftToRight).FillWidth().Height(27).PaddingX(4).Gap(4).AlignItems(ui.Center).
-								Draw(func(p *ui.Painter, r ui.Rect) { drawTaskbarSurface(p, r, theme.id, style, 6) }).
+								Draw(func(p *ui.Painter, r ui.Rect) {
+									drawTaskbarSurface(p, r, theme.id, style, min(float32(10), taskbarAppearanceRadius(theme.id, nil)))
+								}).DrawOver(func(p *ui.Painter, r ui.Rect) {
+								drawConceptTaskbarOverlay(p, r, theme.id, min(float32(10), taskbarAppearanceRadius(theme.id, nil)))
+							}).
 								Children(func() {
-									ui.Box(c).Size(17, 17).Radius(4).Shrink(0).
+									ui.Box(c).Size(17, 17).Radius(min(float32(4), taskbarArtRadius(theme.id))).Shrink(0).
 										LinearGradient(ui.LinearGradient{Angle: 140, From: style.accent.Mix(ui.Hex("#A7ADB7"), 0.35), To: ui.Hex("#303640")})
 									ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 										ui.Box(c).FillWidth().Height(3).Radius(2).Background(style.ink.Alpha(0.84))
 										ui.Box(c).Width(14).Height(2).Radius(1).Background(style.ink.Alpha(0.44))
 									})
-									ui.Box(c).Size(16, 16).Radius(8).Shrink(0).Background(style.button).Center().Children(func() {
-										ui.Icon(c, iconPlay).Size(7, 7).TextColor(style.buttonInk)
+									ui.Box(c).Size(16, 16).Radius(min(float32(8), taskbarButtonRadius(theme.id))).Shrink(0).Background(style.button).Center().Children(func() {
+										identityIconAt(c, iconPlay, 7).TextColor(style.buttonInk)
 									})
 								})
 						})
 						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 							ui.Text(c, label).FontSize(11.5).FontWeight(650).TextColor(p.text).Grow(1).MinWidth(0).SingleLine()
 							if selected {
-								ui.Icon(c, iconCheck).Size(11, 11).TextColor(p.accent).Shrink(0)
+								identityIconAt(c, iconCheck, 11).TextColor(p.accent).Shrink(0)
 							}
 						})
 					})
 					if b.Clicked() {
 						s.TaskbarTheme = theme.id
+						if _, ok := taskbarConcept(theme.id); ok && s.TaskbarPalette == "" && s.TaskbarColor == "" {
+							s.TaskbarPalette = "theme-default"
+						}
 						a.changed()
 					}
 				}
@@ -237,7 +302,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			button.Children(func() {
 				ui.Box(c).Size(26, 14).Radius(4).Background(color)
 				ui.Text(c, label).FontSize(12).TextColor(p.text).Grow(1)
-				ui.Icon(c, iconDown).Size(12, 12).TextColor(p.muted)
+				identityIconAt(c, iconDown, 12).TextColor(p.muted)
 			})
 			if button.Clicked() {
 				a.taskbarColorOpen = !a.taskbarColorOpen
@@ -262,9 +327,28 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 		})
 		return
 	}
+	card("Monitor", func() {
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			choose := func(id, title string) {
+				if s.TaskbarDisplay == id {
+					title += " ✓"
+				}
+				if motionButton(c.Key("monitor-"+id), title).Clicked() {
+					s.TaskbarDisplay = id
+					a.changed()
+					a.syncTaskbarWidget()
+				}
+			}
+			choose("", l10n.T("Primary monitor"))
+			for _, display := range secondaryTaskbarDisplays() {
+				choose(display.id, fmt.Sprintf("%s %s", l10n.T("Monitor"), display.id[len(display.id)-min(len(display.id), 8):]))
+			}
+		})
+		ui.Text(c, l10n.T("Turn on Show my taskbar on all displays in Windows to use a secondary monitor.")).TextColor(p.muted)
+	})
 	card("Taskbar position", func() {
 		a.taskbarPlacementSettings(c, p)
-		radius := float64(taskbarRadius(s.TaskbarRadius))
+		radius := float64(taskbarAppearanceRadius(s.TaskbarTheme, s.TaskbarRadius))
 		label := l10n.T("Corner radius")
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label)
@@ -315,8 +399,9 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	card("Volume", func() {
 		volume := a.volume
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, volumeIcon(volume)).Size(16, 16).TextColor(p.muted)
-			if ui.Slider(c.Key("taskbar-volume-level"), &volume, 0, 1).Step(0.01).Label(l10n.T("Volume")).Grow(1).Changed() {
+			identityIconAt(c, volumeIcon(volume), 16).TextColor(p.muted)
+			slider := ui.Slider(c.Key("taskbar-volume-level"), &volume, 0, 1).Step(0.01).Label(l10n.T("Volume")).Grow(1)
+			if a.volumeSliderInput(slider).Changed() {
 				a.setVolume(volume)
 			}
 			ui.Textf(c, "%d%%", int(volume*100+0.5)).FontSize(12).FontFeatures("tnum").Width(38)

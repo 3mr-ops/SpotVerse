@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/spotify"
@@ -57,10 +56,7 @@ func TestPlayedKeepsTheLatestFirst(t *testing.T) {
 	play := func(id string) {
 		a.pl.Cue([]spotify.Track{{ID: id, UID: "u" + id}})
 		a.notePlayed() // cued, not playing
-		out := audio.NewPlayer(&silence{})
-		out.SetVolume(0)
-		defer out.Close()
-		a.pl.Attach(out)
+		a.pl.AttachFixtureOutput(thumbTestOutput{})
 		a.notePlayed()
 		a.notePlayed() // as the player says something else changed
 	}
@@ -99,14 +95,13 @@ func TestRecentFrames(t *testing.T) {
 	f.Close()
 }
 
-// What a queue was played from goes first among what was played lately
-// once a song of it plays, not while it loads, and not at all if another
-// queue took its place first; played from again, it moves up.
-func TestPlayedFromGoesFirstOnceItPlays(t *testing.T) {
+// An accepted local start is remembered immediately, using its collection
+// rather than a track's metadata. Unscoped playback must not reorder it.
+func TestPlayedFromKeepsAcceptedLocalCollection(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	list := spotify.Playlist{ID: "spotify:playlist:a", Name: "Playlist", Tracks: []spotify.Track{{ID: "1"}, {ID: "2"}}}
-	artist := spotify.ArtistCard{ID: "spotify:artist:b", Name: "Artist [2]"}
+	artist := spotify.ArtistCard{ID: "spotify:artist:b", Name: "Artist"}
 	ids := func() []string {
 		var out []string
 		for _, it := range a.playedFrom {
@@ -114,38 +109,26 @@ func TestPlayedFromGoesFirstOnceItPlays(t *testing.T) {
 		}
 		return out
 	}
-	plays := func() {
-		out := audio.NewPlayer(&silence{})
-		out.SetVolume(0)
-		t.Cleanup(func() { out.Close() })
-		a.pl.Attach(out)
-		a.notePlayed()
-	}
+
 	a.playFrom(spotify.HomeItem{List: &list}, list.Tracks, 0)
-	a.notePlayed() // loading, not playing
-	if len(a.playedFrom) != 0 {
-		t.Fatalf("kept %v before it played", ids())
-	}
-	plays()
-	if got := ids(); !slices.Equal(got, []string{"spotify:playlist:a"}) {
-		t.Fatalf("played from %v", got)
+	if got := ids(); !slices.Equal(got, []string{list.ID}) {
+		t.Fatalf("accepted local start did not surface its playlist: %v", got)
 	}
 	if a.playedFrom[0].List.Tracks != nil {
 		t.Error("kept the list's songs")
 	}
 	a.playFrom(spotify.HomeItem{Artist: &artist}, []spotify.Track{{ID: "3"}}, 0)
-	plays()
+	if got := ids(); !slices.Equal(got, []string{artist.ID, list.ID}) {
+		t.Fatalf("artist start did not move to the front: %v", got)
+	}
 	a.playFrom(spotify.HomeItem{List: &list}, list.Tracks, 1)
-	plays()
-	if got := ids(); !slices.Equal(got, []string{"spotify:playlist:a", "spotify:artist:b"}) {
+	if got := ids(); !slices.Equal(got, []string{list.ID, artist.ID}) {
 		t.Fatalf("played from %v, want the list then the artist", got)
 	}
-	// Played from the artist, but a search's songs played instead.
-	a.playFrom(spotify.HomeItem{Artist: &artist}, []spotify.Track{{ID: "3"}}, 0)
-	a.pl.PlayQueue([]spotify.Track{{ID: "9"}, {ID: "8"}}, 0)
-	plays()
-	if got := ids(); got[0] != "spotify:playlist:a" {
-		t.Fatalf("played from %v: the artist went first for songs not theirs", got)
+	a.playFrom(spotify.HomeItem{}, []spotify.Track{{ID: "9"}, {ID: "8"}}, 0)
+	a.notePlayed()
+	if got := ids(); !slices.Equal(got, []string{list.ID, artist.ID}) {
+		t.Fatalf("unscoped playback changed recent collections: %v", got)
 	}
 }
 

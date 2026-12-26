@@ -24,7 +24,8 @@ type ConnectCluster struct {
 	Timestamp looseInt                 `json:"server_timestamp_ms"`
 	Devices   map[string]ConnectDevice `json:"devices"`
 	Player    struct {
-		Track ConnectTrack `json:"track"`
+		ContextURI string       `json:"context_uri"`
+		Track      ConnectTrack `json:"track"`
 		// Next is what plays after Track, as Spotify's apps list it.
 		Next []ConnectTrack `json:"next_tracks"`
 		// Prev is what played before Track.
@@ -91,6 +92,31 @@ func (c ConnectCluster) Queue() []Track {
 	return queue
 }
 
+// PreviousPair returns up to two preceding queue occurrences, nearest first.
+// The cluster's prev_tracks is the history before the current entry in list
+// order; the last visible song is its immediate predecessor. Hidden repeats
+// and delimiter rows are not visible song occurrences. Do not deduplicate
+// actual repeated songs, substitute upcoming songs, or infer missing entries.
+func (c ConnectCluster) PreviousPair() [2]Track {
+	previous := c.PreviousThree()
+	return [2]Track{previous[0], previous[1]}
+}
+
+// PreviousThree provides the bounded previous-cover display, nearest first.
+func (c ConnectCluster) PreviousThree() [3]Track {
+	var previous [3]Track
+	n := 0
+	for i := len(c.Player.Prev) - 1; i >= 0 && n < len(previous); i-- {
+		item := c.Player.Prev[i]
+		if item.Metadata["hidden"] == "true" || connectTrackID(item.URI) == "" {
+			continue
+		}
+		previous[n] = item.track()
+		n++
+	}
+	return previous
+}
+
 func (t ConnectTrack) track() Track {
 	meta := t.Metadata
 	cover := meta["image_large_url"]
@@ -148,7 +174,8 @@ type ConnectOptions struct {
 
 type ConnectMachine struct {
 	Attributes struct {
-		Options ConnectOptions `json:"options"`
+		Options    ConnectOptions `json:"options"`
+		ContextURI string         `json:"context_uri"`
 	} `json:"attributes"`
 	ID     string `json:"state_machine_id"`
 	Tracks []struct {

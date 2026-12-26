@@ -214,7 +214,7 @@ func TestHomeShortcutTitlePlacement(t *testing.T) {
 				title := names[language.tag]
 				view := ui.NewTester(func(c *ui.Context) {
 					ui.Row(c).Width(350).Height(height).AlignItems(ui.Center).Children(func() {
-						a.shortcutTitle(c, title, height, ui.Hex("#ffba59"), false)
+						a.shortcutTitle(c, title, height, ui.Hex("#ffba59"), false, false)
 					})
 				}, 350, 160)
 				if language.tag == "ar" {
@@ -252,5 +252,59 @@ func TestHomeShortcutPlayingIndicator(t *testing.T) {
 	view.Frame()
 	if _, ok := view.Find("Now Playing"); ok {
 		t.Fatal("playing an unrelated song left the old indicator visible")
+	}
+}
+
+// The playing bars belong to the collection that started playback,
+// regardless of other albums or playlists containing the exact same track.
+func TestHomeCollectionPlayingIndicatorMirrorsAndFollowsSource(t *testing.T) {
+	testLanguage(t, "en")
+	for _, rtl := range []bool{false, true} {
+		a := newTestApp()
+		a.settings = defaultSettings()
+		song := spotify.Track{ID: "same-track", Name: "Same track"}
+		pl := spotify.Playlist{ID: "spotify:playlist:active", Name: "Active list", Tracks: []spotify.Track{song}}
+		al := spotify.Playlist{ID: "spotify:album:other", Name: "Same song album", Tracks: []spotify.Track{song}}
+		a.playlists[pl.ID], a.playlists[al.ID] = &pl, &al
+		first, second := spotify.HomeItem{List: &pl}, spotify.HomeItem{List: &al}
+		a.playItem(&first)
+		var rendered *spotify.HomeItem
+		rendered = &first
+		view := ui.NewTester(func(c *ui.Context) { a.homeCard(c, rendered) }, 240, 390)
+		if rtl {
+			view.SetDirection(ui.RightToLeft)
+		}
+		view.Frame()
+		if _, ok := view.Find("Now Playing"); !ok {
+			t.Fatal("active collection card has no indicator")
+		}
+		titleView := ui.NewTester(func(c *ui.Context) { a.homeCardTitle(c, &first, first.List.DisplayName()) }, 240, 65)
+		if rtl {
+			titleView.SetDirection(ui.RightToLeft)
+		}
+		titleView.Frame()
+		title, titleOK := titleView.Find("Active list")
+		marker, markerOK := titleView.Find("Now Playing")
+		if !titleOK || !markerOK {
+			t.Fatalf("playback title or marker missing: %v %v", titleOK, markerOK)
+		}
+		if rtl && marker.X+marker.W > title.X+1 || !rtl && marker.X < title.X+title.W-1 {
+			t.Fatalf("RTL=%v, title=%v indicator=%v", rtl, title, marker)
+		}
+		rendered = &second
+		view.Frame()
+		if _, ok := view.Find("Now Playing"); ok {
+			t.Fatal("other collection has a false playing indicator")
+		}
+		a.playItem(&second)
+		view.Frame()
+		if _, ok := view.Find("Now Playing"); !ok {
+			t.Fatal("album playback did not gain a playing indicator")
+		}
+		a.playQueue([]spotify.Track{song}, 0)
+		view.Frame()
+		if _, ok := view.Find("Now Playing"); ok {
+			t.Fatal("playing a standalone track did not clear the collection indicator")
+		}
 	}
 }

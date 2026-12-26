@@ -349,24 +349,35 @@ func (a *app) signedIn(prof *spotify.Profile) {
 		prof.Email = a.profile.Email
 	}
 	a.accountGen++
+	a.materialLibraryLead = materialLibraryLeadState{}
 	a.mineGen++
 	a.mineLoading, a.mineAgain = false, false
 	a.mineChecked = time.Time{}
 	a.profile = prof
+	a.syncSidebarRecentAccount()
+	if !same {
+		a.folders = playlistFolderView{}
+		a.friends.shared = friendPicksPanel{}
+		a.queueFinder.clear()
+	}
+	if !same && a.pl != nil {
+		a.pl.DiscardQueueMoveUndo()
+	}
 	if a.win != nil {
 		a.startConnect()
 	}
 	a.liked, a.liking = nil, nil
 	if !same {
 		a.homeShelves = nil
-		a.mine, a.saved, a.followed = nil, nil, nil
+		a.resetLibraryCollections()
+		a.followed = nil
 		a.homeSections, a.homeShortcuts, a.daily = nil, nil, nil
 		a.facets, a.sectionAll = nil, nil
 	}
 	a.artists = map[string]*spotify.ArtistPage{}
 	a.arErr = map[string]string{}
 	// Who listens changed: load the lists again.
-	a.playlists = map[string]*spotify.Playlist{}
+	a.resetCachedPlaylists()
 	a.plErr = map[string]string{}
 	if prof == nil {
 		a.signin.cookies = ""
@@ -374,7 +385,7 @@ func (a *app) signedIn(prof *spotify.Profile) {
 		// player shows someone who has not signed in, so search, the home
 		// page and every page Spotify keeps for everyone stay. What is a
 		// listener's own stays empty.
-		a.mine, a.saved, a.followed, a.liked = nil, nil, nil, nil
+		a.followed, a.liked = nil, nil
 		a.recentLists, a.recentArtists = nil, nil
 		a.keepHome()
 		a.show(a.route)
@@ -509,12 +520,13 @@ func (a *app) signedOutPage(c *ui.Context) {
 	p := a.pal
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(10).Children(func() {
+		brandMark(c.Key("signed-out-brand"), 68)
 		ui.Text(c, l10n.T("Could not connect to Spotify")).FontSize(20).FontWeight(700)
 		ui.Text(c, l10n.T("Sign in to listen. Free accounts can play full songs too.")).FontSize(13).TextColor(p.muted).Margin(0, 0, 8, 0)
 		if pillButton(c.Key("login"), iconUser, l10n.T("Sign in to Spotify"), p.accent, p.onAccent).Clicked() {
 			a.openLogin()
 		}
-		if ui.Button(c, l10n.T("Retry")).Clicked() {
+		if motionButton(c, l10n.T("Retry")).Clicked() {
 			a.loadHome()
 		}
 	})
@@ -539,7 +551,7 @@ func (a *app) accountRow(c *ui.Context) {
 		a.accountOpen = false
 		b.Label(l10n.T("Sign in")).Children(func() {
 			ui.Box(c).Size(26, 26).Radius(13).Background(p.press).Center().Children(func() {
-				ui.Icon(c, iconUser).Size(14, 14).TextColor(p.muted)
+				identityIcon(c, iconUser).Size(14, 14).TextColor(p.muted)
 			})
 			ui.Text(c, l10n.T("Sign in to Spotify")).FontSize(13).FontWeight(500).TextColor(p.muted)
 		})
@@ -552,7 +564,7 @@ func (a *app) accountRow(c *ui.Context) {
 	b.Label(prof.Nickname).Expanded(a.accountOpen).Children(func() {
 		a.profileAvatar(c, prof, 26)
 		ui.Text(c, prof.Nickname).FontSize(13).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.faint)
+		identityIconAt(c, iconUpDown, 13).TextColor(p.faint)
 	})
 	if b.Clicked() {
 		a.accountOpen = !a.accountOpen
@@ -565,7 +577,12 @@ func (a *app) accountRow(c *ui.Context) {
 func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	pop := popoverColors(a.pal.dark)
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
-		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
+		if a.materialShell() {
+			panel.AttachTo(row, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(6, 0, 0, 0)
+		} else {
+			panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0)
+		}
+		panel.Padding(5).Gap(1).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(l10n.T("Account")).TransformOrigin(0.5, 1).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
@@ -604,7 +621,7 @@ func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.E
 		b.Background(p.press)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(p.muted)
+		identityIcon(c, icon).Size(15, 15).TextColor(p.muted)
 		ui.Text(c, label).FontSize(13).Grow(1)
 		if shortcut != "" {
 			ui.Text(c, shortcut).FontSize(12).TextColor(p.faint)
@@ -661,7 +678,9 @@ func (a *app) receiveMine(uid string, gen int, lib *spotify.Library, err error) 
 		return
 	}
 	if lib != nil {
-		a.mine, a.saved, a.followed, a.libraryAdded = lib.Made, lib.Saved, lib.Artists, lib.AddedAt
+		a.setLibraryMine(lib.Made)
+		a.setLibrarySaved(lib.Saved)
+		a.followed, a.libraryAdded = lib.Artists, lib.AddedAt
 		a.keepHome()
 	}
 }
@@ -696,7 +715,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 		return
 	}
 	p := a.pal
-	if !a.settings.SidebarCollapsed {
+	if !a.settings.SidebarCollapsed || a.materialShell() {
 		ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 4, 6, 10).Children(func() {
 			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
 			if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, l10n.T("New Playlist")).Clicked() {
@@ -704,7 +723,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 			}
 		})
 	}
-	if a.libraryView().grid() && !a.settings.SidebarCollapsed {
+	if a.libraryView().grid() && (!a.settings.SidebarCollapsed || a.materialShell()) {
 		ui.Grid(c.Key(title + "-grid")).Columns(2).Gap(6).Children(func() {
 			for i := range lists {
 				a.myPlaylist(c, &lists[i], mine)
@@ -724,36 +743,42 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 		return
 	}
 	selected := a.route.page == pagePlaylist && a.route.playlist == pl.ID && !a.nowPlaying
-	b := a.sidebarLibraryItem(c, pl.ID, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
+	key := "saved:" + pl.ID
+	if mine {
+		key = "owned:" + pl.ID
+	}
+	var origin ui.Element
+	b := a.sidebarLibraryItem(c, key, pl.DisplayName(), playlistSidebarNote(pl), selected, func(c *ui.Context) {
 		a.listArt(c, pl, 200, 6)
-	})
+	}, &origin)
 	switch {
 	case mine && !pl.Liked():
 		b.PopoverMenu(func(m *ui.Menu) {
 			a.hidePlaylistItem(m, pl.ID)
-			if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
+			if m.Item(l10n.T("Rename…")).Icon(a.menuIcon(iconEdit)).Chosen() {
 				a.startRename(pl)
 			}
 			m.Separator()
-			if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
+			if m.Item(l10n.T("Delete Playlist…")).Icon(a.menuIcon(iconTrash)).Chosen() {
 				a.confirmDelete(pl)
 			}
 		}, a.frostedContextMenu())
 	case !mine:
 		b.PopoverMenu(func(m *ui.Menu) {
 			a.hidePlaylistItem(m, pl.ID)
-			if m.Item(l10n.T("Remove from Library")).Icon(menuIcon(iconMinus)).Chosen() {
+			if m.Item(l10n.T("Remove from Library")).Icon(a.menuIcon(iconMinus)).Chosen() {
 				a.toggleSaved(pl)
 			}
 		}, a.frostedContextMenu())
 	}
-	if b.Clicked() {
-		a.open(route{page: pagePlaylist, playlist: pl.ID})
+	clicked := b.Clicked()
+	if !a.collectionOpenFromArtwork(c, pl, origin, 6, clicked, nil, false, true, 200.0/6) && clicked {
+		a.openLibraryPlaylist(pl.ID)
 	}
 }
 
 func (a *app) hidePlaylistItem(m *ui.Menu, id string) {
-	if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() && !slices.Contains(a.settings.HiddenPlaylists, id) {
+	if m.Item(l10n.T("Hide from sidebar")).Icon(a.menuIcon(iconSidebar)).Chosen() && !slices.Contains(a.settings.HiddenPlaylists, id) {
 		a.settings.HiddenPlaylists = append(a.settings.HiddenPlaylists, id)
 		a.changed()
 	}

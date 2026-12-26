@@ -487,7 +487,7 @@ func TestConnectLocalRowClickDefersVolumeRestore(t *testing.T) {
 	}
 }
 
-// A notch of a mouse wheel turns the volume 5%, however many lines the
+// A notch of a mouse wheel turns the volume five percentage points, however many lines the
 // system scrolls for one: on Windows, at 9 lines, a notch is 297 DIPs, and
 // it turned the volume 74% (#42). The fingers on a touchpad still turn it
 // as far as they go.
@@ -501,7 +501,19 @@ func TestWheelTurnsVolumeANotchAtATime(t *testing.T) {
 	if a.volume != 0.65 {
 		t.Fatalf("three notches up from 50%%: %v, want 0.65", a.volume)
 	}
-	for range 20 {
+	a.scrollVolume(ui.InputEvent{Kind: ui.InputScroll, DY: 297})
+	if a.volume != 0.60 {
+		t.Fatalf("one notch down from 65%%: %v, want 0.60", a.volume)
+	}
+	a.volume = .99
+	for range 2 {
+		a.scrollVolume(ui.InputEvent{Kind: ui.InputScroll, DY: -297})
+	}
+	if a.volume != 1 {
+		t.Fatalf("scrolling past the maximum should stay at 100%%: %v", a.volume)
+	}
+	a.volume = .02
+	for range 3 {
 		a.scrollVolume(ui.InputEvent{Kind: ui.InputScroll, DY: 297})
 	}
 	if a.volume != 0 {

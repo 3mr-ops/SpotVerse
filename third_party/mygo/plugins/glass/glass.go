@@ -48,9 +48,22 @@ type Glass struct {
 	// DIPs keep their material whatever it is; it takes full effect from
 	// 200. On Clear glass, which barely tones already, it only lights the
 	// rim and curves the bezel.
-	Clarity float32
+	Clarity  float32
+	strength float32
+	scaled   bool
 	// hover follows the pointer over an interactive glass, from 0 to 1.
 	hover float32
+}
+
+// WithStrength sets the degree of blur, refraction, tone and rim even on
+// small panes, where Clarity intentionally has no effect. Plain Glass
+// values retain the original renderer and defaults.
+func (g Glass) WithStrength(amount float32) Glass {
+	if math.IsNaN(float64(amount)) {
+		amount = 0
+	}
+	g.strength, g.scaled, g.Native = min(1, max(0, amount)), true, false
+	return g
 }
 
 // pressKey is the key of an interactive glass's animation.
@@ -206,7 +219,25 @@ func paint(p *ui.Painter, box ui.Rect, radii [4]float32, g Glass) {
 		mat.tint[3] = min(mat.tint[3]*a, 1)
 		mat.wideTint[3] = min(mat.wideTint[3]*a, 1)
 	}
+	if g.scaled {
+		if g.strength == 0 {
+			return
+		}
+		mat = mat.withStrength(g.strength, p.Scale())
+	}
 	p.Effect(Effect, box, radii, mat.blur, mat.params())
+}
+
+func (m material) withStrength(amount, scale float32) material {
+	m.blur = max(m.blur, 5*scale) * amount
+	m.bezel *= amount
+	m.refraction *= amount
+	m.rim *= amount
+	m.low *= amount
+	m.high = 1 + (m.high-1)*amount
+	m.curve = 1 + (m.curve-1)*amount
+	m.saturation = 1 + (m.saturation-1)*amount
+	return m
 }
 
 // paintOpaque paints g as the opaque surface that the desktop asks for

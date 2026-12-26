@@ -55,6 +55,8 @@ type clip struct {
 	transform, inverse scene.Affine
 	valid              bool
 	round              bool
+	coverInner         scene.Rect
+	coverProjective    bool
 	// masked tells that mask masks the clip too (scene.ClipShape.Masks).
 	masked bool
 	mask   clipMasking
@@ -381,6 +383,10 @@ func (r *renderer) render(dst *Image, s *scene.Scene, area image.Rectangle, boun
 			c := clip{shape: newShape(cs.Rect, radii), round: hasRadii(radii), spans: -1}
 			c.transform = cs.Transform
 			c.inverse, c.valid = cs.Transform.Inverse()
+			if c.valid && c.transform.Set {
+				bound := newTransformedCover(&c.shape, c.transform, c.inverse)
+				c.coverInner, c.coverProjective = bound.inner, bound.projective
+			}
 			if c.masked = cs.Masks(); c.masked {
 				c.mask = newClipMasking(&cs)
 			}
@@ -459,7 +465,7 @@ func (r *renderer) clipCoverage(x, y int) float32 {
 			if !c.valid {
 				return 0
 			}
-			cov *= transformedCoverage(&c.shape, c.transform, c.inverse, px, py)
+			cov *= cachedTransformedCoverage(&c.shape, c.transform, c.inverse, c.coverInner, c.coverProjective, px, py)
 		} else if c.round {
 			cov *= coverage(&c.shape, px, py)
 		} else {
@@ -686,6 +692,12 @@ func to8(v float32) byte {
 func blend(p []byte, c [4]float32, cov float32) {
 	a := c[3] * cov
 	if a <= 0 {
+		return
+	}
+	// Fully opaque fragments never read the destination. Keep the same
+	// coverage and channel rounding as the source-over path.
+	if a == 1 {
+		p[0], p[1], p[2], p[3] = to8(c[2]*cov), to8(c[1]*cov), to8(c[0]*cov), 255
 		return
 	}
 	inv := 1 - a
@@ -1039,6 +1051,65 @@ func dash(r scene.Rect, w [4]float32, px, py float32) float32 {
 	return clamp01(0.5 - edge)
 }
 
+// An opaque two-stop sRGB gradient with identical endpoint x coordinates
+// has no x term in at. Other paint kinds, opacity and angles keep their
+// existing sampling and blending paths.
+func (p *painter) opaqueVerticalStops() bool {
+	return p.paint == scene.PaintLinearStops &&
+		p.g[0] == p.g[2] && p.g[1] != p.g[3] && len(p.stops) == 2 &&
+		p.stops[0].c[3] == 1 && p.stops[1].c[3] == 1
+}
+
+// srgbThreeStopSpan samples the same three-stop linear/radial gradients as
+// painter.at and stopsAt, over an already proven fully covered row run. The
+// gradient type, row terms and denominators are invariant along that run.
+// This preserves the float32 interpolation and source-over channel rounding;
+// it does not quantize colors, resize the gradient or alter its edges.
+func (p *painter) srgbThreeStopSpan(row []byte, x0, x1 int, py float32) {
+	g, s := p.g, p.stops
+	dx, dy := g[2]-g[0], g[3]-g[1]
+	rowTerm, den := (py-g[1])*dy, max(dx*dx+dy*dy, 0.0001)
+	radial := p.paint == scene.PaintRadial
+	if radial {
+		dy = py - g[1]
+		rowTerm, den = dy*dy, max(g[2], 0.0001)
+	}
+	s0, s1, s2 := &s[0], &s[1], &s[2]
+	d01, d12 := max(s1.at-s0.at, 1e-6), max(s2.at-s1.at, 1e-6)
+	for x := x0; x < x1; x++ {
+		px := float32(x) + .5
+		var t float32
+		if radial {
+			xoff := px - g[0]
+			t = float32(math.Sqrt(float64(xoff*xoff+rowTerm))) / den
+		} else {
+			t = ((px-g[0])*dx + rowTerm) / den
+		}
+		var c [4]float32
+		switch {
+		case t <= s0.at:
+			c = s0.c
+		case t >= s2.at:
+			if s2.c[3] <= 0 {
+				continue // a transparent tail cannot read or change the destination
+			}
+			c = s2.c
+		default:
+			a, b, d := s0, s1, d01
+			if t >= s1.at {
+				a, b, d = s1, s2, d12
+			}
+			k := clamp01((t - a.at) / d)
+			c = [4]float32{
+				a.c[0]*(1-k) + b.c[0]*k,
+				a.c[1]*(1-k) + b.c[1]*k,
+				a.c[2]*(1-k) + b.c[2]*k,
+				a.c[3]*(1-k) + b.c[3]*k,
+			}
+		}
+		blend(row[4*x:4*x+4], c, 1)
+	}
+}
 func (r *renderer) fill(op *scene.Op) {
 	if op.Rect.Empty() {
 		return
@@ -1061,6 +1132,8 @@ func (r *renderer) fill(op *scene.Op) {
 		inner = newShape(scene.InnerRadii(op.Rect, radii, bw))
 	}
 	hasFill, solid := pt.visible(), pt.solid()
+	vertical := !hasBorder && pt.opaqueVerticalStops() && !hasRadii(radii)
+	threeStops := len(pt.stops) == 3 && (pt.paint == scene.PaintLinearStops || pt.paint == scene.PaintRadial)
 	x0, y0, x1, y1 := r.pixelBounds(op.Rect)
 	for y := y0; y < y1; y++ {
 		row := r.dst.Pix[y*r.dst.Stride:]
@@ -1077,12 +1150,23 @@ func (r *renderer) fill(op *scene.Op) {
 		// The middle run, inside the clips, the shape and its border, is
 		// plain fill.
 		sl, sh := max(il, cl, x0), min(ih, ch, x1)
-		if sl < sh && hasFill && solid {
-			blendSpan(row, sl, sh, pt.c1, 1)
+		ink, rowSolid := pt.c1, solid
+		if vertical && sl < sh {
+			ink = pt.at(float32(sl)+0.5, py)
+			// At full coverage and exact opacity, blend's destination
+			// multiplier is zero. blendSpan copies the same to8 bytes.
+			rowSolid = ink[3] == 1
+		}
+		if sl < sh && hasFill {
+			if rowSolid {
+				blendSpan(row, sl, sh, ink, 1)
+			} else if threeStops {
+				pt.srgbThreeStopSpan(row, sl, sh, py)
+			}
 		}
 		for x := x0; x < x1; x++ {
 			if x >= sl && x < sh {
-				if !hasFill || solid {
+				if !hasFill || rowSolid || threeStops {
 					x = sh - 1 // past the run, which is done
 					continue
 				}

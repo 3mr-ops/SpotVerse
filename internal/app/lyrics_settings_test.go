@@ -38,8 +38,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 		view.Frame()
 	}
 
-	choose("Standard colors", "Velvet Room")
-	choose("Album cover", "Vinyl record")
+	choose("Simple", "Velvet Room")
 	click(t, view, "Lyrics")
 	choose("Spotify", "LRCLIB")
 	choose("Classic lyrics", "Focused lyrics")
@@ -53,7 +52,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.AppTheme != "velvet-room" || saved.CoverStyle != "vinyl" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" || saved.LyricsStyle != "focused" {
+	if saved.AppTheme != "velvet-room" || saved.LyricsProvider != "lrclib" || saved.LyricsLanguage != "ar" || saved.LyricsStyle != "focused" {
 		t.Fatalf("wrong saved palette %q or lyrics preferences %+v", saved.AppTheme, saved.lyricsOptions())
 	}
 }
@@ -176,7 +175,7 @@ func TestCoverArtBackgroundKeepsFog(t *testing.T) {
 	tint := ui.Hex("#e34c68")
 	palette := tintPalette(tint)
 	cover := &artwork{tint: tint, pal: &palette}
-	a.art.art[spotify.Sized(tr.Album.PicURL, 600)+"#backdrop"] = cover
+	a.art.art[regularCoverRequest(tr.Album.PicURL, 640)+"#backdrop"] = cover
 	a.nowPlaying = true
 	a.settings.AppTheme = "velvet-room"
 	a.settings.Fog = true
@@ -251,7 +250,7 @@ func TestFocusedLyricTimingForPlainText(t *testing.T) {
 	}
 }
 
-// The regular Arabic lyrics grow on a wider viewport while Artwork wash stays compact.
+// Regular lyrics grow on wider viewports; Artwork Wash has a smaller, distinct bump.
 func TestWideLyricsScaleByView(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
@@ -277,7 +276,8 @@ func TestWideLyricsScaleByView(t *testing.T) {
 	if wide := height(1910, ""); wide < compact*1.35 {
 		t.Fatalf("wide lyrics height = %v, windowed = %v", wide, compact)
 	}
-	if wash := height(1910, "artwork-wash"); wash != compact {
-		t.Fatalf("Artwork wash height = %v, windowed regular height = %v", wash, compact)
+	wash, wide := height(1910, "artwork-wash"), height(1910, "")
+	if wash <= compact || wash >= wide || wash > compact*1.23 {
+		t.Fatalf("Artwork Wash should be slightly larger than compact regular lyrics, but smaller than regular wide lyrics: %v / %v / %v", wash, compact, wide)
 	}
 }

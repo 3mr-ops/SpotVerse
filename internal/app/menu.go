@@ -52,6 +52,9 @@ func (a *app) deskMenu(run func(func()) func(*mygo.MenuItem, *mygo.Window)) []*m
 		return []*mygo.MenuItem{{Label: l10n.T("Show desktop lyrics"), Click: run(func() { a.setDesk(true) })}}
 	}
 	items := []*mygo.MenuItem{{Label: l10n.T("Hide desktop lyrics"), Click: run(func() { a.setDesk(false) })}}
+	if !a.deskShown() {
+		items = append([]*mygo.MenuItem{{Label: l10n.T("Show desktop lyrics"), Click: run(func() { a.setDesk(true) })}}, items...)
+	}
 	if a.settings.DeskLocked {
 		items = append(items, &mygo.MenuItem{Label: l10n.T("Unlock desktop lyrics"), Click: run(func() { a.setDeskLocked(false) })})
 	}
@@ -68,11 +71,15 @@ func (a *app) setMenu() {
 			a.redraw()
 		}
 	}
-	name := appName
+	name := l10n.T("Vynero")
+	showMain := &mygo.MenuItem{Label: name, Click: run(a.showMain)}
+	if runtime.GOOS == "darwin" {
+		showMain.Accelerator = "CmdOrCtrl+0"
+	}
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: fmt.Sprintf(l10n.T("About %s"), name)},
 		{Label: l10n.T("Check for Updates…"), Click: run(func() {
-			a.openSettings()
+			a.openUpdateSettings()
 			a.checkUpdate(true)
 		})},
 		mygo.Separator(),
@@ -123,15 +130,18 @@ func (a *app) setMenu() {
 			{Label: l10n.T("Now Playing"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
+				if a.nowPlaying && a.materialExpandedDefault() {
+					a.npPane = a.defaultNowPlayingPane()
+				}
 			})},
-			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.setDesk(!a.settings.DeskLyrics) })},
+			{Label: l10n.T("Show/Hide desktop lyrics"), Disabled: !deskHere, Click: run(func() { a.toggleDesk() })},
 		}},
 		{Label: l10n.T("Window"), Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleMinimize, Label: l10n.T("Minimize")},
 			{Role: mygo.RoleZoom, Label: l10n.T("Zoom")},
 			{Role: mygo.RoleClose, Label: l10n.T("Close")},
 			mygo.Separator(),
-			{Label: name, Accelerator: "CmdOrCtrl+0", Click: run(a.showMain)},
+			showMain,
 			{Role: mygo.RoleFront, Label: l10n.T("Bring All to Front")},
 		}},
 	}))

@@ -132,6 +132,18 @@ func (bd *backdrop) line(_, i int) {
 func (bd *backdrop) average(dst *Image, j int) {
 	img := &bd.img
 	k := img.Down
+	// With one source pixel per texel, averaging and 8-bit rounding
+	// reproduce each source byte exactly. Keep the same RGBA order
+	// and byte-to-float division without the nested accumulator.
+	if k == 1 {
+		row := dst.Pix[(img.Area.Min.Y+j)*dst.Stride+4*img.Area.Min.X:]
+		out := img.Pix[4*j*img.W:]
+		for i := range img.W {
+			p, o := row[4*i:][:4], out[4*i:][:4]
+			o[0], o[1], o[2], o[3] = float32(p[2])/255, float32(p[1])/255, float32(p[0])/255, float32(p[3])/255
+		}
+		return
+	}
 	inv := 1 / float32(k*k)
 	for i := range img.W {
 		var c [4]float32
@@ -211,7 +223,6 @@ func (r *renderer) effect(op *scene.Op, px scene.EffectPixels, b *scene.Backdrop
 	}
 	radii := scene.Corners(op.Rect, op.Radii, op.Continuous)
 	box := newShape(op.Rect, radii)
-	round := hasRadii(radii)
 	x0, y0, x1, y1 := r.pixelBounds(op.Rect)
 	for y := y0; y < y1; y++ {
 		row := r.dst.Pix[y*r.dst.Stride:]
@@ -221,7 +232,7 @@ func (r *renderer) effect(op *scene.Op, px scene.EffectPixels, b *scene.Backdrop
 		for x := x0; x < x1; x++ {
 			px0 := float32(x) + 0.5
 			cov := opacity
-			if x < ol || x >= oh || !round {
+			if x < ol || x >= oh {
 				cov *= coverage(&box, px0, py)
 			}
 			if x < cl || x >= ch {

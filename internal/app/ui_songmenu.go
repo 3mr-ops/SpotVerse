@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -18,27 +17,36 @@ import (
 // copyText puts text on the clipboard; tests replace it.
 var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.TextData(text)) }
 
-var contextMenuIcons sync.Map
-
-func menuIcon(icon *ui.SVG) *mygo.MenuIcon {
-	if icon == nil {
-		return nil
-	}
-	if cached, ok := contextMenuIcons.Load(icon); ok {
-		return cached.(*mygo.MenuIcon)
-	}
-	image, _ := mygo.NewMenuIconSVG(icon, true)
-	contextMenuIcons.Store(icon, image)
-	return image
-}
-
 func (a *app) frostedContextMenu() ui.PopoverMenuOptions {
 	return ui.PopoverMenuOptions{
 		Panel: func(panel ui.Element) {
+			if a.chromeActive() {
+				panel.Padding(7).Radius(13).Background(a.pal.sidebar)
+				chromeTrim(panel, 13, false)
+				return
+			}
+			if a.y2kActive() {
+				panel.Padding(5).Radius(4).Background(a.pal.identity.raised).Border(1, a.pal.hairline)
+				return
+			}
+			if a.pal.liquidGlassSelected() {
+				if a.npOpen {
+					a.liquidSurface(panel.Padding(5), a.pal.sidebar, 17, liquidDialog)
+				} else {
+					a.frostedAppPane(panel.Padding(5), a.pal.sidebar, 17, frostedAppDialog)
+				}
+				return
+			}
 			tint := a.pal.accent.Mix(a.pal.bg, 0.88)
 			panel.Padding(5).Radius(12).Material(glass.Glass{Style: glass.Regular, Tint: tint.Alpha(0.52)})
 		},
-		Item: func(item ui.Element) { item.Radius(7) },
+		Item: func(item ui.Element) {
+			if a.y2kActive() {
+				item.Radius(3)
+			} else {
+				item.Radius(7)
+			}
+		},
 	}
 }
 
@@ -50,12 +58,16 @@ type menuBuilder struct {
 	submenu   func(label string, icon *ui.SVG, fn func(menuBuilder))
 }
 
-func nativeMenu(m *ui.Menu) menuBuilder {
+func (a *app) nativeMenu(m *ui.Menu) menuBuilder {
+	return nativeMenuWithStyle(m, a.nativeIcons())
+}
+
+func nativeMenuWithStyle(m *ui.Menu, style nativeIconStyle) menuBuilder {
 	return menuBuilder{
-		item:      func(label string, icon *ui.SVG) bool { return m.Item(label).Icon(menuIcon(icon)).Chosen() },
+		item:      func(label string, icon *ui.SVG) bool { return m.Item(label).Icon(style.menuIcon(icon)).Chosen() },
 		separator: m.Separator,
 		submenu: func(label string, icon *ui.SVG, fn func(menuBuilder)) {
-			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenu(sub)) }).Icon(menuIcon(icon))
+			m.Submenu(label, func(sub *ui.Menu) { fn(nativeMenuWithStyle(sub, style)) }).Icon(style.menuIcon(icon))
 		},
 	}
 }
@@ -97,12 +109,12 @@ func newGlassMenuBuilder(c *ui.Context, m ui.MenuParts, tint ui.Color, panel ui.
 		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
 		row.Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).Size(16, 16).TextColor(npGlassMuted).Shrink(0)
+				identityIcon(c, icon).Size(16, 16).TextColor(npGlassMuted).Shrink(0)
 			}
 			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(npGlassText).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			if isSub {
 				_, forward := navChevrons(c)
-				ui.Icon(c, forward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
+				identityIcon(c, forward).Size(13, 13).TextColor(npGlassMuted).Shrink(0)
 			}
 		})
 	}
@@ -144,13 +156,20 @@ func (a *app) songMenu(c *ui.Context, tr *spotify.Track, size float32, color ui.
 // Glass surface matching the Connect device popover.
 func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32, color, tint ui.Color) ui.Element {
 	// Keep Now Playing's Liquid Glass dark in light mode while preserving appFont.
-	wrap := ui.Themed(c, nowPlayingDarkTheme()).Background(ui.Transparent)
+	wrap := ui.Themed(c, nowPlayingPopupTheme(c.Theme())).Background(ui.Transparent)
 	wrap.Children(func() {
 		m := ui.MenuBase(c.Key("np-song-menu"), &a.npSongMenuOpen)
 		styleRoundButton(m.Trigger, size, color, l10n.T("More"), m.Open()).FocusRing(false).
-			Children(func() { ui.Icon(c, iconMore).Size(size, size) })
+			Children(func() { identityIcon(c, iconMore).Size(size, size) })
 		m.Popup(func(panel ui.Element) {
-			a.buildSongItems(newGlassMenuBuilder(c, m, tint, panel, false), tr, "")
+			b := newGlassMenuBuilder(c, m, tint, panel, false)
+			if _, ok := a.trackMomentTarget(tr); ok {
+				if b.item(l10n.T("Track Moments"), trackMomentIcon) {
+					a.openTrackMoments(tr)
+				}
+				b.separator()
+			}
+			a.buildSongItems(b, tr, "")
 		})
 	})
 	return wrap
@@ -164,7 +183,7 @@ func (a *app) nowPlayingSongMenu(c *ui.Context, tr *spotify.Track, size float32,
 // if set.
 func (a *app) songItems(tr *spotify.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
-		a.buildSongItems(nativeMenu(m), tr, pid)
+		a.buildSongItems(a.nativeMenu(m), tr, pid)
 	}
 }
 

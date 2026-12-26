@@ -14,6 +14,7 @@ type pixels struct {
 	lx, ly     float32
 	toneTable  [toneSteps + 1]float32
 	toneLinear bool
+	interior   [4]float32
 }
 
 // toneSteps is how many lightnesses the CPU keeps the tone curve at,
@@ -32,6 +33,16 @@ func (px *pixels) Begin(op *scene.EffectOp, rect scene.Rect, radii [4]float32) {
 	}
 	px.lx, px.ly = p[3][0], p[3][1]
 	px.rect, px.radii = rect, radii
+	// A conservative rectangle wholly beyond the bezel, rim and corners.
+	// The 2-pixel guard dominates float32 rounding for ordinary device
+	// bounds. Very large or nonfinite coordinates take the old path.
+	px.interior = [4]float32{1, 1, 0, 0}
+	edge := max(px.m.bezel, 3*px.m.rimWidth, 0)
+	radius := max(radii[0], radii[1], radii[2], radii[3], 0)
+	guard := radius + edge + 2
+	if max(abs(rect.X), abs(rect.Y), rect.W, rect.H, edge, radius) < 1<<20 {
+		px.interior = [4]float32{rect.X + guard, rect.Y + guard, rect.X + rect.W - guard, rect.Y + rect.H - guard}
+	}
 	px.toneLinear = px.m.curve == 1
 	if !px.toneLinear {
 		for i := range px.toneTable {
@@ -60,6 +71,11 @@ func (px *pixels) tone(c [3]float32) [3]float32 {
 // shaders' effect does.
 func (px *pixels) Color(x, y float32, b *scene.BackdropImage) [4]float32 {
 	m := &px.m
+	in := px.interior
+	if x >= in[0] && y >= in[1] && x <= in[2] && y <= in[3] {
+		c := px.baseColor(x, y, b)
+		return [4]float32{c[0], c[1], c[2], 1}
+	}
 	t := max(-scene.SDRoundRect(px.rect, px.radii, x, y), 0)
 	var nx, ny float32
 	if t < m.bezel || t < 3*m.rimWidth {
@@ -70,10 +86,7 @@ func (px *pixels) Color(x, y float32, b *scene.BackdropImage) [4]float32 {
 		d := m.refraction * lens(t, m.bezel)
 		sx, sy = x-nx*d, y-ny*d
 	}
-	c := px.tone(b.Sample(sx, sy))
-	for i := range c {
-		c[i] += (m.tint[i] - c[i]) * m.tint[3]
-	}
+	c := px.baseColor(sx, sy, b)
 	if m.rim > 0 && t < 3*m.rimWidth {
 		q := t / m.rimWidth
 		a := m.rim * float32(math.Exp(float64(-q*q)))
@@ -83,4 +96,25 @@ func (px *pixels) Color(x, y float32, b *scene.BackdropImage) [4]float32 {
 		}
 	}
 	return [4]float32{c[0], c[1], c[2], 1}
+}
+
+// baseColor is shared by the edge and the unrefracted, unlit interior.
+// Most clear glass samples a full-size backdrop at the exact pixel center.
+// The bilinear weights there are (1,0,0,0); reading the single texel
+// preserves the sampled float32 channels and avoids four loads and lerps.
+func (px *pixels) baseColor(x, y float32, b *scene.BackdropImage) [3]float32 {
+	var sampled [3]float32
+	u, v := x-float32(b.Area.Min.X)-.5, y-float32(b.Area.Min.Y)-.5
+	if b.Down == 1 && !b.Transform.Set && u >= 0 && u < float32(b.W) && v >= 0 && v < float32(b.H) && u == float32(int(u)) && v == float32(int(v)) {
+		p := b.Pix[4*(int(v)*b.W+int(u)):][:3]
+		sampled = [3]float32{p[0], p[1], p[2]}
+	} else {
+		sampled = b.Sample(x, y)
+	}
+	c := px.tone(sampled)
+	m := &px.m
+	for i := range c {
+		c[i] += (m.tint[i] - c[i]) * m.tint[3]
+	}
+	return c
 }

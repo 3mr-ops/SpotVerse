@@ -118,14 +118,14 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	pos := pl.SongPosition()
 	cur := lyrics.Index(lines, pos)
 	if pl.Playing() {
-		stageNextFrame(c, lines, cur, pos)
+		stageNextFrame(c, lines, cur, pos, pl.Rate())
 	}
 
 	box.Children(func() {
 		ui.Box(c.Key("sung")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Children(func() {
 			// The line before goes as the new one comes.
 			if cur > 0 && !c.Preferences().ReduceMotion {
-				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
+				gone := float32(pos-lines[cur].At) / float32(stageLineFade)
 				if gone < 1 {
 					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
@@ -153,11 +153,29 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	})
 }
 
+const stageLineFade = 400 * time.Millisecond
+
 // stageNextFrame asks for the next frame of the stage as soon as it
 // changes: at once while a word springs in or its glow changes, a few
 // times a second while words only drift, and else when the next word is
 // due. Most of a song is the slow kind.
-func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration) {
+func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, rate float64) {
+	if c.Preferences().ReduceMotion {
+		// Static lyrics don't need the word, glow or breathing clocks.
+		// Wake only when a new line or a long-break indicator becomes visible.
+		if cur+1 >= len(lines) {
+			return
+		}
+		next := lines[cur+1].At
+		if cur >= 0 && next-lines[cur].End > 4*time.Second {
+			breakAt := lines[cur].End + time.Second + time.Millisecond
+			if pos < breakAt {
+				next = min(next, breakAt)
+			}
+		}
+		c.After(max(time.Millisecond, time.Duration(float64(next-pos)/max(rate, 0.1))))
+		return
+	}
 	if cur < 0 {
 		if len(lines) > 0 {
 			c.After(min(100*time.Millisecond, lines[0].At-pos))
@@ -181,6 +199,11 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 			}
 		}
 	}
+	if !drifting && next < 0 && cur == len(lines)-1 && pos-lines[cur].At >= stageLineFade {
+		// After the final line settles there are no more words or interludes.
+		// Playback, seeking and track changes still wake the view normally.
+		return
+	}
 	wait := 100 * time.Millisecond // the drift, and the breathing of a break
 	if !drifting && next > 0 {
 		wait = min(next, 250*time.Millisecond)
@@ -192,14 +215,19 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Durati
 // opacity fade.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
 	dir := lyricDirection(l.Text)
+	mixed := lyricMixedStrongDirections(l.Text)
 	font := ""
 	if dir == ui.RightToLeft {
-		font = "IBM Plex Sans Arabic, system-ui"
+		font = appFontArabic
+	} else if mixed {
+		font = appFontDefault
+	}
+	if dir == ui.RightToLeft || mixed {
 		f = min(f, max(24, h*0.085))
 	}
-	// A mixed-direction sentence needs paragraph shaping to keep its embedded
-	// phrases in order. Separate boxes would reorder those phrases.
-	if c.Preferences().ReduceMotion || len(l.Words) == 0 || (dir == ui.RightToLeft && mixedStageWords(l.Words)) {
+	// Any mixed-direction sentence needs paragraph shaping, even if its
+	// first strong run is Latin. Separate word boxes reorder embedded Arabic.
+	if c.Preferences().ReduceMotion || len(l.Words) == 0 || mixed {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
 			Center().PaddingX(w * 0.11).Opacity(fade).PassThrough().Children(func() {
 			ui.Text(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
@@ -220,15 +248,6 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 			a.stageWord(c.Key(i), word, shapes[i], pos, f, font, accent)
 		}
 	})
-}
-
-func mixedStageWords(words []lyrics.Word) bool {
-	for _, word := range words {
-		if !arabicLyric(word.Text) && strings.ContainsFunc(word.Text, unicode.IsLetter) {
-			return true
-		}
-	}
-	return false
 }
 
 func arabicLyric(text string) bool {
@@ -289,10 +308,16 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 // next line nears.
 func (a *app) interlude(c *ui.Context, pos, from, to time.Duration) {
 	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
-	breath := 1 + 0.12*float32(math.Sin(float64(c.Now().UnixMilli())/420))
+	breath := float32(1)
+	if !c.Preferences().ReduceMotion {
+		breath += 0.12 * float32(math.Sin(float64(c.Now().UnixMilli())/420))
+	}
 	ui.Row(c.Key("interlude")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(18).PassThrough().Children(func() {
 		for i := range 3 {
 			lit := clamp01(progress*3 - float32(i))
+			if c.Preferences().ReduceMotion {
+				lit = 0.5
+			}
 			ui.Box(c.Key(i)).Size(16, 16).Radius(8).Background(white.Alpha(0.2+0.7*lit)).Scale(breath, breath)
 		}
 	})

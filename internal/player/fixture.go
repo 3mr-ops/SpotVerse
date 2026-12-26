@@ -15,6 +15,8 @@ import (
 
 // Cue makes tracks the queue, in order, with the first current.
 func (p *Player) Cue(tracks []spotify.Track) {
+	p.localPlaybackEpoch++
+	p.resetQueueSources(0)
 	p.queue = tracks
 	p.order = make([]int, len(tracks))
 	for i := range p.order {
@@ -38,7 +40,12 @@ func (p *Player) Hold(pos time.Duration) {
 
 // Attach makes out the current track's audio, playing.
 func (p *Player) Attach(out *audio.Player) {
-	p.out = audioOut{out}
+	p.AttachFixtureOutput(audioOut{out})
+}
+
+// AttachFixtureOutput attaches an already-playing output without opening audio hardware.
+func (p *Player) AttachFixtureOutput(out Output) {
+	p.out = out
 	p.playing = true
 }
 

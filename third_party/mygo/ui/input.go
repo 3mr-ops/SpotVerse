@@ -103,6 +103,12 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 			rt.requestFrame()
 		}
 	case platform.SurfaceHidden:
+		if !rt.semanticDue.IsZero() {
+			// This surface can stop supplying refresh callbacks immediately.
+			// Restore must rebuild even if there was no final hidden frame.
+			rt.held = true
+			rt.armPacedRepaintTimer()
+		}
 		if rt.hiddenAsked {
 			// A view that asks builds once more, out of sight, to stop
 			// what it does while none of the window shows.

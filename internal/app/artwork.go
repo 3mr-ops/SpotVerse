@@ -6,8 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,34 +24,60 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp      *ui.Bitmap
-	backdrop *ui.Bitmap
-	tint     ui.Color      // the cover's most vivid color
-	pal      *coverPalette // its colors, for the backdrop
-	failed   bool
-	used     time.Time // when it was last asked for
+	wordmarkInk      ui.Color
+	wordmarkBounds   ui.Rect
+	bmp              *ui.Bitmap
+	backdrop         *ui.Bitmap
+	neutralBackdrop  *ui.Bitmap // lazy, color-faithful Material lyric background
+	carouselBackdrop *ui.Bitmap // cached restrained 96px lyric art, generated from 112px matrix
+	matrixSource     *image.RGBA
+	tint             ui.Color      // the cover's most vivid color
+	pal              *coverPalette // its colors, for the backdrop
+	failed           bool
+	highResolution   bool
+	used             time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and
 // for a while after: their pixels on the GPU, and on the CPU only their
 // data, which takes a fraction of the pixels. Its methods run on the main
 // thread; post runs a function there.
+type coverArtworkLoader func(dir, sized, source string) (*ui.Bitmap, image.Image, error)
+
 type artCache struct {
-	art   map[string]*artwork
-	busy  map[string]bool
-	sem   chan struct{}
-	post  func(func())
-	now   func() time.Time
-	swept time.Time
-	dir   string // where the covers fetched are kept on disk, "" to keep none
+	appearanceDir     string
+	badAppearances    map[string]bool
+	art               map[string]*artwork
+	busy              map[string]bool
+	sem               chan struct{}
+	post              func(func())
+	now               func() time.Time
+	original          activeOriginalArt
+	folderCoverLoader coverArtworkLoader
+	folderStackLoader coverArtworkLoader
+	swept             time.Time
+	budgetBytes       int64
+	budgetEntries     int
+	chargedBytes      int64
+	charges           map[string]int64
+	dir               string // where the covers fetched are kept on disk, "" to keep none
 }
 
 // artKeep is how long a cover not asked for stays: the pages scrolled
 // through over a session show thousands.
 const artKeep = 5 * time.Minute
 
+// Charge a conservative pixel-equivalent cost (base RGBA plus mip levels,
+// compressed recovery data and decoration overhead). This is a cache
+// budget, not an OS working-set promise. The active original has its own
+// lifetime and limit, and scenes can retain artwork during transitions.
+const (
+	artCacheBudgetBytes   int64 = 64 << 20
+	artCacheBudgetEntries       = 512
+)
+
 func newArtCache(post func(func())) *artCache {
-	return &artCache{art: map[string]*artwork{}, busy: map[string]bool{}, sem: make(chan struct{}, 8), post: post, now: time.Now, swept: time.Now()}
+	return &artCache{art: map[string]*artwork{}, busy: map[string]bool{}, sem: make(chan struct{}, 8), post: post, now: time.Now, swept: time.Now(), budgetBytes: artCacheBudgetBytes, budgetEntries: artCacheBudgetEntries, charges: map[string]int64{}}
 }
 
 // sweep drops the covers not asked for in artKeep, once a minute.
@@ -61,13 +88,109 @@ func (c *artCache) sweep(now time.Time) {
 	c.swept = now
 	for key, a := range c.art {
 		if now.Sub(a.used) > artKeep {
-			delete(c.art, key)
+			c.drop(key)
 		}
+	}
+}
+
+// cached is an O(1) hit. Passive preview surfaces also mark successful
+// hits as recently used so the artwork currently visible stays hot.
+func (c *artCache) cached(key string) *artwork {
+	a := c.art[key]
+	if a != nil {
+		a.used = c.now()
+	}
+	return a
+}
+
+func artworkCharge(a *artwork) int64 {
+	charge := int64(256)
+	for _, b := range []*ui.Bitmap{a.bmp, a.backdrop} {
+		if b != nil {
+			w, h := b.Size()
+			charge += int64(w) * int64(h) * 8
+		}
+	}
+	if a.matrixSource != nil {
+		// Matrix plus the lazy neutral/carousel backdrop variants.
+		charge += int64(len(a.matrixSource.Pix)) + 128<<10
+	}
+	return charge
+}
+
+func (c *artCache) drop(key string) {
+	c.chargedBytes -= c.charges[key]
+	delete(c.charges, key)
+	delete(c.art, key)
+}
+
+// Store and trim only at completion of an async load. A frame's cache
+// reads never sort or scan. Newly loaded art gets one opportunity to be
+// displayed before becoming a normal LRU candidate.
+func (c *artCache) store(key string, a *artwork) {
+	c.drop(key)
+	c.art[key] = a
+	cost := artworkCharge(a)
+	c.charges[key] = cost
+	c.chargedBytes += cost
+	if c.chargedBytes <= c.budgetBytes && len(c.art) <= c.budgetEntries {
+		return
+	}
+	keys := make([]string, 0, len(c.art)-1)
+	for k := range c.art {
+		if k != key {
+			keys = append(keys, k)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		x, y := c.art[keys[i]].used, c.art[keys[j]].used
+		if x.Equal(y) {
+			return keys[i] < keys[j]
+		}
+		return x.Before(y)
+	})
+	for _, k := range keys {
+		if c.chargedBytes <= c.budgetBytes && len(c.art) <= c.budgetEntries {
+			break
+		}
+		c.drop(k)
+	}
+	// Don't retain a single oversized entry (normal artwork requests are
+	// already limited to 640px; specialized originals use the active slot).
+	if c.chargedBytes > c.budgetBytes || len(c.art) > c.budgetEntries {
+		c.drop(key)
 	}
 }
 
 // get returns the cover at url, or nil while it loads.
 func (c *artCache) get(url string, backdrop bool) *artwork {
+	return c.getWithSource(url, backdrop, "")
+}
+
+// Normal surfaces request a bounded CDN rendition. Original art has separate screen-specific paths.
+func (c *artCache) getCover(source string, pixels int, backdrop bool) *artwork {
+	return c.getWithSource(regularCoverRequest(source, pixels), backdrop, source)
+}
+
+func regularCoverRequest(source string, pixels int) string {
+	return spotify.Sized(source, min(640, pixels))
+}
+
+func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *artwork {
+	return c.getWithSource(spotify.OriginalCover(source, pixels), backdrop, source)
+}
+
+func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
+	if localAppearanceSource(url) {
+		dir := c.appearanceDir
+		return c.getWithLoader(url, backdrop, source, func(_ string, sized, supplied string) (*ui.Bitmap, image.Image, error) {
+			return loadAppearanceArt(dir, sized, supplied)
+		}, "")
+	}
+	return c.getWithLoader(url, backdrop, source, loadArt, "")
+}
+
+func (c *artCache) getWithLoader(url string, backdrop bool, source string, load coverArtworkLoader, failureSuffix string) *artwork {
 	if url == "" {
 		return nil
 	}
@@ -77,37 +200,78 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	}
 	now := c.now()
 	c.sweep(now)
-	if a, ok := c.art[key]; ok {
+	failureKey := key + failureSuffix
+	if a := c.art[key]; a != nil && (!a.failed || failureKey == key) {
 		a.used = now
 		return a
+	}
+	// The larger backdrop entry already includes the exact same base bitmap.
+	// Reuse it instead of decoding/fetching a second copy for ordinary art.
+	if !backdrop {
+		if a := c.art[key+"#backdrop"]; a != nil && !a.failed {
+			a.used = now
+			return a
+		}
+	}
+	// A stricter local surface can share a successful bitmap without
+	// suppressing the ordinary loader's own cover fallback on failure.
+	if failureKey != key {
+		if failure := c.art[failureKey]; failure != nil {
+			failure.used = now
+			return failure
+		}
 	}
 	if c.busy[key] {
 		return nil
 	}
+	// Don't queue offscreen work during rapid scrolling. Each completed
+	// load redraws the app, giving the current viewport the next free slot.
+	select {
+	case c.sem <- struct{}{}:
+	default:
+		return nil
+	}
 	c.busy[key] = true
 	go func() {
-		c.sem <- struct{}{}
-		bmp, img, err := loadArt(c.dir, url)
-		<-c.sem
-		var blurred *image.RGBA
+		bmp, img, err := load(c.dir, url, source)
+		var blurred, matrix *image.RGBA
 		var pal coverPalette
+		var wordmarkInk ui.Color
+		var wordmarkBounds ui.Rect
 		if err == nil {
-			pal = paletteOf(img)
+			if strings.HasPrefix(url, appearanceWordmarkPrefix) {
+				var visible bool
+				wordmarkInk, wordmarkBounds, visible = wordmarkDetails(img)
+				if !visible {
+					err = errAppearance
+				}
+			} else {
+				pal = paletteOf(img)
+			}
 			if backdrop {
 				blurred = blurImage(img)
+				matrix = shrink(img, 112)
 			}
 		}
 		c.post(func() {
+			<-c.sem
 			delete(c.busy, key)
 			if err != nil {
-				c.art[key] = &artwork{failed: true, used: c.now()}
+				if localAppearanceSource(url) {
+					local, _, _ := strings.Cut(url, "#")
+					if c.badAppearances == nil {
+						c.badAppearances = map[string]bool{}
+					}
+					c.badAppearances[local] = true
+				}
+				c.store(failureKey, &artwork{failed: true, used: c.now()})
 				return
 			}
-			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now()}
+			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now(), wordmarkInk: wordmarkInk, wordmarkBounds: wordmarkBounds}
 			if blurred != nil {
-				a.backdrop = ui.NewBitmap(blurred)
+				a.backdrop, a.matrixSource = ui.NewBitmap(blurred), matrix
 			}
-			c.art[key] = a
+			c.store(key, a)
 			// Shown by the frame post draws, the cover drops its pixels,
 			// which its data decodes again if they are needed.
 			if !keepArtPixels {
@@ -130,21 +294,43 @@ var keepArtPixels bool
 
 // loadArt fetches the cover at url, kept in dir or not, as a bitmap to draw
 // and an image to measure.
-func loadArt(dir, url string) (*ui.Bitmap, image.Image, error) {
-	// spotify.Sized says the size wanted after "#".
-	url, size, _ := strings.Cut(url, "#")
+func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
+	_, size, _ := strings.Cut(sized, "#")
 	want, _ := strconv.Atoi(size)
-	b, err := fetchCover(dir, url)
-	if err != nil {
-		return nil, nil, err
+	if want <= 0 {
+		want = 640
 	}
-	return decodeArt(b, want)
+	failure := image.ErrFormat
+	for _, src := range spotify.CoverSources(sized, supplied) {
+		b, err := fetchCover(dir, src)
+		if err == nil {
+			var bmp *ui.Bitmap
+			var img image.Image
+			bmp, img, err = decodeArt(b, want)
+			if err == nil {
+				return bmp, img, nil
+			}
+		}
+		failure = err
+	}
+	return nil, nil, failure
 }
 
-// decodeArt decodes a cover twice: as a bitmap, which keeps the data to
-// decode its pixels again after it drops them, and as an image.
-// decodeArt decodes a cover, shrunk to want pixels across if larger: its
-// pixels take a quarter of the 640 the CDN serves for 400 a card shows.
+// artPixels rounds physical-size requests into cache-friendly tiers. Small
+// rendered art only gets a small texture; large and zoomed art can exceed
+// the standard 640-pixel rendition, within a bounded decoded size.
+func artPixels(dp, scale float32) int {
+	want := int(math.Ceil(float64(dp * max(1.35, scale))))
+	for _, tier := range [...]int{48, 64, 96, 128, 192, 256, 320, 400, 480, 600, 640, 800, 1024, 1400, 1800, 2304} {
+		if want <= tier {
+			return tier
+		}
+	}
+	return 2304
+}
+
+// decodeArt decodes the available pixels without ever enlarging them.
+// Compressed data lets the bitmap drop and later recover its GPU pixels.
 func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 	b = stillCover(b)
 	img, _, err := image.Decode(bytes.NewReader(b))
@@ -152,33 +338,36 @@ func decodeArt(b []byte, want int) (*ui.Bitmap, image.Image, error) {
 		return nil, nil, err
 	}
 	if small := downscale(img, want); small != nil {
-		// Kept as a JPEG of its own, which the bitmap decodes again
-		// after dropping its pixels.
 		var buf bytes.Buffer
-		if jpeg.Encode(&buf, small, &jpeg.Options{Quality: 92}) == nil {
-			img, b = small, buf.Bytes()
+		if small.Opaque() {
+			err = jpeg.Encode(&buf, small, &jpeg.Options{Quality: 96})
+		} else {
+			err = png.Encode(&buf, small)
+		}
+		if err == nil {
+			// Decode the encoded result: JPEG is lossy, so initial display and
+			// later texture restoration must both use those same quantized pixels.
+			bmp, err := ui.DecodeBitmap(buf.Bytes())
+			return bmp, small, err
 		}
 	}
-	bmp, err := ui.DecodeBitmap(b)
-	return bmp, img, err
+	// The requested rendition already fits, or re-encoding failed. Reuse
+	// the original decode for display as well as color analysis.
+	return ui.BitmapFromDecoded(img, b), img, nil
 }
 
-// downscale returns img scaled to want pixels along its longer side, or nil
-// if it is no larger, or has transparency, which a JPEG would lose.
+// downscale returns img scaled to want pixels along its longer side, or
+// nil if it is already small enough.
 func downscale(img image.Image, want int) *image.RGBA {
 	r := img.Bounds()
 	long := max(r.Dx(), r.Dy())
 	if want <= 0 || long <= want {
 		return nil
 	}
-	if o, ok := img.(interface{ Opaque() bool }); !ok || !o.Opaque() {
-		return nil
-	}
 	out := image.NewRGBA(image.Rect(0, 0, max(1, r.Dx()*want/long), max(1, r.Dy()*want/long)))
 	draw.CatmullRom.Scale(out, out.Bounds(), img, r, draw.Src, nil)
 	return out
 }
-
 func fetchImage(url string) (image.Image, error) {
 	b, err := spotify.Fetch(url)
 	if err != nil {
@@ -446,7 +635,9 @@ func hsv(r, g, b float64) (h, s, v float64) {
 
 // blurImage returns img shrunk and blurred, more saturated, to fill a
 // backdrop behind what plays, scaled up as smooth as it is.
-func blurImage(img image.Image) *image.RGBA {
+func blurImage(img image.Image) *image.RGBA { return blurImageSaturation(img, 1.5) }
+
+func blurImageSaturation(img image.Image, saturation float64) *image.RGBA {
 	const n = 48
 	small := shrink(img, n)
 	px := make([][3]float64, n*n)
@@ -454,7 +645,11 @@ func blurImage(img image.Image) *image.RGBA {
 		r, g, b := float64(small.Pix[4*i]), float64(small.Pix[4*i+1]), float64(small.Pix[4*i+2])
 		// More saturated, as light through colored glass.
 		l := 0.3*r + 0.59*g + 0.11*b
-		px[i] = [3]float64{l + (r-l)*1.5, l + (g-l)*1.5, l + (b-l)*1.5}
+		if saturation == 1 {
+			px[i] = [3]float64{r, g, b}
+		} else {
+			px[i] = [3]float64{l + (r-l)*saturation, l + (g-l)*saturation, l + (b-l)*saturation}
+		}
 	}
 	tmp := make([][3]float64, n*n)
 	for range 3 {

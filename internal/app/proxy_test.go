@@ -28,6 +28,7 @@ func TestProxySetting(t *testing.T) {
 
 	a := newTestApp()
 	tt := settingsTester(a, settingsSystem)
+	click(t, tt, "Network proxy settings")
 	click(t, tt, "Proxy address")
 	tt.Type("127.0.0.1:7890")
 	tt.Key(0, ui.KeyEnter)
@@ -50,5 +51,35 @@ func TestProxySetting(t *testing.T) {
 	tt.Frame()
 	if a.settings.Proxy != "" || a.proxyErr != "" || web[len(web)-1] != nil || through() == "http://127.0.0.1:7890" {
 		t.Fatalf("emptied: set %q, told %q, requests through %q", a.settings.Proxy, a.proxyErr, through())
+	}
+}
+
+// Search exposes the field without opening a disclosure; closing its
+// inline editor commits valid changes just like leaving a regular field.
+func TestProxyDisclosureSearchAndClose(t *testing.T) {
+	testLanguage(t, "en")
+	old := webProxy
+	webProxy = func(*url.URL) {}
+	defer func() { webProxy = old; spotify.SetProxy(nil) }()
+	a := newTestApp()
+	tt := settingsTester(a, settingsSystem)
+	if _, ok := tt.Find("Proxy address"); ok {
+		t.Fatal("proxy editor was open initially")
+	}
+	click(t, tt, "Network proxy settings")
+	click(t, tt, "Proxy address")
+	tt.Type("127.0.0.1:8123")
+	click(t, tt, "Network proxy settings")
+	if a.settings.Proxy != "http://127.0.0.1:8123" {
+		t.Fatalf("closing the editor saved %q", a.settings.Proxy)
+	}
+	if _, ok := tt.Find("Proxy address"); ok {
+		t.Fatal("proxy editor did not close")
+	}
+	click(t, tt, "Search settings")
+	tt.Type("network")
+	tt.Frame()
+	if _, ok := tt.Find("Proxy address"); !ok {
+		t.Fatal("network search did not expose the proxy")
 	}
 }

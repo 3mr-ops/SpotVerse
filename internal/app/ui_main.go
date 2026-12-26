@@ -19,34 +19,107 @@ import (
 
 const sidebarWidth = 232
 
+const (
+	appFontSystem   = "system-ui"
+	appFontJapanese = "Inter, IBM Plex Sans Arabic, Yu Gothic UI, Meiryo UI, system-ui"
+	appFontArabic   = "IBM Plex Sans Arabic, Inter, system-ui"
+	appFontDefault  = "Inter, IBM Plex Sans Arabic, system-ui"
+)
+
 func appFont() string {
+	return appFontForPlatform(runtime.GOOS, l10n.Language())
+}
+
+// Arabic uses the embedded shaping-capable font on both desktop platforms.
+// Other macOS languages keep their existing native system font.
+func appFontForPlatform(platform, language string) string {
 	switch {
-	case runtime.GOOS == "darwin":
-		return "system-ui"
-	case l10n.Language() == l10n.LangJA:
-		return "Inter, IBM Plex Sans Arabic, Yu Gothic UI, Meiryo UI, system-ui"
-	case l10n.Language() == l10n.LangAR:
-		return "IBM Plex Sans Arabic, Inter, system-ui"
+	case language == l10n.LangAR:
+		return appFontArabic
+	case platform == "darwin":
+		return appFontSystem
+	case language == l10n.LangJA:
+		return appFontJapanese
 	}
-	return "Inter, IBM Plex Sans Arabic, system-ui"
+	return appFontDefault
 }
 
 func (a *app) view(c *ui.Context) {
-	a.sidebarViewport, _ = c.Size()
-	sidebarAnimating := a.animateSidebar(c)
+	a.npViewBuilding = true
+	defer a.finishNowPlayingViewActions()
+	a.syncInterfaceZoom(c)
+	a.beginCollectionMotionFrame(c)
+	if v := &a.friends.listen; v.account != "" && !a.friendListenCurrent(v.friend) {
+		a.resetFriendListenView()
+	}
+	a.refreshAlbumVisualizer()
+	w, h := c.Size()
+	if a.npPane == paneCarousel && (a.lyricsVisualizerMode() != coverCarouselMode || w < 720 || h < 500) {
+		a.npPane = paneLyrics
+	}
+	if !a.nowPlaying || a.npPane != paneLyrics || a.lyricsVisualizerMode() != coverCarouselMode {
+		a.carouselLyrics = carouselLyricCache{}
+	}
+	if !a.nowPlaying || a.npPane != paneCarousel {
+		a.coverCarousel = carouselMotionState{}
+	}
+	materialExpanded := a.materialExpandedActive(w, h)
+	if a.npPane == paneMaterialCover && !materialExpanded {
+		// Resizing to Vertical Player or choosing a different visualizer
+		// restores that player's familiar lyrics pane.
+		a.npPane = paneLyrics
+	}
+	// A different lyrics viewport cannot reuse the previous visualizer's
+	// measured scroll position. Recenter the current lyric even while paused.
+	materialLyrics := a.nowPlaying && a.npPane == paneLyrics && materialExpanded
+	if a.materialLyricLayout != materialLyrics {
+		a.materialLyricLayout = materialLyrics
+		a.lyricAt = -2
+		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
+		if a.nowPlaying && a.npPane == paneLyrics {
+			c.AnimationFrame()
+		}
+	}
+	a.keepSleepTimer()
+	if (a.queueFinder.open || a.queueFinder.highlight) && (!a.nowPlaying || a.npPane != paneQueue) {
+		a.queueFinder.clear()
+	}
+	if !a.nowPlaying {
+		a.sleepTimer.popup = false
+	}
+	a.sidebarViewport = w
+	a.syncMaterialCompanion(w)
+	materialShell := a.materialShell()
+	sidebarAnimating := false
+	if !materialShell {
+		sidebarAnimating = a.animateSidebar(c)
+	}
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	customTheme := selectedAppTheme(a.settings.AppTheme)
-	if customTheme != nil {
-		a.pal = customTheme.apply(&t)
+	if customTheme != nil || a.themeColorsActive() {
+		a.pal = a.themePalette(a.settings.AppTheme, t.Dark)
+		applyThemePalette(&t, a.pal)
 	}
 	a.applyAlbumColors(c, &t)
 	p := a.pal
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
-	t.Font = appFont()
+	t.Font = a.mainWindowTypeface()
+	t.IconPack = effectiveIconPack(&a.settings)
+	// Whole-window zoom now applies system text scaling once, including explicit sizes.
+	t.FontSize /= systemTextZoom(c.Preferences().TextScale)
 	c.SetTheme(&t)
 
+	if a.lyricsFind.open && !a.lyricsFindAvailable(c) {
+		a.lyricsFind = lyricsFindState{}
+	}
+	if a.lyricQuote.open && !a.lyricQuoteCurrent() {
+		a.lyricQuote = lyricQuoteState{}
+	}
+	if a.trackMoments.open && !a.trackMomentsCurrent() {
+		a.trackMoments = trackMomentsState{}
+	}
 	a.shortcuts(c)
 
 	if c.Vibrancy() && customTheme == nil {
@@ -55,8 +128,10 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
-	a.localHotkeys(c, root)
-	if a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.hasLocalHotkey("Space") {
+	if !a.tour.open && !a.quickActions.open && !a.listeningConsole && !a.lyricQuote.open && !a.trackMoments.open {
+		a.localHotkeys(c, root)
+	}
+	if !a.tour.open && !a.quickActions.open && !a.listeningConsole && !a.visualizerOpen && a.recording == "" && !c.Focused(a.searchBox) && !c.Focused(a.filterBox) && !a.sidebarOwnsSpace(c) && !a.materialCompanionOwnsSpace(c) && !a.lyricsFind.open && !a.lyricQuote.open && !a.trackMoments.open && !(a.route.page == pagePlaylistFolders && c.Focused(a.folders.pinToggle)) && !a.folderPlaylistLinkHasFocus(c) && !a.friendListenOwnsSpace(c) && !a.hasLocalHotkey("Space") && !a.queueCoverHasFocus(c) && !a.queueFinderHasFocus(c) && !a.smartShuffleOwnsSpace(c) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -67,18 +142,39 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen, npSettled := a.npState(c)
-	a.syncSpectrum(npOpen && !a.theater() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion &&
-		(a.settings.Fog || a.npPane == paneLyrics && a.settings.LyricsVisualizer == "spectrum" ||
-			a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars"))
+	a.appThemeBackdrop.sync(c.Now(), p, customTheme != nil && p.identity != nil &&
+		!p.liquidGlassSelected() && !npOpen && npSettled && !c.WindowHidden() && !a.coverPreview.open &&
+		appThemeBackgroundMotionAllowed(c.Preferences()))
+	a.syncPortraitMinimum(npOpen)
+	if npOpen && !c.WindowHidden() && a.theater() {
+		// Theater skips the portrait view, so clear its width hysteresis.
+		a.portraitCompact = false
+	}
+	a.spectrumWanted = false
+	a.fogSpectrum.begin()
 	a.syncFullScreen(npOpen)
+	// Use one shell for the whole build. A navigation click can change the
+	// route while the old sidebar is still being rendered.
+	blackoutShell := a.blackoutShell()
 	root.Children(func() {
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
-		glassOn := a.settings.GlassIntensity > 0
-		if glassOn {
+		if (materialExpanded || a.y2kPlayerActive(w, h)) && npOpen {
+			// The page is still painted under the rising player, not read
+			// or clicked through that player.
+			page.IgnoreInput(true).AccessHidden(true)
+		}
+		if a.coverPreview.open {
+			page.Blur(5 * a.coverPreview.transition(c.Now(), c.Preferences().ReduceMotion))
+		}
+		glassStrength := float32(min(1, max(0, a.settings.GlassIntensity)))
+		glassOn := glassStrength > 0 && p.identity == nil
+		if p.liquidGlassSelected() {
+			a.frostedAppShell(c, page, p, npOpen && npSettled)
+		} else if glassOn {
 			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
-				{Color: p.sidebar.Mix(p.accent, 0.30), At: 0},
+				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
 				{Color: p.bg, At: 0.55},
-				{Color: p.bg.Mix(p.accent, 0.20), At: 1},
+				{Color: p.bg.Mix(p.accent, 0.20*glassStrength), At: 1},
 			}})
 		}
 		page.Children(func() {
@@ -89,57 +185,124 @@ func (a *app) view(c *ui.Context) {
 				// trackList), so it shows again as it was.
 				return
 			}
-			side := ui.Column(c).Width(a.sidebarSize()).Clip()
-			if glassOn && !sidebarAnimating {
-				material := a.liquidGlass(p.sidebar)
-				material.Tint = p.sidebar.Alpha(0.46)
-				side.Material(material)
-			} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
-				side.Background(p.sidebar)
-			}
-			side.Children(func() {
-				content := ui.Column(c.Key(a.settings.SidebarCollapsed)).Grow(1).MinHeight(0)
-				if !c.Preferences().ReduceMotion {
-					content.Transition(ui.ElementTransition{
-						Animation: &ui.Animation{Duration: 120 * time.Millisecond},
-						Enter:     &ui.Motion{Opacity: 0.7},
-					})
+			if materialShell {
+				a.materialDesktopRail(c)
+			} else if !blackoutShell {
+				corners := sidebarHeaderCorners(p, a.settings.AppTheme)
+				side := ui.Column(c).Width(a.sidebarSize()).Radius(corners.panel).Clip()
+				if a.y2kActive() {
+					a.y2kPanelEdge(c, side, y2kAqua)
+				} else if a.chromeActive() {
+					side.Background(p.sidebar)
+					chromeTrim(side, corners.panel, c.Preferences().HighContrast)
+				} else if a.carbonActive() {
+					a.carbonSidebar(c, side)
+				} else if a.pixelThemeActive() {
+					a.pixelSidebar(c, side)
+				} else if p.liquidGlassSelected() {
+					a.frostedAppSidebarPane(c, side, p)
+				} else if glassOn && !sidebarAnimating {
+					material := a.liquidGlass(p.sidebar)
+					material.Tint = p.sidebar.Alpha(0.46)
+					side.Material(material)
+				} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
+					side.Background(p.sidebar)
 				}
-				content.Children(func() { a.sidebar(c) })
-			})
+				side.Children(func() {
+					content := ui.Column(c.Key(a.settings.SidebarCollapsed)).Grow(1).MinHeight(0)
+					if !c.Preferences().ReduceMotion {
+						content.Transition(ui.ElementTransition{
+							Animation: &ui.Animation{Duration: 120 * time.Millisecond},
+							Enter:     &ui.Motion{Opacity: 0.7},
+						})
+					}
+					content.Children(func() { a.sidebar(c) })
+				})
+			}
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
 			main := ui.Box(c.Key("main")).Grow(1).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
-			if glassOn {
+			a.updateCollectionViewport(c, main.Bounds())
+			if a.materialCompanion.width > 0 {
+				main.MinWidth(0)
+			}
+			if p.identity != nil {
+				main.BorderWidth(0, 0, 0, 0).Radius(p.identity.panelRadius).Clip()
+			}
+			if p.liquidGlassSelected() && glassStrength > 0 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+				main.Background(p.bg.Alpha(1 - .68*glassStrength))
+			} else if glassOn {
 				// This surface only sits over the static app background. Keep
 				// the refraction on the bars where scrolling content passes beneath.
 				main.Background(p.bg.Alpha(0.66))
 			} else {
 				main.Background(p.bg)
+				if a.y2kActive() {
+					a.y2kWallpaper(c, main)
+				} else if a.appThemeBackdrop.running() {
+					radius := p.identity.panelRadius // Only eligible solid identities can animate.
+					main.Draw(func(paint *ui.Painter, r ui.Rect) { a.appThemeBackdrop.paint(paint, r, radius) })
+				}
+			}
+			if a.chromeActive() {
+				chromeTrim(main, p.identity.panelRadius, c.Preferences().HighContrast)
 			}
 			main.Children(func() {
 				content := ui.Box(c.Key(a.route)).Fill()
+				content.Children(func() { a.content(c) })
 				if !c.Preferences().ReduceMotion {
 					motion := ui.Animation{Duration: 190 * time.Millisecond}
-					content.Transition(ui.ElementTransition{
-						Animation: &motion,
-						Enter:     &ui.Motion{Y: 7, Opacity: 0.45},
-						Exit:      &ui.Motion{Y: -3, Opacity: 0},
-					})
+					if p.identity != nil {
+						motion = p.identity.enter
+					}
+					content.Transition(a.collectionPageTransition(c, motion))
 				}
-				content.Children(func() { a.content(c) })
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
-				a.pageTop(c)
-				a.playerBar(c)
-				a.sidebarResizer(c)
+				if blackoutShell {
+					a.blackoutTop(c)
+				} else if !materialShell {
+					a.pageTop(c)
+				}
+				if !a.materialTheme() {
+					a.playerBar(c)
+				}
+				if !materialShell && !blackoutShell {
+					a.sidebarResizer(c)
+				}
 			})
+			if a.materialCompanion.width > 0 {
+				a.materialCompanionRail(c)
+			}
+			if materialShell {
+				a.materialCommandBar(c)
+			}
+			if a.materialTheme() {
+				a.playerBar(c)
+			}
 		})
+		a.collectionFlightLayer(c)
 		a.nowPlayingLayer(c, npOpen, npSettled)
+		a.materialArtworkFlightLayer(c)
 		a.playlistNameDialog(c)
+		a.collectionAppearanceDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
+		a.coverPreviewLayer(c)
+		a.quickActionsView(c)
+		a.listeningConsoleView(c)
+		a.lyricQuoteStudio(c)
+		a.trackMomentsView(c)
+		a.onboardingTourView(c)
 	})
+	// The main view owns the worker. Spectrum demands it directly; visible
+	// Fog needs an actual accelerated paint, not merely a saved preference.
+	spectrumEligible := npOpen && !c.WindowHidden() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion
+	fogWanted := a.fogSpectrum.finish(spectrumEligible)
+	if !a.spectrumWanted {
+		a.spectrumVisual.reset() // Fog may retain the worker without an explicit visual.
+	}
+	a.syncSpectrum(spectrumEligible && (a.spectrumWanted || fogWanted))
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
@@ -163,17 +326,34 @@ func (a *app) view(c *ui.Context) {
 		c.AnimationFrame()
 	}
 	a.syncWindows()
+	a.syncTranslationDemand()
 }
 
 func (a *app) shortcuts(c *ui.Context) {
+	if a.tour.open || a.listeningConsole || a.lyricQuote.open || a.trackMoments.open {
+		return
+	}
+	key := accelerator(ui.InputEvent{Mods: quickActionsMods, Key: ui.KeyK})
+	if !a.visualizerOpen && a.recording == "" && !a.naming.open && !a.deleting.open && !a.coverPreview.open && !a.creditsOf.open && !a.hasLocalHotkey(key) {
+		c.OnShortcut(quickActionsMods, ui.KeyK, func() {
+			a.quickActions = quickActionsState{open: !a.quickActions.open}
+		})
+	}
+	if a.quickActions.open {
+		return
+	}
 	// The side buttons of a mouse, the keys of keyboards that have them
 	// and swipes between pages, and the keys of Music.
 	c.OnShortcut(0, ui.KeyBack, a.back)
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	a.zoomShortcuts(c)
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.focusSearch)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
+		if a.showLyricsFind(c) {
+			return
+		}
 		if !a.nowPlaying && a.route.page == pagePlaylist && a.filterable(a.playlists[a.route.playlist]) {
 			a.filterOpen = true
 			a.filterBox.Focus(c)
@@ -182,7 +362,18 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.focusSearch()
 	})
 	if a.nowPlaying {
-		c.OnShortcut(0, ui.KeyEscape, a.npEscape)
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.sleepTimer.popup {
+				a.sleepTimer.popup = false
+				return
+			}
+			if a.lyricsFind.open {
+				a.lyricsFind.open = false
+				a.lyricsFind.button.Focus(c)
+				return
+			}
+			a.npEscape()
+		})
 		c.OnShortcut(0, ui.KeyF11, func() {
 			if !a.theater() {
 				a.toggleLyricsFullScreen()
@@ -199,7 +390,7 @@ func (a *app) shortcuts(c *ui.Context) {
 func (a *app) focusSearch() {
 	a.nowPlaying = false
 	a.searchFocus = true
-	if a.settings.SidebarCollapsed {
+	if a.settings.SidebarCollapsed && !a.materialShell() {
 		a.settings.SidebarCollapsed = false
 		a.settings.save()
 	}
@@ -234,6 +425,15 @@ type pageSpot struct {
 // leave keeps where the page is scrolled, for going back to it, and has the
 // next start at its top.
 func (a *app) leave() {
+	if a.route.page == pageHome {
+		a.folders.homeFolderRaster = homeFolderRasterCache{}
+	}
+	if a.route.page == pageFriends {
+		a.resetFriendListenView()
+	}
+	if a.route.page == pageStats {
+		a.statsView.receipt = listeningReceiptView{}
+	}
 	// A hotkey left waiting for its keys will not see its button lose the
 	// focus again: the page it sat on is not built once left. Leaving a
 	// page gives the recording up, and the global shortcuts, unregistered
@@ -251,6 +451,7 @@ func (a *app) leave() {
 	// the filter was for finding songs there and then, not a habit of
 	// the page; so is the sort.
 	a.plFilter = ""
+	a.likedBrowser = likedShelfBrowser{}
 	a.filterOpen, a.filterHadFocus = false, false
 	a.plSort, a.plDesc = sortNone, false
 }
@@ -265,18 +466,37 @@ func (a *app) showAgain(r route) {
 
 // show shows the page of r.
 func (a *app) show(r route) {
+	a.collectionMotionRouteChange(r)
 	a.leave()
 	a.route = r
 	switch r.page {
 	case pageSettings:
 		// What opening did while the settings were a window of their own:
-		// the proxy as saved, its error dropped, and the cache's size for
-		// the page to show.
+		// reset the proxy edits; storage is measured only if the cache
+		// controls are actually shown.
 		a.proxyText, a.proxyErr, a.proxyTyping = a.settings.Proxy, "", false
 		a.settingsTabMoved = false
-		a.measureCache()
+		a.cacheViewMeasured = false
 	case pagePlaylist:
 		a.loadPlaylist(r.playlist, false)
+		if m := a.collectionMotion; m != nil && m.target == r && m.library {
+			a.rememberMaterialLibraryOpen(r.playlist)
+		}
+	case pagePlaylistAudit:
+		a.playlistAudit = auditPlaylist(a.playlists[r.playlist])
+	case pagePlaylistFolders:
+		a.loadPlaylistFolders()
+		if r.folderID != 0 {
+			selected := 0
+			if !a.folders.loadFailed && r.folderAccount != "" && a.folders.account == r.folderAccount {
+				// A history entry stays a folder link after unpinning, but
+				// can never resolve into another listener's numeric ID.
+				if f := a.folders.store.folder(r.folderID); f != nil {
+					selected = f.ID
+				}
+			}
+			a.selectPlaylistFolder(selected)
+		}
 	case pageArtist:
 		a.loadArtist(r.artist)
 	case pageRecent:
@@ -300,6 +520,10 @@ func (a *app) show(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
+	if m := a.collectionMotion; m != nil && a.route == m.from && a.next != nil && *a.next == m.target {
+		a.collectionMotion, a.next = nil, nil
+		return
+	}
 	if a.nowPlaying {
 		a.nowPlaying = false
 		return
@@ -328,6 +552,10 @@ func (a *app) goForward() {
 
 func (a *app) sidebar(c *ui.Context) {
 	p := a.pal
+	corners := sidebarHeaderCorners(p, a.settings.AppTheme)
+	// Keep all parts of an animated sidebar in the mode this pass began
+	// with, even when a button changes the setting mid-build.
+	collapsed := a.settings.SidebarCollapsed
 	// Under the window buttons where they sit over the sidebar, as the
 	// traffic lights do; elsewhere, as close to the top as to the sides.
 	const toggleHeight = 32
@@ -338,36 +566,54 @@ func (a *app) sidebar(c *ui.Context) {
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
 	padding := float32(14)
-	if a.settings.SidebarCollapsed {
+	// The painted glass pane is inset from its hit-test column. Its
+	// actual top corner, not the invisible column edge, determines the
+	// clearance for the search border, glow, and disclosure hover.
+	top = max(top, corners.insetY+corners.clearance)
+	headerInset := max(0, corners.insetX+corners.clearance-padding)
+	if collapsed {
 		padding = 8
 	}
-	ui.Column(c).Fill().Padding(top, padding, 14, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu()).Children(func() {
-		toggleLabel := l10n.T("Collapse sidebar")
-		if a.settings.SidebarCollapsed {
-			toggleLabel = l10n.T("Expand sidebar")
-		}
-		align := ui.End
-		if a.settings.SidebarCollapsed {
-			align = ui.Center
-		}
-		toggle := func() {
-			if iconButton(c.Key("toggle-sidebar"), iconSidebar, 17, p.muted, toggleLabel).Size(toggleHeight, toggleHeight).AlignSelf(align).Shrink(0).Clicked() {
-				a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
-				a.changed()
-			}
-		}
+	bottom := float32(14)
+	if a.materialTheme() {
+		// In the compact desktop shell, the footer also runs below the rail.
+		bottom += playerBarHeight
+	}
+	column := ui.Column(c).Fill().Padding(top, padding, bottom, padding).Gap(4).DragWindow().PopoverMenu(a.sidebarMenu, a.frostedContextMenu())
+	if collapsed {
+		column.Bind(&a.sidebarRailBox)
+	}
+	column.Children(func() {
 		// The search field.
-		if a.settings.SidebarCollapsed {
-			toggle()
-			if iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, l10n.T("Search")).AlignSelf(ui.Center).Clicked() {
-				a.settings.SidebarCollapsed = false
-				a.changed()
+		if collapsed {
+			a.sidebarDisclosure(c.Key("toggle-sidebar"))
+			search := l10n.T("Search")
+			if a.tour.anchor(tourSearch, iconButton(c.Key("expand-search"), iconSearch, 17, p.muted, search).AlignSelf(ui.Center).FocusRing(true).Tooltip(search)).Clicked() {
+				a.focusSearch()
+			}
+			if a.sidebarHasLibrary() {
+				label := l10n.T("Search your library")
+				if iconButton(c.Key("open-library"), iconQueue, 17, p.muted, label).AlignSelf(ui.Center).FocusRing(true).Tooltip(label).Clicked() {
+					a.settings.SidebarCollapsed = false
+					a.librarySearchOpen, a.librarySearchFocus = true, true
+					a.changed()
+				}
 			}
 		} else {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
-				field := ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center)
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, headerInset, 14, headerInset).Children(func() {
+				field := a.tour.anchor(tourSearch, ui.Row(c).Height(32).Grow(1).MinWidth(0).PaddingX(10).Gap(7).Radius(corners.control).AlignItems(ui.Center))
 				focused := c.Focused(a.searchBox)
-				if focused {
+				if a.y2kActive() {
+					a.y2kWindow(c, field, p.identity.raised)
+					if focused {
+						field.Border(1, p.accent)
+					}
+				} else if a.pixelThemeActive() {
+					a.pixelFrame(c, field, p.bg, false)
+					if focused {
+						field.Border(1, p.accent)
+					}
+				} else if focused {
 					field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 				} else {
 					a.glassHighlight(field, p.hover)
@@ -376,46 +622,33 @@ func (a *app) sidebar(c *ui.Context) {
 					}
 				}
 				field.Children(func() {
-					ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
-					in := ui.TextInputBase(c.Key("search"), &a.query).Bind(&a.searchBox).Grow(1).
-						Placeholder(l10n.T("Search songs and artists")).FontSize(13).Label(l10n.T("Search"))
-					if a.searchFocus {
-						in.Focus()
-						a.searchFocus = false
-					}
-					if in.Submitted() && strings.TrimSpace(a.query) != "" {
-						a.suggestions.open = false
-						a.search(strings.TrimSpace(a.query))
-					}
+					identityIcon(c, iconSearch).Size(14, 14).TextColor(p.muted)
+					a.sidebarSearchInput(c)
 				})
 				a.suggest(c, field, focused)
-				toggle()
+				a.sidebarDisclosure(c.Key("toggle-sidebar"))
 			})
 		}
 
-		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
-			a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
-			a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
-			a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
-			a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
-			a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
-			if a.searched != "" {
-				a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
+		nav := ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4)
+		a.styleSidebarScrollbar(c, nav, padding)
+		a.collectionSidebarViewport = nav.Bounds()
+		nav.Children(func() {
+			if a.carbonActive() {
+				dest := ui.Column(c.Key("carbon-locations")).Padding(3, 4).Gap(1)
+				a.carbonSheet(c, dest, p.bg, 16).Children(func() { a.browseDestinations(c) })
+			} else {
+				a.browseDestinations(c)
 			}
-			if shazam.CanRecord {
-				a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
-			}
-			if !a.settings.SidebarCollapsed && (len(a.mine) > 0 || len(a.saved) > 0 || len(a.followed) > 0) {
+			if !collapsed && a.sidebarHasLibrary() {
 				a.sidebarLibraryControls(c)
 			}
-			a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
-			a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
-			a.sidebarGroup("artists", func() { a.followedArtists(c) })
+			a.libraryGroups(c)
 		})
 
-		if a.settings.SidebarCollapsed {
-			if iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center).Clicked() {
+		if collapsed {
+			a.compactUpdateBadge(c)
+			if a.tour.anchor(tourSettings, iconButton(c.Key("sidebar-settings"), iconSettings, 16, p.muted, l10n.T("Settings")).AlignSelf(ui.Center)).Clicked() {
 				a.openSettings()
 			}
 		} else {
@@ -424,12 +657,35 @@ func (a *app) sidebar(c *ui.Context) {
 			a.glassHighlight(profile, p.hover)
 			profile.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.accountRow(c) })
-				if iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings")).Clicked() {
+				if a.tour.anchor(tourSettings, iconButton(c.Key("profile-settings"), iconSettings, 17, p.text, l10n.T("Settings"))).Clicked() {
 					a.openSettings()
 				}
 			})
 		}
 	})
+}
+
+func (a *app) browseDestinations(c *ui.Context) {
+	a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
+	a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
+	a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
+	a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
+	a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
+	a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
+	a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
+	a.navItem(c, folderIcon, l10n.T("Playlist folders"), route{page: pagePlaylistFolders})
+	if a.searched != "" {
+		a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
+	}
+	if shazam.CanRecord {
+		a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
+	}
+}
+
+func (a *app) libraryGroups(c *ui.Context) {
+	a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
+	a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
+	a.sidebarGroup("artists", func() { a.followedArtists(c) })
 }
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
@@ -440,12 +696,29 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
 	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
-	if a.settings.SidebarCollapsed {
-		b.PaddingX(0).Justify(ui.Center)
+	if r.page == pageHome {
+		a.tour.anchor(tourLibrary, b)
+	}
+	if p.identity != nil {
+		b.Radius(p.identity.navRadius).PaddingX(13).FocusRing(true)
+	}
+	wide := a.materialShell()
+	if !wide && a.settings.SidebarCollapsed {
+		b.PaddingX(0).Justify(ui.Center).FocusRing(true).Tooltip(label)
+	}
+	if a.materialTheme() {
+		a.materialDestination(c, b, selected, wide)
+	} else if a.carbonActive() {
+		a.carbonNav(c, b, selected)
+	} else if a.y2kActive() {
+		b.Radius(3).MinHeight(34).FocusRing(true)
+		if selected {
+			b.Current(ui.CurrentPage).Border(1, p.hairline)
+		}
 	}
 	if id != "" {
 		b.PopoverMenu(func(m *ui.Menu) {
-			if m.Item(l10n.T("Hide from sidebar")).Icon(menuIcon(iconSidebar)).Chosen() {
+			if m.Item(l10n.T("Hide from sidebar")).Icon(a.menuIcon(iconSidebar)).Chosen() {
 				a.hideSidebarItem(id)
 			}
 		}, a.frostedContextMenu())
@@ -454,23 +727,67 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	switch {
 	case selected:
 		bg = p.press
+	case b.Pressed():
+		bg = p.press
 	case b.Hovered():
 		bg = p.hover
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	if selected && a.settings.GlassIntensity > 0 {
+	carbonAccent := a.carbonActive() && !c.Preferences().HighContrast
+	if p.identity != nil && selected {
+		bg = p.identity.selected
+		if carbonAccent {
+			bg = p.identity.raised
+		}
+	}
+	if a.pixelThemeActive() {
+		a.pixelNavPlate(c, b, bg, selected)
+		if selected {
+			b.Current(ui.CurrentPage)
+		}
+	} else if p.liquidGlassSelected() {
+		if selected {
+			b.Current(ui.CurrentPage)
+		}
+		a.frostedAppChoice(b, p, bg, selected)
+	} else if a.chromeActive() {
+		b.Background(bg)
+		if selected {
+			b.Current(ui.CurrentPage)
+			if !c.Preferences().HighContrast {
+				b.LinearGradient(chromePressedMetal)
+			}
+		}
+		if selected || b.Hovered() || b.FocusVisible() {
+			chromeTrim(b, p.identity.navRadius, c.Preferences().HighContrast)
+		}
+	} else if a.carbonActive() {
+		// Switch the fill and its contrasting ink together.
+		b.Background(bg)
+	} else {
+		b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	}
+	if p.identity == nil && selected && a.settings.GlassIntensity > 0 {
 		a.glassHighlight(b, p.press.Alpha(0.45))
-	} else if b.Hovered() && a.settings.GlassIntensity > 0 {
+	} else if p.identity == nil && b.Hovered() && a.settings.GlassIntensity > 0 {
 		a.glassHighlight(b, p.hover)
 	}
-	color := p.text
+	color, labelInk := p.text, p.text
 	if selected {
 		color = p.accent
+		if p.identity != nil && !carbonAccent && !p.liquidGlassSelected() {
+			color, labelInk = p.identity.onSelected, p.identity.onSelected
+		}
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		if !a.settings.SidebarCollapsed {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		identityIcon(c, icon).Size(17, 17).TextColor(color)
+		if wide || !a.settings.SidebarCollapsed {
+			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
+			if a.materialTheme() || a.carbonActive() || a.pixelThemeActive() {
+				text.SingleLine().MinWidth(0)
+				if selected {
+					text.FontWeight(650)
+				}
+			}
 		}
 	})
 	if b.Clicked() {
@@ -510,7 +827,7 @@ func topBar(c *ui.Context) float32 {
 	if runtime.GOOS != "darwin" {
 		// The whole edge, which the buttons fill: what sits in the strip
 		// centers on their glyphs.
-		return buttonsHeight
+		return max(c.TitleBar().Height, buttonsHeight)
 	}
 	return max(c.TitleBar().Height, topBarHeight)
 }
@@ -554,12 +871,23 @@ func edgeShown(el ui.Element, under bool) float32 {
 // the back button once there is a page to go back to.
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
-	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
-	if a.settings.GlassIntensity > 0 {
+	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
+	if a.y2kActive() {
+		a.y2kPanelEdge(c, edge, y2kPink)
+		a.y2kDesktopTitle(c, top)
+	} else if a.pal.liquidGlassSelected() {
+		a.frostedAppPane(edge, a.pal.sidebar, 18, frostedAppChrome)
+	} else if a.pixelThemeActive() {
+		a.pixelFrame(c, edge, a.pal.sidebar, false)
+	} else if a.chromeActive() {
+		edge.Background(a.pal.identity.raised)
+		chromeTrim(edge, 5, c.Preferences().HighContrast)
+	} else if m := a.pal.identity; m != nil {
+		edge.Background(m.raised)
+	} else if a.settings.GlassIntensity > 0 {
 		edge.Radius(14).Material(a.liquidGlass(a.pal.sidebar))
 	} else {
-		edge.Opacity(edgeShown(edge, a.underTop))
+		edge.Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg}).Opacity(edgeShown(edge, a.underTop))
 	}
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		backIcon, forwardIcon := navChevrons(c)
@@ -601,6 +929,8 @@ func (a *app) content(c *ui.Context) {
 		a.chartsPage(c)
 	case pagePlaylist:
 		a.playlistPage(c)
+	case pagePlaylistAudit:
+		a.playlistAuditPage(c)
 	case pageSearch:
 		a.searchPage(c)
 	case pageArtist:
@@ -623,6 +953,10 @@ func (a *app) content(c *ui.Context) {
 		a.listenPage(c)
 	case pageStats:
 		a.statsPage(c)
+	case pageFriends:
+		a.friendsPage(c)
+	case pagePlaylistFolders:
+		a.playlistFoldersPage(c)
 	}
 }
 
@@ -630,9 +964,21 @@ func (a *app) content(c *ui.Context) {
 // page shows in place of what failed to load.
 func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
+	if a.y2kActive() && err != "" {
+		ui.Column(c).Grow(1).Padding(top, 16, bottom, 16).Center().Children(func() {
+			a.y2kWindow(c, ui.Column(c.Key("notice")).MaxWidth(400).MinWidth(0).Padding(8).Gap(8), a.pal.identity.raised).Children(func() {
+				a.y2kTitleBar(c.Key("notice-caption"), l10n.T("Notice"), y2kLemon, nil, nil)
+				ui.Text(c, err).FontSize(13).TextColor(a.pal.text).MaxLines(5).MinWidth(0)
+				if retry != nil && a.y2kCommand(c.Key("notice-retry"), l10n.T("Retry"), nil, y2kAqua, false) {
+					retry()
+				}
+			})
+		})
+		return
+	}
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
 		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-		if retry != nil && ui.Button(c, l10n.T("Retry")).Clicked() {
+		if retry != nil && motionButton(c, l10n.T("Retry")).Clicked() {
 			retry()
 		}
 	})
@@ -722,7 +1068,7 @@ func (a *app) loadHome() {
 func (a *app) loadPlaylist(id string, thenPlay bool) {
 	if pl := a.playlists[id]; pl != nil {
 		if thenPlay {
-			a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
+			a.playCollection(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
 		}
 		return
 	}
@@ -731,10 +1077,13 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 	}
 	a.loadingPl[id] = true
 	delete(a.plErr, id)
-	asked := time.Now()
+	asked, account := time.Now(), a.accountGen
 	go func() {
 		pl, err := spotify.PlaylistDetail(id)
-		a.post(func() { a.receivePlaylist(id, pl, err, thenPlay, asked) })
+		a.post(func() {
+			a.receivePlaylist(id, pl, err, thenPlay, asked)
+			a.finishMaterialLibraryOpen(account, id, pl, err)
+		})
 	}()
 }
 
@@ -745,7 +1094,12 @@ func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPl
 		a.plErr[id] = l10n.T("Could not load the playlist")
 		return
 	}
-	a.playlists[id] = pl
+	a.setCachedPlaylist(id, pl)
+	// The playlist may have been looked up for an active Connect context.
+	// An unrelated result or an old context must not replace its shortcut.
+	if a.pl.Playing() && a.pl.Ready() && a.observedCollectionURI() == id {
+		a.notePlayedFrom()
+	}
 	if id == spotify.LikedURI && a.profile != nil {
 		// The liked songs as they are now: hearts went by the ones at sign
 		// in, empty for songs liked elsewhere since, and for all if that
@@ -757,7 +1111,7 @@ func (a *app) receivePlaylist(id string, pl *spotify.Playlist, err error, thenPl
 		a.likedFrom(ids, asked)
 	}
 	if thenPlay {
-		a.playFrom(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
+		a.playCollection(spotify.HomeItem{List: pl}, pl.Tracks, a.playStart(pl.Tracks))
 	}
 }
 
@@ -822,7 +1176,9 @@ func (a *app) search(q string) {
 	a.leave()
 	a.route = route{page: pageSearch}
 	a.nowPlaying = false
-	a.runSearch(q)
+	a.searchHistory = rememberSearch(a.searchHistory, q)
+	a.saveSearchHistory()
+	startSidebarSearch(a, q)
 }
 
 // runSearch loads the results of q, wherever the listener is.

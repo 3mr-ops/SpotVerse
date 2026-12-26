@@ -17,6 +17,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Uncapped tells that MYGO_UNCAPPED asked frames to present without
@@ -46,4 +47,20 @@ func Setting(v string) bool {
 	}
 	log.Printf("mygo: MYGO_UNCAPPED=%q is neither 1 nor 0: frames stay paced by the display", v)
 	return false
+}
+
+// UnchangedRefreshBounds is the wait before a renderer may try another
+// frame when the last had identical scene output and so presented nothing.
+// Keep the existing 60 Hz bounds on slower or unknown displays; use the
+// measured period on faster displays to avoid a permanent 60 Hz floor.
+// A positive lower bound prevents busy loops when composition returns
+// immediately. Implausibly short periods fail back to the original bounds;
+// the renderer still waits asynchronously and does not present unchanged
+// pixels or otherwise ask for additional frames.
+func UnchangedRefreshBounds(period time.Duration) (least, most time.Duration) {
+	const defaultPeriod = time.Second / 60
+	if period < time.Millisecond || period > defaultPeriod {
+		period = defaultPeriod
+	}
+	return period, 4 * period
 }

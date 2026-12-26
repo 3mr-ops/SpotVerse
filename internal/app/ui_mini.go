@@ -22,21 +22,32 @@ const (
 
 func (a *app) liquidGlass(tint ui.Color) glass.Glass {
 	strength := float32(min(1, max(0, a.settings.GlassIntensity)))
-	return glass.Glass{Style: glass.Clear, Clarity: 1 - 0.85*strength, Tint: tint.Alpha(0.04 + 0.08*strength)}
+	return (glass.Glass{Style: glass.Clear, Clarity: 1 - 0.85*strength, Tint: tint.Alpha((0.04 + 0.08*strength) * strength)}).WithStrength(strength)
 }
 
 func (a *app) glassHighlight(el ui.Element, fill ui.Color) {
-	if a.settings.GlassIntensity <= 0 || fill.A == 0 {
+	if a.pal.liquidGlassSelected() && fill.A > 0 {
+		// Selected navigation uses a light fill and paired dark text.
+		// Keep that contrast instead of shading it like a dark card.
+		if fill.A > 165 && (int(fill.R)+int(fill.G)+int(fill.B))/3 > 145 {
+			el.Background(fill)
+			return
+		}
+		el.Material(liquidSurface{bed: a.pal.identity.raised.Mix(fill, float32(fill.A)/255*.40), role: liquidTile})
+		return
+	}
+	if a.pal.identity != nil || a.settings.GlassIntensity <= 0 || fill.A == 0 {
 		el.Background(fill)
 		return
 	}
-	el.Material(glass.Glass{Tint: fill})
+	el.Material((glass.Glass{Tint: fill}).WithStrength(float32(a.settings.GlassIntensity)))
 }
 
 func (a *app) syncMiniPlayer() {
 	if a.win == nil || a.quitting {
 		return
 	}
+	defer a.syncTranslationDemand()
 	s := a.settings
 	if !s.MiniVisible {
 		if a.mini != nil {
@@ -68,6 +79,7 @@ func (a *app) syncMiniPlayer() {
 			Content: ui.View(a.miniView),
 		})
 		a.mini = w
+		a.watchLyricsWindow(w)
 		off := mygo.Screen.OnDisplaysChanged(a.dockMini)
 		w.OnClosed(func() {
 			off()
@@ -139,7 +151,7 @@ func (a *app) miniView(c *ui.Context) {
 		pal = chosen.apply(&theme)
 	}
 	custom, customOK := customThemeColor(a.settings.CustomThemeColor)
-	followCustom := a.settings.MiniTheme == "" && customOK
+	followCustom := a.settings.MiniTheme == "" && customOK && pal.identity == nil
 	if followCustom {
 		pal.bg = pal.bg.Mix(custom, 0.22)
 		pal.sidebar = pal.sidebar.Mix(custom, 0.28)
@@ -149,6 +161,7 @@ func (a *app) miniView(c *ui.Context) {
 	theme.Background, theme.Surface = pal.bg, pal.sidebar
 	theme.Accent, theme.AccentText = pal.accent, pal.onAccent
 	theme.Font = appFont()
+	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
 	pl := a.pl
 	tr := pl.Current()
@@ -170,7 +183,9 @@ func (a *app) miniView(c *ui.Context) {
 	}})
 	root.Children(func() {
 		panel := ui.Column(c).Fill().Padding(10, 14).Gap(5)
-		if a.settings.GlassIntensity > 0 {
+		if pal.liquidGlassSelected() {
+			a.liquidSurface(panel, pal.sidebar, 19, liquidChrome)
+		} else if pal.identity == nil && a.settings.GlassIntensity > 0 {
 			material := a.liquidGlass(tint)
 			material.Tint = tint.Mix(base, 0.65).Alpha(0.36)
 			panel.Radius(16).Material(material)
@@ -190,10 +205,10 @@ func (a *app) miniView(c *ui.Context) {
 					if tr != nil {
 						title = tr.Name
 					}
-					ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(15).FontWeight(700).SingleLine()
+					metadataText(c, title).FontSize(15).FontWeight(700).SingleLine()
 					if tr != nil {
 						artist := tr.ArtistNames()
-						ui.Text(c, artist).Direction(lyricDirection(artist)).FillWidth().TextAlign(ui.Start).FontSize(12).TextColor(pal.muted).SingleLine()
+						metadataText(c, artist).FontSize(12).TextColor(pal.muted).SingleLine()
 					}
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Gap(5).AlignItems(ui.Center).Children(func() {
@@ -339,24 +354,43 @@ func (a *app) miniQueueView(c *ui.Context, pal palette) {
 		return
 	}
 	first := min(len(order)-1, max(0, at))
+	spotifyQueue := a.spotifyOwnsUpNext()
+	if spotifyQueue {
+		drawUpNextSection(c, l10n.T("Spotify Connect queue"), pal.muted)
+	}
 	a.miniQueueList.Key = func(row int) any { return order[first+row] }
 	ui.List(c.Key("mini-queue"), &a.miniQueueList, len(order)-first, func(row int) {
 		row += first
 		i := order[row]
 		tr := &tracks[i]
-		b := ui.ButtonBase(c.Key(i)).Height(36).PaddingX(8).Radius(7).AlignItems(ui.Center).
-			Disabled(row == at || !tr.Playable()).Label(tr.Name)
-		if row == at {
-			b.Background(pal.press)
+		label := ""
+		if !spotifyQueue {
+			label = upNextSection(pl.QueueSourceAt, order, at, row)
 		}
-		b.Children(func() {
-			ui.Text(c, tr.Name).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, clock(tr.Length())).TextColor(pal.muted).FontSize(11)
+		upNextRow(c.Key(i), label, pal.muted, func() {
+			b := ui.ButtonBase(c.Key(i)).Height(36).PaddingX(8).Radius(7).AlignItems(ui.Center).
+				Disabled(row == at || !tr.Playable()).Label(tr.Name)
+			if row == at {
+				b.Background(pal.press)
+			}
+			b.Children(func() {
+				ui.Text(c, tr.Name).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, clock(tr.Length())).TextColor(pal.muted).FontSize(11)
+			})
+			if b.Clicked() {
+				pl.Jump(i)
+			}
 		})
-		if b.Clicked() {
-			pl.Jump(i)
-		}
 	}).Grow(1).Padding(4, 0).Gap(2)
+}
+
+// Only the app shell changed to matte frost. The independent Mini picker
+// keeps its original Liquid Glass name and saved palette ID.
+func miniThemeLabel(option appColorTheme) string {
+	if option.id == liquidGlassThemeID {
+		return l10n.T("Liquid Glass")
+	}
+	return l10n.T(option.name)
 }
 
 func (a *app) miniOptionsView(c *ui.Context, pal palette) {
@@ -364,8 +398,8 @@ func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 	ui.Scroll(c.Key("mini-options")).Grow(1).Padding(4, 0).Gap(8).Children(func() {
 		standard := l10n.T("Follow app theme")
 		names, chosen := []string{standard}, standard
-		for _, option := range appThemes {
-			name := l10n.T(option.name)
+		for _, option := range selectableAppThemes {
+			name := miniThemeLabel(option)
 			names = append(names, name)
 			if s.MiniTheme == option.id {
 				chosen = name
@@ -373,8 +407,8 @@ func (a *app) miniOptionsView(c *ui.Context, pal palette) {
 		}
 		if ui.Select(c.Key("mini-theme"), &chosen, names).Label(l10n.T("App theme")).FillWidth().Changed() {
 			s.MiniTheme = ""
-			for _, option := range appThemes {
-				if chosen == l10n.T(option.name) {
+			for _, option := range selectableAppThemes {
+				if chosen == miniThemeLabel(option) {
 					s.MiniTheme = option.id
 				}
 			}
@@ -413,35 +447,46 @@ func (a *app) taskbarWidgetButton(c *ui.Context) {
 	}
 }
 
+func (s settings) taskbarPositionValue() float64 {
+	if s.TaskbarFullPosition != nil {
+		return *s.TaskbarFullPosition
+	}
+	return s.TaskbarPosition
+}
+
 func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 	s := &a.settings
-	left, right := l10n.T("Left side"), l10n.T("Right side")
-	side := right
-	if s.TaskbarSide == "left" {
-		side = left
-	}
-	if ui.Select(c.Key("taskbar-side"), &side, []string{left, right}).
-		Label(l10n.T("Taskbar position")).FillWidth().Changed() {
-		s.TaskbarSide = "right"
-		s.TaskbarPosition = 100
-		if side == left {
-			s.TaskbarSide = "left"
-			s.TaskbarPosition = 0
-		}
-		a.changed()
-	}
+	position := s.taskbarPositionValue()
 	for _, control := range []struct {
-		label            string
-		value            *float64
-		minimum, maximum float64
-	}{{"Taskbar position", &s.TaskbarPosition, 0, 100}, {"Taskbar player width", &s.TaskbarWidth, 220, 480}} {
+		label                  string
+		value                  *float64
+		minimum, maximum, step float64
+	}{
+		{"Taskbar position", &position, 0, 100, 0},
+		{"Taskbar player width", &s.TaskbarWidth, 220, 480, 1},
+	} {
 		label := l10n.T(control.label)
 		ui.Row(c.Key(control.label)).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(pal.muted)
-			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Children(func() {
-				if ui.Slider(c, control.value, control.minimum, control.maximum).
-					Step(1).Grow(1).MinWidth(0).Label(label).Changed() {
+			ui.Row(c).Direction(ui.LeftToRight).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				slider := ui.Slider(c, control.value, control.minimum, control.maximum).Grow(1).MinWidth(0).Label(label)
+				if control.step > 0 {
+					slider.Step(control.step)
+				}
+				if slider.Changed() {
+					if control.value == &position {
+						s.TaskbarFullPosition = &position
+					}
 					a.changed()
+				}
+				if control.value == &position {
+					center := l10n.T("Center taskbar player")
+					if motionButton(c.Key("center-position"), l10n.T("Center")).Label(center).Tooltip(center).
+						Shrink(0).MinHeight(26).FontSize(11).AccessSelected(position == 50).Clicked() {
+						position = 50
+						s.TaskbarFullPosition = &position
+						a.changed()
+					}
 				}
 			})
 		})

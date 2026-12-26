@@ -1,0 +1,448 @@
+{
+  "en": {
+    "lang": "en",
+    "dir": "ltr",
+    "alternate": "العربية",
+    "alternatePath": "ar.html",
+    "alternateLabel": "Read in Arabic",
+    "skip": "Skip to content",
+    "navLabel": "Main navigation",
+    "title": "SpotVerse — Make music yours",
+    "description": "A customizable, independent desktop music player with synchronized lyrics, flexible artwork and Arabic interface options. See release availability and platform requirements.",
+    "nav": [
+      [
+        "#features",
+        "Features"
+      ],
+      [
+        "#themes",
+        "Themes"
+      ],
+      [
+        "#gallery",
+        "Gallery"
+      ],
+      [
+        "#download",
+        "Downloads"
+      ]
+    ],
+    "get": "Get SpotVerse",
+    "eyebrow": "A desktop music experience",
+    "heroTitle": "Your music. Your rules.",
+    "heroLead": "Give music its own space. Follow the lyrics, reimagine the player, and make the interface feel like yours.",
+    "heroAction": "Explore the experience",
+    "heroNote": "Independent, open-source project. Download availability is shown below.",
+    "illustrationLabel": "Concept illustration · not an in-app screenshot",
+    "illustrationAlt": "Stylized desktop music player interface showing a sidebar, abstract cover artwork, and playback controls.",
+    "strip": [
+      "A native desktop interface",
+      "Personalized themes & layouts",
+      "English & العربية"
+    ],
+    "sections": {
+      "features": {
+        "index": "01 / EXPERIENCE",
+        "eyebrow": "Experience",
+        "title": "Stay in the music.",
+        "desc": "From the first song to the last, choose what matters on screen."
+      },
+      "themes": {
+        "index": "02 / APPEARANCE",
+        "eyebrow": "Appearance",
+        "title": "One player. Many personalities.",
+        "desc": "A personal listening space, from restrained monochrome to expressive artwork. The samples below are theme illustrations, not release screenshots."
+      },
+      "gallery": {
+        "index": "03 / GALLERY",
+        "eyebrow": "Gallery",
+        "title": "A closer look.",
+        "desc": "Real application captures, checked against the release build. Pending images are deliberately marked; no mockup is presented as a screenshot."
+      },
+      "download": {
+        "index": "04 / RELEASE",
+        "eyebrow": "Downloads",
+        "title": "Get the desktop app.",
+        "desc": "Choose your operating system. We only list direct builds once the package and platform have passed the release checks."
+      },
+      "faq": {
+        "index": "05 / HELP",
+        "eyebrow": "Before you install",
+        "title": "Good to know.",
+        "desc": "Requirements, account considerations, and platform-specific notes."
+      }
+    },
+    "features": [
+      {
+        "icon": "lyrics",
+        "title": "Lyrics that follow the song",
+        "desc": "Synchronized lyrics, alternate sources when available, and optional translation subtitles. Choose how Now Playing and desktop lyrics appear.",
+        "tag": "Lyrics & translation",
+        "wide": true
+      },
+      {
+        "icon": "grid",
+        "title": "A home for your library",
+        "desc": "Arrange playlists, albums and shortcuts. Organize playlists with folders and choose useful widgets for a home screen built around you.",
+        "tag": "Library & widgets",
+        "wide": true
+      },
+      {
+        "icon": "record",
+        "title": "Artwork in motion",
+        "desc": "Different visualizers, with album artwork, a turntable, vinyl, CD-DVD and more.",
+        "tag": "Now Playing"
+      },
+      {
+        "icon": "tune",
+        "title": "Control from wherever you are",
+        "desc": "Compact players, keyboard shortcuts, and Windows taskbar controls. Specific controls depend on the platform.",
+        "tag": "Desktop controls"
+      },
+      {
+        "icon": "language",
+        "title": "English and Arabic",
+        "desc": "Switch the interface language and configure lyric translations. Arabic right-to-left layouts and language behavior are part of the release review.",
+        "tag": "Language choices"
+      }
+    ],
+    "themes": [
+      [
+        "nothing",
+        "Nothing",
+        "Monochrome & dotted accents"
+      ],
+      [
+        "simple",
+        "Simple",
+        "Clean and familiar"
+      ],
+      [
+        "material",
+        "Material 3",
+        "Soft shapes and palette"
+      ],
+      [
+        "chrome",
+        "Metallic Chrome",
+        "Reflective accents"
+      ],
+      [
+        "pixel",
+        "Pixel Deck",
+        "Retro texture"
+      ]
+    ],
+    "shots": [
+      [
+        "hero",
+        "Home · Nothing",
+        "Your home dashboard, folders and artwork."
+      ],
+      [
+        "lyrics-frost",
+        "Lyrics · Frost",
+        "The fullscreen lyric experience and actual cover-art treatment."
+      ],
+      [
+        "arabic-rtl",
+        "Arabic · Right-to-left",
+        "Library or playback in the Arabic interface."
+      ],
+      [
+        "stage",
+        "Now Playing · Stage",
+        "Visualizers, controls and active playback layout."
+      ],
+      [
+        "themes",
+        "Settings · Theme chooser",
+        "Theme choices and visual representations."
+      ],
+      [
+        "tour",
+        "First run · Guided tour",
+        "The welcome experience with clear highlighted controls."
+      ]
+    ],
+    "pendingImage": "Capture not yet approved",
+    "pendingImageNote": "Real app screenshot will replace this slot after verification.",
+    "viewFull": "Open full-size app screenshot",
+    "shotTaken": "Captured",
+    "releaseReview": "Awaiting release validation",
+    "released": "Release verified",
+    "preview": "In preparation",
+    "notAvailable": "Not available in this release",
+    "windowsTitle": "Windows",
+    "winDesc": "Windows 10 or 11, x64, with Microsoft Edge WebView2 Runtime. Package details are finalized with the verified release.",
+    "macTitle": "macOS",
+    "macDesc": "Apple silicon and Intel availability are tracked separately. The app must pass real hardware tests; macOS-specific limitations may apply.",
+    "currentRelease": "Release",
+    "download": "Download",
+    "source": "Source",
+    "size": "Size",
+    "hash": "SHA-256",
+    "details": "Technical details",
+    "releaseFallback": "Browse GitHub Releases",
+    "releaseNote": "Release gate",
+    "releasePending": "The upcoming builds are not offered here until the Windows and macOS release checks are complete. Existing releases remain on GitHub.",
+    "releaseComplete": "The listed release packages and checksums were reviewed for this version. Read the platform notes before downloading.",
+    "releaseTag": "Version",
+    "faq": [
+      [
+        "Is this an official Spotify app?",
+        "No. SpotVerse is an independent fork of MySpotify, not affiliated with Spotify. Upstream code may rely on undocumented interfaces that can change without notice. Third-party access may conflict with Spotify's terms and affect account availability. Use the official Spotify application if you want its supported experience."
+      ],
+      [
+        "Does SpotVerse work without Internet?",
+        "Playback and Spotify services need an Internet connection. Local lyric translation, where supported and configured with downloaded models, is separate from network playback."
+      ],
+      [
+        "Do Windows and macOS have identical features?",
+        "Not necessarily. Windows-specific integrations such as the taskbar differ from macOS, and translation and playback behavior may differ. Look at the actual package notes for the release you choose."
+      ],
+      [
+        "Is live Spotify friends activity included?",
+        "There is no verified, approved live Friends Activity feed integration in SpotVerse at this time. The existing Friends screen provides saved profiles and library-derived shortcuts. Do not expect the official Spotify friend feed."
+      ],
+      [
+        "Is the application always smooth on every computer?",
+        "Performance depends on the hardware, graphics drivers, display refresh rate and effects in use. The release process measures performance and checks regressions; it does not promise a universal frame rate."
+      ],
+      [
+        "Where can I get support or view the source?",
+        "Use the GitHub project to read release notes, report issues and inspect the source code. SpotVerse uses the AGPL-3.0 license."
+      ]
+    ],
+    "footerIntro": "Independent, open-source desktop player. Spotify is not affiliated with this project.",
+    "copyright": "Based on MySpotify. App artwork and music imagery belong to their respective owners.",
+    "credit": "Original project",
+    "repo": "GitHub",
+    "issues": "Issues",
+    "license": "AGPL-3.0",
+    "releaseNotes": "Releases"
+  },
+  "ar": {
+    "lang": "ar",
+    "dir": "rtl",
+    "alternate": "English",
+    "alternatePath": "index.html",
+    "alternateLabel": "اقرأ باللغة الإنجليزية",
+    "skip": "انتقل إلى المحتوى",
+    "navLabel": "التنقل الرئيسي",
+    "title": "SpotVerse — الموسيقى بطريقتك",
+    "description": "مشغّل موسيقى مستقل لسطح المكتب مع كلمات متزامنة، وتخصيص المظهر، وخيارات للواجهة العربية. اطّلع على توفر الإصدارات ومتطلبات التشغيل.",
+    "nav": [
+      [
+        "#features",
+        "المزايا"
+      ],
+      [
+        "#themes",
+        "المظاهر"
+      ],
+      [
+        "#gallery",
+        "المعرض"
+      ],
+      [
+        "#download",
+        "التنزيلات"
+      ]
+    ],
+    "get": "احصل على SpotVerse",
+    "eyebrow": "تجربة موسيقية لسطح المكتب",
+    "heroTitle": "موسيقاك. بطريقتك.",
+    "heroLead": "امنح الموسيقى مساحتها الخاصة. تابع الكلمات، واختر شكل المشغّل، وصمّم واجهتك بالطريقة التي تناسبك.",
+    "heroAction": "استكشف التجربة",
+    "heroNote": "مشروع مستقل ومفتوح المصدر. يمكنك الاطّلاع على توفر التنزيلات أدناه.",
+    "illustrationLabel": "تصوّر تصميمي · ليس لقطة من التطبيق",
+    "illustrationAlt": "رسم توضيحي لمشغّل موسيقى لسطح المكتب، يظهر شريطاً جانبياً وأغلفة تجريدية وأدوات تشغيل.",
+    "strip": [
+      "واجهة أصلية لسطح المكتب",
+      "مظاهر وتخطيطات قابلة للتخصيص",
+      "العربية وEnglish"
+    ],
+    "sections": {
+      "features": {
+        "index": "01 / التجربة",
+        "eyebrow": "التجربة",
+        "title": "ابقَ مع الموسيقى.",
+        "desc": "من أول أغنية إلى آخرها، اختر ما يهمك على الشاشة."
+      },
+      "themes": {
+        "index": "02 / المظهر",
+        "eyebrow": "المظهر",
+        "title": "مشغّل واحد، بشخصيات متعددة.",
+        "desc": "مساحة استماع خاصة بك؛ من الألوان المحايدة إلى التصاميم الغنية. النماذج أدناه رسومات توضيحية للمظاهر، وليست لقطات من الإصدار الفعلي."
+      },
+      "gallery": {
+        "index": "03 / المعرض",
+        "eyebrow": "المعرض",
+        "title": "نظرة عن قرب.",
+        "desc": "لقطات حقيقية من التطبيق بعد التحقق من الإصدار. نوضح اللقطات التي لم تُعتمد بعد، ولا نعرض التصوّرات التصميمية على أنها لقطات حقيقية."
+      },
+      "download": {
+        "index": "04 / الإصدار",
+        "eyebrow": "التنزيلات",
+        "title": "احصل على تطبيق سطح المكتب.",
+        "desc": "اختر نظام التشغيل. لا ندرج روابط مباشرة للتنزيل إلا بعد اجتياز الحزمة والنظام لاختبارات الإصدار."
+      },
+      "faq": {
+        "index": "05 / المساعدة",
+        "eyebrow": "قبل التثبيت",
+        "title": "معلومات مهمّة.",
+        "desc": "متطلبات التشغيل، وملاحظات الحساب، والاختلافات بين أنظمة التشغيل."
+      }
+    },
+    "features": [
+      {
+        "icon": "lyrics",
+        "title": "كلمات ترافق الأغنية",
+        "desc": "كلمات متزامنة، ومصادر بديلة عند توفرها، وترجمة اختيارية. اختر طريقة عرض الكلمات في شاشة التشغيل أو على سطح المكتب.",
+        "tag": "الكلمات والترجمة",
+        "wide": true
+      },
+      {
+        "icon": "grid",
+        "title": "مساحة لمكتبتك",
+        "desc": "رتّب قوائم التشغيل والألبومات والاختصارات. نظّم القوائم في مجلدات واختر الأدوات التي تجعل الشاشة الرئيسية مناسبة لك.",
+        "tag": "المكتبة والأدوات",
+        "wide": true
+      },
+      {
+        "icon": "record",
+        "title": "أغلفة موسيقية متحرّكة",
+        "desc": "طرائق عرض مختلفة لأغلفة الألبومات، والأسطوانات، والفينيل، وأقراص CD-DVD، وغيرها.",
+        "tag": "التشغيل الآن"
+      },
+      {
+        "icon": "tune",
+        "title": "التحكم من أي مكان",
+        "desc": "مشغّلات مصغّرة، واختصارات لوحة المفاتيح، وتحكم عبر شريط مهام Windows. تتوفر الأدوات بحسب نظام التشغيل.",
+        "tag": "أدوات سطح المكتب"
+      },
+      {
+        "icon": "language",
+        "title": "العربية والإنجليزية",
+        "desc": "غيّر لغة الواجهة وحدّد خيارات ترجمة الكلمات. نراجع تخطيط الواجهة من اليمين إلى اليسار وسلوك اللغة ضمن اختبارات الإصدار.",
+        "tag": "خيارات اللغة"
+      }
+    ],
+    "themes": [
+      [
+        "nothing",
+        "Nothing",
+        "أحادية اللون ولمسات نقطية"
+      ],
+      [
+        "simple",
+        "Simple",
+        "تصميم بسيط ومألوف"
+      ],
+      [
+        "material",
+        "Material 3",
+        "أشكال ناعمة وألوان متناسقة"
+      ],
+      [
+        "chrome",
+        "Metallic Chrome",
+        "لمسات معدنية عاكسة"
+      ],
+      [
+        "pixel",
+        "Pixel Deck",
+        "أسلوب بكسلات كلاسيكي"
+      ]
+    ],
+    "shots": [
+      [
+        "hero",
+        "الشاشة الرئيسية · Nothing",
+        "لوحة التحكم والمجلدات وأغلفة الألبومات."
+      ],
+      [
+        "lyrics-frost",
+        "الكلمات · Frost",
+        "الكلمات بملء الشاشة وتأثير غلاف الألبوم الفعلي."
+      ],
+      [
+        "arabic-rtl",
+        "العربية · من اليمين لليسار",
+        "المكتبة أو التشغيل في الواجهة العربية."
+      ],
+      [
+        "stage",
+        "التشغيل الآن · Stage",
+        "المؤثّرات البصرية وأدوات التحكم وتصميم التشغيل."
+      ],
+      [
+        "themes",
+        "الإعدادات · المظاهر",
+        "خيارات المظهر ونماذجها المرئية."
+      ],
+      [
+        "tour",
+        "التشغيل الأول · الجولة",
+        "جولة ترحيبية مع تمييز عناصر التحكم."
+      ]
+    ],
+    "pendingImage": "اللقطة لم تُعتمد بعد",
+    "pendingImageNote": "ستحلّ لقطة حقيقية من التطبيق محل هذا الموضع بعد التحقّق.",
+    "viewFull": "افتح لقطة التطبيق بالحجم الكامل",
+    "shotTaken": "التقطت",
+    "releaseReview": "بانتظار التحقق من الإصدار",
+    "released": "إصدار تم التحقق منه",
+    "preview": "قيد الإعداد",
+    "notAvailable": "غير متاح في هذا الإصدار",
+    "windowsTitle": "Windows",
+    "winDesc": "Windows 10 أو 11 بمعمارية x64، مع Microsoft Edge WebView2 Runtime. تُحدّد تفاصيل الحزمة عند اعتماد الإصدار.",
+    "macTitle": "macOS",
+    "macDesc": "يُتحقق بشكل منفصل من توفر التطبيق لأجهزة Apple silicon وIntel. يجب اختبار التطبيق على أجهزة حقيقية؛ وقد تختلف بعض المزايا على macOS.",
+    "currentRelease": "الإصدار",
+    "download": "تنزيل",
+    "source": "المصدر",
+    "size": "الحجم",
+    "hash": "SHA-256",
+    "details": "التفاصيل التقنية",
+    "releaseFallback": "تصفّح الإصدارات على GitHub",
+    "releaseNote": "مراجعة الإصدار",
+    "releasePending": "لن تتوفر الإصدارات القادمة هنا قبل اكتمال اختبارات Windows وmacOS. تبقى الإصدارات السابقة متاحة على GitHub.",
+    "releaseComplete": "تمت مراجعة حزم هذا الإصدار وبصماتها الرقمية. راجع ملاحظات نظامك قبل التنزيل.",
+    "releaseTag": "الإصدار",
+    "faq": [
+      [
+        "هل SpotVerse تطبيق رسمي من Spotify؟",
+        "لا. SpotVerse مشروع مستقل من MySpotify ولا يتبع Spotify. قد يعتمد جزء من الكود الأصلي على واجهات غير موثّقة تتغير دون إشعار. قد تتعارض تطبيقات الطرف الثالث مع شروط Spotify وتؤثر على إمكانية استخدام الحساب. استخدم التطبيق الرسمي للحصول على التجربة المدعومة."
+      ],
+      [
+        "هل يعمل SpotVerse دون اتصال بالإنترنت؟",
+        "يتطلب التشغيل وخدمات Spotify اتصالاً بالإنترنت. تختلف ترجمة الكلمات محلياً عن التشغيل؛ وقد تكون متاحة بعد تنزيل نماذج الترجمة وضبطها على الأنظمة المدعومة."
+      ],
+      [
+        "هل تتطابق المزايا بين Windows وmacOS؟",
+        "ليس بالضرورة. تختلف أدوات التكامل مثل شريط المهام الخاص بـWindows، وقد يختلف سلوك الترجمة والتشغيل. راجع ملاحظات الحزمة التي تختارها للإصدار."
+      ],
+      [
+        "هل يتضمن التطبيق نشاط الأصدقاء المباشر في Spotify؟",
+        "لا يوجد حالياً تكامل معتمد ومثبت لخلاصة نشاط الأصدقاء المباشر في Spotify. تعرض شاشة الأصدقاء الحالية ملفات شخصية محفوظة واختصارات من المكتبة. لا تتوقع ظهور نشاط الأصدقاء الرسمي."
+      ],
+      [
+        "هل يعمل التطبيق بسلاسة دائماً على كل جهاز؟",
+        "يعتمد الأداء على العتاد والتعريفات ومعدل تحديث الشاشة والمؤثرات المستخدمة. نقيس الأداء ونراجع التراجعات قبل الإصدار، دون ضمان معدل إطارات موحّد على جميع الأجهزة."
+      ],
+      [
+        "أين أجد الدعم أو الكود المصدري؟",
+        "يمكنك الاطّلاع على ملاحظات الإصدارات والإبلاغ عن المشكلات ومراجعة الكود المصدري عبر مشروع GitHub. يستخدم SpotVerse ترخيص AGPL-3.0."
+      ]
+    ],
+    "footerIntro": "مشغّل مستقل ومفتوح المصدر لسطح المكتب. لا يرتبط المشروع بشركة Spotify.",
+    "copyright": "مبني على MySpotify. تعود حقوق أغلفة الألبومات والصور إلى أصحابها.",
+    "credit": "المشروع الأصلي",
+    "repo": "GitHub",
+    "issues": "المشكلات",
+    "license": "AGPL-3.0",
+    "releaseNotes": "الإصدارات"
+  }
+}

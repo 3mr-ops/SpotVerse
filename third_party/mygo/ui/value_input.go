@@ -219,6 +219,10 @@ func sliderInput(n *node) {
 	if step <= 0 {
 		step = (b.hi - b.lo) / 100
 	}
+	arrowStep := step
+	if settings.arrowStep > 0 {
+		arrowStep = settings.arrowStep
+	}
 	// The arrows move the knob the way they point.
 	back, forth := KeyLeft, KeyRight
 	if n.rtl() && !settings.vertical {
@@ -226,9 +230,9 @@ func sliderInput(n *node) {
 	}
 	switch {
 	case n.Shortcut(0, back), n.Shortcut(0, KeyDown):
-		set(*b.value - step)
+		set(*b.value - arrowStep)
 	case n.Shortcut(0, forth), n.Shortcut(0, KeyUp):
-		set(*b.value + step)
+		set(*b.value + arrowStep)
 	case n.Shortcut(0, KeyPageDown):
 		set(*b.value - max(step, (b.hi-b.lo)/10))
 	case n.Shortcut(0, KeyPageUp):

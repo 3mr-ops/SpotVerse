@@ -71,6 +71,9 @@ func TestPlaylistSortRows(t *testing.T) {
 	}
 	queued := func() (first, last string) {
 		t.Helper()
+		// A fresh playlist start respects sorting. Play on an active playlist resumes its existing queue.
+		a.playFrom(spotify.HomeItem{}, []spotify.Track{{ID: "unrelated-track"}}, 0)
+		tt.Frame()
 		if err := tt.Click("Play"); err != nil {
 			t.Fatal(err)
 		}

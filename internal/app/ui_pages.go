@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
-	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -21,21 +20,36 @@ const pagePad = 40
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
 	w, _ := c.Size()
-	inner := w - a.sidebarSize() - 2*pagePad
+	inner := w - a.sidebarSize() - a.materialCompanion.width - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
 
 func (a *app) heading(c *ui.Context, title, sub string) {
+	if a.y2kActive() {
+		ui.Column(c.Key("workstation-heading")).FillWidth().Gap(6).Margin(0, 0, 14, 0).Children(func() {
+			a.y2kTitleBar(c.Key("window-title"), title, y2kPink, iconBrowse, nil)
+			if sub != "" {
+				ui.Text(c, sub).FontSize(12).TextColor(a.pal.muted)
+			}
+		})
+		return
+	}
 	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
 		if sub != "" {
 			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
 		}
-		ui.Text(c, title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+		head := a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.6), 30, 700)
+		if a.carbonActive() {
+			carbonDisplay(c, head.Role(ui.RoleHeading).Level(1), title, 34)
+		}
 	})
 }
 
 func (a *app) section(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
+	head := a.pal.identityHeading(c, ui.Text(c, title).LetterSpacing(-0.3), 19, 700).Margin(34, 0, 14, 0)
+	if a.carbonActive() {
+		carbonDisplay(c, head.Role(ui.RoleHeading).Level(2), title, 22)
+	}
 }
 
 func weekday(t time.Time) string {
@@ -106,11 +120,29 @@ func (a *app) chartsPage(c *ui.Context) {
 // playlistCard is a square cover with the playlist's name below: it lifts
 // under the pointer, where a play button shows on it.
 func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
+	a.playlistCardWithMenu(c, pl, nil)
+}
+
+func (a *app) playlistCardWithMenu(c *ui.Context, pl *spotify.Playlist, menu func(*ui.Menu)) {
 	p := a.pal
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(pl.DisplayName())
+	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(a.appearanceTitle(pl.ID, pl.DisplayName()))
+	if menu != nil {
+		card.ContextMenu(menu).FocusRing(true)
+	}
+	inLibrary := a.knownLibraryCollection(pl.ID)
+	badgeLabel := ""
+	if inLibrary {
+		badgeLabel = l10n.T("In your library")
+		card.Description(badgeLabel)
+	}
 	hovered := card.Hovered()
+	if a.chromeActive() {
+		card.Padding(7).Radius(13).Background(p.identity.raised).FocusRing(true)
+		chromeTrim(card, 13, c.Preferences().HighContrast)
+	}
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
 		lift := ui.Pose{}
@@ -121,16 +153,29 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
 		art.AnimatePose(lift, ui.Snappy)
+		motion, used := a.collectionArtworkSource(c, pl, art, 10, clicked, true)
+		handled = used
 		art.Children(func() {
-			a.listArt(c, pl, 400, 10)
+			a.listArt(c, pl, 400, 10, motion)
 			a.coverPlayButton(c, pl.ID, hovered)
+			if inLibrary {
+				ui.Box(c.Key("library-checkmark")).Absolute().Top(8).End(8).Size(24, 24).
+					Radius(12).Center().Background(ui.RGBA(12, 16, 23, 222)).
+					Border(1, ui.RGBA(255, 255, 255, 48)).Tooltip(badgeLabel).Children(func() {
+					identityIcon(c, iconCheck).Size(15, 15).TextColor(ui.RGB(255, 255, 255))
+				})
+			}
 		})
-		ui.Text(c, pl.DisplayName()).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
+		text := ui.Text
+		if strings.HasPrefix(pl.ID, "spotify:album:") {
+			text = metadataText
+		}
+		text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
 		if note := cmp.Or(pl.DisplayNote(), pl.Creator.Nickname); note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
+			text(c, note).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
 		}
 	})
-	if card.Clicked() {
+	if clicked && !handled {
 		a.goTo(route{page: pagePlaylist, playlist: pl.ID})
 	}
 }
@@ -138,24 +183,80 @@ func (a *app) playlistCard(c *ui.Context, pl *spotify.Playlist) {
 // coverFill fills its parent with a cover, its corners rounded by radius.
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
-func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
-	bmp := bitmap(a.art.get(spotify.Sized(url, px), false))
+func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) *artwork {
+	return a.coverFillWithDemand(c, url, px, radius, true)
+}
+
+func (a *app) coverFillWithDemand(c *ui.Context, url string, px int, radius float32, wantArt bool, motion ...*collectionArtworkMotion) *artwork {
+	var hero *collectionArtworkMotion
+	if len(motion) != 0 {
+		hero = motion[0]
+	}
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
+	if !wantArt {
+		box.Background(a.pal.hover)
+		return nil
+	}
+	deferCover := false
+	if size := box.LayoutBounds(); size.W > 0 && size.H > 0 {
+		px = artPixels(max(size.W, size.H), c.PixelScale())
+	} else if url != "" && !a.homeLayout.preview && !a.materialCompanion.cacheOnly {
+		// The first frame supplies layout bounds; defer the fetch so the
+		// provisional card size does not start a second image request.
+		box.Background(a.pal.hover)
+		c.AnimationFrame()
+		if hero == nil || hero.started.IsZero() {
+			return nil
+		}
+		deferCover = true
+	}
+	var art *artwork
+	if hero != nil && a.loadingCollectionHeader(&hero.seed) {
+		art = hero.art
+	} else if deferCover {
+		// The hero already has a usable thumbnail from the clicked card.
+	} else if a.homeLayout.preview || a.materialCompanion.cacheOnly {
+		art = a.homePreviewCover(url, px)
+	} else {
+		art = a.art.getCover(url, px, false)
+	}
+	bmp := bitmap(art)
+	if bmp == nil && hero != nil && !hero.started.IsZero() && a.route == hero.target {
+		bmp = bitmap(hero.art) // the exact selected thumbnail until the larger rendition arrives
+	}
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(a.pal.hover)
 	}
+	if hero != nil && hero.animating(c.Now()) {
+		// Both copies belong to the normal page: hide only their image
+		// surfaces, including the outgoing page's retained ghost. The
+		// independent flight layer paints the one opaque original.
+		box.Opacity(0)
+	}
 	box.Children(func() { artImage(c, bmp, radius, in) })
+	return art
 }
 
 // listArt fills its parent with pl's cover, the liked songs' drawn as
 // everywhere else.
-func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float32) {
+func (a *app) listArt(c *ui.Context, pl *spotify.Playlist, px int, radius float32, motion ...*collectionArtworkMotion) {
 	if pl.Liked() {
-		likedArt(c, radius, float32(px)/6)
+		cover := likedArt(c, radius, float32(px)/6)
+		if len(motion) != 0 && motion[0] != nil {
+			m := motion[0]
+			if a.route == m.target {
+				m.destinationIcon = float32(px) / 6
+			} else {
+				m.sourceIcon = float32(px) / 6
+			}
+			if m.animating(c.Now()) {
+				cover.Opacity(0)
+			}
+		}
 		return
 	}
-	a.coverFill(c, pl.Cover(), px, radius)
+	a.coverFillWithDemand(c, a.appearanceArt(pl.ID, pl.Cover()), px, radius, true, motion...)
 }
 
 // coverPlayButton plays a playlist from its card, without opening it.
@@ -171,7 +272,7 @@ func (a *app) coverPlayButton(c *ui.Context, id string, shown bool) {
 		}
 	}
 	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
+	b.Children(func() { identityIcon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
 	if b.Clicked() {
 		a.loadPlaylist(id, true)
 	}
@@ -187,10 +288,11 @@ func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 		bg = p.press
 	}
 	a.glassHighlight(card, card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+	clicked, handled := card.Clicked(), false
 	card.Children(func() {
-		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 200, 9)
-		})
+		cover := ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade)
+		handled = a.collectionOpenFromArtwork(c, pl, cover, 9, clicked, nil, false, false)
+		cover.Children(func() { a.coverFill(c, pl.Cover(), 200, 9) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Text(c, pl.DisplayName()).FontSize(14).FontWeight(700).SingleLine()
 			for i, line := range pl.Preview {
@@ -204,7 +306,7 @@ func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 			}
 		})
 	})
-	if card.Clicked() {
+	if clicked && !handled {
 		a.open(route{page: pagePlaylist, playlist: pl.ID})
 	}
 }
@@ -218,14 +320,25 @@ func (a *app) playlistPage(c *ui.Context) {
 			return
 		}
 		s := a.pageShimmer(c)
-		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
+		a.trackSkeleton(c, s, false, func(c *ui.Context) {
+			if m := a.collectionMotion; m != nil && m.target == a.route {
+				a.playlistHeader(c, &m.seed, nil)
+			} else {
+				a.playlistHeaderSkeleton(c, s)
+			}
+		})
 		return
 	}
 	// The filter's matches, in the order sorted, as the indexes in the
 	// playlist they sit at, so that the rows keep the positions they have
 	// there; nil leaves the playlist whole, as when the filter holds
 	// nothing and the sort is off.
-	orig := a.sortedOrder(pl.Tracks, filterTracks(pl.Tracks, a.plFilter))
+	var orig []int
+	if pl.Liked() && a.likedBrowser.open {
+		orig = a.likedBrowser.order(pl, a.plFilter, a.plSort, a.plDesc)
+	} else {
+		orig = a.sortedOrder(pl.Tracks, filterTracks(pl.Tracks, a.plFilter))
+	}
 	var footer func(c *ui.Context)
 	if orig != nil && len(orig) == 0 {
 		footer = func(c *ui.Context) {
@@ -236,151 +349,257 @@ func (a *app) playlistPage(c *ui.Context) {
 	}
 	// Show each track's artwork on playlist and album pages as well as on
 	// search/recent lists. This keeps the main song column visually consistent.
-	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
+	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) {
+		a.playlistHeader(c, pl, orig)
+		if pl.Liked() {
+			a.likedBrowserPanel(c, pl)
+		}
+	}, footer, orig)
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
+	if w, _ := c.Size(); a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pl.ID, "spotify:album:") {
+		if inner := w - a.sidebarSize() - 2*(pagePad-12); inner >= 470 {
+			a.studioPaperRelease(c, pl, orig, inner)
+			return
+		}
+	}
 	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.listArt(c, pl, 600, 14)
+	details := func(c *ui.Context) {
+		kind, countKey := l10n.T("Playlist"), "songCount"
+		switch {
+		case strings.HasPrefix(pl.ID, "spotify:album:"):
+			kind = l10n.T("Album")
+		case strings.HasPrefix(pl.ID, "spotify:show:"):
+			kind, countKey = l10n.T("Podcasts"), "episodeCount"
+		}
+		ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
+		text := ui.Text
+		if kind == l10n.T("Album") || a.carbonActive() || a.pixelThemeActive() {
+			text = metadataText
+		}
+		w, _ := c.Size()
+		surface := p.bg
+		if p.identity != nil {
+			surface = p.identity.raised
+		}
+		titleWidth := min(float32(540), max(64, w-a.sidebarSize()-2*pagePad-270))
+		if !a.collectionTitleWordmark(c, pl.ID, a.appearanceTitle(pl.ID, pl.DisplayName()), titleWidth, 55, surface) {
+			title := text(c, a.appearanceTitle(pl.ID, pl.DisplayName())).FontSize(30).FontWeight(800).MaxLines(2).LineHeight(1.2)
+			if a.carbonActive() {
+				title.FontSize(32).FontWeight(760).Role(ui.RoleHeading).Level(1)
+				carbonDisplay(c, title, a.appearanceTitle(pl.ID, pl.DisplayName()), 34)
+			} else if a.pixelThemeActive() {
+				title.FontSize(28).FontWeight(760).Role(ui.RoleHeading).Level(1)
+			} else {
+				title.LetterSpacing(-0.6)
+			}
+		}
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			if len(pl.Artists) > 0 {
+				a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted)
+			} else if contributors := playlistContributors(pl); len(contributors) > 0 {
+				a.playlistHeaderContributors(c, contributors)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			} else if pl.Owner != "" {
+				if link(c.Key("owner"), pl.Creator.Nickname, 13, p.muted, p.text).Clicked() {
+					a.goTo(route{page: pageUser, user: pl.Owner})
+				}
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			} else if pl.Creator.Nickname != "" {
+				ui.Text(c, pl.Creator.Nickname+" · ").FontSize(13).TextColor(p.muted)
+			}
+			n := len(pl.Tracks)
+			if countKey == "episodeCount" {
+				// The latest episodes list; the podcast has them all.
+				n = max(n, pl.TrackCount)
+			}
+			summary := l10n.Count(countKey, n)
+			if a.loadingCollectionHeader(pl) {
+				summary = l10n.T("Loading…")
+			} else if countKey == "songCount" {
+				var total time.Duration
+				for i := range pl.Tracks {
+					total += max(0, pl.Tracks[i].Length())
+				}
+				if total >= time.Minute {
+					summary += " · " + listened(total)
+				} else if total > 0 {
+					summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
+				}
+			}
+			if strings.HasPrefix(pl.ID, "spotify:album:") && pl.ReleaseDate != "" {
+				ui.Text(c.Key("album-release-date"), pl.ReleaseDate).Direction(ui.LeftToRight).FontFeatures("tnum").FontSize(13).TextColor(p.text).Shrink(0)
+				ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
+			}
+			ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
 		})
+		if d := strings.TrimSpace(pl.Description); d != "" {
+			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+		}
+	}
+	if a.carbonActive() {
+		a.carbonCollectionHeader(c, pl, orig, details)
+		return
+	}
+	if a.y2kActive() {
+		a.y2kCollectionHeader(c, pl, orig, details)
+		return
+	}
+	if a.pixelThemeActive() {
+		a.pixelCollectionHeader(c, pl, orig, details)
+		return
+	}
+	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+		a.playlistHeaderArt(c, pl, 212, 14)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind, countKey := l10n.T("Playlist"), "songCount"
-			switch {
-			case strings.HasPrefix(pl.ID, "spotify:album:"):
-				kind = l10n.T("Album")
-			case strings.HasPrefix(pl.ID, "spotify:show:"):
-				kind, countKey = l10n.T("Podcasts"), "episodeCount"
+			details(c)
+			a.playlistActions(c, pl, orig)
+		})
+	})
+}
+
+// playlistHeaderArt is also used by the Studio Paper album spread. Both
+// surfaces use the same thumbnail and open the same full cover preview.
+func (a *app) playlistHeaderArt(c *ui.Context, pl *spotify.Playlist, side, radius float32) {
+	p := a.pal
+	if pl.Liked() || a.appearanceArt(pl.ID, pl.Cover()) == "" || a.art == nil {
+		cover := ui.Box(c).Size(side, side).Radius(radius).Shadow(0, 18, 40, -10, p.cardShade)
+		hero := a.collectionArtworkDestination(c, pl, cover, radius)
+		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
+	} else {
+		cover := ui.ButtonBase(c.Key("preview-cover")).Size(side, side).Radius(radius).
+			Shadow(0, 18, 40, -10, p.cardShade).Label(l10n.T("Enlarge cover art"))
+		hero := a.collectionArtworkDestination(c, pl, cover, radius)
+		cover.Children(func() { a.listArt(c, pl, 600, radius, hero) })
+		if a.loadingCollectionHeader(pl) {
+			cover.Disabled(true).DimDisabled(false)
+		}
+		if cover.Clicked() {
+			a.openListCoverPreview(a.appearanceTitle(pl.ID, pl.DisplayName()), a.appearanceArt(pl.ID, pl.Cover()), cover.Bounds())
+		}
+	}
+}
+
+// playlistActions preserves the same playback, library, menu and filter
+// behavior in the editorial and standard headers.
+func (a *app) playlistActions(c *ui.Context, pl *spotify.Playlist, orig []int) {
+	if a.loadingCollectionHeader(pl) {
+		// A known card is not a loaded playback queue.
+		ui.Box(c).Height(36).Margin(10, 0, 0, 0).PassThrough().AccessHidden(true)
+		return
+	}
+	p := a.pal
+	// It wraps where the window is too narrow for the filter's field
+	// beside the pills, which the field covered.
+	ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		// The pills play the playlist or just the matches of a filter.
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			active := pl.ID != "" && a.pl.Current() != nil && a.activeCollectionURI() == pl.ID
+			play := playPausePill(c.Key("play"), active && a.pl.Playing(), p.accent, p.onAccent)
+			if a.pixelThemeActive() {
+				play.Radius(1).FocusRing(true)
 			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, pl.DisplayName()).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				if len(pl.Artists) > 0 {
-					a.artistLinks(c.Key("by"), pl.Artists, 13, p.muted, p.text)
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted)
-				} else if contributors := playlistContributors(pl); len(contributors) > 0 {
-					a.playlistHeaderContributors(c, contributors)
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
-				} else if pl.Owner != "" {
-					if link(c.Key("owner"), pl.Creator.Nickname, 13, p.muted, p.text).Clicked() {
-						a.goTo(route{page: pageUser, user: pl.Owner})
-					}
-					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
-				} else if pl.Creator.Nickname != "" {
-					ui.Text(c, pl.Creator.Nickname+" · ").FontSize(13).TextColor(p.muted)
-				}
-				n := len(pl.Tracks)
-				if countKey == "episodeCount" {
-					// The latest episodes list; the podcast has them all.
-					n = max(n, pl.TrackCount)
-				}
-				summary := l10n.Count(countKey, n)
-				if countKey == "songCount" {
-					var total time.Duration
-					for i := range pl.Tracks {
-						total += max(0, pl.Tracks[i].Length())
-					}
-					if total >= time.Minute {
-						summary += " · " + listened(total)
-					} else if total > 0 {
-						summary += " · " + fmt.Sprintf(l10n.T("%d s"), max(1, int(total.Seconds())))
-					}
-				}
-				ui.Text(c, summary).FontSize(13).TextColor(p.muted).Shrink(1).MinWidth(0)
-			})
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			// It wraps where the window is too narrow for the filter's field
-			// beside the pills, which the field covered.
-			ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				// The pills play the playlist or just the matches of a filter.
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			if play.Clicked() {
+				if active {
+					a.pl.TogglePlay()
+				} else {
 					list := pl.Tracks
 					if orig != nil {
 						list = tracksAt(pl.Tracks, orig)
 					}
-					if pillButton(c.Key("play"), iconPlay, l10n.T("Play"), p.accent, p.onAccent).Clicked() {
-						a.playFrom(spotify.HomeItem{List: pl}, list, a.playStart(list))
+					a.playCollection(spotify.HomeItem{List: pl}, list, a.playStart(list))
+				}
+			}
+			a.shuffleSwitch(c)
+			if a.canSaveCollection(pl) {
+				icon, label := iconPlus, l10n.T("Save")
+				if a.isSaved(pl.ID) {
+					icon, label = iconCheck, l10n.T("Saved")
+				}
+				if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+					a.toggleSaved(pl)
+				}
+			}
+			mine, shareURL := a.editable(pl.ID), pl.URL()
+			if mine != nil || shareURL != "" || canAuditPlaylist(pl) {
+				more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
+				more.Menu(func(m *ui.Menu) {
+					if strings.HasPrefix(pl.ID, "spotify:album:") && shareURL != "" {
+						a.albumHeaderMenu(m, pl, shareURL)
+						return
 					}
-					a.shuffleSwitch(c)
-					if a.profile != nil && !pl.Liked() && a.editable(pl.ID) == nil {
-						icon, label := iconPlus, l10n.T("Save")
-						if a.isSaved(pl.ID) {
-							icon, label = iconCheck, l10n.T("Saved")
-						}
-						if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-							a.toggleSaved(pl)
+					if strings.HasPrefix(pl.ID, "spotify:playlist:") && shareURL != "" {
+						a.playlistHeaderExtras(m, pl)
+					}
+					if canAuditPlaylist(pl) && m.Item(l10n.T("Find duplicates")).Icon(a.menuIcon(iconSearch)).Chosen() {
+						a.goTo(route{page: pagePlaylistAudit, playlist: pl.ID})
+					}
+					if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(a.menuIcon(iconLink)).Chosen() {
+						a.copyCollectionLink(shareURL)
+					}
+					if strings.HasPrefix(pl.ID, "spotify:playlist:") {
+						a.playlistContributorsMenu(m, pl)
+						if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(a.menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
+							if a.settings.HidePlaylistDates == nil {
+								a.settings.HidePlaylistDates = make(map[string]bool)
+							}
+							if a.settings.HidePlaylistDates[pl.ID] {
+								delete(a.settings.HidePlaylistDates, pl.ID)
+							} else {
+								a.settings.HidePlaylistDates[pl.ID] = true
+							}
+							a.settings.save()
 						}
 					}
-					mine, shareURL := a.editable(pl.ID), pl.URL()
-					if mine != nil || shareURL != "" {
-						more := iconButton(c.Key("more"), iconMore, 18, p.muted, l10n.T("More"))
-						more.Menu(func(m *ui.Menu) {
-							if shareURL != "" && m.Item(l10n.T("Copy link")).Icon(menuIcon(iconLink)).Chosen() {
-								copyText(shareURL)
-							}
-							if strings.HasPrefix(pl.ID, "spotify:playlist:") {
-								a.playlistContributorsMenu(m, pl)
-								if slices.ContainsFunc(pl.Tracks, hasPlaylistDate) && m.Item(l10n.T("Show date added")).Icon(menuIcon(iconDaily)).Checked(!a.settings.HidePlaylistDates[pl.ID]).Chosen() {
-									if a.settings.HidePlaylistDates == nil {
-										a.settings.HidePlaylistDates = make(map[string]bool)
-									}
-									if a.settings.HidePlaylistDates[pl.ID] {
-										delete(a.settings.HidePlaylistDates, pl.ID)
-									} else {
-										a.settings.HidePlaylistDates[pl.ID] = true
-									}
-									a.settings.save()
-								}
-							}
-							if mine != nil {
-								if shareURL != "" {
-									m.Separator()
-								}
-								if m.Item(l10n.T("Rename…")).Icon(menuIcon(iconEdit)).Chosen() {
-									a.startRename(mine)
-								}
-								m.Separator()
-								if m.Item(l10n.T("Delete Playlist…")).Icon(menuIcon(iconTrash)).Chosen() {
-									a.confirmDelete(mine)
-								}
-							}
-						})
-					}
-				})
-				// The sort and the filter are the row's last: quiet icons as
-				// high as the pills beside it.
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					a.sortButton(c, pl)
-					// The filter is the row's last: a quiet icon as high as the
-					// pills beside it, which opens its field in place. Left
-					// empty, the field closes as the focus leaves it, the row
-					// going back to its icon.
-					if a.filterable(pl) {
-						if a.filterOpen {
-							if c.FocusWithin(a.filterBox) {
-								a.filterHadFocus = true
-							} else if a.filterHadFocus && a.plFilter == "" {
-								a.filterOpen, a.filterHadFocus = false, false
-							}
+					if mine != nil {
+						if shareURL != "" {
+							m.Separator()
 						}
-						if !a.filterOpen {
-							if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("Filter")).Clicked() {
-								a.filterOpen = true
-								a.filterBox.Focus(c)
-							}
-						} else {
-							ui.SearchField(c.Key("filterbox"), &a.plFilter).
-								Label(l10n.T("Filter")).
-								Placeholder(l10n.T("Filter")).Bind(&a.filterBox).
-								Radius(999).Height(32).Padding(6, 14, 6, 14).
-								Width(200).Shrink(1).MinWidth(86)
+						if m.Item(l10n.T("Rename…")).Icon(a.menuIcon(iconEdit)).Chosen() {
+							a.startRename(mine)
+						}
+						m.Separator()
+						if m.Item(l10n.T("Delete Playlist…")).Icon(a.menuIcon(iconTrash)).Chosen() {
+							a.confirmDelete(mine)
 						}
 					}
 				})
-			})
+			}
+		})
+		// The sort and the filter are the row's last: quiet icons as
+		// high as the pills beside it.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if pl.Liked() && len(pl.Tracks) > 0 {
+				a.likedBrowserToggle(c.Key("browse-artists-albums"))
+			}
+			a.sortButton(c, pl)
+			// The filter is the row's last: a quiet icon as high as the
+			// pills beside it, which opens its field in place. Left
+			// empty, the field closes as the focus leaves it, the row
+			// going back to its icon.
+			if a.filterable(pl) {
+				if a.filterOpen {
+					if c.FocusWithin(a.filterBox) {
+						a.filterHadFocus = true
+					} else if a.filterHadFocus && a.plFilter == "" {
+						a.filterOpen, a.filterHadFocus = false, false
+					}
+				}
+				if !a.filterOpen {
+					if iconButton(c.Key("filter"), iconSearch, 18, p.muted, l10n.T("Filter")).Clicked() {
+						a.filterOpen = true
+						a.filterBox.Focus(c)
+					}
+				} else {
+					ui.SearchField(c.Key("filterbox"), &a.plFilter).
+						Label(l10n.T("Filter")).
+						Placeholder(l10n.T("Filter")).Bind(&a.filterBox).
+						Radius(999).Height(32).Padding(6, 14, 6, 14).
+						Width(200).Shrink(1).MinWidth(86)
+				}
+			}
 		})
 	})
 }
@@ -433,7 +652,7 @@ func (a *app) playlistHeaderContributors(c *ui.Context, users []*spotify.Playlis
 
 func (a *app) playlistContributorsMenu(m *ui.Menu, pl *spotify.Playlist) {
 	if users := playlistContributors(pl); len(users) > 0 {
-		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) }).Icon(menuIcon(iconUser))
+		m.Submenu(l10n.T("Contributors"), func(menu *ui.Menu) { a.contributorItems(menu, users) }).Icon(a.menuIcon(iconUser))
 	}
 }
 
@@ -663,7 +882,7 @@ func (a *app) searchPage(c *ui.Context) {
 					if a.songsOpen {
 						label = l10n.T("Show less")
 					}
-					if ui.Button(c.Key("songs"), label).Clicked() {
+					if motionButton(c.Key("songs"), label).Clicked() {
 						a.songsOpen = !a.songsOpen
 					}
 				}
@@ -701,8 +920,14 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 	if a.route.page == pagePlaylist {
 		pid = a.route.playlist
 	}
+	sameCollection := cur != nil && pid != "" && a.activeCollectionURI() == pid
+	playingIndex := -1
+	if sameCollection {
+		playingIndex = playingTrackRowIndex(cur, tracks)
+	}
 	isShow := strings.HasPrefix(pid, "spotify:show:")
 	isPlaylist := strings.HasPrefix(pid, "spotify:playlist:")
+	paperAlbum := a.settings.AppTheme == "studio-paper" && strings.HasPrefix(pid, "spotify:album:")
 	showContributor := isPlaylist && slices.ContainsFunc(tracks, func(tr spotify.Track) bool { return tr.AddedBy != nil })
 	showDate := isPlaylist && !a.settings.HidePlaylistDates[pid] && slices.ContainsFunc(tracks, hasPlaylistDate)
 	wide = wide || (showContributor || showDate) && w-a.sidebarSize() > 610
@@ -722,6 +947,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 		timeWidth = 148
 	} else if isPlaylist || pid == spotify.LikedURI {
 		timeWidth = 75
+	}
+	if paperAlbum {
+		countWidth, countGap, timeWidth = 88, 0, 62
 	}
 	// The header, footer and end mark follow the rows the filter leaves.
 	rows := len(tracks)
@@ -751,6 +979,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			ui.Column(c).Children(func() {
 				a.startMark(c)
 				header(c)
+				if paperAlbum && rows > 0 {
+					a.studioPaperTrackHeader(c, covers, countWidth, timeWidth)
+				}
 				if isPlaylist || pid == spotify.LikedURI {
 					ui.Row(c).PaddingX(12).Gap(14).Height(30).AlignItems(ui.Center).Children(func() {
 						label := func(s string) ui.Element {
@@ -820,11 +1051,17 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			at = orig[i]
 		}
 		tr := &tracks[at]
-		playing := cur != nil && cur.ID == tr.ID
+		playing := isCurrentTrackRow(cur, tr, false)
+		if sameCollection {
+			playing = at == playingIndex
+		}
 		key := chosenKey(tr, at)
 		chosen := a.chosen.Has(key)
 		row := ui.ButtonBase(c.Key(key)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			PopoverMenu(a.rowItems(tracks, pid, at, key), a.frostedContextMenu())
+		if paperAlbum {
+			row.Radius(4).FocusRing(true).BorderWidth(0, 0, .7, 0).BorderColor(p.hairline.Alpha(.45))
+		}
 		hovered := row.Hovered()
 		bg := ui.Transparent
 		switch {
@@ -845,20 +1082,25 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				case playing:
 					a.nowPlayingBars(c)
 				case hovered && tr.Playable():
-					ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+					identityIcon(c, iconPlay).Size(13, 13).TextColor(p.text)
 				default:
 					ui.Textf(c, "%d", at+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 				}
 			})
+			var collectionCover ui.Element
 			if covers {
-				a.cover(c, tr.Album.PicURL, 96, 38, 6)
+				collectionCover = a.cover(c, tr.Album.PicURL, 96, 38, 6)
 			}
 			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
 				name := p.text
 				if playing {
 					name = p.accent
 				}
-				ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+				if paperAlbum {
+					metadataText(c, tr.Name).FontWeight(650).TextColor(name).FontSize(14.5).SingleLine().MinWidth(0)
+				} else {
+					ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if !tr.Playable() {
 						ui.Text(c, l10n.T("Unavailable")).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
@@ -869,12 +1111,20 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				})
 			})
 			album, count := a.trackRowMetadata(tr)
-			if wide {
+			if wide && !paperAlbum {
 				ui.Row(c).Grow(2).Basis(0).MinWidth(0).Children(func() {
 					if album.ID == "" {
 						ui.Text(c, album.Name).FontSize(12.5).TextColor(p.muted).SingleLine()
-					} else if album.Name != "" && link(c.Key("album"), album.Name, 12.5, p.muted, p.text).Clicked() {
-						a.goTo(route{page: pagePlaylist, playlist: album.ID})
+					} else if album.Name != "" {
+						clicked := link(c.Key("album"), album.Name, 12.5, p.muted, p.text).Clicked()
+						handled := false
+						if album.ID == tr.Album.ID && collectionCover.Valid() && (clicked || a.collectionMotion != nil) {
+							pl := &spotify.Playlist{ID: album.ID, Name: album.Name, CoverURL: tr.Album.PicURL}
+							handled = a.collectionOpenFromArtwork(c, pl, collectionCover, 6, clicked, nil, false, false)
+						}
+						if clicked && !handled {
+							a.goTo(route{page: pagePlaylist, playlist: album.ID})
+						}
 					}
 				})
 			}
@@ -923,11 +1173,19 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 						ui.Text(c, "·").FontSize(12.5).TextColor(p.accent)
 					}
 				}
-				ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint)
+				ink := p.faint
+				if paperAlbum {
+					ink = p.muted
+				}
+				ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(ink)
 			})
 		})
 		if row.Clicked() && a.pick(row.ClickModifiers(), key, keys) && tr.Playable() {
-			a.playFrom(a.routeItem(), shown(), i)
+			if a.route.page == pageArtist {
+				a.playFrom(a.routeItem(), tracks, at)
+			} else {
+				a.playFrom(a.routeItem(), shown(), i)
+			}
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }
@@ -941,12 +1199,26 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 // it leaves the playlist whole, as nil; a query with no matches keeps an
 // empty but non-nil set, so the two never read as one another.
 func filterTracks(tracks []spotify.Track, query string) []int {
+	terms := foldedTrackQuery(query)
+	if len(terms) == 0 {
+		return nil
+	}
+	out := make([]int, 0)
+	for i := range tracks {
+		if trackMatchesWords(&tracks[i], terms) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func foldedTrackQuery(query string) [][]rune {
 	words := strings.Fields(query)
 	if len(words) == 0 {
 		return nil
 	}
-	// The words fold once here, and the tracks fold as their runes pass,
-	// so the filter, which runs every frame, allocates nothing per track.
+	// Fold the query once; matching folds metadata as runes pass so it
+	// does not allocate per track.
 	terms := make([][]rune, len(words))
 	for i, w := range words {
 		terms[i] = []rune(w)
@@ -954,25 +1226,20 @@ func filterTracks(tracks []spotify.Track, query string) []int {
 			terms[i][j] = unicode.ToLower(r)
 		}
 	}
-	out := make([]int, 0)
-	for i := range tracks {
-		tr := &tracks[i]
-		matched := true
-		for _, t := range terms {
-			hit := containsFold(tr.Name, t) || containsFold(tr.Album.Name, t)
-			for j := 0; j < len(tr.Artists) && !hit; j++ {
-				hit = containsFold(tr.Artists[j].Name, t)
-			}
-			if !hit {
-				matched = false
-				break
-			}
+	return terms
+}
+
+func trackMatchesWords(tr *spotify.Track, terms [][]rune) bool {
+	for _, term := range terms {
+		hit := containsFold(tr.Name, term) || containsFold(tr.Album.Name, term)
+		for j := 0; j < len(tr.Artists) && !hit; j++ {
+			hit = containsFold(tr.Artists[j].Name, term)
 		}
-		if matched {
-			out = append(out, i)
+		if !hit {
+			return false
 		}
 	}
-	return out
+	return true
 }
 
 // containsFold reports whether term, folded, shows in s as a run, case
@@ -1021,10 +1288,10 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 			items(m)
 			return
 		}
-		if at > 0 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
+		if at > 0 && m.Item(l10n.T("Move up")).Icon(a.menuIcon(iconMoveUp)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at)
 		}
-		if at+1 < n && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
+		if at+1 < n && m.Item(l10n.T("Move down")).Icon(a.menuIcon(iconMoveDown)).Chosen() {
 			a.moveTracks(pid, []int{at + 1}, at+3)
 		}
 		if at > 0 || at+1 < n {
@@ -1032,17 +1299,4 @@ func (a *app) rowItems(tracks []spotify.Track, pid string, at int, key string) f
 		}
 		items(m)
 	}
-}
-
-// nowPlayingBars dance in the row of the track playing.
-func (a *app) nowPlayingBars(c *ui.Context) {
-	color := a.pal.accent
-	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
-		lv, live := a.pl.Levels()
-		a.rowBars.step(p.Now(), lv, live)
-		drawBars(p, r, &a.rowBars, 4, color, 2.5)
-		if live || a.rowBars.group(0, player.Bands) > 0.01 {
-			p.AnimationFrame()
-		}
-	})
 }

@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -75,13 +76,20 @@ type Player struct {
 	ConfirmGapless func(current, next spotify.Track) bool
 
 	queue        []spotify.Track
+	queueUndo    queueMoveUndo
 	order        []int // the queue's indices in play order: shuffled or not
 	at           int   // where in order the current track is, -1 for none
 	shuffle      bool
-	smartShuffle bool
+	smartShuffle *smartShuffleMode
 	repeat       RepeatMode
 	volume       float64
 	eq           []float64 // the gain of each band in dB, nil with the equalizer off
+
+	queueCollectionLen int          // initial slots from a known album or playlist
+	queueManual        map[int]bool // indices explicitly queued by the listener
+
+	queueOrderVersion uint64 // mutations that keep the same backing slices and length
+
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
@@ -105,16 +113,17 @@ type Player struct {
 	// media is where the track's audio is, once resolved; video whether
 	// its music video plays rather than its audio, when it has one, and
 	// showsVideo whether out is the video.
-	media      *spotify.Media
-	video      bool
-	showsVideo bool
-	lead       time.Duration // how far the video shown likely runs ahead of the song
-	fade       fader
-	loading    bool
-	playing    bool // what the listener wants: false while paused
-	err        string
-	gen        int // counts loads, to drop the results of stale ones
-	skipped    int // the tracks skipped, as they could not play, before this one
+	media              *spotify.Media
+	video              bool
+	showsVideo         bool
+	lead               time.Duration // how far the video shown likely runs ahead of the song
+	fade               fader
+	loading            bool
+	playing            bool // what the listener wants: false while paused
+	err                string
+	gen                int    // counts loads, to drop the results of stale ones
+	localPlaybackEpoch uint64 // changes for replacement sessions, not automatic track loads
+	skipped            int    // the tracks skipped, as they could not play, before this one
 
 	// Spotify turned the track away for asking too often: it loads again
 	// once the wait is over, if it is to play then.
@@ -129,14 +138,20 @@ type Player struct {
 	cooling bool
 	cools   int
 
-	lyrics       []lyrics.Line
-	lyricsLoaded bool
-	lyricsGen    int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
+	lyrics            []lyrics.Line
+	lyricsLoaded      bool
+	lyricsTranslating bool
+	lyricsGen         int // counts lyrics loads/reloads, to drop stale fetches after cue or language change
 	// lyricsTW is whether the lyrics were last fetched to be written in
 	// Traditional Chinese: ReloadLyrics fetches again only when that changes.
-	lyricsTW      bool
-	lyricsOptions LyricsOptions
-	lyricsCache   []struct {
+	lyricsTW                bool
+	lyricsDemandManaged     bool
+	lyricsDemand            bool
+	bundledLyricsReady      bool
+	lyricsTranslationTried  bool
+	lyricsTranslationCancel context.CancelFunc
+	lyricsOptions           LyricsOptions
+	lyricsCache             []struct {
 		id    string
 		lines []lyrics.Line
 	}
@@ -327,6 +342,9 @@ func (p *Player) announce(t *spotify.Track, artwork []byte) {
 var nativeNowPlayingVisible = setNativeNowPlayingVisible
 
 func (p *Player) ended() {
+	if !p.playing {
+		return // A queued end event cannot restart paused playback.
+	}
 	if f, ok := p.out.(interface {
 		Fault() (string, int, time.Duration)
 	}); ok {
@@ -391,6 +409,7 @@ func (p *Player) ended() {
 	// here, as with RepeatOne. Loaded anew, it would cost one more of the
 	// licences Spotify gives a device only so many of in a few hours.
 	if at := (p.at + 1) % len(p.order); p.queue[p.order[at]].ID == p.track.ID {
+		p.DiscardQueueMoveUndo()
 		p.at = at
 		p.out.Seek(0)
 		p.out.Play()
@@ -575,20 +594,31 @@ func (p *Player) skip(at, skipped int) {
 
 // PlayQueue replaces the queue with tracks and plays the one at start.
 func (p *Player) PlayQueue(tracks []spotify.Track, start int) {
+	p.PlayQueueInContext(tracks, start, "")
+}
+
+// PlayQueueInContext carries a real collection URI into Spotify Connect.
+// Return true only if this player installed the queue synchronously.
+func (p *Player) PlayQueueInContext(tracks []spotify.Track, start int, contextURI string) bool {
 	if len(tracks) == 0 {
-		return
+		return false
 	}
+	p.localPlaybackEpoch++
 	start = min(max(start, 0), len(tracks)-1)
 	p.endRadio()
-	if p.control("play", QueueRequest{tracks, start}) {
-		return
+	if p.control("play", QueueRequest{Tracks: tracks, Start: start, ContextURI: contextURI}) {
+		return false
 	}
-	p.playQueue(tracks, start)
+	p.playQueue(tracks, start, localCollectionQueue(contextURI))
+	return true
 }
 
 // playQueue makes tracks the queue here and plays the one at start.
-func (p *Player) playQueue(tracks []spotify.Track, start int) {
-	p.smartShuffle = false
+func (p *Player) playQueue(tracks []spotify.Track, start int, collection bool) {
+	p.resetQueueSources(0)
+	if collection {
+		p.queueCollectionLen = len(tracks)
+	}
 	p.queue = append([]spotify.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
 	for i := range p.order {
@@ -609,11 +639,12 @@ func (p *Player) PlayRadio(name string, tracks []spotify.Track, feed func(got fu
 	if len(tracks) == 0 {
 		return
 	}
+	p.localPlaybackEpoch++
 	shuffle := p.shuffle
 	p.shuffle = false
-	if !p.control("play", QueueRequest{tracks, 0}) {
+	if !p.control("play", QueueRequest{Tracks: tracks}) {
 		p.endRadio()
-		p.playQueue(tracks, 0)
+		p.playQueue(tracks, 0, false)
 	}
 	p.shuffle = shuffle
 	p.tune(name, tracks, feed)
@@ -627,10 +658,12 @@ func (p *Player) RadioFrom(name string, tracks []spotify.Track, feed func(got fu
 	if p.track == nil {
 		return
 	}
+	p.localPlaybackEpoch++
 	queue := []spotify.Track{*p.track}
 	next := newTracks(queue, tracks)
 	queue = append(queue, next...)
 	if !p.control("upnext", next) {
+		p.resetQueueSources(0)
 		p.queue, p.order, p.at = queue, make([]int, len(queue)), 0
 		for i := range p.order {
 			p.order[i] = i
@@ -670,6 +703,7 @@ func (p *Player) EndRadio() {
 		for i, k := range p.order[:p.at+1] {
 			kept[i] = p.queue[k]
 		}
+		p.resetQueueSources(0)
 		p.queue, p.order = kept, make([]int, len(kept))
 		for i := range p.order {
 			p.order[i] = i
@@ -749,7 +783,11 @@ func (p *Player) awaitFeed() {
 
 // appendTracks adds tracks to the end of the queue, but those in it.
 func (p *Player) appendTracks(tracks []spotify.Track) {
-	for _, t := range newTracks(p.queue, tracks) {
+	more := newTracks(p.queue, tracks)
+	if len(more) > 0 {
+		p.DiscardQueueMoveUndo()
+	}
+	for _, t := range more {
 		p.order = append(p.order, len(p.queue))
 		p.queue = append(p.queue, t)
 	}
@@ -797,12 +835,15 @@ func (p *Player) PlayNext(tr spotify.Track) {
 		if k == p.at {
 			return
 		}
+		p.queueOrderVersion++
 		p.order = slices.Delete(p.order, k, k+1)
 		if k < p.at {
 			p.at--
 		}
 		p.order = slices.Insert(p.order, p.at+1, i)
+		p.markManualQueue(i)
 	} else {
+		p.markManualQueue(len(p.queue))
 		p.order = slices.Insert(p.order, p.at+1, len(p.queue))
 		p.queue = append(p.queue, tr)
 	}
@@ -825,44 +866,9 @@ func (p *Player) AddToQueue(tr spotify.Track) bool {
 	if slices.ContainsFunc(p.queue, func(t spotify.Track) bool { return t.ID == tr.ID }) {
 		return false
 	}
+	p.markManualQueue(len(p.queue))
 	p.order = append(p.order, len(p.queue))
 	p.queue = append(p.queue, tr)
-	p.sync()
-	return true
-}
-
-// SmartShuffle mixes up to five new recommendations into the local play order.
-func (p *Player) SmartShuffle(tracks []spotify.Track) bool {
-	if p.IsRemote() || p.at < 0 || p.at >= len(p.order) {
-		return false
-	}
-	known := make(map[string]bool, len(p.queue)+5)
-	for _, tr := range p.queue {
-		known[tr.ID] = true
-	}
-	var add []spotify.Track
-	for _, tr := range tracks {
-		if tr.ID == "" || tr.Episode || !tr.Playable() || known[tr.ID] {
-			continue
-		}
-		known[tr.ID] = true
-		add = append(add, tr)
-		if len(add) == 5 {
-			break
-		}
-	}
-	if len(add) == 0 {
-		return false
-	}
-	if !p.shuffle {
-		p.ToggleShuffle()
-	}
-	p.smartShuffle = true
-	for i, tr := range add {
-		at := min(len(p.order), p.at+(i+1)*4)
-		p.order = slices.Insert(p.order, at, len(p.queue))
-		p.queue = append(p.queue, tr)
-	}
 	p.sync()
 	return true
 }
@@ -913,6 +919,7 @@ func (p *Player) MoveInQueue(from []int, to int) bool {
 	if order == nil || p.control("reorder", QueueMove{from, to}) {
 		return false
 	}
+	p.rememberQueueMove()
 	p.order = order
 	p.sync()
 	return true
@@ -928,20 +935,20 @@ func (p *Player) shuffleOrder(first int) {
 	}
 }
 
-// SmartShuffleActive reports whether recommendations were mixed into this shuffled queue.
-func (p *Player) SmartShuffleActive() bool {
-	return p.smartShuffle && p.shuffle && !p.IsRemote()
-}
-
 func (p *Player) ToggleShuffle() {
+	if p.SmartShuffleActive() {
+		p.stopSmartShuffle(false)
+		return
+	}
 	if p.control("shuffle", !p.shuffle) {
 		return
 	}
+	p.DiscardQueueMoveUndo()
 	p.shuffle = !p.shuffle
-	p.smartShuffle = false
 	if len(p.order) == 0 {
 		return
 	}
+	p.queueOrderVersion++
 	cur := p.order[max(p.at, 0)]
 	if p.shuffle {
 		p.shuffleOrder(cur)
@@ -991,9 +998,27 @@ func (p *Player) Volume() float64 { return p.volume }
 // Lyrics returns the current track's lyrics, and whether they have loaded.
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
 
+func (p *Player) HasLyricsTranslation() bool {
+	return slices.ContainsFunc(p.lyrics, func(l lyrics.Line) bool { return strings.TrimSpace(l.Translation) != "" })
+}
+
+func (p *Player) LyricsTranslationStatus() string {
+	if p.track == nil || p.track.Episode || !p.lyricsOptions.machineTranslation() || !p.lyricsLoaded || len(p.lyrics) == 0 || p.HasLyricsTranslation() {
+		return ""
+	}
+	if p.lyricsTranslating {
+		return "Translating lyrics."
+	}
+	return "No translation returned for this song."
+}
+
 // PlayOrder returns the queue's indices in play order, and where the
 // current track is among them, -1 for none.
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
+
+// QueueOrderVersion supplements slice identity and length when caching playback
+// order: PlayNext and shuffle can rearrange the same slice in place.
+func (p *Player) QueueOrderVersion() uint64 { return p.queueOrderVersion }
 
 func (p *Player) Next() {
 	if p.control("skip_next", nil) {
@@ -1047,7 +1072,7 @@ func (p *Player) PrevTrack() {
 
 // Jump plays the queue's track i.
 func (p *Player) Jump(i int) {
-	if i >= 0 && i < len(p.queue) && (p.control("jump", i) || p.control("play", QueueRequest{p.queue, i})) {
+	if i >= 0 && i < len(p.queue) && (p.control("jump", i) || p.control("play", QueueRequest{Tracks: p.queue, Start: i})) {
 		return
 	}
 	for k, v := range p.order {
@@ -1114,6 +1139,10 @@ func (p *Player) Seek(t time.Duration) {
 	if p.control("seek", t) {
 		return
 	}
+	p.seekLocal(t, false)
+}
+
+func (p *Player) seekLocal(t time.Duration, honorPause bool) {
 	if p.out == nil {
 		p.pending = t
 		return
@@ -1137,7 +1166,7 @@ func (p *Player) Seek(t time.Duration) {
 			}
 			p.seeking = false
 			out.Seek(t)
-			if p.playing || !p.fade.silent() {
+			if p.playing || !honorPause && !p.fade.silent() {
 				out.Play()
 			}
 			p.sync()
@@ -1674,6 +1703,7 @@ func (p *Player) videoFailed(msg string) {
 // not, and loads its cover and lyrics but not its audio, which
 // loadSkipping goes on to load. Its generation and track are returned.
 func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track) {
+	p.DiscardQueueMoveUndo()
 	p.stop()
 	p.idleNative = false
 	p.gen++
@@ -1718,6 +1748,7 @@ func (p *Player) cue(at int, play bool, from time.Duration) (int, spotify.Track)
 }
 
 func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
+	p.cancelLyricsTranslation()
 	for _, entry := range p.lyricsCache {
 		if entry.id == t.ID {
 			p.lyrics, p.lyricsLoaded = entry.lines, true
@@ -1732,19 +1763,7 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 			p.post(func() {
 				if gen == p.gen && lgen == p.lyricsGen {
 					p.lyrics, p.lyricsLoaded = original, true
-				}
-			})
-			if len(original) == 0 {
-				return
-			}
-			translated := slices.Clone(original)
-			options.TranslateLines(translated)
-			p.post(func() {
-				if gen == p.gen && lgen == p.lyricsGen {
-					p.lyrics = translated
-					if slices.ContainsFunc(translated, func(l lyrics.Line) bool { return l.Translation != "" }) {
-						p.rememberLyrics(t.ID, translated)
-					}
+					p.translateCurrentLyrics()
 				}
 			})
 			return
@@ -1763,6 +1782,61 @@ func (p *Player) fetchLyrics(gen, lgen int, t spotify.Track) {
 	}()
 }
 
+// SetLyricsTranslationDemand applies only to machine translation, not
+// original lyric lookup. Hiding every lyric surface cancels the HTTP
+// request while retaining original and previously translated lines.
+func (p *Player) SetLyricsTranslationDemand(wanted, bundledReady bool) {
+	if p.lyricsDemandManaged && p.lyricsDemand == wanted && p.bundledLyricsReady == bundledReady {
+		return
+	}
+	p.lyricsDemandManaged, p.lyricsDemand, p.bundledLyricsReady = true, wanted, bundledReady
+	if !wanted || (p.usesBundledTranslation() && !bundledReady) {
+		p.cancelLyricsTranslation()
+		return
+	}
+	p.translateCurrentLyrics()
+}
+
+func (p *Player) usesBundledTranslation() bool {
+	endpoint := strings.TrimRight(strings.TrimSpace(p.lyricsOptions.Endpoint), "/")
+	return endpoint == BundledTranslationURL || endpoint == M2MTranslationURL
+}
+
+func (p *Player) cancelLyricsTranslation() {
+	if cancel := p.lyricsTranslationCancel; cancel != nil {
+		cancel()
+		p.lyricsTranslationCancel = nil
+	}
+	p.lyricsTranslating, p.lyricsTranslationTried = false, false
+}
+
+func (p *Player) translateCurrentLyrics() {
+	if p.lyricsDemandManaged && (!p.lyricsDemand || p.usesBundledTranslation() && !p.bundledLyricsReady) {
+		return
+	}
+	if p.track == nil || p.track.Episode || !p.lyricsOptions.machineTranslation() || !p.lyricsLoaded ||
+		len(p.lyrics) == 0 || p.HasLyricsTranslation() || p.lyricsTranslationTried {
+		return
+	}
+	gen, lgen, id := p.gen, p.lyricsGen, p.track.ID
+	options, translated := p.lyricsOptions, slices.Clone(p.lyrics)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.lyricsTranslating, p.lyricsTranslationTried, p.lyricsTranslationCancel = true, true, cancel
+	go func() {
+		options.translateLinesContext(ctx, translated)
+		p.post(func() {
+			if ctx.Err() != nil || gen != p.gen || lgen != p.lyricsGen {
+				return
+			}
+			cancel()
+			p.lyricsTranslationCancel = nil
+			p.lyrics, p.lyricsTranslating = translated, false
+			if p.HasLyricsTranslation() {
+				p.rememberLyrics(id, translated)
+			}
+		})
+	}()
+}
 func (p *Player) rememberLyrics(id string, lines []lyrics.Line) {
 	if len(p.lyricsCache) >= 12 {
 		p.lyricsCache = slices.Delete(p.lyricsCache, 0, 1)
@@ -1789,8 +1863,12 @@ func (p *Player) SetLyricsOptions(options LyricsOptions) {
 
 // BundledTranslationReady retries lyrics cached while the local server was starting.
 func (p *Player) BundledTranslationReady() {
-	if strings.TrimRight(p.lyricsOptions.Endpoint, "/") == BundledTranslationURL {
-		p.refreshLyrics()
+	if p.usesBundledTranslation() {
+		if p.lyricsDemandManaged {
+			p.SetLyricsTranslationDemand(p.lyricsDemand, true)
+		} else {
+			p.refreshLyrics()
+		}
 	}
 }
 
@@ -1806,7 +1884,18 @@ func (p *Player) ReloadLyrics() {
 	p.refreshLyrics()
 }
 
+// RetryMissingLyrics retries a finished empty result on explicit user action.
+// Never discard an existing lyric result or overlap a pending lookup.
+func (p *Player) RetryMissingLyrics() bool {
+	if p.track == nil || p.track.ID == "" || p.track.Episode || !p.lyricsLoaded || len(p.lyrics) != 0 {
+		return false
+	}
+	p.refreshLyrics()
+	return true
+}
+
 func (p *Player) refreshLyrics() {
+	p.cancelLyricsTranslation()
 	p.lyricsGen++
 	p.lyricsCache = nil
 	p.ahead.id, p.ahead.lines = "", nil
@@ -1944,13 +2033,14 @@ var (
 
 // Session is where playback was left, to pick up again.
 type Session struct {
-	Queue    []spotify.Track `json:"queue"`
-	Order    []int           `json:"order"`
-	At       int             `json:"at"`
-	Shuffle  bool            `json:"shuffle"`
-	Repeat   RepeatMode      `json:"repeat"`
-	Position int64           `json:"position"` // milliseconds
-	Radio    string          `json:"radio,omitempty"`
+	Queue    []spotify.Track      `json:"queue"`
+	Order    []int                `json:"order"`
+	At       int                  `json:"at"`
+	Shuffle  bool                 `json:"shuffle"`
+	Repeat   RepeatMode           `json:"repeat"`
+	Position int64                `json:"position"` // milliseconds
+	Smart    *SmartShuffleSession `json:"smart_shuffle,omitempty"`
+	Radio    string               `json:"radio,omitempty"`
 }
 
 // Session returns where playback is, or false with nothing queued.
@@ -1966,6 +2056,7 @@ func (p *Player) Session() (Session, bool) {
 		Repeat:   p.repeat,
 		Position: p.SongPosition().Milliseconds(),
 		Radio:    p.radio,
+		Smart:    p.smartShuffleSession(),
 	}, true
 }
 
@@ -1984,7 +2075,10 @@ func (p *Player) Restore(s Session) {
 		}
 		seen[i] = true
 	}
+	p.localPlaybackEpoch++
+	p.resetQueueSources(0)
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
+	p.restoreSmartShuffle(s.Smart)
 	p.cue(s.At, false, time.Duration(s.Position)*time.Millisecond)
 }

@@ -1,4 +1,4 @@
-# Private stdio host for MySpotify. Remote pages have no access to this protocol.
+# Private stdio host for Vynero. Remote pages have no access to this protocol.
 import argparse
 import json
 import os
@@ -165,7 +165,7 @@ def dispatch(request):
         auth_id = args['id']
         auth = Page(profile)
         preload = QWebEngineScript()
-        preload.setName('MySpotify identity capture')
+        preload.setName('Vynero identity capture')
         preload.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         preload.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld.value)
         preload.setRunsOnSubFrames(False)

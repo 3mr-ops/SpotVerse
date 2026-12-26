@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
 )
 
@@ -433,8 +434,10 @@ func (c *context) MeasureText(width float32, spans ...Span) (w, h float32) {
 // spanPaint paints the colors and lines of a rich text's spans: styles
 // hold the runes ending each span.
 type spanPaint struct {
-	spans  []Span
-	styles []text.Span
+	spans      []Span
+	styles     []text.Span
+	offsets    []Point        // paint-only glyph translations, nil for ordinary RichText
+	transforms []scene.Affine // paint-only inline scale, in DIPs
 }
 
 func newSpanPaint(spans []Span) *spanPaint {
@@ -480,6 +483,20 @@ func (sp *spanPaint) at(r int) int {
 		return -1
 	}
 	return lo
+}
+
+func (sp *spanPaint) transform(i int, scale float32) scene.Affine {
+	if i >= 0 && i < len(sp.transforms) {
+		return sp.transforms[i].Pixels(scale)
+	}
+	return scene.Affine{}
+}
+
+func (sp *spanPaint) offset(i int) Point {
+	if i >= 0 && i < len(sp.offsets) {
+		return sp.offsets[i]
+	}
+	return Point{}
 }
 
 // color returns the color of span i, or c.

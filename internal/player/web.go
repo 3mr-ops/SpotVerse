@@ -79,7 +79,7 @@ func NewWeb() (*Web, error) {
 		return w, nil
 	}
 	w.win = mygo.NewWindow(mygo.WindowOptions{
-		Title: "Vinyl", Width: 320, Height: 240, Hidden: true, SkipTaskbar: true,
+		Title: "Vynero", Width: 320, Height: 240, Hidden: true, SkipTaskbar: true,
 		URL: "http://" + w.addr + "/?ks=" + keySystem,
 	})
 	keepAwake(w.win)

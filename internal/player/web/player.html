@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Vinyl</title>
+<title>Vynero</title>
 <style>
 /* A music video's page shows its picture, filling the web view. */
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -28,67 +28,38 @@ const send = (gen, type, t, msg, seq) => fetch('/event', {
 // fades as songs overlap.
 function setVolume(t) { t.a.volume = volume * t.level; }
 
-// Warm the decoder and output shortly before the boundary, then rewind.
-// The next track's audible clock starts at zero when the old track ends.
-const boundaryLead = 0.28;
-function finishWarmup(next) {
-  if (!next.warming) return;
-  next.warming = false;
+// Keep the already-buffered successor parked at media time zero until the
+// outgoing element really ends. Muted play/pause/rewind warms one part of
+// the browser but flushes the decoder again, sometimes at this very join.
+function stopBoundary(next) {
+  if (!next.boundaryStarted) return;
+  clearTimeout(next.handoffTimer);
+  next.boundaryStarted = next.boundaryHeard = false;
   next.a.pause();
   next.a.currentTime = 0;
-  next.level = 1;
-  setVolume(next);
 }
 
 function resetBoundary(t) {
-  clearTimeout(t.boundaryTimer);
-  if (!standby || standby.from !== t.gen) return;
-  const next = standby;
-  finishWarmup(next);
-  if (next.boundaryStarted) {
-    clearTimeout(next.handoffTimer);
-    next.boundaryStarted = false;
-    next.a.pause();
-    next.a.currentTime = 0;
-  }
+  if (standby && standby.from === t.gen) stopBoundary(standby);
 }
 
 function startBoundary(t) {
   const next = standby;
-  if (cur !== t || !t.want || t.ending || !next || next.from !== t.gen || next.a.readyState < 2 || next.a.error) return;
-  finishWarmup(next);
+  if (cur !== t || !t.want || t.ending || !next || next.from !== t.gen ||
+      next.boundaryStarted || next.a.readyState < 2 || next.a.error) return;
   next.boundaryStarted = true;
   eqAttach(next);
-  next.level = 1;
   setVolume(next);
   next.a.defaultPlaybackRate = t.a.playbackRate;
   next.a.playbackRate = t.a.playbackRate;
-  next.a.play()?.catch(() => {});
+  next.a.play()?.catch(() => {
+    if (standby === next) stopBoundary(next);
+  });
+  // An armed successor is provisional until the controller adopts it.
+  // Never leave it running if the queue changed or the controller vanished.
   next.handoffTimer = setTimeout(() => {
-    if (standby === next) resetBoundary(t);
+    if (standby === next) stopBoundary(next);
   }, 720);
-}
-
-function scheduleBoundary(t) {
-  clearTimeout(t.boundaryTimer);
-  const next = standby;
-  if (cur !== t || !t.want || t.a.paused || t.a.seeking || t.a.ended ||
-      !next || next.from !== t.gen || next.warmed || next.boundaryStarted) return;
-  const remaining = (t.a.duration - t.a.currentTime) / t.a.playbackRate;
-  if (!Number.isFinite(remaining) || remaining > 0.85 || remaining <= 0.07) return;
-  t.boundaryTimer = setTimeout(() => {
-    if (cur !== t || standby !== next || next.from !== t.gen || t.a.paused || t.a.seeking ||
-        t.a.ended || next.a.readyState < 3 || next.a.error) return;
-    const left = (t.a.duration - t.a.currentTime) / t.a.playbackRate;
-    if (left < 0.07 || left > boundaryLead + 0.07) return;
-    next.warmed = next.warming = true;
-    eqAttach(next);
-    next.level = 0;
-    setVolume(next);
-    const playback = next.a.play();
-    if (playback) playback.then(() => finishWarmup(next), () => finishWarmup(next));
-    else finishWarmup(next);
-  }, Math.max(0, (remaining - boundaryLead) * 1000));
 }
 function finishOverlap() {
   if (leaving) {
@@ -127,7 +98,7 @@ function destroy(t) {
   clearTimeout(t.pauseTimer);
   clearTimeout(t.endTimer);
   clearTimeout(t.handoffTimer);
-  clearTimeout(t.boundaryTimer);
+
   clearInterval(t.watch);
   clearInterval(t.ramp);
   t.hls.destroy();
@@ -310,6 +281,7 @@ window.vinyl = {
     eq.pre.gain.setTargetAtTime(gains ? 1 / eqPeak(gains) : 1, now, 0.01);
     eq.ctx.resume();
     if (cur) eqAttach(cur);
+    if (standby && standby.from) eqAttach(standby);
   },
   // kind is 'file' for a file that plays as it is, an episode's where its
   // podcast keeps it: no manifest, no key system.
@@ -328,6 +300,7 @@ window.vinyl = {
     const a = document.createElement(videoPage ? 'video' : 'audio');
     a.volume = lead > 0 ? 0 : volume;
     a.playsInline = true;
+    if (preparing) a.preload = 'auto';
     document.body.append(a);
     const hls = file ? native(a, [], () => {}) : keySystem === 'com.apple.fps.1_0' ? nativeFairPlay(gen, a) : new Hls({
       emeEnabled: true,
@@ -346,6 +319,8 @@ window.vinyl = {
     if (!preparing) eqAttach(t);
     const finish = (reason) => {
       if (cur !== t || t.ending) return;
+      if (reason === 'tail stalled') a.pause();
+      startBoundary(t);
       t.ending = true;
       const seq = ++t.endSeq;
       const report = async () => {
@@ -363,6 +338,10 @@ window.vinyl = {
       report();
     };
     t.watch = setInterval(() => {
+      if (a.ended && t.want) {
+        finish('media ended');
+        return;
+      }
       const position = a.currentTime;
       const moved = position > t.lastTime + 0.001;
       t.lastTime = position;
@@ -398,6 +377,7 @@ window.vinyl = {
     });
     for (const n of ['playing', 'pause', 'waiting', 'seeked']) a.addEventListener(n, () => {
       if (standby === t && !t.boundaryStarted) return;
+      if (n === 'playing' && standby === t) t.boundaryHeard = true;
       if (n === 'playing' && cur === t) {
         t.heard = true;
         takeSystemActions();
@@ -407,7 +387,11 @@ window.vinyl = {
       // Control Center, or an app such as Mami pausing what plays while one
       // talks. Vinyl hears it as the system's; a pause it asked for, or the
       // one at the end, is its own.
-      if (n === 'pause' && cur === t && t.want && a.paused && !a.ended) {
+      if (n === 'pause' && cur === t && a.ended && t.want) {
+        finish('media ended');
+        return;
+      }
+      if (n === 'pause' && cur === t && t.want && !t.ending && a.paused) {
         resetBoundary(t);
         finishOverlap();
         t.want = false;
@@ -427,16 +411,18 @@ window.vinyl = {
     });
     a.addEventListener('ended', () => {
       if (leaving === t) finishOverlap();
-      else {
-        startBoundary(t);
-        finish('media ended');
-      }
+      else finish('media ended');
     });
     a.addEventListener('seeking', () => { t.still = 0; t.heard = false; });
     a.addEventListener('timeupdate', () => {
       if (standby === t && !t.boundaryStarted) return;
       send(gen, 'time', a.currentTime);
-      scheduleBoundary(t);
+      // The final timeupdate may be dispatched before ended. The media
+      // element confirms it has finished; don't estimate with a JS timer.
+      if (cur === t && a.ended && t.want) {
+        finish('media ended');
+        return;
+      }
       // The song nears its end: Vinyl may start the next one over it.
       if (fadeSecs > 0 && cur === t && t.want && !t.near && !file && !videoPage && a.duration > fadeSecs * 3 && a.duration - a.currentTime <= fadeSecs + 0.5) {
         t.near = true;
@@ -458,7 +444,7 @@ window.vinyl = {
     if (!standby || standby.gen !== gen) return;
     if (cur && standby.from === cur.gen && from !== cur.gen && !cur.a.ended) resetBoundary(cur);
     standby.from = from;
-    if (cur) scheduleBoundary(cur);
+    if (from) eqAttach(standby);
   },
   activate(gen, lead) {
     if (!standby || standby.gen !== gen) {
@@ -473,8 +459,14 @@ window.vinyl = {
     cur = standby;
     standby = null;
     clearTimeout(cur.handoffTimer);
-    cur.hls.config.maxBufferLength = 30;
-    cur.hls.config.maxMaxBufferLength = 60;
+    if (cur.hls.config) {
+      cur.hls.config.maxBufferLength = 30;
+      cur.hls.config.maxMaxBufferLength = 60;
+    }
+    if (cur.boundaryHeard && !cur.a.paused) {
+      cur.heard = true;
+      takeSystemActions();
+    }
     cur.lead = lead;
     cur.level = lead > 0 ? 0 : 1;
     eqAttach(cur);
@@ -486,6 +478,13 @@ window.vinyl = {
     cur.want = true;
     if (asked) cur.asked = asked;
     wake(cur);
+    // If playback started on the boundary, adopting it must not make
+    // another play request or disturb the audio already coming through.
+    if (cur.boundaryStarted && !a.paused) {
+      cur.boundaryStarted = false;
+      return;
+    }
+    cur.boundaryStarted = false;
     const p = a.play();
     if (p) p.catch((e) => { if (e.name !== 'AbortError') send(gen, 'error', a.currentTime, 'play ' + e.name + ': ' + e.message); });
   },
@@ -515,6 +514,7 @@ window.vinyl = {
     volume = Math.max(0, Math.min(1, v));
     if (cur) setVolume(cur);
     if (leaving) setVolume(leaving);
+    if (standby && standby.boundaryStarted) setVolume(standby);
   },
   // crossfade is how many seconds a song overlaps the next, 0 for none.
   crossfade(secs) { fadeSecs = Math.max(0, secs); },

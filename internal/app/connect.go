@@ -27,6 +27,8 @@ type connectState struct {
 	client                       *spotify.Connect
 	mu                           sync.RWMutex
 	cluster                      spotify.ConnectCluster
+	previousCovers               [3]spotify.Track // observed provider history, presentation only
+	previousCoversBlocked        bool             // local ownership changed before its confirmed cluster
 	machine                      spotify.ConnectMachine
 	ref                          *spotify.ConnectRef
 	observer, receiver, applying bool
@@ -56,6 +58,21 @@ type connectState struct {
 	// play on (upnext): the state that comes back seeks to where it was
 	// then, which it has played on from meanwhile.
 	handoff string
+	// localCollection is explicit context from a current self-cluster
+	// snapshot, not the last remote player that happened to play the song.
+	localCollection        string
+	localCollectionHeld    bool
+	clusterCollection      string
+	clusterCollectionKnown bool
+	sourceChanging         bool
+	sourceRequestURI       string
+	sourceGeneration       uint64
+	transportGeneration    uint64
+	collectionSwitchURI    string
+	collectionTarget       connectCollectionTarget
+	jewelVisual            jewelVisualHold
+	jewelRearEpoch         uint64
+	jewelRearIntent        jewelRearIntent
 	// options are shuffle and repeat as Spotify last said; shuffle and
 	// repeat what the listener set since, which it may not say yet.
 	options spotify.ConnectOptions
@@ -438,7 +455,12 @@ func (a *app) connectTurnedDown(state *connectState, sent string) {
 		return
 	}
 	log.Printf("connect: state %s refused, playing on here", sent)
+	a.playingFrom = a.observedCollectionURI()
 	state.ref, state.lost = nil, true
+	state.jewelVisual = jewelVisualHold{}
+	state.clearJewelRear()
+	state.localCollection, state.localCollectionHeld = "", false
+	state.collectionTarget = connectCollectionTarget{}
 }
 
 func (a *app) connectEvent(event spotify.ConnectEvent) {
@@ -469,7 +491,12 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 		// the log (at 3:54 of one, 2026-11-10). It plays on here, as one
 		// whose state Spotify turned down does; the cluster, once back, says
 		// if another device took it meanwhile.
+		if !a.pl.IsRemote() && state.ref != nil {
+			a.playingFrom = a.observedCollectionURI()
+		}
 		state.ref = nil
+		state.localCollection, state.localCollectionHeld = "", false
+		state.collectionTarget = connectCollectionTarget{}
 	case "cluster":
 		cluster, err := spotify.ParseConnectCluster(event.Data)
 		if err != nil {
@@ -480,8 +507,57 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			state.mu.Unlock()
 			return
 		}
-		oldActive := state.cluster.Active
+		oldActive, oldTimestamp := state.cluster.Active, state.cluster.Timestamp
+		oldCluster := state.cluster
+		oldSource := state.clusterCollectionURI()
+		explicitSource := state.sourceChanging || state.previousCoversBlocked || state.collectionSwitchURI != ""
+		source := observedClusterCollection(oldCluster, oldSource, cluster, explicitSource)
+		targetObserved := state.collectionTarget.observeTargetCluster(cluster, explicitSource)
+		if targetObserved {
+			source = state.collectionTarget.scope
+		}
+		if state.collectionSwitchURI != "" {
+			// A delayed snapshot of the requested source can still describe a
+			// different playing occurrence. It cannot release the queue fence.
+			cur, observed := a.pl.Current(), cluster.Track()
+			matching := cur != nil && sameJewelTrack(cur, &observed) && jewelUIDCompatible(cur, &observed)
+			if oldActive != cluster.Active || source == state.collectionSwitchURI && matching {
+				state.collectionSwitchURI = ""
+			}
+		}
+		// History uses the confirmed scope, not the track's incidental album
+		// during a metadata gap. Keep the actual provider payload untouched.
+		historyBefore, historyAfter := oldCluster, cluster
+		historyBefore.Player.ContextURI, historyAfter.Player.ContextURI = oldSource, source
+		// The confirmed request/adjacent UID identifies this occurrence
+		// even when its own UID was omitted. Supply that evidence solely
+		// to the read-only history observer; neither provider payload nor
+		// playable queue gets a fabricated UID.
+		if targetObserved && historyAfter.Player.Track.UID == "" {
+			historyAfter.Player.Track.UID = state.collectionTarget.track.UID
+		}
+		if oldSource == state.collectionTarget.scope && historyBefore.Player.Track.UID == "" &&
+			state.collectionTarget.matchesCluster(oldCluster) {
+			historyBefore.Player.Track.UID = state.collectionTarget.track.UID
+		}
+		if state.previousCoversBlocked {
+			state.previousCovers = cluster.PreviousThree()
+			state.previousCoversBlocked = false
+		} else {
+			state.previousCovers = observeConnectPrevious(historyBefore, historyAfter, state.previousCovers)
+		}
 		state.cluster = cluster
+		state.clusterCollection, state.clusterCollectionKnown = source, true
+		if oldActive != cluster.Active || (state.sourceChanging && cluster.Active != state.client.ID && source == state.sourceRequestURI && source != oldSource) {
+			state.jewelVisual = jewelVisualHold{}
+			if cluster.Active != "" && oldActive != "" || cluster.Active != "" && cluster.Active != state.client.ID || cluster.Active == "" && oldActive != state.client.ID {
+				state.clearJewelRear()
+			}
+			state.sourceChanging = false
+			state.sourceGeneration++
+			state.transportGeneration++
+			state.collectionTarget = connectCollectionTarget{}
+		}
 		state.mu.Unlock()
 		if cluster.Active != "" && cluster.Active != oldActive {
 			state.err = ""
@@ -498,6 +574,9 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 			a.connectOptions(options)
 		}
 		if cluster.Active != "" && cluster.Active != state.client.ID {
+			state.localCollection, state.localCollectionHeld = "", false
+			state.collectionSwitchURI = ""
+			a.playingFrom = ""
 			if oldActive == state.client.ID || oldActive == "" {
 				a.localVolume = a.volume
 			}
@@ -533,7 +612,24 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 				a.restoreLocalVolume()
 			}
 			if cluster.Active == state.client.ID && state.ref != nil {
-				a.connectQueue(state.ref.Index)
+				if cur := a.pl.Current(); cur != nil && cur.URI() == cluster.Player.Track.URI &&
+					(cluster.Timestamp == 0 || cluster.Timestamp > oldTimestamp) {
+					state.localCollection = source
+					state.localCollectionHeld = jewelPlaylistContext(source) &&
+						connectCollectionFallback(collectionURI(state.machine.Attributes.ContextURI), *cur) &&
+						!state.sourceChanging && state.collectionSwitchURI == "" && (a.queuedFrom == nil || a.queuedFrom.from.ID() == source)
+				}
+				// An exact target cluster can arrive before the machine. The
+				// old local output is still playing its old occurrence: retain
+				// its actual last queue until the matching machine arrives.
+				if !targetObserved || state.collectionTarget.machineAck {
+					a.connectQueue(state.ref.Index)
+				}
+				if cluster.Player.Playing && !cluster.Player.Paused {
+					a.notePlayedFrom()
+				}
+			} else {
+				state.localCollection, state.localCollectionHeld = "", false
 			}
 		}
 	case "report":
@@ -559,9 +655,24 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 					track, err = response.Machine.Track(index)
 				}
 				if err == nil && a.pl.Current() != nil && track.URI() == a.pl.Current().URI() {
+					a.noteCollectionMachineAck(response.Machine, &spotify.ConnectRef{Index: index})
+					held, keep := a.connectMachineCollection(response.Machine, &spotify.ConnectRef{Index: index})
+					if keep {
+						state.localCollection, state.localCollectionHeld = held, true
+					} else {
+						// No occurrence or machine continuity: do not inherit an
+						// unproved empty report or a new context.
+						state.localCollectionHeld = false
+						if uri := collectionURI(response.Machine.Attributes.ContextURI); uri != state.localCollection {
+							state.localCollection = ""
+						}
+					}
 					state.machine = response.Machine
 					state.ref.Index = index
-					a.connectQueue(index)
+					// Do not consume a later jump on an older current-track report.
+					if !state.collectionTarget.clusterAck || state.collectionTarget.machineAck {
+						a.connectQueue(index)
+					}
 				}
 				break
 			}
@@ -574,8 +685,13 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 		switch command.Type {
 		case "replace_state":
 			if command.Ref == nil {
+				state.jewelVisual = jewelVisualHold{}
+				state.clearJewelRear()
 				state.ref = nil
+				state.localCollection, state.localCollectionHeld = "", false
+				state.collectionTarget = connectCollectionTarget{}
 				if !a.pl.IsRemote() {
+					a.playingFrom = ""
 					a.pl.StopConnect()
 				}
 				a.connectJob(func() error { return state.client.Report(nil, 0, 0, 0) })
@@ -597,8 +713,37 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 					return
 				}
 			}
+			a.noteCollectionMachineAck(command.Machine, command.Ref)
+			held, keep := a.connectMachineCollection(command.Machine, command.Ref)
+			wasExplicit := state.sourceChanging
+			if !keep {
+				state.localCollection, state.localCollectionHeld = "", false
+			} else {
+				state.localCollection, state.localCollectionHeld = held, true
+			}
+			if wasExplicit {
+				state.collectionSwitchURI = collectionURI(command.Machine.Attributes.ContextURI)
+				// For an explicit playlist selection, a machine may report the
+				// selected recording's album (or no context) until its real
+				// cluster arrives. Fencing against that incidental album locks
+				// out the matching requested playlist and its complete queue.
+				// This is an awaiting-confirmation fence, not a proof of source.
+				if track, err := command.Machine.Track(command.Ref.Index); err == nil &&
+					jewelPlaylistContext(state.sourceRequestURI) && connectCollectionFallback(state.collectionSwitchURI, track) {
+					state.collectionSwitchURI = state.sourceRequestURI
+				}
+				state.mu.Lock()
+				state.previousCovers = [3]spotify.Track{}
+				state.previousCoversBlocked = true
+				state.mu.Unlock()
+			}
+			state.sourceChanging = false
+			state.sourceGeneration++
 			state.machine = command.Machine
 			a.applyConnect(command.Ref, command.Seek)
+			// The old cluster or its partial successor can still be in
+			// flight. Keep bounded, exact request evidence until the
+			// actual target changes, a new source is selected or it expires.
 		case "set_volume":
 			if command.Volume != nil && !a.isRemote() && time.Since(state.volLocal) > 2*time.Second {
 				state.applying = true
@@ -609,7 +754,12 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 				state.applying = false
 			}
 		case "log_out":
+			state.jewelVisual = jewelVisualHold{}
+			state.clearJewelRear()
 			state.ref = nil
+			state.localCollection, state.localCollectionHeld = "", false
+			state.collectionTarget = connectCollectionTarget{}
+			a.playingFrom = ""
 			a.pl.StopConnect()
 		case "ping":
 			a.reportConnect()
@@ -632,6 +782,10 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	state.ref, state.lost = &copyRef, false
 	wasRemote := a.isRemote()
 	state.mu.Lock()
+	if state.cluster.Active != state.client.ID {
+		state.previousCovers = [3]spotify.Track{}
+		state.previousCoversBlocked = true
+	}
 	state.cluster.Active = state.client.ID
 	state.mu.Unlock()
 	position := time.Duration(-1)
@@ -646,6 +800,12 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	a.connectOptions(state.machine.Attributes.Options)
 	a.pl.ApplyConnect(track, position, ref.Paused)
 	a.connectQueue(ref.Index)
+	// A newly acknowledged collection can start with the song already
+	// playing. Player.ApplyConnect then reuses that audio without emitting
+	// Changed, so reconcile collection history even without a track change.
+	if !ref.Paused {
+		a.notePlayedFrom()
+	}
 	state.applying = false
 	if wasRemote {
 		a.restoreLocalVolume()
@@ -663,16 +823,47 @@ func (a *app) connectQueue(index int) {
 		return
 	}
 	state.mu.RLock()
-	queue := state.cluster.Queue()
+	cluster, scope, blocked := state.cluster, state.clusterCollectionURI(), state.previousCoversBlocked
 	state.mu.RUnlock()
-	for i := range queue {
-		if queue[i].URI() == track.URI() {
-			track.UID = queue[i].UID
-			// The machine names some tracks' artists only by URI; the
-			// cluster may name them.
-			if track.Unnamed() && !queue[i].Unnamed() {
-				track.Artists = queue[i].Artists
+	queue := cluster.Queue()
+	// A genuine source change must not reuse an old playlist's suffix simply
+	// because both collections happen to contain the same recording.
+	if blocked || state.collectionSwitchURI != "" && scope != state.collectionSwitchURI ||
+		state.sourceChanging && state.sourceRequestURI != scope {
+		a.pl.ConnectQueue(state.machine.Queue(index))
+		return
+	}
+	expected := state.collectionTarget
+	// The requested occurrence is authoritative if it was actually observed
+	// within the same active collection. Never select the first duplicate
+	// URI encountered merely because the machine omitted its UID.
+	exact := expected.scope == scope && expected.valid(cluster.Active) && expected.machineAck &&
+		(expected.uniqueURI || expected.clusterAck || previousOccurrence(expected.before, expected.track)) &&
+		sameJewelTrack(&track, &expected.track)
+	if exact && len(queue) > 0 {
+		prev := cluster.PreviousThree()[0]
+		// Backward handoff: the prior and the old current were observed in
+		// sequence. Reuse this exact suffix only if the new machine itself
+		// confirms that its next state returns to that old current.
+		if previousOccurrence(prev, expected.track) {
+			if next := state.machine.States[index].Transitions.Advance; next != nil {
+				if after, err := state.machine.Track(next.Index); err == nil && sameJewelTrack(&after, &queue[0]) {
+					queue = append([]spotify.Track{prev}, queue...)
+				}
 			}
+		}
+	}
+	matches := 0
+	for i := range queue {
+		if sameJewelTrack(&queue[i], &track) {
+			matches++
+		}
+	}
+	for i := range queue {
+		if sameJewelTrack(&queue[i], &track) && ((exact && (previousOccurrence(queue[i], expected.track) || i == 0 && expected.matchesCluster(cluster))) ||
+			!exact && (i == 0 || matches == 1)) {
+			track.UID = queue[i].UID
+			track = mergeConnectMetadata(track, queue[i])
 			queue[i] = track
 			a.showConnectQueue(queue[i:])
 			return
@@ -681,19 +872,57 @@ func (a *app) connectQueue(index int) {
 	a.pl.ConnectQueue(state.machine.Queue(index))
 }
 
+// A partial provider row can be named but omit its actual art. Only
+// fill missing fields from the same already-observed recording, preserving
+// the incoming occurrence UID, order and playback flags.
+func mergeConnectMetadata(t, known spotify.Track) spotify.Track {
+	if !sameJewelTrack(&t, &known) {
+		return t
+	}
+	if t.Name == "" {
+		t.Name = known.Name
+	}
+	if len(t.Artists) == 0 || t.Artists[0].Name == "" {
+		if len(known.Artists) != 0 {
+			t.Artists = known.Artists
+		}
+	}
+	if t.Album.ID == "" || known.Album.ID == "" || t.Album.ID == known.Album.ID {
+		if t.Album.ID == "" {
+			t.Album.ID = known.Album.ID
+		}
+		if t.Album.Name == "" {
+			t.Album.Name = known.Album.Name
+		}
+		if t.Album.PicURL == "" {
+			t.Album.PicURL = known.Album.PicURL
+		}
+	}
+	if t.Duration == 0 {
+		t.Duration = known.Duration
+	}
+	return t
+}
+
 // showConnectQueue shows queue, naming the tracks the cluster gives only
 // the URIs of: from what Spotify said before, or once it says.
 func (a *app) showConnectQueue(queue []spotify.Track) {
 	state := a.connect
 	missing := false
+	if state.known == nil || len(state.known) > 2000 {
+		state.known = map[string]spotify.Track{}
+	}
 	for i, t := range queue {
-		if !t.Unnamed() {
-			continue
+		known, seen := state.known[t.URI()]
+		if seen {
+			t = mergeConnectMetadata(t, known)
 		}
-		if known, ok := state.known[t.URI()]; ok {
-			known.UID = t.UID
-			queue[i] = known
-		} else {
+		queue[i] = t
+		if !t.Unnamed() && t.Album.PicURL != "" && len(state.known) < 2000 {
+			// Cache public recording fields, never occurrence identity.
+			t.UID = ""
+			state.known[t.URI()] = t
+		} else if t.Unnamed() && !seen {
 			missing = true
 		}
 	}
@@ -771,7 +1000,7 @@ func (a *app) connectControl(action string, value any) bool {
 	}
 	extra := map[string]any{}
 	if action == "toggle" && target == state.client.ID && state.ref == nil && a.pl.Current() != nil {
-		extra = a.connectQueueBody(state, target, player.QueueRequest{Tracks: append([]spotify.Track(nil), a.pl.Queue()...), Start: 0})
+		extra = a.connectQueueBody(state, target, player.QueueRequest{Tracks: append([]spotify.Track(nil), a.pl.Queue()...), Start: 0, ContextURI: collectionURI(a.activeCollectionURI())})
 		order, at := a.pl.PlayOrder()
 		if at >= 0 && at < len(order) {
 			extra["options"].(map[string]any)["skip_to"] = map[string]any{"track_index": order[at]}
@@ -783,6 +1012,12 @@ func (a *app) connectControl(action string, value any) bool {
 	}
 	switch action {
 	case "play":
+		state.jewelVisual = jewelVisualHold{}
+		state.clearJewelRear()
+		state.sourceChanging = true
+		state.sourceGeneration++
+		state.sourceRequestURI = collectionURI(value.(player.QueueRequest).ContextURI)
+		state.collectionTarget = connectCollectionTarget{}
 		extra = a.connectQueueBody(state, target, value.(player.QueueRequest))
 	case "toggle":
 		if a.pl.Playing() {
@@ -876,19 +1111,33 @@ func (a *app) connectControl(action string, value any) bool {
 		// A track of the queue Spotify gave is skipped to where it is, as
 		// Spotify's apps do, rather than played as a queue of its own.
 		queue, i := a.pl.Queue(), value.(int)
-		if state.ref == nil && !a.pl.IsRemote() || queue[i].UID == "" {
+		if state.ref == nil && !a.pl.IsRemote() {
 			return false
 		}
+		if i < 0 || i >= len(queue) || queue[i].UID == "" {
+			// Provider snapshots can be partial. Falling through to Play
+			// would replace the full playlist with this visible suffix.
+			a.toast = l10n.T("Connect is reconnecting. Please wait.")
+			return true
+		}
 		track := map[string]string{"uri": queue[i].URI(), "uid": queue[i].UID}
-		request := player.QueueRequest{Tracks: append([]spotify.Track(nil), queue...), Start: i}
-		a.connectJob(func() error {
+		a.rememberCollectionTransport("jump", i)
+		generation := state.transportGeneration
+		if !a.connectJob(func() error {
+			// A failed jump must leave the provider's context and queue
+			// intact. Never fall back to playing its truncated snapshot.
 			err := connectCommand(state.client, target, "skip_next", map[string]any{"track": track})
 			if err != nil {
-				log.Printf("connect: jump: %v; playing the queue from there instead", err)
-				err = connectCommand(state.client, target, "play", connectPlayBody(request))
+				a.post(func() {
+					if a.connect == state && state.transportGeneration == generation {
+						state.collectionTarget = connectCollectionTarget{}
+					}
+				})
 			}
 			return err
-		})
+		}) {
+			state.collectionTarget = connectCollectionTarget{}
+		}
 		return true
 	case "queue":
 		// Played through Connect, Spotify holds the queue and says what
@@ -910,6 +1159,12 @@ func (a *app) connectControl(action string, value any) bool {
 		}
 		queue := append([]spotify.Track{*a.pl.Current()}, value.([]spotify.Track)...)
 		action, extra = "play", connectPlayBody(player.QueueRequest{Tracks: queue})
+		state.jewelVisual = jewelVisualHold{}
+		state.clearJewelRear()
+		state.sourceChanging = true
+		state.sourceGeneration++
+		state.sourceRequestURI = ""
+		state.collectionTarget = connectCollectionTarget{}
 		options := extra["options"].(map[string]any)
 		options["seek_to"] = a.pl.Position().Milliseconds()
 		options["initially_paused"] = !a.pl.Playing()
@@ -937,7 +1192,29 @@ func (a *app) connectControl(action string, value any) bool {
 	default:
 		return false
 	}
-	a.connectJob(func() error { return connectCommand(state.client, target, action, extra) })
+	a.rememberCollectionTransport(action, -1)
+	sourceGeneration, transportGeneration := state.sourceGeneration, state.transportGeneration
+	if !a.connectJob(func() error {
+		err := connectCommand(state.client, target, action, extra)
+		if err != nil {
+			a.post(func() {
+				if a.connect == state {
+					if action == "play" && state.sourceGeneration == sourceGeneration {
+						state.sourceChanging = false
+					}
+					if state.transportGeneration == transportGeneration {
+						state.collectionTarget = connectCollectionTarget{}
+					}
+				}
+			})
+		}
+		return err
+	}) {
+		if action == "play" {
+			state.sourceChanging = false
+		}
+		state.collectionTarget = connectCollectionTarget{}
+	}
 	return true
 }
 
@@ -1039,7 +1316,7 @@ func connectPlayBody(request player.QueueRequest) map[string]any {
 	for _, track := range request.Tracks {
 		tracks = append(tracks, map[string]string{"uri": track.URI()})
 	}
-	return map[string]any{"context": map[string]any{"uri": "", "url": "", "metadata": map[string]any{}, "pages": []any{map[string]any{"tracks": tracks}}}, "play_origin": map[string]any{}, "options": map[string]any{"license": "on-demand", "skip_to": map[string]any{"track_index": request.Start}}}
+	return map[string]any{"context": map[string]any{"uri": request.ContextURI, "url": "", "metadata": map[string]any{}, "pages": []any{map[string]any{"tracks": tracks}}}, "play_origin": map[string]any{}, "options": map[string]any{"license": "on-demand", "skip_to": map[string]any{"track_index": request.Start}}}
 }
 
 func isPlayableClusterDevice(id, clientID string, dev spotify.ConnectDevice) bool {

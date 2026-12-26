@@ -467,7 +467,11 @@ func TestCollectionCopyLink(t *testing.T) {
 					}
 					view.Frame()
 					click(t, view, l10n.T("More"))
-					if err := view.ChooseMenuItem(l10n.T("Copy link")); err != nil {
+					path := []string{l10n.T("Copy link")}
+					if kind == "album" {
+						path = append([]string{l10n.T("Share")}, path...)
+					}
+					if err := view.ChooseMenuItem(path...); err != nil {
 						t.Fatal(err)
 					}
 					if want := "https://open.spotify.com/" + kind + "/example"; copied != want {

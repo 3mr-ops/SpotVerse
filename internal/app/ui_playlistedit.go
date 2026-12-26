@@ -55,7 +55,7 @@ func (a *app) editable(id string) *spotify.Playlist {
 // playlistChanged forgets what was loaded of playlist id, which Spotify
 // changed: loaded anew if shown, and the sidebar's covers with it.
 func (a *app) playlistChanged(id string) {
-	delete(a.playlists, id)
+	a.deleteCachedPlaylist(id)
 	if a.route.page == pagePlaylist && a.route.playlist == id {
 		a.loadPlaylist(id, false)
 	}
@@ -109,11 +109,14 @@ func (a *app) submitName() {
 		return
 	}
 	d.busy = true
-	add, user := d.add, a.profile.UserID
+	add, user, epoch := d.add, a.profile.UserID, a.libraryEpoch
 	go func() {
 		pl, err := createPlaylist(user, name)
 		a.post(func() {
 			a.naming.busy = false
+			if epoch != a.libraryEpoch {
+				return
+			}
 			if err != nil {
 				a.toast = l10n.T("Could not create the playlist. Please try again later.")
 				return
@@ -124,9 +127,9 @@ func (a *app) submitName() {
 			if len(a.mine) > 0 && a.mine[0].Liked() {
 				at = 1
 			}
-			a.mine = slices.Insert(a.mine, at, *pl)
+			a.setLibraryMine(slices.Insert(a.mine, at, *pl))
 			pl.Tracks = nil
-			a.playlists[pl.ID] = pl
+			a.setCachedPlaylist(pl.ID, pl)
 			a.open(route{page: pagePlaylist, playlist: pl.ID})
 			if len(add) > 0 {
 				a.addTo(pl.ID, add)
@@ -150,8 +153,8 @@ func (a *app) deleteChosen() {
 	if i < 0 || a.mine[i].Liked() || a.profile == nil {
 		return
 	}
-	pl, user := a.mine[i], a.profile.UserID
-	a.mine = slices.Delete(slices.Clone(a.mine), i, i+1)
+	pl, user, epoch := a.mine[i], a.profile.UserID, a.libraryEpoch
+	a.setLibraryMine(slices.Delete(slices.Clone(a.mine), i, i+1))
 	// Leave no way back to its page, and leave it for the page before.
 	gone := func(r route) bool { return r.page == pagePlaylist && r.playlist == id }
 	a.history = slices.DeleteFunc(a.history, gone)
@@ -166,12 +169,15 @@ func (a *app) deleteChosen() {
 	go func() {
 		err := deletePlaylist(user, id)
 		a.post(func() {
+			if epoch != a.libraryEpoch {
+				return
+			}
 			if err != nil {
-				a.mine = slices.Insert(a.mine, min(i, len(a.mine)), pl)
+				a.setLibraryMine(slices.Insert(a.mine, min(i, len(a.mine)), pl))
 				a.toast = l10n.T("Could not delete. Please try again later.")
 				return
 			}
-			delete(a.playlists, id)
+			a.deleteCachedPlaylist(id)
 			a.toast = l10n.T("Playlist deleted")
 		})
 	}()
@@ -405,7 +411,7 @@ func (a *app) moveRefused(pid string, pl *spotify.Playlist, before []spotify.Tra
 // that put them in the listener's playlists, or take them out of pid, the
 // one they are listed in, if set.
 func (a *app) playlistItems(m *ui.Menu, songs []spotify.Track, pid string) {
-	a.buildPlaylistItems(nativeMenu(m), songs, pid)
+	a.buildPlaylistItems(a.nativeMenu(m), songs, pid)
 }
 
 func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid string) {
@@ -413,10 +419,25 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 	if a.profile == nil || slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.Episode }) {
 		return
 	}
+	if len(songs) > 0 {
+		a.buildAddToPlaylist(b, pid, func() []spotify.Track { return songs })
+	}
+	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
+	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist"), iconMinus) {
+		a.removeFrom(pid, songs)
+	}
+}
+
+// buildAddToPlaylist never offers source mutations. Whole-collection menus
+// reuse it without accidentally exposing "Remove from playlist" for every row.
+func (a *app) buildAddToPlaylist(b menuBuilder, pid string, selected func() []spotify.Track) {
+	if a.profile == nil {
+		return
+	}
 	b.separator()
 	b.submenu(l10n.T("Add to playlist"), iconPlus, func(b menuBuilder) {
 		if b.item(l10n.T("New Playlist…"), iconPlus) {
-			a.newPlaylist(songs)
+			a.newPlaylist(selected())
 		}
 		var to []*spotify.Playlist
 		for i := range a.mine {
@@ -429,14 +450,10 @@ func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid strin
 		}
 		for _, pl := range to {
 			if b.item(pl.Name, nil) {
-				a.addTo(pl.ID, songs)
+				a.addTo(pl.ID, selected())
 			}
 		}
 	})
-	placed := !slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.UID == "" })
-	if placed && a.editable(pid) != nil && b.item(l10n.T("Remove from playlist"), iconMinus) {
-		a.removeFrom(pid, songs)
-	}
 }
 
 // playlistNameDialog asks for the name of a playlist to make, or a new
@@ -449,6 +466,10 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(16).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		a.materialDialogPanel(c, panel)
+		if a.y2kActive() {
+			a.y2kWindow(c, panel, p.identity.raised).Padding(12)
+		}
 		title, action := l10n.T("New Playlist"), l10n.T("Create")
 		if d.rename != "" {
 			title, action = l10n.T("Rename Playlist"), l10n.T("Save [2]")
@@ -456,7 +477,11 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		if d.busy {
 			action = l10n.T("Creating…")
 		}
-		ui.Text(c, title).FontSize(17).FontWeight(700)
+		if a.y2kActive() {
+			a.y2kTitleBar(c.Key("name-caption"), title, y2kPink, folderIcon, nil)
+		} else {
+			ui.Text(c, title).FontSize(17).FontWeight(700)
+		}
 		in := ui.TextInput(c.Key("name"), &d.name).Placeholder(l10n.T("Playlist name")).Label(l10n.T("Playlist name")).FontSize(14).AutoFocus()
 		if in.Submitted() {
 			a.submitName()
@@ -485,7 +510,13 @@ func (a *app) deletePlaylistDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(8).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
+		a.materialDialogPanel(c, panel)
+		if a.y2kActive() {
+			a.y2kWindow(c, panel, p.identity.raised).Padding(12)
+			a.y2kTitleBar(c.Key("delete-caption"), l10n.T("Delete Playlist"), y2kLemon, folderIcon, nil)
+		} else {
+			ui.Text(c, l10n.T("Delete Playlist")).FontSize(17).FontWeight(700)
+		}
 		ui.Text(c, l10n.T("Delete playlist “")+d.name+l10n.T("”? It will be removed from your library.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
 			if pillButton(c.Key("cancel"), nil, l10n.T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {

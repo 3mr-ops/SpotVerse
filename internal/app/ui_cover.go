@@ -90,6 +90,12 @@ const swipeRest = 140 * time.Millisecond
 // npCover shows the cover of tr, size across, which the pointer tilts,
 // drags and flings.
 func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float32) {
+	a.npCoverTreatment(c, tr, art, size, false)
+}
+
+// The Pixel standard faceplate frames its complete flat artwork, without
+// changing the shared cover gestures or explicit record/deck treatments.
+func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, size float32, containFlat bool) {
 	cs, pl := &a.npCoverState, a.pl
 	far := size * 1.5 // where a cover flies off to
 	fling := func(dir int) {
@@ -119,7 +125,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		// Flown off already.
 		exit = nil
 	}
-	wrap.Transition(ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
+	a.nowPlayingHero(c, tr, wrap, ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
 	wrap.Draggable(&cs.off, ui.DraggableOptions{
 		Axis: ui.Horizontal,
 		Snap: func(p ui.Point) ui.Point {
@@ -181,13 +187,29 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 	}
 
 	// It tilts toward the pointer, and swings as it is dragged.
+	if a.npPane != paneLyrics {
+		wrap.ContextMenu(func(m *ui.Menu) {
+			for _, option := range []struct{ style, label string }{
+				{"", "Album cover"}, {"vinyl", "Vinyl record"}, {"disc", "CD-DVD"},
+			} {
+				label := l10n.T(option.label)
+				if option.style == a.settings.CoverStyle {
+					label = "✓ " + label
+				}
+				if m.Item(label).Chosen() {
+					a.settings.CoverStyle = option.style
+					a.changed()
+				}
+			}
+		})
+	}
 	style := a.settings.CoverStyle
 	if a.npPane == paneLyrics {
-		switch a.settings.LyricsVisualizer {
-		case "album", "bars", "artwork-wash":
+		switch mode := a.lyricsVisualizerMode(); mode {
+		case "", "album", "bars", "artwork-wash", deepGlassMode, materialDeckMode, jewelCaseMode, coverCarouselMode:
 			style = ""
-		case "turntable", "spectrum", "cassette", "vinyl", "disc":
-			style = a.settings.LyricsVisualizer
+		case "turntable", "spectrum", "cassette", "vinyl", "disc", prismMode:
+			style = mode
 		}
 	}
 	flat := style == ""
@@ -205,7 +227,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 
 		ry = wrap.AnimateTo("ry", tx*7+swing, tilt)
 		rx = wrap.AnimateTo("rx", -ty*7, tilt)
-		if flat {
+		if flat && !containFlat {
 			shine = wrap.AnimateTo("shine", b2f(pointerOver), ui.Animation{Duration: 300 * time.Millisecond})
 			gx = wrap.AnimateTo("gx", px, tilt)
 			gy = wrap.AnimateTo("gy", py, tilt)
@@ -223,14 +245,16 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 		// The cover breathes: smaller while paused, a little nearer under
 		// the pointer.
 		scale := float32(1)
-		if !pl.Playing() {
+		if !pl.Playing() && !(containFlat && flat) {
 			scale = 0.88
 		}
 		if over && !c.Preferences().ReduceMotion {
 			scale *= 1.02
 		}
 		box := ui.Box(c).Fill()
-		if flat {
+		if flat && containFlat {
+			box.Radius(8).Shadow(0, 8, 18, -6, ui.RGBA(0, 0, 0, 0.4))
+		} else if flat {
 			box.Radius(16).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
 		} else if style == "vinyl" || style == "disc" {
 			box.Radius(size/2).Shadow(0, 8, 24, -5, ui.RGBA(0, 0, 0, 0.31))
@@ -245,16 +269,36 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 			box.Background(white.Alpha(0.08))
 		}
 		box.Children(func() {
-			a.styledCover(c, style, bitmap(art), size, in, true)
+			if style == prismMode {
+				nowPlayingPrism(c, art, size, in)
+			} else if flat && containFlat {
+				if bmp := bitmap(art); bmp != nil && in > 0 {
+					ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+						Fit(ui.Contain).Radius(8).Opacity(in).PassThrough().AccessHidden(true)
+				}
+			} else {
+				a.styledCover(c, style, bitmap(art), size, in, true)
+			}
 			if flat && shine > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-					glareShader().Draw(p, r, shader.Options{Radius: 16, Uniforms: map[string]any{
-						"Center": [2]float32{gx, gy}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
-					}})
+					paintCoverGlare(p, r, gx, gy, shine)
 				})
 			}
 		})
 	})
+}
+
+// Only the visible rotating drawing asks for its frames. Playback state,
+// lyrics, input, and the rest of the app no longer rebuild for a record's
+// animation. Use even display divisors; never quantize its angle.
+func (a *app) coverSpinAngle(p *ui.Painter, period time.Duration, active, hidden bool) float32 {
+	if !active || p.Preferences().ReduceMotion {
+		return 0
+	}
+	if !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
+		p.AnimationFrameRate(activePaintFPS)
+	}
+	return float32(a.pl.Position()%period) * 360 / float32(period)
 }
 
 // styledCover keeps the album art and playback interactions in each presentation.
@@ -269,78 +313,10 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 		})
 	case "cassette":
 		a.vintageCassette(c, art, size, in, track)
-	case "vinyl", "disc":
-		disc := style == "disc"
-		angle := float32(0)
-		if track && !c.Preferences().ReduceMotion {
-			period := 7400 * time.Millisecond
-			if disc {
-				period = 5200 * time.Millisecond
-			}
-			// Pointer events may redraw the cover faster than the rotation
-			// timer. Keep the disc angle stable between rotation frames.
-			const spinFrame = time.Second / 60
-			position := a.pl.Position().Truncate(spinFrame)
-			angle = 360 * float32(position%period) / float32(period)
-			if a.pl.Playing() {
-				c.After(spinFrame)
-			}
-		}
-		// Cache the label, grooves, and reflections together. Spin and hover
-		// transform the cached disc without rebuilding those layers each frame.
-		record := ui.Box(c.Key(style)).Fill().Center().Clip().Cache().Rotate(angle)
-		hub := size * 0.038
-		paintFace := func(record ui.Element, hub float32) {
-			record.MaskRadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: size / 2, Stops: []ui.GradientStop{
-				{Color: ui.Transparent, At: hub/size - 0.002},
-				{Color: white, At: hub/size + 0.002},
-				{Color: white, At: 1},
-			}})
-			record.Draw(func(p *ui.Painter, r ui.Rect) {
-				outer, groove := ui.Hex("#111117"), ui.Hex("#292932")
-				if disc {
-					p.FillConicGradient(r, ui.ConicGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Stops: []ui.GradientStop{
-						{Color: ui.Hex("#a6afb9"), At: 0}, {Color: ui.Hex("#eef5ff"), At: 0.13},
-						{Color: ui.Hex("#b7cfec"), At: 0.23}, {Color: ui.Hex("#c6b8dc"), At: 0.30},
-						{Color: ui.Hex("#a5adb5"), At: 0.47}, {Color: ui.Hex("#f9f9ff"), At: 0.60},
-						{Color: ui.Hex("#b6dce1"), At: 0.70}, {Color: ui.Hex("#e2d9bf"), At: 0.80},
-						{Color: ui.Hex("#a6afb9"), At: 1},
-					}}, r.W/2)
-					groove = ui.Hex("#d5def3").Alpha(0.65)
-				} else {
-					p.Fill(r, outer, r.W/2)
-				}
-				rings := 13
-				if disc {
-					rings = 3
-				}
-				for i := 1; i < rings; i++ {
-					inset := r.W * float32(i) * 0.017
-					p.Stroke(ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset},
-						groove, (r.W-2*inset)/2, 1)
-				}
-			}).Children(func() {
-				label := size * 0.48
-				if disc {
-					label = size * 0.63
-				}
-				ui.Box(c).Size(label, label).Radius(label / 2).Clip().Background(ui.Hex("#353842")).
-					Children(func() { artImage(c, art, label/2, in) })
-				if disc {
-					ring := size * 0.23
-					ui.Box(c).Absolute().Left((size-ring)/2).Top((size-ring)/2).Size(ring, ring).
-						Radius(ring/2).Background(ui.Hex("#cdd8e1").Alpha(0.35)).Border(1, white.Alpha(0.65))
-				}
-			})
-		}
-		if disc {
-			hub = size * 0.125
-			// Cache the spindle cutout with the CD face. On the rotating
-			// element the mask clips the cached image again on every frame.
-			record.Children(func() { paintFace(ui.Box(c.Key("disc-face")).Fill().Center(), hub) })
-			return
-		}
-		paintFace(record, hub)
+	case "disc":
+		a.compactDiscCover(c, art, in, track)
+	case "vinyl":
+		a.vinylCover(c, art, size, in, track)
 	default:
 		artImage(c, art, 16, in)
 	}
@@ -361,7 +337,8 @@ func LayerEffect(pos vec2) vec4 {
 
 func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, track bool) {
 	ui.Box(c).Fill().Direction(ui.LeftToRight).Children(func() {
-		deck := ui.Image(c.Key("deck"), turntableBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
+		asset := turntableDeck()
+		deck := ui.Image(c.Key("deck"), asset.original).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Cache()
 		if track {
 			accent := a.turntableAccent
 			if accent == (ui.Color{}) {
@@ -372,26 +349,31 @@ func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, tr
 				a.turntableAccent = accent
 			}
 			accent = deck.AnimateColor("deck-tint", accent, ui.Animation{Duration: 320 * time.Millisecond})
-			deck.Effect(a.turntableTintEffect.forColor(turntableTint(), accent))
+			deck.Effect(turntablePhotoEffect{gpu: a.turntableTintEffect.forColor(turntableTint(), accent), asset: asset, tint: accent})
 		}
 		if turntableRecordBitmap() != nil {
 			const period = 7400 * time.Millisecond
-			angle := float32(0)
-			if track && !c.Preferences().ReduceMotion {
-				angle = float32(a.pl.Position()%period) * 360 / float32(period)
-				if a.pl.Playing() {
-					c.After(time.Second / 60)
-				}
-			}
+			hidden := c.WindowHidden()
 			label := size * 0.286
 			record := size * 2 * platterRadius
 			ui.Box(c.Key("platter-record")).Absolute().Left(size*platterX-record/2).Top(size*platterY-record/2).
-				Size(record, record).Cache().Rotate(angle).Children(func() {
-				ui.Image(c, turntableRecordBitmap()).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+				Size(record, record).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				angle := a.coverSpinAngle(p, period, track, hidden)
+				p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+					p.ImageRegion(turntableRecordBitmap(), ui.Rect{}, r, ui.ImageOptions{})
+				})
 			})
 			if art != nil {
-				ui.Image(c.Key("platter-label"), art).Absolute().Left(size*platterX-label/2).Top(size*platterY-label/2).
-					Size(label, label).Fit(ui.Cover).Radius(label / 2).Rotate(angle).Opacity(in)
+				ui.Box(c.Key("platter-label")).Absolute().Left(size*platterX-label/2).Top(size*platterY-label/2).
+					Size(label, label).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					angle := a.coverSpinAngle(p, period, track, hidden)
+					w, h := art.Size()
+					p.Transform(ui.Rotation(angle), r.X+r.W*.5, r.Y+r.H*.5, func() {
+						p.Clip(r, r.W*.5, func() {
+							p.ImageRegion(art, ui.Rect{}, coverRect(r, float32(w), float32(h)), ui.ImageOptions{Tint: white.Alpha(in)})
+						})
+					})
+				})
 			}
 			spindle := size * 0.015
 			ui.Box(c).Absolute().Left(size*platterX-spindle/2).Top(size*platterY-spindle/2).

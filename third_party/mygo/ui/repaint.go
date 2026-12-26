@@ -52,7 +52,7 @@ func (p *Painter) draw(e *node, box Rect, after bool) {
 	sp := &rt.paths.spill
 	sp.run++
 	opened := sp.opened
-	p.drawing, p.asked = true, false
+	p.drawing, p.asked, p.repaintsText = true, false, false
 	fn(p, box)
 	p.drawing = false
 	sp.run++
@@ -121,12 +121,19 @@ func (rt *engine) repaintParts() bool {
 		// A part that no longer asks to be painted again stays, as what
 		// it painted last stays in the scene.
 		pt.from = len(s.Ops)
-		p.drawing, p.asked = true, false
+		glyphStart := len(s.Glyphs)
+		p.drawing, p.asked, p.repaintsText = true, false, false
 		rt.paths.spill.run++
 		fn(p, pt.box)
 		rt.paths.spill.run++
 		p.drawing = false
 		pt.to = len(s.Ops)
+		// A retained plain lyric emits only glyph operations. Once its
+		// shadow/run counts are stable, recycle its own old ranges instead
+		// of retaining another copy of the same words every paint.
+		if pt.e.animatedSpans || p.repaintsText {
+			reuseAnimatedGlyphRanges(s, s.Ops[pt.start:pt.end], s.Ops[pt.from:pt.to], glyphStart)
+		}
 		rt.under, rt.holes = p.under[:0], p.holes[:0]
 	}
 	ops, last := rt.partOps[:0], 0
@@ -141,5 +148,37 @@ func (rt *engine) repaintParts() bool {
 	clear(s.Ops)
 	rt.partOps, s.Ops = s.Ops[:0], ops
 	rt.finishSpills()
+	return true
+}
+
+// reuseAnimatedGlyphRanges only touches ranges allocated by this specific
+// AnimatedInlineSpans or TextLayoutRepaintScaled callback. Its text painter appends independent glyph
+// ranges for foreground and shadow, never sharing them with other ops or
+// shader masks. A changed count, non-glyph operation or noncontiguous new
+// range keeps the ordinary retained-scene path. Validate every range before
+// changing any; other parts and their op indices must remain untouched.
+func reuseAnimatedGlyphRanges(s *scene.Scene, old, fresh []scene.Op, start int) bool {
+	if len(old) == 0 || len(old) != len(fresh) {
+		return false
+	}
+	at := start
+	previous := int32(0)
+	for i := range old {
+		a, b := old[i], fresh[i]
+		if a.Kind != scene.OpGlyphs || b.Kind != scene.OpGlyphs || a.Start < previous || a.End <= a.Start || int(a.End) > start || int(b.Start) != at || b.End <= b.Start || int(b.End) > len(s.Glyphs) || a.End-a.Start != b.End-b.Start {
+			return false
+		}
+		previous = a.End
+		at = int(b.End)
+	}
+	if at != len(s.Glyphs) {
+		return false
+	}
+	for i := range old {
+		a, b := old[i], &fresh[i]
+		copy(s.Glyphs[a.Start:a.End], s.Glyphs[b.Start:b.End])
+		b.Start, b.End = a.Start, a.End
+	}
+	s.Glyphs = s.Glyphs[:start]
 	return true
 }

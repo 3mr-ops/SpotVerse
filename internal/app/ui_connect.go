@@ -198,7 +198,7 @@ func renderConnectRow(c *ui.Context, surf connectSurface, item connectRow) {
 	}
 
 	row.Children(func() {
-		ui.Icon(c, item.icon).Size(16, 16).TextColor(iconColor).Shrink(0)
+		identityIcon(c, item.icon).Size(16, 16).TextColor(iconColor).Shrink(0)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, item.title).FontSize(13).FontWeight(weight).TextColor(surf.text).SingleLine()
 			if item.subtitle != "" {
@@ -206,7 +206,7 @@ func renderConnectRow(c *ui.Context, surf connectSurface, item connectRow) {
 			}
 		})
 		if item.active {
-			ui.Icon(c, iconCheck).Size(15, 15).TextColor(surf.accent).Shrink(0)
+			identityIcon(c, iconCheck).Size(15, 15).TextColor(surf.accent).Shrink(0)
 		}
 	})
 	if row.Clicked() && item.onClick != nil {
@@ -275,7 +275,7 @@ func (a *app) connectButton(c *ui.Context) {
 // slider in Now Playing, wearing a dark Liquid Glass popover surface.
 func (a *app) nowPlayingConnectButton(c *ui.Context, tint ui.Color) {
 	// Keep Now Playing's Liquid Glass dark in light mode while preserving appFont.
-	ui.Themed(c.Key("connect-np-theme"), nowPlayingDarkTheme()).Background(ui.Transparent).Children(func() {
+	ui.Themed(c.Key("connect-np-theme"), nowPlayingPopupTheme(c.Theme())).Background(ui.Transparent).Children(func() {
 		a.renderConnectButton(c, "np", connectSurfaceForNowPlaying(tint), a.nowPlaying)
 	})
 }
@@ -355,7 +355,7 @@ func (a *app) renderConnectButton(c *ui.Context, scope string, surf connectSurfa
 				}
 				if !state.receiver || !state.observer {
 					ui.Row(c).Padding(8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, iconDevice).Size(15, 15).TextColor(surf.muted).Shrink(0)
+						identityIcon(c, iconDevice).Size(15, 15).TextColor(surf.muted).Shrink(0)
 						ui.Text(c, l10n.T("Connecting to Spotify…")).FontSize(12.5).TextColor(surf.muted)
 					})
 					return

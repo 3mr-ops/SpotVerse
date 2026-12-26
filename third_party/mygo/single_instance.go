@@ -76,7 +76,7 @@ func (a *Application) RequestSingleInstanceLock() bool {
 		}
 		return true
 	}
-	path := singleInstanceSocket(singleInstanceKey(a.Name()))
+	path := singleInstanceSocket(singleInstanceKey(a.StorageName()))
 	wd, _ := os.Getwd()
 	// Read before GTK starts in this process: it takes the token from the
 	// environment.

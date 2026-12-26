@@ -171,8 +171,9 @@ type sliderSettings struct {
 }
 
 type sliderOptions struct {
-	step     float64
-	vertical bool
+	step      float64
+	arrowStep float64
+	vertical  bool
 }
 
 type sliderKey struct{}
@@ -207,6 +208,19 @@ func (e *node) Step(step float64) *node {
 		coreLocal(e, sliderKey{}, func() sliderSettings { return sliderSettings{} }).now.step = step
 	}
 	return e
+}
+
+// SliderArrowStep sets the relative step for a slider's arrow keys and
+// accessibility step actions. Its pointer snap and Page/Home/End keys are
+// independent, so a larger arrow step does not make dragging less precise.
+func SliderArrowStep(slider Element, step float64) Element {
+	if step > 0 {
+		if e := slider.lookup(); e != nil && (e.widget == "Slider" || e.widget == "SliderBase") {
+			coreLocal(e, sliderKey{}, func() sliderSettings { return sliderSettings{} }).now.arrowStep = step
+			e.accStep = step
+		}
+	}
+	return slider
 }
 
 // Vertical makes a SliderBase go up, from lo at the bottom of its content

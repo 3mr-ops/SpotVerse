@@ -2,6 +2,46 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.8
+
+- Artist pages use immersive artwork, including a full-width portrait fallback when no panoramic artist image is supplied. Customize local artist and album names, pictures and PNG title art; position and resize artist picture and title independently with a live editor. Valid transparent or unusually proportioned PNG titles remain visible.
+- Album and playlist menus now expose supported save, queue, radio, playlist and sharing actions. Owner-only editing remains limited to owned playlists.
+- CD Case preserves its collection selector and rear-disc continuity across incomplete playback acknowledgements. Incoming and outgoing rear cases dissolve smoothly, including rapid skips, and the actual playback queue is not rewritten for display.
+- Cover Carousel offers symmetric animated hover, continuous bidirectional multi-cover drag/flick and centered landing. Verified playlist context and known nearby artwork survive delayed or incomplete track-change responses; ambiguous controls stay unavailable until the provider confirms the playback order.
+- Improved English and Arabic layout and interaction coverage. Resource and gesture regressions use offline fixtures; the release does not claim a new physical FPS, CPU or memory benchmark.
+
+## 1.3.7
+
+- Expand the first-use and replayable Vynero tour with interactive, settings-preserving previews of all available app themes and all 14 visualizers, with direct navigation to the real Appearance settings and Now Playing.
+- Demonstrate classic and focused lyrics, a short optional silent word-timed glow-and-scale sample, provider/background/translation options, desktop lyric styles and the independently positioned Windows taskbar lyric strip.
+- Keep the original accessible control spotlight, skip/back/replay, and reduced-motion behavior; fit the new visual showcase to compact and wide windows with English and Arabic layout support.
+
+## 1.3.6
+
+- Retain up to three confirmed previous tracks in Cover Carousel and two in the CD Case, including successive provider skips; never fabricate or replace the provider queue. A backward provider gesture requests the documented single previous-track action rather than an unsafe indexed jump.
+- Match the Carousel's incoming lyric dissolve to its outgoing effect, retaining synchronized word glow and scale, line-only timing, and paint-only animation pacing in English and Arabic.
+- Align the sidebar and search/disclosure corner geometry with the selected theme, including the actual inset Frosted Glass rim and keyboard focus outline; preserve Pixel Deck and Nothing geometry in both directions and at interface zoom.
+- Fix the redundant Nothing lyrics-header separator and inset the Frosted Glass sidebar scrollbar inside its painted rim while retaining native scrolling and drag behavior.
+- Add in-app stable Windows release checks, a verified download fallback, and an explicit **Update and restart** action for managed portable installations. Future official Windows ZIPs are authenticated by the pinned Ed25519 release key and hashed inventory; package replacement and rollback preserve unrelated files and profile launch arguments. The first signed baseline must be installed manually.
+
+## 1.3.5
+
+- Added matched artwork-to-header and dock-to-Now-Playing transitions across both left-to-right and right-to-left layouts, and animated, theme-aware playing-track markers in album, playlist, home and navigation entries.
+- Added Cover Carousel with real playlist/album context, smoothly masked neighboring artwork, title and artist navigation, and centered word-timed lyrics with a continuous glow, gently scaling sung words, upcoming-line reveal and outgoing staggered dissolve, a moving blurred artwork backdrop, and inertial swipes that settle on a real playlist or album track.
+- Reworked CD Case: a playlist/album booklet with the context switch in its heading, a switchable queue or lyrics panel, stable case positioning, a short artwork crossfade, prismatic disc reflections, and previous/upcoming case stacks ordered by actual playback. The CD smoothly slows near the end of the song and accelerates at the start of the next one.
+- Updated Vynero-managed Smart Shuffle to insert related tracks from already-loaded collection and artist metadata. Spotify-managed Connect queues explain that Spotify does not expose a documented native Smart Shuffle switch; local recommendations do not take over a provider-owned queue.
+- Corrected continuous rounded rims on glass and Chrome surfaces. Reduced unnecessary Carousel view rebuilds, capped the slide animation target at 90 Hz, bounded spinning-disc redraws, retained the CD hinge only during motion, limited cold artwork work, bounded retained artwork memory, optimized exact affine clip-mask rasterization, and retained shaped animated lyric glyphs. The Windows UI renderer requests fewer internal Direct3D 11 driver threads, keeping its hardware-rendering path and original creation fallback.
+- Fixed provider-owned Carousel back navigation to use the confirmed preceding track rather than wrapping around a partial queue, and prevented rejected queue jumps from replacing the provider playlist. Fixed a visualizer-switch crash caused by changing layouts halfway through a Now Playing view build. The artwork flight and Carousel motion remain separate.
+- This is a Windows x64 portable preview, not a signed installer or a native macOS/Linux release. See the accompanying release manifest for tested behavior and remaining limitations; reduced headless renderer work does not by itself guarantee physical display FPS.
+
+## 1.3.0
+
+- Added a first-use tour and visually distinct theme previews.
+- Expanded Arabic interface localization and mixed-script lyric handling.
+- Reduced redundant cover motion, software gradient and glass rendering work.
+- Improved macOS menu-bar and optional offline translation integration.
+- Prepared a bilingual release site. Native platform validation is tracked separately.
+
 ## 0.4.50
 
 - 新增（Windows）：鼠标停在任务栏的 MySpotify 按钮上，预览图下面多了「上一首」「播放 / 暂停」「下一首」三个按钮，不用打开窗口就能切歌，和 Mac 上 Dock 图标的菜单一样。用 Spotify Connect 控制别的设备时也能用；没有歌在放时按钮变灰；图标跟着任务栏的深色或浅色走。感谢 @enricoottavoita 的贡献（#77、#80）

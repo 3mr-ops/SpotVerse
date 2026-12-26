@@ -61,45 +61,129 @@ func (a *app) changed() {
 func (a *app) settingsPage(c *ui.Context) {
 	p := a.pal
 	s := &a.settings
-	groupBg := p.text.Alpha(0.038)
+	groupBg := p.text.Alpha(0.065)
+	groupRadius := float32(12)
+	if m := p.identity; m != nil {
+		groupBg, groupRadius = m.raised, m.panelRadius
+	}
+	settingsSecondary := p.text.Mix(p.muted, 0.30)
 
 	top, bottom := a.insets(c)
-	ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16).Children(func() {
-		ui.Column(c.Key("settings-sections")).Width(154).Shrink(0).Padding(3, 0).Gap(5).Children(func() {
+	material, carbon := a.materialTheme() && p.identity != nil, a.carbonActive()
+	pixel := a.pixelThemeActive()
+	stack := a.materialSettingsStack(c) || a.carbonSettingsStack(c) || a.pixelSettingsStack(c)
+	shell := ui.Row(c.Key("settings-shell")).Grow(1).AlignItems(ui.Stretch).Padding(top+pageGap, pagePad, 0, pagePad).Gap(16)
+	if stack {
+		shell.Column().Gap(10)
+	}
+	shell.Children(func() {
+		navigation := ui.Column(c.Key("settings-sections")).Shrink(0).Padding(3, 0).Gap(5)
+		if !stack {
+			navigation.Width(154)
+		} else {
+			navigation.FillWidth()
+		}
+		if a.y2kActive() {
+			a.y2kWindow(c, navigation, p.identity.raised).Padding(7)
+		} else if a.chromeActive() {
+			navigation.Padding(7).Radius(13).Background(p.sidebar)
+			chromeTrim(navigation, 13, c.Preferences().HighContrast)
+		} else if material {
+			a.materialSettingsNav(c, navigation)
+		} else if carbon {
+			a.carbonSheet(c, navigation, p.sidebar, 18).AlignSelf(ui.Start).Padding(8)
+		} else if pixel {
+			a.pixelFrame(c, navigation, p.sidebar, true).AlignSelf(ui.Start).Padding(7)
+		}
+		navigation.Children(func() {
+			if a.y2kActive() {
+				a.y2kTitleBar(c.Key("settings-caption"), l10n.T("Settings"), y2kLime, iconSettings, nil)
+			}
 			ui.TextInput(c.Key("settings-search"), &a.settingsQuery).Placeholder(l10n.T("Search settings")).Label(l10n.T("Search settings"))
 			icons := []*ui.SVG{iconBrowse, iconLyrics, iconVolume, iconUser}
 			sections := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
 			if runtime.GOOS == "windows" {
 				sections = append(sections, "Taskbar player")
 				icons = append(icons, iconTaskbarPlayer)
+			} else if runtime.GOOS == "darwin" {
+				sections = append(sections, "Menu bar player")
+				icons = append(icons, iconTaskbarPlayer)
 			}
-			for i, title := range sections {
-				section := settingsSection(i)
-				label := l10n.T(title)
-				b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
-					AlignItems(ui.Center).Justify(ui.Start).Gap(7)
-				bg, ink, mark := ui.Transparent, p.muted, ui.Transparent
-				if a.settingsSection == section {
-					bg, ink, mark = p.press, p.accent, p.accent
-					if a.settings.GlassIntensity > 0 {
-						mark = ui.Transparent
-						bg = p.press.Alpha(0.35)
+			sectionButtons := func() {
+				for i, title := range sections {
+					section := settingsSection(i)
+					label := l10n.T(title)
+					b := ui.ButtonBase(c.Key(section)).Label(label).MinHeight(44).Padding(6, 8).Radius(9).
+						AlignItems(ui.Center).Justify(ui.Start).Gap(7)
+					if material || carbon || pixel {
+						b.Radius(p.identity.navRadius).FocusRing(true).MinHeight(38).Padding(5, 9).
+							Role(ui.RoleTab).AccessSelected(a.settingsSection == section)
+					} else if p.liquidGlassSelected() {
+						b.Role(ui.RoleTab).AccessSelected(a.settingsSection == section).FocusRing(true)
 					}
-				} else if b.Hovered() {
-					bg = p.hover
+					bg, ink, mark := ui.Transparent, settingsSecondary, ui.Transparent
+					if a.settingsSection == section {
+						bg, ink, mark = p.press, p.accent, p.accent
+						if p.identity != nil {
+							bg, ink, mark = p.identity.selected, p.identity.onSelected, ui.Transparent
+							b.Radius(p.identity.navRadius).FocusRing(true)
+						} else if a.settings.GlassIntensity > 0 {
+							mark = ui.Transparent
+							bg = p.press.Alpha(0.35)
+						}
+					} else if b.Hovered() {
+						bg = p.hover
+					}
+					if material {
+						a.materialSettingsTab(c, b, a.settingsSection == section, bg)
+					} else if carbon {
+						b.Background(bg)
+						if a.settingsSection == section && c.Preferences().HighContrast {
+							b.Border(1, ink)
+						}
+					} else if a.chromeActive() {
+						b.Background(bg).FocusRing(true)
+						if a.settingsSection == section && !c.Preferences().HighContrast {
+							b.LinearGradient(chromePressedMetal)
+						}
+						if a.settingsSection == section || b.Hovered() {
+							chromeTrim(b, p.identity.navRadius, c.Preferences().HighContrast)
+						}
+					} else if pixel {
+						a.pixelNavPlate(c, b, bg, a.settingsSection == section)
+					} else if p.liquidGlassSelected() {
+						if a.settingsSection == section {
+							ink = p.text
+						}
+						a.frostedAppChoice(b, p, bg, a.settingsSection == section)
+					} else {
+						a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
+					}
+					b.Children(func() {
+						if !material && !carbon && !pixel {
+							ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
+						}
+						identityIcon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
+						ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
+					})
+					if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
+						a.settingsSection = section
+						a.settingsGroup = ""
+						a.settingsColorOpen = false
+						a.settingsQuery = ""
+						a.settingsTabMoved = true
+						a.pageScroll = ui.ScrollState{}
+					}
 				}
-				a.glassHighlight(b, b.AnimateColor("highlight", bg, ui.Snappy))
-				b.Children(func() {
-					ui.Box(c).Size(3, 20).Radius(2).Background(mark).Shrink(0)
-					ui.Icon(c, icons[i]).Size(15, 15).TextColor(ink).Shrink(0)
-					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(ink).Shrink(1).MinWidth(0)
-				})
-				if b.Clicked() && (a.settingsSection != section || a.settingsQuery != "") {
-					a.settingsSection = section
-					a.settingsQuery = ""
-					a.settingsTabMoved = true
-					a.pageScroll = ui.ScrollState{}
-				}
+			}
+			if stack {
+				ui.Row(c.Key("material-settings-tabs")).FillWidth().Wrap().Gap(4).Role(ui.RoleTabList).
+					FocusGroup(ui.Horizontal | ui.Vertical).Children(sectionButtons)
+			} else if material || carbon || pixel {
+				ui.Column(c.Key("material-settings-tabs")).FillWidth().Gap(4).Role(ui.RoleTabList).
+					FocusGroup(ui.Vertical).Children(sectionButtons)
+			} else {
+				sectionButtons()
 			}
 		})
 		pane := ui.Scroll(c.Key(a.settingsSection)).TrackScroll(&a.pageScroll).Grow(1).
@@ -115,42 +199,151 @@ func (a *app) settingsPage(c *ui.Context) {
 				a.taskbarSettingsPage(c, p)
 				return
 			}
+			if query == "" {
+				titles := []string{"Appearance", "Lyrics", "Playback & controls", "Account & system"}
+				if int(a.settingsSection) >= 0 && int(a.settingsSection) < len(titles) {
+					label := l10n.T(titles[a.settingsSection])
+					head := p.identityHeading(c, ui.Text(c, label).TextColor(p.text).LetterSpacing(-0.45), 25, 750).
+						Margin(2, 1, 8, 1)
+					if carbon {
+						carbonDisplay(c, head, label, 28)
+					}
+				}
+			}
 			matches := 0
+			proxyDrawn := false
+			// A tab, disclosure, or search change can remove the field without
+			// building a blur frame. Commit in that case just like normal blur.
+			defer func() {
+				if !proxyDrawn && a.proxyTyping {
+					a.proxyTyping = false
+					if a.proxyText != a.settings.Proxy && a.proxyErr == "" {
+						a.setProxy()
+					}
+				}
+			}()
+			cards := make([]settingsCard, 0, 6)
+			halfCard := false
+			var drawGroup func(string, func())
 			group := func(title string, rows func()) {
 				if query != "" {
 					rows()
 					return
 				}
-				ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
-				ui.Column(c).Radius(12).Background(groupBg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+				wide := title == l10n.T("Equalizer") || title == l10n.T("About") || title == l10n.T("Global shortcuts")
+				cards = append(cards, settingsCard{key: title, fullWidth: wide, draw: func(half bool) {
+					halfCard = half
+					defer func() { halfCard = false }()
+					drawGroup(title, rows)
+				}})
+			}
+			drawGroup = func(title string, rows func()) {
+				glyph := iconSettings
+				switch title {
+				case l10n.T("Appearance"):
+					glyph = iconBrowse
+				case l10n.T("Glass"):
+					glyph = iconCoverMode
+				case l10n.T("Experimental"):
+					glyph = iconSparkleSettings
+				case l10n.T("Lyrics"):
+					glyph = iconLyrics
+				case l10n.T("Desktop lyrics"):
+					glyph = iconDesk
+				case l10n.T("Notch player"):
+					glyph = iconMini
+				case l10n.T("Equalizer"), l10n.T("Playback"):
+					glyph = iconVolume
+				case l10n.T("Sidebar items"), l10n.T("Window"):
+					glyph = iconSidebar
+				case l10n.T("Account [2]"):
+					glyph = iconUser
+				case l10n.T("Listening stats"):
+					glyph = iconCharts
+				case l10n.T("System settings"):
+					glyph = iconTuneSettings
+				case l10n.T("Cache"):
+					glyph = iconDatabaseSettings
+				case l10n.T("About"):
+					glyph = iconInfoSettings
+				case l10n.T("Global shortcuts"):
+					glyph = iconKeyboardSettings
+				}
+				ui.Row(c.Key("settings-heading-"+title)).Margin(12, 0, 3, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+					if carbon {
+						a.carbonHeading(c, title, 17)
+						return
+					}
+					identityIcon(c, glyph).Size(17, 17).TextColor(p.accent).Shrink(0)
+					heading := ui.Text(c, title).FontSize(15).FontWeight(700).TextColor(p.text)
+					if material || pixel {
+						heading.FontSize(17).Role(ui.RoleHeading).Level(2)
+					}
+				})
+				sheet := ui.Column(c.Key("settings-rows-"+title)).Dividers(1, p.hairline)
+				if p.liquidGlassSelected() {
+					a.frostedAppPane(sheet, groupBg, groupRadius, frostedAppPanel)
+				} else if a.chromeActive() {
+					sheet.Radius(groupRadius).Background(groupBg)
+					chromeTrim(sheet, groupRadius, c.Preferences().HighContrast)
+				} else if material {
+					a.materialSettingsSheet(c, sheet)
+				} else if carbon {
+					a.carbonSheet(c, sheet, p.identity.raised, 17).Clip()
+				} else if pixel {
+					a.pixelFrame(c, sheet, p.identity.raised, true).Clip()
+				} else {
+					sheet.Radius(groupRadius).Background(groupBg).Border(1, p.hairline)
+				}
+				sheet.Children(rows)
 			}
 			sectionGroup := func(section settingsSection, title string, rows func()) {
 				if a.settingsSection == section || query != "" {
 					group(title, rows)
 				}
 			}
-			row := func(label, desc string, control func()) {
+			rowWithIcon := func(icon *ui.SVG, label, desc string, control func()) {
 				if query != "" && !strings.Contains(strings.ToLower(label+" "+desc), query) {
 					return
 				}
 				matches++
-				ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
+				labelBlock := func() {
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, label).FontSize(13.5).FontWeight(500)
+						ui.Text(c, label).FontSize(13.5).FontWeight(600).TextColor(p.text)
 						if desc != "" {
-							ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+							ui.Text(c, desc).FontSize(12).TextColor(settingsSecondary).LineHeight(1.4)
 						}
 					})
+				}
+				// Wide compound controls get their own line inside a half-card.
+				// Toggles and short fields stay inline rather than wasting space.
+				if halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
+					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
+					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
+					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
+					ui.Column(c).Padding(11, 14).Gap(7).Children(func() {
+						labelBlock()
+						ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(control)
+					})
+					return
+				}
+				ui.Row(c).Padding(11, 14).Gap(12).AlignItems(ui.Center).MinHeight(46).Children(func() {
+					if icon != nil {
+						identityIcon(c, icon).Size(17, 17).TextColor(p.accent).Shrink(0)
+					}
+					labelBlock()
 					control()
 				})
 			}
+
+			row := func(label, desc string, control func()) { rowWithIcon(nil, label, desc, control) }
 
 			sectionGroup(settingsSystem, l10n.T("Account [2]"), func() {
 				if a.profile == nil {
 					row(l10n.T("Not signed in"), l10n.T("Sign in to Spotify to listen. Free accounts can play full songs too. [2]"), func() {
 						// In the main window already, which the login
 						// window opens over.
-						if ui.PrimaryButton(c.Key("login"), l10n.T("Sign in")).Clicked() {
+						if motionPrimaryButton(c.Key("login"), l10n.T("Sign in")).Clicked() {
 							a.openLogin()
 						}
 					})
@@ -158,7 +351,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				if query != "" {
 					row(l10n.T("Sign out"), "", func() {
-						if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+						if motionButton(c.Key("logout"), l10n.T("Sign out")).Clicked() {
 							a.signOut()
 						}
 					})
@@ -169,9 +362,9 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.profileAvatar(c, prof, 36)
 					ui.Column(c).Grow(1).Gap(2).Children(func() {
 						ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
-						ui.Text(c, cmp.Or(prof.Email, l10n.T("Signed in to Spotify"))).FontSize(12).TextColor(p.muted)
+						ui.Text(c, cmp.Or(prof.Email, l10n.T("Signed in to Spotify"))).FontSize(12).TextColor(settingsSecondary)
 					})
-					if ui.Button(c.Key("logout"), l10n.T("Sign out")).Clicked() {
+					if motionButton(c.Key("logout"), l10n.T("Sign out")).Clicked() {
 						a.signOut()
 					}
 				})
@@ -193,7 +386,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					row(l10n.T("Resting width"), l10n.T("How far the notch reaches out on each side during playback. Narrower covers fewer menu bar icons."), func() {
 						wing := float64(a.notch.wing())
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, fmt.Sprint(wing)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							ui.Text(c, fmt.Sprint(wing)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
 							if ui.Slider(c.Key("notch-wing"), &wing, notchWingMin, notchWingMax).Width(140).Step(2).Label(l10n.T("Resting width")).Disabled(!s.Notch || !s.NotchActivity).Changed() {
 								s.NotchWing = wing
 								s.save()
@@ -204,7 +397,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					row(l10n.T("Expanded width"), l10n.T("How wide the mini player is when it expands on hover."), func() {
 						width := float64(a.notch.openW())
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, fmt.Sprint(width)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							ui.Text(c, fmt.Sprint(width)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
 							if ui.Slider(c.Key("notch-width"), &width, notchOpenMin, notchOpenMax).Width(140).Step(10).Label(l10n.T("Expanded width")).Disabled(!s.Notch).Changed() {
 								s.NotchWidth = width
 								s.save()
@@ -218,10 +411,6 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				})
-			}
-
-			if deskHere && (a.settingsSection == settingsLyrics || query != "") {
-				a.deskSettings(c, group, row)
 			}
 
 			sectionGroup(settingsAppearance, l10n.T("Appearance"), func() {
@@ -262,86 +451,66 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
-				row(l10n.T("App theme"), "", func() {
-					standard := l10n.T("Standard colors")
-					names := []string{standard}
-					chosen := standard
-					for _, theme := range appThemes {
-						name := l10n.T(theme.name)
-						names = append(names, name)
-						if s.AppTheme == theme.id {
-							chosen = name
+				zoomIn, zoomOut, zoomReset := zoomKeys()
+				row(l10n.T("Interface zoom"), fmt.Sprintf(l10n.T("Follow the system text size or choose a zoom. The interface fits the available window space. %s and %s adjust zoom; %s restores System."), zoomIn, zoomOut, zoomReset), func() {
+					labels := []string{l10n.T("System")}
+					chosen := labels[0]
+					for _, z := range zoomSteps {
+						label := fmt.Sprintf("%.0f%%", z*100)
+						labels = append(labels, label)
+						if z == s.Zoom {
+							chosen = label
 						}
 					}
-					if ui.Select(c.Key("app-theme"), &chosen, names).Label(l10n.T("App theme")).Width(180).Changed() {
-						s.AppTheme = ""
-						for _, theme := range appThemes {
-							if chosen == l10n.T(theme.name) {
-								s.AppTheme = theme.id
-								break
-							}
+					if ui.Select(c.Key("interface-zoom"), &chosen, labels).Label(l10n.T("Interface zoom")).Width(160).Changed() {
+						z := 0.0
+						if i := slices.Index(labels, chosen); i > 0 {
+							z = zoomSteps[i-1]
 						}
-						a.changed()
+						a.setZoom(c, z)
 					}
 				})
-				customColorLabel := l10n.T("Custom theme color")
-				if query == "" || strings.Contains(strings.ToLower(customColorLabel), query) {
-					matches++
-					ui.Column(c.Key("custom-color-row")).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Start).Children(func() {
-						ui.Text(c, customColorLabel).FontSize(13.5).FontWeight(500)
-						color, valid := customThemeColor(s.CustomThemeColor)
-						if !valid {
-							color = p.accent
+				themeColorControls := func() {
+					colorsLabel := l10n.T("Theme colors")
+					row(colorsLabel, "", func() {
+						label := l10n.T("Edit")
+						if a.settingsColorOpen {
+							label = l10n.T("Done")
 						}
-						if ui.ColorPicker(c.Key("custom-color"), &color).Label(customColorLabel).Changed() {
-							s.CustomThemeColor = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
-							a.changed()
+						if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
+							a.settingsColorOpen = !a.settingsColorOpen
+							if !a.settingsColorOpen {
+								a.themeColorPicker.open = false
+							}
 						}
-						if ui.Button(c.Key("reset-custom-color"), l10n.T("Reset to default")).Disabled(s.CustomThemeColor == "").Clicked() {
-							s.CustomThemeColor = ""
+					})
+					if a.settingsColorOpen && (query == "" || strings.Contains(strings.ToLower(colorsLabel), query)) {
+						matches++
+						a.themeColorEditor(c)
+					}
+				}
+				row(l10n.T("App theme"), a.savedAppThemeNotice(), func() { a.appThemeSelector(c) })
+				if a.materialTheme() {
+					themeColorControls()
+				}
+				if a.settingsThemePreviewOpen && (query == "" || strings.Contains(strings.ToLower(l10n.T("App theme")), query)) {
+					a.themeComparison(c.Key("theme-comparison"))
+				}
+				row(l10n.T("Icon pack"), l10n.T("Change the navigation and playback icons independently of the theme."), func() {
+					a.iconPackControls(c.Key("icon-pack-controls"), p.text, settingsSecondary)
+				})
+				if !a.materialTheme() {
+					themeColorControls()
+				}
+				if p.identity == nil {
+					row(l10n.T("Cover art colors [2]"), l10n.T("Tint album pages with their cover art. Turn off to keep your theme colors on every album page."), func() {
+						on := !s.FixedAlbumColors
+						if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {
+							s.FixedAlbumColors = !on
 							a.changed()
 						}
 					})
 				}
-				row(l10n.T("Sidebar playlist view"), "", func() {
-					a.libraryViewButton(c.Key("my-playlist-view"))
-				})
-				row(l10n.T("Cover art colors [2]"), "", func() {
-					on := !s.FixedAlbumColors
-					if ui.Switch(c.Key("album-colors"), &on).Label(l10n.T("Cover art colors [2]")).Changed() {
-						s.FixedAlbumColors = !on
-						a.changed()
-					}
-				})
-				row(l10n.T("Now Playing artwork"), "", func() {
-					keys := []string{"", "vinyl", "disc"}
-					names := []string{l10n.T("Album cover"), l10n.T("Vinyl record"), l10n.T("Compact disc")}
-					chosen := names[0]
-					for i, key := range keys {
-						if s.CoverStyle == key {
-							chosen = names[i]
-						}
-					}
-					if ui.Select(c.Key("cover-style"), &chosen, names).Label(l10n.T("Now Playing artwork")).Width(180).Changed() {
-						for i, name := range names {
-							if chosen == name {
-								s.CoverStyle = keys[i]
-								a.changed()
-								break
-							}
-						}
-					}
-				})
-				ui.Box(c.Key("artwork-preview")).Height(142).Center().Children(func() {
-					const size = 116
-					var art *artwork
-					if tr := a.pl.Current(); tr != nil && a.art != nil {
-						art = a.art.get(spotify.Sized(tr.Album.PicURL, 120), false)
-					}
-					ui.Box(c.Key(s.CoverStyle)).Size(size, size).Radius(10).
-						Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.91}}).
-						Children(func() { a.styledCover(c, s.CoverStyle, bitmap(art), size, 1, false) })
-				})
 				row(l10n.T("Home shortcuts"), "", func() {
 					on := !s.HideHomeShortcuts
 					if ui.Switch(c.Key("home-shortcuts"), &on).Label(l10n.T("Home shortcuts")).Changed() {
@@ -350,31 +519,27 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 				})
 				row(l10n.T("Restore sidebar items"), "", func() {
-					if ui.Button(c.Key("restore-sidebar"), l10n.T("Restore sidebar items")).Disabled(len(s.HiddenSidebar) == 0).Clicked() {
+					if motionButton(c.Key("restore-sidebar"), l10n.T("Restore sidebar items")).Disabled(len(s.HiddenSidebar) == 0).Clicked() {
 						s.HiddenSidebar = nil
 						a.changed()
 					}
 				})
-				row(l10n.T("Home layout"), "", func() {
-					if ui.Button(c.Key("reset-layout"), l10n.T("Restore Home layout")).Clicked() {
-						s.HiddenHomeShelves = nil
-						s.HideHomeShortcuts = false
-						a.changed()
-					}
-				})
-				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background."), func() {
+			})
+
+			sectionGroup(settingsAppearance, l10n.T("Glass"), func() {
+				if p.identity != nil {
+					row(l10n.T("Glass intensity"), l10n.T("This theme uses opaque surfaces. Switch to a color theme to use Glass."), func() {})
+					return
+				}
+				before := matches
+				row(l10n.T("Glass intensity"), l10n.T("Adjust how strongly the glass blurs and refracts the background.")+"\n"+effectGlassMax.text(), func() {
+					ui.Text(c, fmt.Sprintf("%d%%", int(s.GlassIntensity*100+0.5))).FontSize(12).TextColor(settingsSecondary)
 					if ui.Slider(c.Key("glass-strength"), &s.GlassIntensity, 0, 1).Step(0.05).Width(165).Label(l10n.T("Glass intensity")).Changed() {
 						a.changed()
 					}
 				})
-				if s.GlassIntensity > 0 {
-					ui.Box(c.Key("glass-preview")).Height(104).Margin(6, 16).Radius(14).Clip().
-						LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
-							{Color: p.accent, At: 0}, {Color: p.sidebar, At: 0.55}, {Color: p.accent, At: 1},
-						}}).Children(func() {
-						ui.Box(c).Absolute().Top(9).Left(26).Right(26).Bottom(9).
-							Radius(18).Material(a.liquidGlass(p.bg))
-					})
+				if matches > before {
+					a.settingsGlassPreview(c.Key("glass-preview"))
 				}
 			})
 
@@ -384,14 +549,14 @@ func (a *app) settingsPage(c *ui.Context) {
 					a.pl.SetLyricsOptions(s.lyricsOptions())
 					a.redraw()
 				}
-				selectOption := func(key, label string, value *string, codes, labels []string) {
+				selectOption := func(key, label, description string, value *string, codes, labels []string) {
 					chosen := labels[0]
 					for i, code := range codes {
 						if *value == code {
 							chosen = labels[i]
 						}
 					}
-					row(label, "", func() {
+					row(label, description, func() {
 						if ui.Select(c.Key(key), &chosen, labels).Label(label).Width(180).Changed() {
 							for i, name := range labels {
 								if chosen == name {
@@ -403,20 +568,53 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
-				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), &s.LyricsProvider,
+				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), "", &s.LyricsProvider,
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
-				selectOption("lyrics-style", l10n.T("Lyrics style"), &s.LyricsStyle,
+				selectOption("lyrics-style", l10n.T("Lyrics style"), l10n.T("Classic uses a standard scrolling list. Focused enlarges the lyrics and draws attention to the current line."), &s.LyricsStyle,
 					[]string{"", "focused"}, []string{l10n.T("Classic lyrics"), l10n.T("Focused lyrics")})
-				selectOption("lyrics-theme", l10n.T("Lyrics background"), &s.LyricsTheme,
+				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Simple. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
-					[]string{l10n.T("Default"), l10n.T("Dark"), l10n.T("Cover art colors")})
-				selectOption("lyrics-translation", l10n.T("Lyrics translation"), &s.LyricsLanguage,
-					[]string{"off", "ar", "en", "fr", "es", "de", "it", "ja"},
-					[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
-				if a.translationSetup != "" {
-					ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(p.muted).Margin(6, 16)
+					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
+				if s.usesM2M() {
+					codes, labels := m2mLanguageOptions("off", l10n.T("Off [2]"))
+					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage, codes, labels)
+					codes, labels = m2mLanguageOptions("", l10n.T("Automatic"))
+					selectOption("m2m-source", l10n.T("Lyrics source language"), "", &s.LyricsSourceLanguage, codes, labels)
+				} else {
+					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage,
+						[]string{"off", "ar", "en", "fr", "es", "de", "it", "ja"},
+						[]string{l10n.T("Off [2]"), "العربية", "English", "Français", "Español", "Deutsch", "Italiano", "日本語"})
 				}
-				if s.LyricsLanguage != "" && s.LyricsLanguage != "off" {
+				if tr := a.translationLifecycle; bundledTranslationSupported && tr != nil {
+					label := l10n.T("Experimental M2M100 translation")
+					if s.m2mInstalled {
+						row(label, l10n.T("CPU only. No account needed. Some dialects may translate poorly."), func() {
+							on := s.usesM2M()
+							if ui.Switch(c.Key("m2m-use"), &on).Label(label).Changed() {
+								if on {
+									s.LyricsEngine = "m2m"
+								} else {
+									s.LyricsEngine = "argos"
+								}
+								apply()
+							}
+						})
+					} else {
+						hint := l10n.T("Download once, then translate offline. About 545 MB.")
+						if tr.installNote != "" {
+							hint = l10n.T(tr.installNote)
+						}
+						row(label, hint, func() {
+							if motionButton(c.Key("m2m-install"), l10n.T("Download M2M100")).Disabled(tr.installing).Clicked() {
+								a.installM2M()
+							}
+						})
+					}
+				}
+				if a.translationSetup != "" && a.translationEnabled() {
+					ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(settingsSecondary).Margin(6, 16)
+				}
+				if !s.usesM2M() && s.LyricsLanguage != "" && s.LyricsLanguage != "off" {
 					label := l10n.T("Translation server")
 					row(label, l10n.T("Lyrics are sent to this LibreTranslate server. Press Enter to save."), func() {
 						if ui.TextInput(c.Key("lyrics-server"), &a.lyricsEndpointText).Label(label).Width(220).Submitted() {
@@ -427,15 +625,23 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 			})
 
+			if deskHere && (a.settingsSection == settingsLyrics || query != "") {
+				a.deskSettings(c, group, row)
+			}
+
 			sectionGroup(settingsAppearance, l10n.T("Sidebar items"), func() {
-				for _, item := range []struct{ id, label string }{
-					{"daily", "Daily picks"}, {"charts", "Charts"}, {"browse", "Browse"},
-					{"recent", "Recently played"}, {"song-id", "Song ID"}, {"mine", "My playlists"},
-					{"saved", "Your Library"}, {"artists", "Followed artists"},
+				for _, item := range []struct {
+					id, label string
+					icon      *ui.SVG
+				}{
+					{"daily", "Daily picks", iconDaily}, {"charts", "Charts", iconCharts}, {"browse", "Browse", iconBrowse},
+					{"recent", "Recently played", iconRecent}, {"song-id", "Song ID", iconListen},
+					{"mine", "My playlists", iconQueue}, {"saved", "Your Library", iconBrowse},
+					{"artists", "Followed artists", iconUser},
 				} {
 					label := l10n.T(item.label)
 					on := !slices.Contains(s.HiddenSidebar, item.id)
-					row(label, "", func() {
+					rowWithIcon(item.icon, label, "", func() {
 						if ui.Switch(c.Key("sidebar-"+item.id), &on).Label(label).Changed() {
 							if on {
 								s.HiddenSidebar = slices.DeleteFunc(s.HiddenSidebar, func(id string) bool { return id == item.id })
@@ -484,6 +690,13 @@ func (a *app) settingsPage(c *ui.Context) {
 			})
 
 			sectionGroup(settingsControls, l10n.T("Global shortcuts"), func() {
+				label := l10n.T("Single-key shortcuts work in other apps")
+				row(label, l10n.T("Turning this on can take your assigned single keys away from typing in other apps."), func() {
+					if ui.Switch(c.Key("global-single-key-shortcuts"), &s.GlobalSingleKeyShortcuts).Label(label).Changed() {
+						a.applyHotkeys()
+						a.changed()
+					}
+				})
 				shortcutIcons := map[string]*ui.SVG{"play": iconPlay, "next": iconNext, "prev": iconPrev, "desk": iconDesk}
 				for _, act := range hotkeyActions {
 					if act.id == "desk" && !deskHere {
@@ -494,50 +707,85 @@ func (a *app) settingsPage(c *ui.Context) {
 						desc = l10n.T("Already in use. Try another shortcut.")
 					}
 					row(l10n.T(act.label), desc, func() {
-						ui.Icon(c, shortcutIcons[act.id]).Size(14, 14).TextColor(p.muted).Shrink(0)
+						identityIcon(c, shortcutIcons[act.id]).Size(14, 14).TextColor(settingsSecondary).Shrink(0)
 						a.hotkeyButton(c, act.id, l10n.T(act.label))
 					})
 				}
 			})
 			if a.settingsSection == settingsControls && query == "" {
-				ui.Text(c, l10n.T("Single keys work inside SpotVerse. Modifier combinations and function keys work globally. Esc cancels.")).
-					FontSize(12).TextColor(p.muted).LineHeight(1.4).Margin(2, 4, 0, 4)
+				ui.Text(c, l10n.T("Modifier combinations and function keys work globally. Single keys stay in Vynero unless enabled above. Esc cancels.")).
+					FontSize(12).TextColor(settingsSecondary).LineHeight(1.4).Margin(2, 4, 0, 4)
 			}
 
-			sectionGroup(settingsSystem, l10n.T("Listening stats"), func() {
+			sectionGroup(settingsSystem, l10n.T("System settings"), func() {
+				row(l10n.T("Vynero tour"), l10n.T("Learn where to find the main controls."), func() {
+					if motionButton(c.Key("onboarding-replay"), l10n.T("Replay tour")).FocusRing(true).Clicked() {
+						a.tour.begin()
+						c.AnimationFrame()
+					}
+				})
 				label := l10n.T("Track listening stats")
 				enabled := !s.DisableStats
 				row(label, l10n.T("Listening history is stored on this device for stats only."), func() {
 					if ui.Switch(c.Key("stats-recording"), &enabled).Label(label).Changed() {
 						s.DisableStats = !enabled
 						a.hear = hearing{}
+						a.resetAlbumTracking()
+						if enabled {
+							a.ensureAlbumTrackingStart()
+							a.heardNow()
+						}
 						a.changed()
 					}
 				})
-			})
-			sectionGroup(settingsSystem, l10n.T("Network"), func() {
+				if query == "" {
+					rowWithIcon(iconTuneSettings, l10n.T("Network proxy"), "", func() {
+						label := l10n.T("Edit")
+						if a.settingsGroup == "network" {
+							label = l10n.T("Done")
+						}
+						if motionButton(c.Key("show-network"), label).Label(l10n.T("Network proxy settings")).Clicked() {
+							if a.settingsGroup == "network" {
+								a.settingsGroup = ""
+							} else {
+								a.settingsGroup = "network"
+							}
+						}
+					})
+					if a.settingsGroup != "network" {
+						return
+					}
+				}
 				desc := l10n.T("Leave blank for the system proxy, or enter an HTTP, HTTPS or SOCKS5 proxy, such as 127.0.0.1:7890") + l10n.T(webProxyNote)
 				if a.proxyErr != "" {
 					desc = a.proxyErr
 				}
-				row(l10n.T("Proxy"), desc, func() {
-					in := ui.TextInput(c.Key("proxy"), &a.proxyText).Placeholder(l10n.T("System")).Label(l10n.T("Proxy address")).Width(200).Error(a.proxyErr)
-					// Set as Enter is pressed or the field is left, not as each
-					// key is typed, a port half written.
-					if in.Submitted() || a.proxyTyping && !in.Focused() {
+				row(l10n.T("Network proxy address"), desc, func() {
+					proxyDrawn = true
+					in := ui.TextInput(c.Key("proxy"), &a.proxyText).Placeholder(l10n.T("System")).Label(l10n.T("Proxy address")).
+						Width(200).MaxWidthPercent(100).Direction(ui.LeftToRight).Error(a.proxyErr)
+					// Save on Enter or blur, never while a port is half typed.
+					if in.Submitted() || a.proxyTyping && !in.Focused() && a.proxyText != a.settings.Proxy {
 						a.setProxy()
 					}
 					a.proxyTyping = in.Focused()
+					// New typing clears a stale error so hiding the field
+					// also recognizes the replacement as a new edit.
+					if in.Changed() && !in.Submitted() {
+						a.proxyErr = ""
+					}
 				})
 			})
 
 			sectionGroup(settingsAppearance, l10n.T("Experimental"), func() {
-				row(l10n.T("Progress bar trails"), l10n.T("A glowing trail follows playback. Uses more power."), func() {
+				row(l10n.T("Progress bar trails"), l10n.T("A glowing trail follows the playhead. Click or hover over the sample to see it move.")+"\n"+effectTrail.text(), func() {
+					a.settingsEffectPreview(c.Key("trail-sample"), "trail")
 					if ui.Switch(c.Key("smoke"), &s.Smoke).Label(l10n.T("Progress bar trails")).Changed() {
 						a.changed()
 					}
 				})
-				row(l10n.T("Fog background"), l10n.T("Fill Now Playing with slowly moving fog in the cover's colors. Experimental; uses more power."), func() {
+				row(l10n.T("Fog background"), l10n.T("Moving fog fills Now Playing with the cover's colors. Click or hover over the sample to see it move.")+"\n"+effectFog.text(), func() {
+					a.settingsEffectPreview(c.Key("fog-sample"), "fog")
 					if ui.Switch(c.Key("fog"), &s.Fog).Label(l10n.T("Fog background")).Changed() {
 						a.changed()
 					}
@@ -547,17 +795,9 @@ func (a *app) settingsPage(c *ui.Context) {
 						Label(l10n.T("Fog motion speed")).Disabled(!s.Fog).Changed() {
 						a.changed()
 					}
-					ui.Text(c, fmt.Sprintf("%d%%", int(s.FogSpeed*100+0.5))).FontSize(12).TextColor(p.muted)
+					ui.Text(c, fmt.Sprintf("%d%%", int(s.FogSpeed*100+0.5))).FontSize(12).TextColor(settingsSecondary)
 				})
-			})
-
-			sectionGroup(settingsAudio, l10n.T("Audio quality"), func() {
-				row(l10n.T("High quality (256k)"), l10n.T("Needs Premium. If Spotify refuses a song's licence, that song plays at 128k instead."), func() {
-					if ui.Switch(c.Key("high-quality"), &s.HighQuality).Label(l10n.T("High quality (256k)")).Changed() {
-						spotify.SetHighQuality(s.HighQuality)
-						a.changed()
-					}
-				})
+				row(l10n.T("Visual effects performance"), effectBenchmarkComparison(), func() {})
 			})
 
 			if eqHere {
@@ -592,7 +832,7 @@ func (a *app) settingsPage(c *ui.Context) {
 							a.eqGraph(c)
 						}
 						row(l10n.T("Reset"), "", func() {
-							if ui.Button(c.Key("eq-reset"), l10n.T("Reset")).Changed() {
+							if motionButton(c.Key("eq-reset"), l10n.T("Reset")).Clicked() {
 								s.EQGains = [6]float64{}
 								a.applyEqualizer()
 								a.changed()
@@ -606,7 +846,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				sectionGroup(settingsAudio, l10n.T("Playback"), func() {
 					row(l10n.T("Crossfade between songs"), l10n.T("The end of a song overlaps the start of the next; songs that follow each other on an album don't overlap"), func() {
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(p.muted).Width(44).TextAlign(ui.End)
+							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
 							if ui.Slider(c.Key("crossfade"), &s.Crossfade, 0, 12).Width(140).Step(1).Label(l10n.T("Crossfade between songs")).Changed() {
 								a.pl.SetCrossfade(s.Crossfade)
 								a.changed()
@@ -618,6 +858,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {
 				row(l10n.T("Song cache"), l10n.T("Keep encrypted song segments on this device for faster replay with less data. Online authorization is still required. ")+a.cacheUsage(), func() {
+					a.requestCacheUsage()
 					labels := make([]string, len(cacheLimits))
 					chosen := l10n.T(cacheLimits[2].label)
 					for i, l := range cacheLimits {
@@ -638,33 +879,70 @@ func (a *app) settingsPage(c *ui.Context) {
 				})
 				if cache := a.partCache(); cache != nil {
 					row(l10n.T("Cache location"), cmp.Or(a.cacheDirErr, cache.Dir()), func() {
-						if s.CacheDir != "" && ui.Button(c.Key("cache-dir-default"), l10n.T("Reset to default")).Clicked() {
+						if s.CacheDir != "" && motionButton(c.Key("cache-dir-default"), l10n.T("Reset to default")).Clicked() {
 							a.moveCache("")
 						}
-						if ui.Button(c.Key("cache-dir"), l10n.T("Change…")).Clicked() {
+						if motionButton(c.Key("cache-dir"), l10n.T("Change…")).Clicked() {
 							a.chooseCacheDir()
 						}
 					})
 				}
 				row(l10n.T("Clear cache"), l10n.T("Delete all locally cached songs"), func() {
-					if ui.Button(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
+					a.requestCacheUsage()
+					if motionButton(c.Key("clear-cache"), l10n.T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
 						a.clearCache()
 					}
 				})
 				row(l10n.T("Clear listening stats"), l10n.T("Delete the plays noted on this computer and start the stats again"), func() {
-					if ui.Button(c.Key("clear-plays"), l10n.T("Clear")).Clicked() {
+					if motionButton(c.Key("clear-plays"), l10n.T("Clear")).Clicked() {
 						a.forgetPlays()
 					}
 				})
 			})
 
 			sectionGroup(settingsSystem, l10n.T("About"), func() { a.aboutRows(c, row) })
+			if query == "" {
+				switch a.settingsSection {
+				case settingsAppearance:
+					cards = orderSettingsCards(cards, l10n.T("Appearance"), l10n.T("Sidebar items"), l10n.T("Glass"), l10n.T("Experimental"))
+				case settingsLyrics:
+					cards = orderSettingsCards(cards, l10n.T("Lyrics"), l10n.T("Desktop lyrics"), l10n.T("Notch player"))
+				case settingsAudio:
+					cards = orderSettingsCards(cards, l10n.T("Playback"), l10n.T("Window"), l10n.T("Global shortcuts"), l10n.T("Equalizer"))
+				case settingsSystem:
+					if a.upd.chooseDownload != nil {
+						cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"))
+					} else {
+						cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"), l10n.T("About"))
+					}
+				}
+				settingsCards(c, a.settingsContentWidth(c), cards)
+			}
 			if query != "" {
 				if runtime.GOOS == "windows" {
-					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius"} {
+					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius", "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyrics font"} {
 						label := l10n.T(key)
 						row(label, "", func() {
-							if ui.Button(c.Key(key), l10n.T("Open")).Clicked() {
+							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
+								a.settingsQuery = ""
+								switch key {
+								case "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyrics font":
+									a.taskbarTab = 2
+								case "Taskbar position", "Corner radius":
+									a.taskbarTab = 1
+								default:
+									a.taskbarTab = 0
+								}
+								a.openTaskbarSettings()
+							}
+						})
+					}
+				}
+				if runtime.GOOS == "darwin" {
+					for _, key := range []string{"Menu bar player", "Show menu bar player"} {
+						label := l10n.T(key)
+						row(label, "", func() {
+							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
 								a.settingsQuery = ""
 								a.openTaskbarSettings()
 							}
@@ -672,7 +950,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					}
 				}
 				if matches == 0 {
-					ui.Text(c, l10n.T("No matching settings")).TextColor(p.muted).Padding(12, 16)
+					ui.Text(c, l10n.T("No matching settings")).TextColor(settingsSecondary).Padding(12, 16)
 				}
 			}
 		})

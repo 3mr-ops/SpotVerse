@@ -6,7 +6,7 @@ if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ]; then
   exit 1
 fi
 if [ "$(id -u)" = 0 ]; then
-  printf '%s\n' '请以运行 MySpotify 的普通桌面用户执行；系统依赖安装会单独调用 sudo。' >&2
+  printf '%s\n' '请以运行 Vynero 的普通桌面用户执行；系统依赖安装会单独调用 sudo。' >&2
   exit 1
 fi
 cdm=/opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so

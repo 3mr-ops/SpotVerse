@@ -422,7 +422,11 @@ func (s *System) rasterizeShadow(f *Font, id uint32, scale, dx float32, shade Sh
 	if b.w <= 0 || b.h <= 0 || b.w > 2048 || b.h > 2048 {
 		return GlyphImage{}
 	}
-	b = blurBitmap(b, sigma)
+	if s.shadowScratch == nil {
+		s.shadowScratch = &shadowScratch{}
+	}
+	s.shadowScratch.used = s.frame
+	b = blurBitmapScratch(b, sigma, s.shadowScratch)
 	if b.w > 2048 || b.h > 2048 {
 		return GlyphImage{}
 	}

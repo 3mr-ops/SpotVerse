@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -13,15 +17,13 @@ import (
 	"vinyl/internal/l10n"
 )
 
-// MySpotify updates itself with MyGo's signed updates. mygo build signs each
+// Vynero updates itself with MyGo's signed updates. mygo build signs each
 // platform's archive and manifest with the release key, and they go up with
 // the GitHub release; mygo.json names the repository and holds the public
 // key. The app reads its platform's manifest in the latest release, and
 // downloads, checks and swaps in a newer version, then starts it. A build of
 // go build, or a copy where it cannot write (still in the disk image), can
 // only point to the releases page.
-
-const releasesPage = "https://github.com/3mr-ops/SpotVerse/releases"
 
 type updateStage int
 
@@ -37,16 +39,22 @@ const (
 type release struct {
 	Version, Notes string
 	install        func(ctx context.Context, progress func(done, total int64)) error
+	portable       *portableUpdateAsset
 }
 
 // updates is where updating is at. Like the rest of app it belongs to the
 // main thread: checks and downloads run with spawn and come back with post.
 type updates struct {
-	enabled  bool
-	check    func(context.Context) (*release, error) // nil when up to date
-	relaunch func()
-	spawn    func(func()) // runs off the main thread
-	post     func(func()) // runs on it
+	enabled           bool
+	check             func(context.Context) (*release, error) // nil when up to date
+	relaunch          func()
+	spawn             func(func()) // runs off the main thread
+	post              func(func()) // runs on it
+	chooseDownload    func(string) (string, error)
+	revealDownload    func(string) error
+	downloadPath      string
+	installPortable   func(context.Context, *release, func(int64, int64)) error
+	portableInstalled bool
 
 	stage    updateStage
 	found    *release
@@ -58,7 +66,38 @@ type updates struct {
 }
 
 // myGoUpdates is the updater of a build of mygo build.
-func myGoUpdates(post func(func())) updates {
+func myGoUpdates(post func(func()), parent *mygo.Window) updates {
+	if !mygo.Updater.Enabled() && runtime.GOOS == "windows" && runtime.GOARCH == "amd64" && !PrivatePreview {
+		client := officialUpdateClient()
+		u := updates{
+			enabled: true,
+			check:   func(ctx context.Context) (*release, error) { return checkPortableUpdate(ctx, client, releaseVersion) },
+			spawn:   func(fn func()) { go fn() }, post: post,
+			chooseDownload: func(name string) (string, error) {
+				return mygo.Dialog.Save(mygo.SaveDialogOptions{
+					Parent: parent, Title: l10n.T("Save verified Windows update"), DefaultPath: name,
+					Filters: []mygo.FileFilter{{Name: "ZIP", Extensions: []string{"zip"}}},
+				})
+			},
+			revealDownload: func(path string) error {
+				// Reveal a selected local file; never invoke/open executable content.
+				system := os.Getenv("SystemRoot")
+				if !filepath.IsAbs(system) {
+					return errors.New("Windows system directory unavailable")
+				}
+				cmd := exec.Command(filepath.Join(system, "explorer.exe"), "/select,", path)
+				if err := cmd.Start(); err != nil {
+					return err
+				}
+				return cmd.Process.Release()
+			},
+		}
+		if portableInstallCandidate() {
+			u.installPortable = installCurrentVerifiedPortable
+			u.relaunch = func() { mygo.App.Relaunch() }
+		}
+		return u
+	}
 	return updates{
 		enabled: mygo.Updater.Enabled(),
 		check: func(ctx context.Context) (*release, error) {
@@ -78,10 +117,11 @@ func myGoUpdates(post func(func())) updates {
 // asking, who is told why it failed; a check of the app's own fails quietly.
 func (a *app) checkUpdate(manual bool) {
 	u := &a.upd
-	if !u.enabled || u.stage == updateChecking || u.stage == updateDownloading || u.stage == updateReady {
+	if !u.enabled || u.stage == updateChecking || u.stage == updateDownloading ||
+		u.stage == updateReady && (u.found == nil || u.found.portable == nil || u.portableInstalled) {
 		return
 	}
-	before, check := u.stage, u.check
+	before, check, prior := u.stage, u.check, u.found
 	u.stage, u.err, u.detail = updateChecking, "", ""
 	u.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -98,7 +138,13 @@ func (a *app) checkUpdate(manual bool) {
 			case found == nil:
 				u.stage, u.found, u.latest = updateIdle, nil, true
 			default:
+				if before == updateReady && prior != nil && prior.portable != nil && found.portable != nil &&
+					prior.Version == found.Version && prior.portable.sha256 == found.portable.sha256 {
+					u.stage, u.found, u.latest = updateReady, found, false
+					return
+				}
 				u.stage, u.found, u.latest = updateAvailable, found, false
+				u.downloadPath = ""
 			}
 		})
 	})
@@ -110,6 +156,14 @@ func (a *app) installUpdate() {
 	u := &a.upd
 	found := u.found
 	if u.stage != updateAvailable || found == nil {
+		return
+	}
+	if found.portable != nil {
+		if u.installPortable != nil {
+			a.installSignedPortable(found)
+		} else {
+			a.downloadPortable(found)
+		}
 		return
 	}
 	u.stage, u.progress, u.err, u.detail = updateDownloading, 0, "", ""
@@ -153,6 +207,97 @@ func (a *app) installUpdate() {
 	})
 }
 
+// A single-asset release has no signed MyGo installer. Download only after
+// the listener picks a destination; verification completes before showing
+// the local ZIP. Do not silently overwrite app files or switch profiles.
+func (a *app) downloadPortable(found *release) {
+	u := &a.upd
+	if u.chooseDownload == nil || found.portable.download == nil {
+		return
+	}
+	path, err := u.chooseDownload(found.portable.name)
+	if err != nil {
+		u.err, u.detail = l10n.T("Could not save the update."), err.Error()
+		return
+	}
+	if path == "" {
+		return
+	}
+	if filepath.Ext(path) == "" {
+		path += ".zip"
+	}
+	u.stage, u.progress, u.err, u.detail, u.downloadPath = updateDownloading, 0, "", "", ""
+	u.spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		shown := -1
+		err := found.portable.download(ctx, path, func(done, total int64) {
+			if total <= 0 {
+				return
+			}
+			pct := int(done * 100 / total)
+			if pct == shown {
+				return
+			}
+			shown = pct
+			u.post(func() {
+				if u.stage == updateDownloading {
+					u.progress = float64(pct) / 100
+				}
+			})
+		})
+		u.post(func() {
+			if err != nil {
+				u.stage, u.err, u.detail = updateAvailable, l10n.T("Could not save the update."), err.Error()
+				if errors.Is(err, errPortableIntegrity) {
+					u.err = l10n.T("Update verification failed. Nothing was installed.")
+				}
+				return
+			}
+			u.stage, u.downloadPath = updateReady, path
+		})
+	})
+}
+
+// Signed installation is reachable only through the user's explicit
+// Update and restart button on a native-qualified, pinned-key build.
+func (a *app) installSignedPortable(found *release) {
+	u := &a.upd
+	install := u.installPortable
+	u.stage, u.progress, u.err, u.detail, u.downloadPath = updateDownloading, 0, "", "", ""
+	u.spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		shown := -1
+		err := install(ctx, found, func(done, total int64) {
+			if total <= 0 {
+				return
+			}
+			pct := int(done * 100 / total)
+			if pct == shown {
+				return
+			}
+			shown = pct
+			u.post(func() {
+				if u.stage == updateDownloading {
+					u.progress = float64(pct) / 100
+				}
+			})
+		})
+		u.post(func() {
+			if err != nil {
+				u.stage, u.err, u.detail = updateAvailable, l10n.T("Could not install the update: ")+updateError(err), err.Error()
+				// Leave the existing app alone; offer the listener the
+				// verified manual ZIP action instead of retrying a swap.
+				u.installPortable = nil
+				return
+			}
+			u.stage, u.portableInstalled = updateReady, true
+			u.relaunch()
+		})
+	})
+}
+
 // watchUpdates checks a while after opening and every 12 hours after,
 // unless the settings say not to.
 func (a *app) watchUpdates() {
@@ -176,6 +321,8 @@ func (a *app) watchUpdates() {
 // updateError says why, for people.
 func updateError(err error) string {
 	switch {
+	case errors.Is(err, errPortableIntegrity):
+		return l10n.T("Update verification failed. Nothing was installed.")
 	case errors.Is(err, context.DeadlineExceeded):
 		return l10n.T("Connection to GitHub timed out")
 	case strings.Contains(err.Error(), "404"):
@@ -206,31 +353,60 @@ func noteLines(md string, max int) []string {
 	return out
 }
 
+// releaseVersion is shared by the app and its version label.
+const releaseVersion = "1.3.8"
+
+var PrivatePreview bool      // set before app startup for the isolated Windows preview
+var ReusePreviewProfile bool // explicit official Windows launch against the existing isolated profile
+
+// LocalCandidate identifies an unreleased, same-profile build for private testing.
+// Set by the build linker, not by a user setting; the official version remains unchanged.
+var LocalCandidate string
+
+// Keep experimental utility availability consistent for an explicitly reused
+// preview profile. Ordinary official installs keep the original restrictions.
+func previewUtilitiesEnabled() bool { return PrivatePreview || ReusePreviewProfile }
+
 // appVersion is the user-facing release label.
-func appVersion() string { return "1.0 Official" }
+
+func appVersion() string {
+	if PrivatePreview {
+		return "Preview"
+	}
+	if LocalCandidate == "1" || LocalCandidate == "2" || LocalCandidate == "3" || LocalCandidate == "4" || LocalCandidate == "5" || LocalCandidate == "6" || LocalCandidate == "7" {
+		label := releaseVersion + " · " + l10n.T("Local preview")
+		if LocalCandidate != "1" {
+			label += " " + LocalCandidate
+		}
+		return label
+	}
+	return releaseVersion
+}
 
 // aboutRows are the settings' 关于: the version, and updating. row is the
 // settings' row: a label, what it says below it, and its control.
 func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func())) {
 	p := a.pal
 	u := &a.upd
-	row(appName+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() {
-		ui.Link(c, "GitHub", "https://github.com/3mr-ops/SpotVerse")
-	})
-	row(l10n.T("Credits"), "", func() {
-		ui.Text(c, "Discord: 0amr").FontSize(13).TextColor(p.text)
-	})
+	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() { brandMark(c.Key("about-brand"), 44) })
+	row(l10n.T("Credits"), l10n.T("Original project and third-party notices are included with the source."), func() {})
 	switch {
 	case !u.enabled:
-		row(l10n.T("This copy cannot update itself"), l10n.T("Built from source or installed in a read-only location, such as a DMG. Download the new version from GitHub."), func() {
-			ui.Link(c, l10n.T("Open downloads"), releasesPage)
-		})
+		row(l10n.T("This copy cannot update itself"), l10n.T("Use an updated Vynero package from your verified release source."), func() {})
 	case u.stage == updateAvailable:
-		row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". MySpotify will restart during the update."), func() {
-			if ui.PrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
-				a.installUpdate()
-			}
-		})
+		if u.found.portable != nil && u.installPortable == nil {
+			row(l10n.T("New version ")+u.found.Version, l10n.T("Download a verified Windows ZIP. Your current app and profile stay unchanged."), func() {
+				if motionPrimaryButton(c.Key("install-update"), l10n.T("Download update")).Clicked() {
+					a.installUpdate()
+				}
+			})
+		} else {
+			row(l10n.T("New version ")+u.found.Version, l10n.T("Current: ")+appVersion()+l10n.T(". Vynero will restart during the update."), func() {
+				if motionPrimaryButton(c.Key("install-update"), l10n.T("Update and restart")).Clicked() {
+					a.installUpdate()
+				}
+			})
+		}
 		if lines := noteLines(u.found.Notes, 8); len(lines) > 0 {
 			ui.Column(c).Padding(10, 16).Gap(4).Children(func() {
 				for _, line := range lines {
@@ -239,15 +415,33 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 			})
 		}
 	case u.stage == updateDownloading:
-		row(l10n.T("Downloading ")+u.found.Version, fmt.Sprintf(l10n.T("%d%%. MySpotify will restart when ready."), int(u.progress*100)), func() {
+		desc := fmt.Sprintf(l10n.T("%d%%. Vynero will restart when ready."), int(u.progress*100))
+		if u.found.portable != nil && u.installPortable == nil {
+			desc = fmt.Sprintf(l10n.T("%d%%. Verifying Windows update."), int(u.progress*100))
+		}
+		row(l10n.T("Downloading ")+u.found.Version, desc, func() {
 			ui.Progress(c, u.progress).Width(140)
 		})
 	case u.stage == updateReady:
-		row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart MySpotify to use it"), func() {
-			if ui.PrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
-				u.relaunch()
+		if u.found.portable != nil && !u.portableInstalled {
+			row(l10n.T("Verified update downloaded"), l10n.T("Quit Vynero, extract the complete ZIP to a new folder, then open Vynero.exe. Your existing official profile is retained."), func() {
+				if motionPrimaryButton(c.Key("open-update-download"), l10n.T("Show downloaded ZIP")).Clicked() && u.revealDownload != nil {
+					if err := u.revealDownload(u.downloadPath); err != nil {
+						u.err, u.detail = l10n.T("Could not open the download folder."), err.Error()
+					}
+				}
+			})
+			ui.Text(c, u.downloadPath).FontSize(11).TextColor(p.muted).Padding(8, 16).Direction(ui.LeftToRight)
+			if ReusePreviewProfile {
+				ui.Text(c, l10n.T("To retain your isolated Preview profile, launch the new Vynero.exe with --reuse-preview-profile.")).FontSize(12).TextColor(p.muted).Padding(8, 16)
 			}
-		})
+		} else {
+			row(u.found.Version+l10n.T(" is installed"), l10n.T("Restart Vynero to use it"), func() {
+				if motionPrimaryButton(c.Key("restart-update"), l10n.T("Restart now")).Clicked() {
+					u.relaunch()
+				}
+			})
+		}
 	default: // not asked, up to date, asking
 		title, desc := l10n.T("Check for a new version"), l10n.T("Not checked yet")
 		if u.latest {
@@ -263,7 +457,7 @@ func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func
 			if u.stage == updateChecking {
 				label = l10n.T("Checking…")
 			}
-			if ui.Button(c.Key("check-update"), label).Disabled(u.stage == updateChecking).Clicked() {
+			if motionButton(c.Key("check-update"), label).Disabled(u.stage == updateChecking).Clicked() {
 				a.checkUpdate(true)
 			}
 		})
@@ -293,7 +487,7 @@ func (a *app) updateBadge(c *ui.Context) {
 	p := a.pal
 	text := l10n.T("New version  [2]") + u.found.Version
 	b := ui.ButtonBase(c.Key("update-badge")).Height(30).PaddingX(10).Radius(9).AlignItems(ui.Center).Justify(ui.Start).
-		Label(text).Tooltip(l10n.T("Open settings to update MySpotify")).FocusRing(false)
+		Label(text).Tooltip(l10n.T("Open settings to update Vynero")).FocusRing(false)
 	if b.Hovered() {
 		b.Background(p.hover)
 	}
@@ -302,6 +496,29 @@ func (a *app) updateBadge(c *ui.Context) {
 		ui.Text(c, text).FontSize(12.5).FontWeight(600).TextColor(p.accent).SingleLine().Margin(0, 0, 0, 8)
 	})
 	if b.Clicked() {
-		a.openSettings()
+		a.openUpdateSettings()
 	}
+}
+
+func (a *app) compactUpdateBadge(c *ui.Context) {
+	u := &a.upd
+	if u.found == nil || u.stage != updateAvailable && u.stage != updateDownloading && u.stage != updateReady {
+		return
+	}
+	text := l10n.T("New version  [2]") + u.found.Version
+	b := ui.ButtonBase(c.Key("compact-update-badge")).Size(32, 32).AlignSelf(ui.Center).Center().Label(text).Tooltip(text).Radius(8)
+	if b.Hovered() {
+		b.Background(a.pal.hover)
+	}
+	b.Children(func() { ui.Box(c).Size(10, 10).Radius(5).Background(a.pal.accent) })
+	if b.Clicked() {
+		a.openUpdateSettings()
+	}
+}
+
+func (a *app) openUpdateSettings() {
+	a.settingsQuery = ""
+	a.settingsSection = settingsSystem
+	a.openSettings()
+	a.pageScroll = ui.ScrollState{}
 }

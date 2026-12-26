@@ -52,6 +52,18 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv("MYGO_TEST_INSTANCE_CHILD") == "1" {
 		// A process that an instance started, which outlives it.
+		if marker := os.Getenv("MYGO_TEST_VYNERO_RELAUNCH_MARKER"); marker != "" {
+			// Inert test helper only: record original launch inputs,
+			// without initializing any native backend or profile.
+			record, _ := json.Marshal(struct {
+				Args           []string
+				Local, Roaming string
+			}{os.Args[1:], os.Getenv("LOCALAPPDATA"), os.Getenv("APPDATA")})
+			if os.WriteFile(marker, record, 0600) != nil {
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
 		fmt.Println("child started")
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)

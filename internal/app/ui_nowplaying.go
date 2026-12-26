@@ -15,7 +15,6 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
-	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -37,10 +36,19 @@ func nowPlayingGlass(tint ui.Color) glass.Glass {
 	return glass.Glass{Style: glass.Clear, Tint: tint.Mix(ui.Hex("#101014"), 0.72).Alpha(0.45)}
 }
 
-func nowPlayingDarkTheme() *ui.Theme {
+func nowPlayingDarkTheme(iconPack string) *ui.Theme {
 	theme := *ui.DarkTheme()
 	theme.Font = appFont()
+	theme.IconPack = iconPack
 	return &theme
+}
+
+func nowPlayingPopupTheme(host *ui.Theme) *ui.Theme {
+	theme := nowPlayingDarkTheme(host.IconPack)
+	if host.Font != "" {
+		theme.Font = host.Font
+	}
+	return theme
 }
 
 var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.08}}
@@ -54,6 +62,8 @@ const npSettle = 600 * time.Millisecond
 func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
+	w, h := c.Size()
+	instant := c.Preferences().ReduceMotion && a.materialExpandedActive(w, h) || a.jewelCaseActive(w, h)
 	if open != a.npOpen {
 		a.npFrom = a.genieAmount(now)
 		a.npOpen, a.npChangedAt = open, now
@@ -63,7 +73,9 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 		a.npSongMenuOpen = false
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
-		c.After(npSettle)
+		if !instant {
+			c.After(npSettle)
+		}
 		// The window buttons light over its dark backdrop, and as the
 		// theme over the pages (Windows).
 		if a.win != nil {
@@ -74,11 +86,12 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 			a.win.SetWindowButtonsTheme(buttons)
 		}
 	}
-	return open, now.Sub(a.npChangedAt) >= npSettle
+	return open, instant || now.Sub(a.npChangedAt) >= npSettle
 }
 
-// nowPlayingLayer holds Now Playing over the whole window, pouring out of
-// the player's cover as it opens and back in as it closes (npGenie). A web
+// nowPlayingLayer holds Now Playing over the whole window. The implicit
+// Material panel comes from the full-width dock; other views default to
+// pouring out of the cover (npGenie). A web
 // view does not show through an effect: with a video it rises and sinks
 // instead. The layer moves itself, staying on top all the way, rather than
 // leaving as an exit transition would, under the rest of the window: that
@@ -86,47 +99,65 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 // hid it at once. Its pose moves it in frames that only paint, building
 // nothing.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
+	a.npMaterialFlightArt = nil
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	genie := !a.pl.VideoOn()
-	pose := ui.Pose{Y: 60, Fade: 1}
-	if open || genie {
+	w, h := c.Size()
+	materialExpanded := a.materialExpandedActive(w, h)
+	jewel := a.jewelCaseActive(w, h)
+	genie := !a.pl.VideoOn() && !materialExpanded && !jewel
+	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
+	if materialExpanded {
+		// Pose the same node closed, even before a track opens it. A
+		// retargeting spring takes a reversal from its currently painted
+		// position, without distorting or reallocating a full-screen image.
+		pose, motion = ui.Pose{YPercent: 100}, materialExpandedMotion
+	}
+	if open || genie || jewel {
 		pose = ui.Pose{}
 	}
-	layer.AnimatePose(pose, npSpring)
+	layer.AnimatePose(pose, motion)
 	if !open && settled || a.pl.Current() == nil {
-		// Closed: nothing to paint or click.
+		a.releaseNowPlayingOriginal()
+		// Closed: nothing to paint or click. Only let the backdrop's
+		// canvases go once they are no longer needed for the close transition.
 		layer.Invisible()
 		a.queueAt = -1
 		a.mvShown = false
+		a.backdropCache = backdropCache{}
+		a.portraitGlow = portraitGlowCache{}
+		a.portraitCompact, a.portraitShowing = false, false
 		return
 	}
 	if !open {
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
+		if materialExpanded || (genie && !a.pl.ShowsVideo()) {
+			layer.IgnoreInput(true).AccessHidden(true)
+		}
 	}
 	if genie && !settled {
-		layer.Effect(npGenie{a: a, rtl: c.Direction() == ui.RightToLeft})
+		layer.Effect(npGenie{a: a, window: c})
 	}
-	layer.Children(func() { a.nowPlayingView(c) })
+	// Keep the old base during motion. The coarse app timer can expire
+	// before the spring actually rests, and a fractional moving edge blends
+	// with that base even when both rectangles are nominally opaque.
+	full := ui.Rect{W: w, H: h}
+	mayOmitBase := materialExpanded && open && settled && !layer.Transitioning() &&
+		layer.LayoutBounds() == full && layer.Bounds() == full
+	layer.Children(func() { a.nowPlayingView(c, mayOmitBase) })
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
 // drift of its own colors, the controls, and lyrics that follow the song.
-func (a *app) nowPlayingView(c *ui.Context) {
+func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	coverURL := spotify.Sized(tr.Album.PicURL, 600)
-	artURL := coverURL
-	if a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" {
-		// Track metadata already picks the largest source Spotify supplied.
-		// Use its original pixels for the immersive view, with the normal
-		// cover as a fallback if the original fails.
-		artURL = tr.Album.PicURL
-	}
-	art := a.art.get(artURL, true)
-	if art != nil && art.failed && artURL != coverURL {
-		art = a.art.get(coverURL, true)
+	var art *artwork
+	if a.jewelCaseActive(w, h) {
+		art = a.jewelNowPlayingCover(c, tr, w, h, false)
+	} else {
+		art = a.nowPlayingCover(tr.Album.PicURL)
 	}
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
@@ -143,17 +174,25 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	coverTint, coverArt := tint, shown
 	background := ui.Hex("#0b0b0d")
 	theme := selectedAppTheme(a.settings.AppTheme)
-	if theme != nil && a.settings.LyricsTheme != "cover" {
-		p := theme.colors()
+	if (theme != nil || a.themeColorsActive()) && a.settings.LyricsTheme != "cover" {
+		p := a.pal
 		accent = p.accent.Mix(white, 0.35)
 		background = p.sidebar.Mix(ui.Hex("#09090b"), 0.75)
+		if p.identity != nil {
+			// The lyrics and contrast surfaces intentionally stay dark over artwork.
+			background = p.identity.nowPlaying
+			accent = p.accent.Mix(white, 0.52)
+		}
 		tint, shown = p.accent.Mix(background, 0.57), nil
 	}
 	if a.settings.Fog {
 		tint, shown = coverTint, coverArt
 	}
 
-	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+	if !a.coverCarouselActive(w, h) {
+		a.coverCarousel = carouselMotionState{}
+	}
+	root := a.nowPlayingTypography(c.Key("now-playing"), w).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(background).TextColor(white)
 	// The pointer is over the view whenever it is in the window.
 	pointerIn := root.Hovered()
@@ -163,32 +202,142 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			return
 		}
 		a.mvShown = false
-		switch {
-		case a.npPane != paneLyrics && a.npPane != paneStage:
-			a.backdrop(c, shown, tint)
-		case a.settings.LyricsTheme == "dark":
-			// Use the root's dark background.
-		default:
-			a.backdrop(c, shown, tint)
+		if a.carbonFocusActive(tr) {
+			a.portraitShowing = false
+			a.backdropCache = backdropCache{}
+			a.carbonFocusArt(c, tr, art, w, h)
+			return
 		}
-		if a.settings.GlassIntensity > 0 {
+		a.carbonScreenArtwork = carbonScreenArt{}
+		portrait := a.portraitActive(w)
+		if a.portraitShowing != portrait {
+			a.portraitShowing = portrait
+			a.lyricAt = -2
+		}
+		deckLayout := !portrait && a.etchedDeckActive(w, h)
+		if a.lyricDeckLayout != deckLayout {
+			// Pixel Deck reflows the same lyrics in a different rack.
+			// The old offset no longer identifies the current line.
+			a.lyricDeckLayout, a.lyricAt = deckLayout, -2
+			c.AnimationFrame() // measure the new viewport even if paused
+		}
+		if portrait {
+			a.backdropCache = backdropCache{}
+			a.nowPlayingPortrait(c, tr, coverArt, coverTint, w, h)
+			return
+		}
+		a.portraitGlow = portraitGlowCache{}
+		if deckLayout {
+			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
+			return
+		}
+		if a.coverCarouselActive(w, h) {
+			a.backdropCache = backdropCache{}
+			a.coverCarouselBackdrop(c, tint, art)
+			ui.Column(c.Key("carousel-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.jewelCaseActive(w, h) {
+			a.backdropCache = backdropCache{}
+			jewelTint := tint
+			if a.settings.LyricsTheme == "dark" {
+				jewelTint = ui.Hex("#252931")
+			}
+			jewelCaseBackdrop(c, jewelTint)
+			ui.Column(c.Key("jewel-case-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, jewelTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.materialExpandedActive(w, h) {
+			a.backdropCache = backdropCache{}
+			if opaque := a.materialExpandedView(c, tr, art, coverTint, w, h); mayOmitBase && opaque {
+				// The square, unmasked child has the same four zero insets
+				// as this root, and its fill covers the whole resting client.
+				root.Background(ui.Transparent)
+			}
+			return
+		}
+		if a.materialPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("material-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.materialDeckColors(coverTint, c.Preferences().HighContrast).bed).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.deepGlassActive(w, h) {
+			a.backdropCache = backdropCache{}
+			deepGlassOpticalBackdrop(c, coverArt, coverTint)
+			ui.Column(c.Key("deep-glass-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
+			return
+		}
+		if a.studioPaperPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			studioPaperPlayerBackground(c)
+			ui.Column(c.Key("studio-paper-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.carbonPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("carbon-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.y2kPlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("y2k-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.chromePlayerActive(w, h) {
+			a.backdropCache = backdropCache{}
+			ui.Column(c.Key("chrome-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if a.signalNowPlaying(w, h) {
+			a.backdropCache = backdropCache{}
+			a.signalPlayerBackdrop(c)
+			ui.Column(c.Key("signal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+			return
+		}
+		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics {
+			if a.pal.liquidGlassSelected() && !a.settings.Fog {
+				a.backdropCache = backdropCache{}
+				deepGlassBackdrop(c, coverArt, coverTint)
+			} else if a.pixelStandardPlayer() && !a.settings.Fog && a.settings.LyricsTheme != "cover" {
+				a.backdropCache = backdropCache{}
+			} else {
+				a.backdrop(c, shown, tint)
+			}
+		}
+		if a.pal.identity == nil && a.settings.GlassIntensity > 0 {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				PassThrough().Radius(14).Material(a.liquidGlass(tint))
 		}
 		if a.immersiveArtwork(art) {
 			a.nowPlayingArtworkWash(c, bitmap(art), w)
 		}
-		if a.npPane != paneQueue && a.settings.LyricsVisualizer == "bars" {
-			a.spectrumView(c, accent, a.settings.LyricsVisualizer, true)
+		if a.npPane != paneQueue && a.lyricsVisualizerMode() == "bars" {
+			a.spectrumView(c, accent, a.lyricsVisualizerMode(), true)
 		}
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
+		body := ui.Column(c.Key("normal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		if !c.Preferences().ReduceMotion {
+			body.Transition(ui.ElementTransition{Duration: 270 * time.Millisecond, Enter: &ui.Motion{Y: 6}})
+		}
+		body.Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
 	})
 }
 
 func (a *app) immersiveArtwork(art *artwork) bool {
-	return a.npPane == paneLyrics && a.settings.LyricsVisualizer == "artwork-wash" &&
+	return a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" &&
 		bitmap(art) != nil && !(a.pl.ShowsVideo() && a.mvPage() != nil)
 }
 
@@ -213,8 +362,9 @@ func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float
 			{Color: white.Alpha(0.07), At: 0.88},
 			{Color: ui.Transparent, At: 0.98},
 		}}).Children(func() {
-		ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+		photo := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 			Fit(ui.Cover).Opacity(0.92).PassThrough()
+		a.nowPlayingHero(c, a.pl.Current(), photo, ui.ElementTransition{})
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.Hex("#090810").Alpha(0.42), At: 0},
@@ -247,18 +397,41 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			left = max(20, c.TitleBar().Right+8)
 		}
 		backIcon, _ := navChevrons(c)
-		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
+		right := max(12, c.TitleBar().Right+8)
+		if c.Direction() == ui.RightToLeft {
+			right = max(12, c.TitleBar().Left+8)
+		}
+		tabWidth := a.npTabWidth(c)
+		wing := (w - (tabWidth*3 + 12)) / 2
+		// Native caption controls are not part of the flex layout. Never
+		// put tools under them, nor let optional tools move the middle tab.
+		tabsBelow := wing < max(left+48, right+48)
+		toolsBelow := tabsBelow || wing < right+52+176
+		tabs := func() {
+			ui.Row(c.Key("tabs")).Gap(6).Children(func() { a.paneTabs(c, tabWidth) })
+		}
+		tools := func() {
+			a.lyricsFindButton(c)
+			a.lyricQuoteButton(c)
+			a.sleepTimerButton(c)
+			a.trackMomentsButton(c)
+		}
+		chrome := ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow()
+		if a.pal.liquidGlassSelected() {
+			a.liquidSurface(chrome, a.pal.sidebar, 18, liquidChrome)
+		}
+		chrome.Children(func() {
 			back := ui.Row(c.Key("close-reveal")).Absolute().Top(0).Start(left).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(back, pointerIn).Children(func() {
 				if iconButton(c.Key("close"), backIcon, 18, white.Alpha(0.7), l10n.T("Close Now Playing")).Clicked() {
 					a.nowPlaying = false
 				}
 			})
-			tabs := ui.Row(c.Key("tabs")).Gap(6)
-			tabs.Children(func() { a.paneTabs(c) })
-			right := max(12, c.TitleBar().Right+8)
-			if c.Direction() == ui.RightToLeft {
-				right = max(12, c.TitleBar().Left+8)
+			if !tabsBelow {
+				tabs()
+			}
+			if !toolsBelow {
+				ui.Row(c.Key("np-header-tools")).Absolute().End(right + 46).Top(0).Height(topBar(c)).Gap(4).AlignItems(ui.Center).Children(tools)
 			}
 			full := ui.Row(c.Key("lyrics-fullscreen")).Absolute().Top(0).End(right).Height(topBar(c)).AlignItems(ui.Center)
 			reveal(full, pointerIn || a.lyricsFull || a.win != nil && a.win.IsFullScreen()).Children(func() {
@@ -267,11 +440,17 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				}
 			})
 		})
-		if a.npPane != paneQueue && a.translationSetup != "" &&
-			a.settings.LyricsEndpoint == player.BundledTranslationURL &&
-			a.settings.LyricsLanguage != "" && a.settings.LyricsLanguage != "off" && a.settings.LyricsLanguage != "zh" {
-			ui.Text(c, l10n.T(a.translationSetup)).FontSize(12).TextColor(white.Alpha(0.82)).
-				TextAlign(ui.Center).FillWidth().Padding(2, 20, 6, 20)
+		if tabsBelow {
+			ui.Row(c.Key("np-second-tabs")).Height(34).Justify(ui.Center).AlignItems(ui.Center).Children(tabs)
+		}
+		if toolsBelow {
+			ui.Row(c.Key("np-second-tools")).Justify(ui.Center).AlignItems(ui.Center).Gap(4).Children(tools)
+		}
+		if a.npPane != paneQueue && !a.jewelCaseActive(w, h) {
+			if status := a.lyricsTranslationNotice(); status != "" {
+				ui.Text(c, l10n.T(status)).FontSize(12).TextColor(white.Alpha(0.82)).
+					TextAlign(ui.Center).FillWidth().Padding(2, 20, 6, 20)
+			}
 		}
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
@@ -283,7 +462,55 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
-		immersive := a.immersiveArtwork(art)
+		if a.coverCarouselActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.coverCarouselContent(c, tr, art, tint, accent, w, h-extraHeader)
+			return
+		}
+		if a.jewelCaseActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.jewelCaseContent(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.etchedDeckActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.etchedDeck(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.materialPlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.materialPlayer(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.deepGlassActive(w, h) {
+			a.deepGlassContent(c, tr, art, tint, accent, w, h)
+			return
+		}
+		if a.studioPaperPlayerActive(w, h) {
+			a.studioPaperPlayer(c, tr, art, tint, w, h)
+			return
+		}
+		if a.carbonPlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.carbonPlayer(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.y2kPlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.y2kPlayer(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.chromePlayerActive(w, h) {
+			extraHeader := 33*b2f(toolsBelow) + 34*b2f(tabsBelow)
+			a.chromePlayer(c, tr, art, tint, w, h-extraHeader)
+			return
+		}
+		if a.signalNowPlaying(w, h) {
+			a.signalPlayerContent(c, tr, art, tint, w, h)
+			return
+		}
+
+		immersive, pixel := a.immersiveArtwork(art), a.pixelStandardPlayer()
 		side := min(w*0.36, 440)
 		inset, gap := float32(72), float32(72)
 		if immersive {
@@ -291,27 +518,47 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		}
 		// The cover leaves room below it for the song's details and controls.
 		coverSize := max(48, min(side, h-404))
+		metadataTop, metadataBottom := float32(36), float32(18)
+		transportTop, transportBottom := float32(14), float32(18)
+		if pixel {
+			coverSize = pixelStandardCoverSize(side, h)
+			metadataTop, metadataBottom = 14, 11
+			transportTop, transportBottom = 9, 10
+		}
 		ui.Row(c).Grow(1).Padding(0, inset, 44, inset).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			controls := ui.Column(c).Width(side).Justify(ui.Center).Gap(0)
+			if pixel {
+				// The listening hardware is one compact faceplate, not a fill
+				// stretched to the height of the lyrics reader beside it.
+				controls.Justify(ui.Start).PaddingTop(min(42, max(10, h*.035)))
+			}
 			if immersive {
 				controls.Justify(ui.End).Padding(0, 4, 18, 4)
 			}
-			controls.Children(func() {
+			drawControls := func() {
 				coverTop = ui.Box(c.Key("cover-top")).Height(0).LayoutBounds().Y
 				if pl.ShowsVideo() && a.mvPage() != nil {
 					a.npVideo(c, side, coverSize)
 				} else if !immersive {
-					a.npCover(c, tr, art, coverSize)
+					if pixel {
+						a.npCoverTreatment(c, tr, art, coverSize, true)
+					} else {
+						a.npCover(c, tr, art, coverSize)
+					}
 				}
 
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(36, 0, 18, 0).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(metadataTop, 0, metadataBottom, 0).Children(func() {
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 						if r := pl.Radio(); r != "" {
 							a.radioChip(c, r)
 						}
 						albumID := tr.Album.ID
 						titleText := func() {
+							if pixel {
+								metadataText(c, tr.Name).FontSize(22).FontWeight(700).MaxLines(2)
+								return
+							}
 							ui.Text(c, tr.Name).FontSize(22).FontWeight(700).LetterSpacing(-0.3).SingleLine()
 						}
 						if a.npPane == paneLyrics && albumID != "" {
@@ -336,11 +583,14 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						a.mvButton(c)
 					}
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
-					a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint).Margin(0, -8, 0, 0)
+					more := a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint)
+					if !pixel {
+						more.Margin(0, -8, 0, 0)
+					}
 				})
 				progress := a.trackAccent(tr, accent).Mix(white, 0.28)
 				ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
-					a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress).Grow(1)
+					a.drawSeek(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), progress, 16, progress, false, pixel).Grow(1)
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
@@ -351,19 +601,31 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					}
 					ui.Text(c, status).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
-				ui.Box(c).Margin(14, 0, 18, 0).Children(func() {
-					a.transport(c, white, white.Alpha(0.45), a.pal.accent, 28)
+				ui.Box(c).Margin(transportTop, 0, transportBottom, 0).Children(func() {
+					a.transportRow(c, white, white.Alpha(0.45), a.pal.accent, 28, false, pixel)
 				})
 				ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
 					sliderW := float32(180)
 					if a.connect != nil {
 						sliderW = min(180, max(100, side-88))
 					}
+					if pixel {
+						sliderW = pixelStandardVolumeWidth(side, a.connect != nil)
+					}
 					a.volumeSlider(c, white.Alpha(0.7), white.Alpha(0.18), sliderW)
 					if a.connect != nil {
 						a.nowPlayingConnectButton(c, tint)
 					}
 				})
+			}
+			controls.Children(func() {
+				if pixel {
+					card := ui.Column(c.Key("pixel-standard-faceplate")).FillWidth().Shrink(0).
+						Padding(pixelStandardPanelInset).Role(ui.RoleGroup).Label(l10n.T("Now Playing"))
+					a.pixelFrame(c, card, a.pal.sidebar, true).Children(drawControls)
+				} else {
+					drawControls()
+				}
 			})
 
 			pane := ui.Column(c.Key("pane")).Grow(1).Basis(0).MinWidth(0)
@@ -388,18 +650,28 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
 					if a.npPane == paneLyrics {
 						lyricsView := ui.Column(c.Key("lyric-window")).Grow(1).MinHeight(0)
-						if immersive {
+						if a.pal.liquidGlassSelected() {
+							a.liquidSurface(lyricsView.Clip(), a.pal.sidebar, 23, liquidTile)
+							if immersive {
+								lyricsView.Padding(18, 20, 0, 20)
+							}
+						} else if pixel {
+							a.pixelFrame(c, lyricsView, a.pal.identity.nowPlaying, true).Clip()
+						} else if immersive {
 							lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
 								Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
 						}
 						lyricsView.Children(func() {
 							a.lyricsPane(c, tr, h)
 							lines, _ := a.pl.Lyrics()
-							if len(lines) > 0 && !c.Preferences().HighContrast {
+							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() && !pixel {
 								drawLyricEdge(c, min(104, h*0.16), true)
 								drawLyricEdge(c, min(166, h*0.25), false)
 							}
 						})
+					} else if pixel {
+						a.pixelFrame(c, ui.Column(c.Key("pixel-queue-readout")).Grow(1).MinHeight(0), a.pal.identity.nowPlaying, true).
+							Children(func() { a.queuePane(c) })
 					} else {
 						a.queuePane(c)
 					}
@@ -439,6 +711,9 @@ func reveal(e ui.Element, shown bool) ui.Element {
 
 // lyricsPaneChosen is the pane of lyrics the listener chose last.
 func (a *app) lyricsPaneChosen() int {
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		return paneLyrics
+	}
 	if a.settings.LyricsStage {
 		return paneStage
 	}
@@ -450,18 +725,34 @@ const (
 	paneLyrics = iota
 	paneQueue
 	paneStage
+	paneMaterialCover
+	paneCarousel
 )
 
-func (a *app) paneTabs(c *ui.Context) {
+func (a *app) npTabWidth(c *ui.Context) float32 {
 	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		labels[2] = l10n.T("Cover Carousel")
+	}
 	width := float32(0)
 	for _, label := range labels {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 13, Weight: 600})
 		width = max(width, w+28)
 	}
+	return width
+}
+
+func (a *app) paneTabs(c *ui.Context, width float32) {
+	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
 	if a.npPane != paneQueue {
 		ui.Row(c.Key("visualizer-slot")).Absolute().Start(-39).Top(0).Bottom(0).AlignItems(ui.Center).
 			Children(func() { a.visualizerSelector(c) })
+	}
+	if a.lyricsVisualizerMode() == coverCarouselMode {
+		a.paneTab(c, paneCarousel, l10n.T("Cover Carousel"), width)
+		a.paneTab(c, paneLyrics, labels[paneLyrics], width)
+		a.paneTab(c, paneQueue, labels[paneQueue], width)
+		return
 	}
 	for _, tab := range []int{paneLyrics, paneStage, paneQueue} {
 		a.paneTab(c, tab, labels[tab], width)
@@ -471,9 +762,16 @@ func (a *app) paneTabs(c *ui.Context) {
 // stageBar is the slim bar along the foot of the stage: what plays, where
 // it is, and the controls.
 func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color) {
+	a.playbackDeck(c, tr, art, tint, accent, false)
+}
+
+func (a *app) playbackDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, deck bool) {
 	pl := a.pl
 	ui.Column(c).FillWidth().Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		progress := a.trackAccent(tr, accent).Mix(white, 0.28)
+		progress := accent.Mix(white, .28)
+		if !deck {
+			progress = a.trackAccent(tr, accent).Mix(white, .28)
+		}
 		ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
 			a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), progress, 14, progress).Grow(1)
 		})
@@ -494,6 +792,9 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 			a.transport(c, white, white.Alpha(0.45), a.pal.accent, 22)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				a.volumeSlider(c.Key("stage-volume"), white.Alpha(0.85), white.Alpha(0.22), 64)
+				if deck && a.connect != nil {
+					a.nowPlayingConnectButton(c, tint)
+				}
 				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).Direction(ui.LeftToRight).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})
@@ -514,14 +815,16 @@ func (a *app) paneTab(c *ui.Context, i int, label string, width float32) {
 		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
 	})
 	if b.Clicked() {
-		if a.npPane != i {
-			a.npSongMenuOpen = false
-		}
-		a.npPane = i
-		if (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
-			a.settings.LyricsStage = i == paneStage
-			a.settings.save()
-		}
+		a.afterNowPlayingView(c, func() {
+			if a.npPane != i {
+				a.npSongMenuOpen = false
+			}
+			a.npPane = i
+			if a.lyricsVisualizerMode() != coverCarouselMode && (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
+				a.settings.LyricsStage = i == paneStage
+				a.settings.save()
+			}
+		})
 	}
 }
 
@@ -568,7 +871,85 @@ func lyricTranslationAlignment(original, translation string) ui.Align {
 	return ui.End
 }
 
+// wordsWait schedules the word fill while it is changing. In a gap before
+// the first word it waits in wall-clock time; after the last word it rests.
+func wordsWait(l *lyrics.Line, pos time.Duration, rate float64) (time.Duration, bool) {
+	if len(l.Words) == 0 || pos >= l.Words[len(l.Words)-1].End {
+		return 0, false
+	}
+	return max(40*time.Millisecond, time.Duration(float64(l.Words[0].Start-pos)/rate)), true
+}
+
+func lyricWordMotion(words []lyrics.Word, pos, nextLine time.Duration, rich bool) (bool, time.Duration) {
+	var next time.Duration
+	for i, word := range words {
+		if pos < word.Start {
+			wait := word.Start - pos
+			if next == 0 || wait < next {
+				next = wait
+			}
+			continue
+		}
+		end := word.Start + max(50*time.Millisecond, word.End-word.Start)
+		if rich {
+			var releaseBefore time.Duration
+			if i == len(words)-1 {
+				releaseBefore = nextLine
+			}
+			end = word.Start + max(120*time.Millisecond, word.End-word.Start) + lyricWordRelease(word, releaseBefore)
+		}
+		if pos < end {
+			return true, 0
+		}
+	}
+	return false, next
+}
+
+// liveLyricWordPaint is the original live word rendering envelope. Only
+// paint attributes change, not the paragraph's wrapped text or timing.
+func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration, richSong, folio, jewel, reduced bool) ui.InlineSpanFrame {
+	wd := words[i]
+	lit := clamp01(float32((pos - wd.Start).Seconds() / max(.05, (wd.End-wd.Start).Seconds())))
+	opacity := float32(.38 + .62*lit)
+	if richSong {
+		opacity = .46 + .54*smoothWordRamp(lit)
+	}
+	if jewel {
+		if pos >= wd.Start && pos < wd.End {
+			opacity = 1
+		} else if pos >= wd.End {
+			opacity = .86
+		}
+	}
+	f := ui.InlineSpanFrame{Color: white.Alpha(opacity)}
+	if richSong && (!folio || jewel) && !reduced {
+		releaseBefore := time.Duration(0)
+		if i == len(words)-1 {
+			releaseBefore = nextLine
+		}
+		emphasis := sungWordEmphasis(pos, wd, releaseBefore)
+		if emphasis > 0 {
+			f.Scale = 1 + .11*emphasis
+			blur := float32(12)
+			if jewel {
+				f.Scale = 1 + .045*emphasis
+				blur = 9
+			}
+			f.Shadow = ui.NewTextShadow(0, 0, blur, white.Alpha(.55*emphasis))
+		}
+	}
+	return f
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
+	a.lyricsPaneStyled(c, tr, h, false)
+}
+
+func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, folio bool) {
+	a.lyricsPaneSized(c, tr, h, folio, 0)
+}
+
+func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio bool, jewelWidth float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
@@ -597,7 +978,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		translationSize = lyricSize * 0.52
 		activeAnchor = 0.37
 	}
-	if a.npPane == paneLyrics && a.settings.LyricsVisualizer != "artwork-wash" && !tr.Episode {
+	if a.npPane == paneLyrics && a.lyricsVisualizerMode() != "artwork-wash" && !tr.Episode {
 		wideSize := min(54, 30+max(0, width-1200)*0.032)
 		if a.lyricsFull || a.win != nil && a.win.IsFullScreen() {
 			wideSize = max(wideSize, 39)
@@ -605,6 +986,18 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		if wideSize > lyricSize {
 			lyricSize, translationSize = wideSize, wideSize*0.54
 		}
+	}
+	if a.portraitShowing {
+		lyricSize, translationSize, activeAnchor = min(29, max(21, width*.064)), min(16, max(13, width*.035)), .16
+	}
+	if a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" && !tr.Episode {
+		lyricSize += min(4, 2+max(0, width-800)*.003)
+	}
+	jewel := jewelWidth > 0
+	if jewel {
+		lyricSize = min(36, max(23, jewelWidth*.056))
+		translationSize = lyricSize * .52
+		activeAnchor = .34
 	}
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
@@ -637,7 +1030,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
-	richSong := focused
+	richSong := focused || jewel
 
 	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
 	// Long lyrics, as an episode's transcript, thousands of lines, are built
@@ -688,19 +1081,32 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 				if richSong {
 					scale = 0.91
 				}
-				if on || c.Preferences().ReduceMotion {
+				if folio {
+					if !jewel {
+						alpha = max(.64, alpha)
+					}
+					line.FocusRing(true)
+				}
+				if on || c.Preferences().ReduceMotion || folio {
 					scale = 1
 				}
 				origin := float32(0)
 				if lyricDirection(l.Text) == ui.RightToLeft {
 					origin = 1
 				}
-				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}})
+				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}, PacedFPS: activePaintFPS})
 				line.Children(func() {
+					if folio && on {
+						ink := a.pal.accent
+						if c.Preferences().HighContrast {
+							ink = a.pal.text
+						}
+						ui.Box(c.Key("folio-active-rail")).Absolute().Start(0).Top(7).Bottom(7).Width(2).Radius(1).Background(ink).PassThrough()
+					}
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
 					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
-					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
+					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond, PacedFPS: activePaintFPS})
 					text.Children(func() {
 						showWords := on
 						var nextLine time.Duration
@@ -713,44 +1119,52 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 							showWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
 						}
 						if showWords && len(l.Words) > 0 {
-							// The line sung lights up word by word as it is sung.
-							ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).Children(func() {
+							// Keep the shaped paragraph and its inline word geometry.
+							// Only its ink, glow and scale change with the song clock.
+							reduced := c.Preferences().ReduceMotion
+							paintOnly := !reduced && !tr.Episode
+							paragraph := ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4)
+							paragraph.Children(func() {
 								for wi, wd := range l.Words {
-									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-									opacity := float32(0.38 + 0.62*lit)
-									if richSong {
-										opacity = 0.46 + 0.54*smoothWordRamp(lit)
-									}
-									if richSong && !c.Preferences().ReduceMotion {
-										var releaseBefore time.Duration
-										if wi == len(l.Words)-1 {
-											releaseBefore = nextLine
-										}
-										emphasis := sungWordEmphasis(pos, wd, releaseBefore)
-										word := ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
-										if emphasis > 0 {
-											scale := 1 + 0.11*emphasis
-											word.Scale(scale, scale).TextShadow(0, 0, 5+7*emphasis, white.Alpha(0.55*emphasis))
-										}
-									} else {
-										ui.Text(c.Key(wi), wd.Text).TextColor(white.Alpha(opacity))
-									}
+									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
+									ui.Text(c.Key(wi), wd.Text).TextColor(ink.Color)
 								}
 							})
-							if pl.Playing() {
-								// Refresh the word fill while playback advances.
-								if richSong {
-									last := l.Words[len(l.Words)-1]
-									duration := max(120*time.Millisecond, last.End-last.Start)
-									if pos < last.Start+duration+lyricWordRelease(last, nextLine) {
-										c.After(time.Second / 60)
+							if paintOnly {
+								hidden := c.WindowHidden()
+								paragraph.AnimatedInlineSpans(func(p *ui.Painter, frame []ui.InlineSpanFrame) {
+									at := pl.SongPosition()
+									for i := range frame {
+										frame[i] = liveLyricWordPaint(l.Words, i, at, nextLine, richSong, folio, jewel, false)
 									}
-								} else {
-									c.After(40 * time.Millisecond)
+									if !hidden && pl.Playing() && pl.Ready() && !pl.Loading() {
+										moving, next := lyricWordMotion(l.Words, at, nextLine, richSong)
+										if moving {
+											p.AnimationFrameRate(activePaintFPS)
+										} else if next > 0 {
+											p.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
+										}
+									}
+								})
+								// Previous focused lines return to static white text
+								// at release completion even if no other view rebuilds.
+								if !on && pl.Playing() {
+									last := l.Words[len(l.Words)-1]
+									until := last.Start + max(120*time.Millisecond, last.End-last.Start) + lyricWordRelease(last, nextLine) - pos
+									if until > 0 {
+										c.After(max(time.Millisecond, time.Duration(float64(until)/pl.Rate())))
+									}
+								}
+							} else if pl.Playing() {
+								if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
+									c.After(wait)
 								}
 							}
 						} else {
-							ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							lineText := ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							if jewel && on && !l.Unsynced && !c.Preferences().ReduceMotion {
+								lineText.TextShadow(0, 0, 9, white.Alpha(.36))
+							}
 						}
 						if l.Translation != "" {
 							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))
@@ -990,7 +1404,7 @@ func (g *lyricGlide) step(c *ui.Context, s *ui.ScrollState) float32 {
 		g.on = false
 		return 0
 	}
-	c.AnimationFrame()
+	c.PacedAnimationFrame(activePaintFPS)
 	return float32(lag)
 }
 
@@ -999,6 +1413,39 @@ func (g *lyricGlide) step(c *ui.Context, s *ui.ScrollState) float32 {
 func (a *app) queuePane(c *ui.Context) {
 	pl := a.pl
 	order, at := pl.PlayOrder()
+	spotifyQueue := a.spotifyOwnsUpNext()
+	if spotifyQueue {
+		pl.DiscardQueueMoveUndo()
+	}
+	q, f := pl.Queue(), &a.queueFinder
+	if at < 0 || at+1 >= len(order) {
+		f.clear()
+	}
+	w, h := c.Size()
+	jewelQueue := a.jewelCaseActive(w, h)
+	materialQueue := !jewelQueue && (a.materialTheme() || a.lyricsVisualizerMode() == materialDeckMode)
+	queueTile, activeTile := white.Alpha(.05), white.Alpha(.12)
+
+	if materialQueue {
+		deck := a.materialDeckColors(ui.Hex("#33446A"), c.Preferences().HighContrast)
+		activeTile = deck.primary.Mix(deck.bed, .69)
+		queueTile = activeTile.Alpha(.27)
+		ui.Column(c.Key("material-queue-tools")).FillWidth().Padding(3, 8).Radius(19).Background(queueTile).
+			Children(func() { a.queueCoverToggle(c, q, order, at) })
+	} else {
+		a.queueCoverToggle(c, q, order, at)
+	}
+	// The toolbar can turn off Smart Shuffle and remove suggestions
+	// immediately. Rows must use a consistent snapshot after that action.
+	order, at = pl.PlayOrder()
+	q = pl.Queue()
+	if a.queueCovers.open {
+		if spotifyQueue {
+			drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(.75))
+		}
+		a.drawQueueCoverStrip(c, pl.Queue(), order, at)
+		return
+	}
 	// Opened, it shows the track playing at its top; after, it follows it
 	// as little as keeps it in view.
 	if at >= 0 && at != a.queueAt {
@@ -1009,54 +1456,130 @@ func (a *app) queuePane(c *ui.Context) {
 		}
 		a.queueAt = at
 	}
+	if f.highlight && !f.located.stillAt(q, order, at) {
+		f.highlight, f.pending = false, false
+	}
+	if f.pending {
+		a.queueList.ScrollTo(f.located.row, ui.Center)
+		f.pending = false
+	}
+	if spotifyQueue {
+		drawUpNextSection(c, l10n.T("Spotify Connect queue"), white.Alpha(0.75))
+	} else if pl.CanUndoQueueMove() {
+		ui.Row(c.Key("queue-undo")).FillWidth().Justify(ui.End).Padding(3, 10).Children(func() {
+			if motionButton(c.Key("undo"), l10n.T("Undo last queue move")).Clicked() && !a.spotifyOwnsUpNext() {
+				pl.UndoQueueMove()
+			}
+		})
+	}
 	a.queueList.Key = func(row int) any { return order[row] }
 	// Dragged, rows of what is to come move; the song playing and those
 	// played stay.
-	a.queueList.Reorder = func(rows []int, to int) { pl.MoveInQueue(rows, to) }
+	a.queueList.Reorder = nil
+	if !spotifyQueue {
+		a.queueList.Reorder = func(rows []int, to int) {
+			if !a.spotifyOwnsUpNext() {
+				pl.MoveInQueue(rows, to)
+			}
+		}
+	}
 	ui.List(c.Key("queue"), &a.queueList, len(order), func(r int) {
 		i := order[r]
-		tr := &pl.Queue()[i]
+		tr := &q[i]
 		playing := r == at
-		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			PopoverMenu(func(m *ui.Menu) {
-				if r > at+1 && m.Item(l10n.T("Move up")).Icon(menuIcon(iconMoveUp)).Chosen() {
-					pl.MoveInQueue([]int{r}, r-1)
-				}
-				if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(menuIcon(iconMoveDown)).Chosen() {
-					pl.MoveInQueue([]int{r}, r+2)
-				}
-				if r > at+1 || r > at && r+1 < len(order) {
-					m.Separator()
-				}
-				a.songItems(tr, "")(m)
-			}, a.frostedContextMenu())
-		switch {
-		case playing:
-			row.Background(white.Alpha(0.12))
-		case row.Hovered():
-			row.Background(white.Alpha(0.08))
+		label := ""
+		if !spotifyQueue {
+			label = upNextSection(pl.QueueSourceAt, order, at, r)
 		}
-		if !tr.Playable() {
-			row.Opacity(0.4)
-		}
-		row.Children(func() {
-			a.cover(c, tr.Album.PicURL, 96, 42, 7)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if tr.Video {
-						ui.Text(c, mvName(tr)).FontSize(9).FontWeight(800).TextColor(white.Alpha(0.6)).Padding(0, 4).Radius(3).Border(1, white.Alpha(0.35))
+		upNextRow(c.Key(i), label, white.Alpha(0.75), func() {
+			row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+				PopoverMenu(func(m *ui.Menu) {
+					if !a.spotifyOwnsUpNext() {
+						if r > at+1 && m.Item(l10n.T("Move up")).Icon(a.menuIcon(iconMoveUp)).Chosen() {
+							pl.MoveInQueue([]int{r}, r-1)
+						}
+						if r > at && r+1 < len(order) && m.Item(l10n.T("Move down")).Icon(a.menuIcon(iconMoveDown)).Chosen() {
+							pl.MoveInQueue([]int{r}, r+2)
+						}
+						if r > at+1 || r > at && r+1 < len(order) {
+							m.Separator()
+						}
 					}
-					a.artistLinks(c, tr.Artists, 12.5, white.Alpha(0.62), white)
-				})
-			})
-			if at >= 0 && r == at+1 {
-				ui.Text(c, l10n.T("Up next")).FontSize(10.5).FontWeight(700).TextColor(white.Alpha(0.85)).Padding(2, 7).Radius(5).Background(white.Alpha(0.14))
+					a.songItems(tr, "")(m)
+				}, a.frostedContextMenu())
+			if materialQueue {
+				row.Radius(18).FocusRing(true).Background(queueTile)
+			} else if jewelQueue {
+				// Glass case queue: compact covers, actual ordinal and a
+				// fine separating rule rather than nested opaque tiles.
+				row.Height(54).PaddingX(5).Gap(8).Radius(5).FocusRing(true).
+					DrawOver(func(p *ui.Painter, r ui.Rect) {
+						p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - .65, W: max(0, r.W-16), H: .65}, white.Alpha(.12), 0)
+					})
 			}
-			ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			switch {
+			case playing:
+				row.Background(activeTile)
+			case f.highlight && f.located.row == r:
+				row.Background(activeTile).Border(1, white.Alpha(.52))
+			case row.Hovered():
+				if materialQueue {
+					row.Background(queueTile.Mix(white.Alpha(.32), .25))
+				} else {
+					row.Background(white.Alpha(0.08))
+				}
+			}
+			if !tr.Playable() {
+				row.Opacity(0.4)
+			}
+			row.Children(func() {
+				if jewelQueue {
+					ui.Text(c, fmt.Sprint(r+1)).Width(25).Shrink(0).FontSize(11).FontWeight(650).FontFeatures("tnum").TextColor(white.Alpha(.65)).TextAlign(ui.Center)
+				}
+				a.cover(c, tr.Album.PicURL, 96, 42, 7)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						if tr.Video {
+							ui.Text(c, mvName(tr)).FontSize(9).FontWeight(800).TextColor(white.Alpha(0.6)).Padding(0, 4).Radius(3).Border(1, white.Alpha(0.35))
+						}
+						a.artistLinks(c, tr.Artists, 12.5, white.Alpha(0.62), white)
+						if jewelQueue && tr.Album.Name != "" {
+							ui.Text(c, "·").FontSize(11).TextColor(white.Alpha(.5))
+							metadataText(c.Key("queue-album"), tr.Album.Name).FontSize(11).TextColor(white.Alpha(.55)).Grow(1).MinWidth(0).SingleLine()
+						}
+					})
+				})
+				if at >= 0 && r == at+1 && label == "" {
+					ui.Text(c, l10n.T("Up next")).FontSize(10.5).FontWeight(700).TextColor(white.Alpha(0.85)).Padding(2, 7).Radius(5).Background(white.Alpha(0.14))
+				}
+				ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			})
+			if row.Clicked() && tr.Playable() && !playing {
+				pl.Jump(i)
+			}
 		})
-		if row.Clicked() && tr.Playable() && !playing {
-			pl.Jump(i)
-		}
 	}).Grow(1).Padding(8, 14, 40, 0).Gap(2) // the right, the scrollbar's: it does not cover the rows
+}
+
+func (a *app) lyricsTranslationNotice() string {
+	if a.pl == nil || a.pl.Current() == nil || a.pl.Current().Episode || !a.translationEnabled() || a.pl.HasLyricsTranslation() {
+		return ""
+	}
+	if a.translationSetup != "" && managedTranslationEndpoint(a.settings.lyricsOptions().Endpoint) {
+		return a.translationSetup
+	}
+	return a.pl.LyricsTranslationStatus()
+}
+
+func (a *app) translationEnabled() bool {
+	if a.settings.LyricsLanguage == "zh" {
+		return a.settings.usesM2M()
+	}
+	switch a.settings.LyricsLanguage {
+	case "", "off":
+		return false
+	default:
+		return true
+	}
 }

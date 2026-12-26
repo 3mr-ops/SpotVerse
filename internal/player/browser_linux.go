@@ -24,7 +24,7 @@ func startLinuxBrowser(w *Web) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	profile, err := os.MkdirTemp("", "myspotify-audio-")
+	profile, err := os.MkdirTemp("", "vynero-audio-")
 	if err != nil {
 		return false, err
 	}

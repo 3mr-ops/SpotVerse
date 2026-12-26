@@ -19,8 +19,9 @@ import (
 // Backend is the Windows (Win32 + WebView2) implementation of
 // platform.Backend.
 type Backend struct {
-	h    platform.AppHandler
-	name string
+	h           platform.AppHandler
+	name        string
+	storageName string
 	// background is AppOptions.Background (mygo dev -background):
 	// ShowInactive orders windows in behind another app's foreground
 	// window (behindForeground).
@@ -159,6 +160,10 @@ func (b *Backend) IsMainThread() bool { return currentThreadID() == mainThreadID
 func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	b.h = h
 	b.name = opts.Name
+	b.storageName = opts.StorageName
+	if b.storageName == "" {
+		b.storageName = b.name
+	}
 	b.background = opts.Background
 	theBackend = b
 	procCoInitializeEx.Call(0, coinitApartmentThreaded)

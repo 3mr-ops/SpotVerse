@@ -9,6 +9,7 @@ package device
 
 import (
 	"fmt"
+	"os"
 	"syscall"
 	"unsafe"
 )
@@ -36,7 +37,28 @@ func New() (device, context uintptr, software bool, err error) {
 // NewOnGPU is New for a device on the GPU only: it fails where New would
 // make one with WARP.
 func NewOnGPU() (device, context uintptr, err error) {
-	device, context, _, err = create(0, hardware)
+	return newOnGPU(create, os.Getenv("MYGO_D3D11_DRIVER_THREADS") == "1")
+}
+
+type createDeviceFunc func(flags uintptr, drivers ...uintptr) (device, context uintptr, software bool, err error)
+
+// On a shared interactive UI device, internal driver workers can consume
+// several CPU cores even when drawing a mostly retained scene. Request that
+// the D3D11 runtime and driver avoid extra internal threads. This does not
+// make the device single-threaded, change the swap chain, reduce animation
+// cadence, or change its feature levels. Drivers may ignore the request;
+// retry normal hardware creation if the request is unsupported. Independent
+// WARP, video and offscreen devices keep their existing creation flags.
+// MYGO_D3D11_DRIVER_THREADS=1 is a process-local compatibility override.
+func newOnGPU(makeDevice createDeviceFunc, allowInternalThreads bool) (device, context uintptr, err error) {
+	if !allowInternalThreads {
+		const preventInternalThreadingOptimizations = 0x8 // D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS
+		device, context, _, err = makeDevice(preventInternalThreadingOptimizations, hardware)
+		if err == nil {
+			return device, context, nil
+		}
+	}
+	device, context, _, err = makeDevice(0, hardware)
 	return device, context, err
 }
 

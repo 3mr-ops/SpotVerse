@@ -1,3 +1,3 @@
-# SpotVerse
+# Vynero
 
-[Guida e schermate di SpotVerse](https://3mr-ops.github.io/SpotVerse/gallery.html) · [README in inglese](README.md)
+[Informazioni e istruzioni in inglese](README.md) · [Provenienza e licenze](SOURCE-PROVENANCE.md)

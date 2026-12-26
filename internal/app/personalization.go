@@ -12,6 +12,12 @@ import (
 )
 
 func (a *app) sidebarSize() float32 {
+	if a.blackoutShell() {
+		return 0
+	}
+	if a.materialShell() {
+		return materialRailWidth(a.sidebarViewport)
+	}
 	if a.sidebarWidthRendered > 0 {
 		return a.sidebarWidthRendered
 	}
@@ -83,13 +89,16 @@ func (a *app) sidebarResizer(c *ui.Context) {
 }
 
 func (a *app) sidebarMenu(m *ui.Menu) {
-	label := l10n.T("Collapse sidebar")
-	if a.settings.SidebarCollapsed {
-		label = l10n.T("Expand sidebar")
-	}
-	if m.Item(label).Icon(menuIcon(iconSidebar)).Chosen() {
-		a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
-		a.changed()
+	// Wide Material has a fixed desktop rail; retain the compact sidebar preference.
+	if !a.materialShell() {
+		label := l10n.T("Collapse sidebar")
+		if a.settings.SidebarCollapsed {
+			label = l10n.T("Expand sidebar")
+		}
+		if m.Item(label).Icon(a.menuIcon(iconSidebar)).Chosen() {
+			a.settings.SidebarCollapsed = !a.settings.SidebarCollapsed
+			a.changed()
+		}
 	}
 	for _, entry := range []struct{ key, name string }{
 		{"daily", "Daily picks"}, {"charts", "Charts"}, {"browse", "Browse"},
@@ -104,7 +113,7 @@ func (a *app) sidebarMenu(m *ui.Menu) {
 		if hidden {
 			action = l10n.T("Show %s")
 		}
-		if m.Item(fmt.Sprintf(action, l10n.T(entry.name))).Icon(menuIcon(iconSidebar)).Chosen() {
+		if m.Item(fmt.Sprintf(action, l10n.T(entry.name))).Icon(a.menuIcon(iconSidebar)).Chosen() {
 			if hidden {
 				a.settings.HiddenSidebar = slices.DeleteFunc(a.settings.HiddenSidebar, func(key string) bool { return key == entry.key })
 				a.changed()
@@ -113,7 +122,7 @@ func (a *app) sidebarMenu(m *ui.Menu) {
 			}
 		}
 	}
-	if m.Item(l10n.T("Restore sidebar items")).Icon(menuIcon(iconSidebar)).Disabled(len(a.settings.HiddenSidebar) == 0).Chosen() {
+	if m.Item(l10n.T("Restore sidebar items")).Icon(a.menuIcon(iconSidebar)).Disabled(len(a.settings.HiddenSidebar) == 0).Chosen() {
 		a.settings.HiddenSidebar = nil
 		a.changed()
 	}
@@ -133,15 +142,21 @@ func (a *app) hideSidebarItem(key string) {
 }
 
 func (a *app) homeLayoutMenu(m *ui.Menu) {
+	if a.homeFacet == "" && a.playlistFolderAccount() != "" {
+		if m.Item(l10n.T("Edit Home")).Icon(a.menuIcon(iconHome)).Chosen() {
+			a.editHomeLayout()
+		}
+		return
+	}
 	label := l10n.T("Hide shortcuts")
 	if a.settings.HideHomeShortcuts {
 		label = l10n.T("Show shortcuts")
 	}
-	if m.Item(label).Icon(menuIcon(iconHome)).Chosen() {
+	if m.Item(label).Icon(a.menuIcon(iconHome)).Chosen() {
 		a.settings.HideHomeShortcuts = !a.settings.HideHomeShortcuts
 		a.changed()
 	}
-	if m.Item(l10n.T("Restore Home layout")).Icon(menuIcon(iconHome)).Disabled(!a.settings.HideHomeShortcuts && len(a.settings.HiddenHomeShelves) == 0 && a.settings.HomeShortcutHeight == 0).Chosen() {
+	if m.Item(l10n.T("Restore Home layout")).Icon(a.menuIcon(iconHome)).Disabled(!a.settings.HideHomeShortcuts && len(a.settings.HiddenHomeShelves) == 0 && a.settings.HomeShortcutHeight == 0).Chosen() {
 		a.settings.HideHomeShortcuts, a.settings.HiddenHomeShelves, a.settings.HomeShortcutHeight = false, nil, 0
 		a.changed()
 	}
@@ -166,15 +181,35 @@ func (a *app) trackAccent(tr *spotify.Track, fallback ui.Color) ui.Color {
 
 func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	p := &a.pal
-	if accent, ok := customThemeColor(a.settings.CustomThemeColor); ok {
+	if p.identity != nil || a.themeColorsActive() {
+		// Theme roles form contrast pairs. Don’t replace one role with an uncontrolled tint.
+		return
+	}
+	_, hasThemeColors := a.settings.ThemeColors[a.settings.AppTheme]
+	if accent, ok := customThemeColor(a.settings.CustomThemeColor); ok && !hasThemeColors {
 		p.bg = p.bg.Mix(accent, 0.13)
 		p.sidebar = p.sidebar.Mix(accent, 0.20)
 		p.accent = accent.Mix(p.text, 0.24)
 		p.onAccent = p.bg
 	}
 	if !a.settings.FixedAlbumColors && a.route.page == pagePlaylist && strings.HasPrefix(a.route.playlist, "spotify:album:") && a.art != nil {
-		if album := a.playlists[a.route.playlist]; album != nil {
-			if cover := a.art.get(spotify.Sized(album.Cover(), 200), false); cover != nil && !cover.failed {
+		album := a.playlists[a.route.playlist]
+		if album == nil && a.collectionMotion != nil && a.collectionMotion.target == a.route {
+			album = &a.collectionMotion.seed
+		}
+		if album != nil {
+			var cover *artwork
+			if a.loadingCollectionHeader(album) {
+				cover = a.collectionMotion.art
+			} else {
+				cover = a.art.get(spotify.Sized(album.Cover(), 200), false)
+			}
+			if (cover == nil || cover.failed) && a.collectionMotion != nil && a.collectionMotion.target == a.route {
+				// Blend from the actual source photograph on entry, rather
+				// than waiting for a second rendition to finish decoding.
+				cover = a.collectionMotion.art
+			}
+			if cover != nil && !cover.failed {
 				p.bg = p.bg.Mix(cover.tint, 0.19)
 				p.sidebar = p.sidebar.Mix(cover.tint, 0.29)
 				p.accent = cover.tint.Mix(p.text, 0.45)
@@ -184,6 +219,9 @@ func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 	}
 	if !c.Preferences().ReduceMotion {
 		anim := ui.Animation{Duration: 420 * time.Millisecond}
+		if m := a.collectionMotion; m != nil && m.target == a.route && m.animating(c.Now()) {
+			anim.Ease = collectionFlightEase
+		}
 		p.bg = c.Root().AnimateColor("album-bg", p.bg, anim)
 		p.sidebar = c.Root().AnimateColor("album-sidebar", p.sidebar, anim)
 		p.accent = c.Root().AnimateColor("album-accent", p.accent, anim)

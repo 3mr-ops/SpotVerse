@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/spotify"
@@ -31,10 +30,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 	if n.hello {
 		t.Fatal("greeted before the song played")
 	}
-	out := audio.NewPlayer(&silence{})
-	out.SetVolume(0)
-	a.pl.Attach(out)
-	defer out.Close()
+	a.pl.AttachFixtureOutput(thumbTestOutput{})
 	a.syncWindows()
 	if !n.hello || !a.settings.NotchGreeted {
 		t.Fatal("did not greet as the song played")
@@ -53,7 +49,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 	// Turned off again, it does not greet the next song.
 	a.settings.Notch = false
 	a.pl.Cue([]spotify.Track{{ID: "8", Name: "Next", Duration: 200000}})
-	a.pl.Attach(out)
+	a.pl.AttachFixtureOutput(thumbTestOutput{})
 	a.syncWindows()
 	if n.hello {
 		t.Error("greeted twice")

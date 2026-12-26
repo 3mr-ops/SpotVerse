@@ -101,7 +101,11 @@ func (a *app) notePlay(n playNote) {
 // writePlay adds n to the plays kept in path, a line of its own: after one
 // a crash cut short, on the next, or it would be lost with it.
 func writePlay(path string, n playNote) error {
-	line, err := json.Marshal(n)
+	return appendListeningEvent(path, n)
+}
+
+func appendListeningEvent(path string, event any) error {
+	line, err := json.Marshal(event)
 	if err != nil {
 		return err
 	}
@@ -129,9 +133,11 @@ func writePlay(path string, n playNote) error {
 func (a *app) heardNow() {
 	if a.settings.DisableStats {
 		a.hear = hearing{}
+		a.resetAlbumTracking()
 		return
 	}
 	sounding := a.pl.Playing() && a.pl.Ready() && !a.isRemote()
+	a.heardAlbumNow(time.Now(), sounding)
 	if n, ok := a.hear.hear(time.Now(), a.pl.Current(), sounding); ok {
 		a.notePlay(n)
 	}
@@ -140,25 +146,47 @@ func (a *app) heardNow() {
 // readPlays returns the plays kept in path; a line it cannot read, as one
 // cut short by a crash, is passed over.
 func readPlays(path string) ([]playNote, error) {
+	h, err := readListeningHistory(path)
+	return h.plays, err
+}
+
+func readListeningHistory(path string) (listeningHistory, error) {
+	var h listeningHistory
 	playsMu.Lock()
 	b, err := os.ReadFile(path)
 	playsMu.Unlock()
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return h, nil
 	}
 	if err != nil {
-		return nil, err
+		return h, err
 	}
-	var plays []playNote
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		var n playNote
-		if json.Unmarshal(sc.Bytes(), &n) == nil && n.Track.ID != "" {
-			plays = append(plays, n)
+		var n struct {
+			playNote
+			albumListenNote
+		}
+		// Track and album records have independent types. Their timestamps
+		// share a field name, so read each record with its corresponding schema.
+		if json.Unmarshal(sc.Bytes(), &n.albumListenNote) == nil {
+			if n.Kind == albumSessionKind && collectionsAlbum(n.Album.ID) {
+				h.albums = append(h.albums, n.albumListenNote)
+				continue
+			}
+			if n.Kind == albumTrackingStartKind && !n.albumListenNote.At.IsZero() {
+				if h.albumTrackingStart.IsZero() || n.albumListenNote.At.Before(h.albumTrackingStart) {
+					h.albumTrackingStart = n.albumListenNote.At
+				}
+				continue
+			}
+		}
+		if json.Unmarshal(sc.Bytes(), &n.playNote) == nil && n.Track.ID != "" {
+			h.plays = append(h.plays, n.playNote)
 		}
 	}
-	return plays, nil
+	return h, sc.Err()
 }
 
 // clearPlays forgets every play kept in path.
@@ -171,18 +199,16 @@ func clearPlays(path string) error {
 	return nil
 }
 
-// statsSpans are the spans the stats add up: the last four weeks, the last
-// six months, and all time, 0.
-var statsSpans = []time.Duration{28 * 24 * time.Hour, 182 * 24 * time.Hour, 0}
-
 // stats are the plays of a span added up: how long and how many, and the
 // songs, artists and albums played most, the most first.
 type stats struct {
-	heard   time.Duration
-	plays   int
-	songs   []spotify.Track
-	artists []spotify.ArtistCard
-	albums  []spotify.Playlist
+	heard       time.Duration
+	plays       int
+	songPlays   map[string]int
+	artistPlays map[string]int
+	songs       []spotify.Track
+	artists     []spotify.ArtistCard
+	albums      []spotify.Playlist
 }
 
 // maxTopSongs and maxTop are how many songs, and artists and albums, the
@@ -254,9 +280,17 @@ func tallyBy(plays []playNote, since time.Time, recent bool) stats {
 		return all[:min(len(all), most)]
 	}
 	for _, c := range top(songs, maxTopSongs) {
+		if s.songPlays == nil {
+			s.songPlays = map[string]int{}
+		}
+		s.songPlays[c.key] = c.plays
 		s.songs = append(s.songs, plays[c.first].Track)
 	}
 	for _, c := range top(artists, maxTop) {
+		if s.artistPlays == nil {
+			s.artistPlays = map[string]int{}
+		}
+		s.artistPlays[c.key] = c.plays
 		for _, ar := range plays[c.first].Track.Artists {
 			if ar.ID != "" && artistURI(ar.ID) == c.key {
 				s.artists = append(s.artists, spotify.ArtistCard{ID: c.key, Name: ar.Name})

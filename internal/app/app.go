@@ -39,21 +39,31 @@ const (
 	pageSettings
 	pageListen
 	pageStats
+	pageFriends
+	pagePlaylistAudit
+	pagePlaylistFolders
 )
 
 type route struct {
-	page     pageKind
-	playlist string
-	artist   string // its URI
-	track    string // its ID
-	category string // its page's URI
-	user     string // their username
-	section  string // a home section's key (sectionKey)
+	folderID      int    // local folder deep link from Home
+	folderAccount string // guards numeric IDs when accounts change
+	page          pageKind
+	playlist      string
+	artist        string // its URI
+	track         string // its ID
+	category      string // its page's URI
+	user          string // their username
+	section       string // a home section's key (sectionKey)
 }
 
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	appearanceEditor *appearanceEditor
+	appearanceScope  string
+	appearanceLookup map[string]string
+	tour             onboardingTour
+	coverPreview     listCoverPreview
 	win              *mygo.Window
 	notch            *notch
 	desk             *desk      // the desktop lyrics, where they can be had
@@ -61,8 +71,28 @@ type app struct {
 	art              *artCache
 	pl               *player.Player
 	pal              palette
+	zoomRequested    float32 // last requested interface zoom, to grow only on a change
 	settingsSection  settingsSection
-	settingsTabMoved bool
+	settingsGroup    string
+	themeColorPicker themeColorPickerState
+	themeColorMemo   map[string]paletteMemo
+	appThemeBackdrop appThemeBackgroundMotion
+	signalMemoEdit   themeColorSet
+	signalMemo       signalSkin
+
+	settingsColorOpen        bool
+	settingsThemePreviewOpen bool
+	settingsPreviews         [2]settingsPreviewMotion
+	settingsTabMoved         bool
+	friends                  friendsPanel
+	playlistAudit            playlistAuditReport
+	folders                  playlistFolderView
+	homeLayout               homeLayoutPanel
+
+	collectionMotion          *collectionArtworkMotion
+	collectionViewport        ui.Rect
+	collectionSidebarViewport ui.Rect
+	collectionMotionAbort     bool
 
 	route   route
 	history []route
@@ -82,7 +112,9 @@ type app struct {
 	mineTimer    *time.Timer
 
 	profile                             *spotify.Profile
-	mine, saved                         []spotify.Playlist   // the listener's playlists: made, and saved
+	mine, saved                         []spotify.Playlist // replace with setLibraryMine/setLibrarySaved
+	libraryMembership                   libraryMembership
+	libraryEpoch                        uint64
 	followed                            []spotify.ArtistCard // the artists the listener follows
 	next                                *route               // the page to open once the frame is built (goTo)
 	nextSearch                          string               // a search to run once the frame is built, as goTo opens a page
@@ -115,8 +147,9 @@ type app struct {
 	languageGen int // ignores localized responses requested before a language change
 
 	homeShelves   map[string]*ui.ScrollState
-	homeSections  []spotify.HomeSection            // what the home page shows: Spotify's sections
-	homeShortcuts []spotify.HomeItem               // what the listener played lately, for the grid over them
+	homeSections  []spotify.HomeSection // what the home page shows: Spotify's sections
+	homeShortcuts []spotify.HomeItem    // what the listener played lately, for the grid over them
+	coverWallPage int
 	homeFacet     string                           // the chip chosen over the home page, "" for all
 	facets        map[string][]spotify.HomeSection // the home's sections with a chip chosen, by chip
 	sectionAll    map[string][]spotify.HomeItem    // all of a section's cards, by its URI
@@ -126,10 +159,13 @@ type app struct {
 	loadingPl map[string]bool
 	plErr     map[string]string
 
-	artists    map[string]*spotify.ArtistPage
-	loadingAr  map[string]bool
-	arErr      map[string]string
-	loadingRel map[string]bool // an artist's releases of a kind, all asked for
+	artists               map[string]*spotify.ArtistPage
+	loadingAr             map[string]bool
+	arErr                 map[string]string
+	loadingRel            map[string]bool // an artist's releases of a kind, all asked for
+	discographyArtist     string
+	artistPopularExpanded bool
+	discographyFilter     spotify.ReleaseKind
 
 	tracks    map[string]*spotify.TrackPage
 	loadingTr map[string]bool
@@ -163,15 +199,19 @@ type app struct {
 	songsOpen        bool                 // the search lists all its songs, not the first few
 	searching        bool
 	searchErr        string
+	quickActions     quickActionsState
+	listeningConsole bool
 	searchBox        ui.Handle
 	searchFocus      bool
+	searchHistory    []string
 	searchGeneration uint64
 	suggestions      searchSuggestions
 	streamDetails    map[string]spotify.TrackRowInfo
 	streamRequests   []streamRequest
 	streamFetching   int
-	smartShuffling   bool
+	smartShuffleUI   smartShuffleControls
 
+	likedBrowser   likedShelfBrowser
 	plFilter       string    // the playlist filter as typed in its field
 	filterBox      ui.Handle // the playlist filter's field, for focusing it
 	filterOpen     bool      // the filter shows its field, rather than its icon
@@ -180,20 +220,45 @@ type app struct {
 	plDesc         bool      // the sort runs from last to first
 	plOrder        sortCache // the order last worked out, kept while it holds
 
-	nowPlaying    bool
-	npOpen        bool      // Now Playing as it last showed: open or not
-	npChangedAt   time.Time // when it last opened or closed
-	npFrom        float32   // how far into the cover it was then (genieAmount)
-	npPane        int       // paneLyrics, paneQueue or paneStage
-	npPaneTop     float32   // how far the cover beside the pane starts below its top
-	lyricScroll   ui.ScrollState
-	lyricGlide    lyricGlide
-	lyricAt       int
-	lyricTrack    string
-	lyricRows     lyricRows
-	lyricEstimate lyricEstimate
-	queueList     ui.ListState
-	queueAt       int // the row of the queue pane last scrolled to, -1 while it is hidden
+	nowPlaying           bool
+	npOpen               bool       // Now Playing as it last showed: open or not
+	npChangedAt          time.Time  // when it last opened or closed
+	npFrom               float32    // how far into the cover it was then (genieAmount)
+	npDockCover          ui.Handle  // artwork in the main window's actual playback dock
+	npHeroCover          ui.Handle  // actual artwork in the open visualizer
+	npMaterialFlightArt  *ui.Bitmap // only while the sheet moves
+	npMaterialFlightRect ui.Rect    // actual screen-space artwork flight for geometry proof
+	npDockTrack          ui.Handle  // track button when that dock deliberately hides its artwork
+	npPane               int        // paneLyrics, paneQueue, paneStage or paneMaterialCover
+	npPaneTop            float32    // how far the cover beside the pane starts below its top
+	portraitMinimum      bool
+	portraitCompact      bool
+	portraitShowing      bool
+	lyricDeckLayout      bool
+	portraitGlow         portraitGlowCache
+	verticalPlayer       verticalPlayerSize
+	lyricScroll          ui.ScrollState
+	lyricGlide           lyricGlide
+	lyricsFind           lyricsFindState
+	lyricQuote           lyricQuoteState
+	quoteExporting       bool
+	sleepTimer           sleepTimerState
+	trackMoments         trackMomentsState
+	albumVisualizer      albumVisualizerState
+
+	materialCompanion materialCompanionState
+
+	lyricAt             int
+	lyricTrack          string
+	materialLyricLayout bool
+	lyricRows           lyricRows
+	lyricEstimate       lyricEstimate
+	queueList           ui.ListState
+	queueCovers         queueCoverState
+	coverCarousel       carouselMotionState
+	carouselLyrics      carouselLyricCache
+	queueFinder         queueFinder
+	queueAt             int // the row of the queue pane last scrolled to, -1 while it is hidden
 
 	scrub          float64
 	scrubbing      bool
@@ -203,7 +268,6 @@ type app struct {
 	volumeOpen     bool // the volume popover of the player bar shows
 	mutedFrom      float64
 
-	rowBars barState
 	// underTop and underBottom say whether the page has content under its
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
@@ -212,46 +276,66 @@ type app struct {
 	miniScrub             scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
 	spectrum              *spectrumMeter
+	spectrumVisual        spectrumVisualState
+	spectrumWanted        bool // current main view built an explicit Spectrum effect
+	fogSpectrum           fogSpectrumDemand
 	turntableAccent       ui.Color
 	turntableTintEffect   coverTintEffect
-	cassetteTintEffect    coverTintEffect
 	settingsQuery         string
 	visualizerOpen        bool
+	npViewBuilding        bool
+	npViewActions         []func()
 	mini                  *mygo.Window
 	miniPage              int
 	miniExpanded          bool
 	taskbarWidget         *mygo.Window
+	taskbarLyricsWindow   *mygo.Window
+	taskbarLyricsStatus   string
 	taskbarRegionRadius   uintptr
 	taskbarSizing         bool
 	taskbarScrub          scrubState
 	taskbarColorOpen      bool
-	taskbarRefresh        bool
+	taskbarRefreshTimer   *time.Timer
 	taskbarPausedAt       time.Time
 	taskbarTab            int
+	taskbarThemeGroup     int
+	taskbarSettingsGroup  string
+	materialLibraryLead   materialLibraryLeadState
 	sidebarViewport       float32
 	sidebarWidthRendered  float32
 	sidebarWidthFrom      float32
 	sidebarWidthTarget    float32
 	sidebarWidthStart     time.Time
 
-	sidebarSizing     bool
-	libraryMenuOpen   bool
-	librarySearchOpen bool
-	libraryFilter     string
-	libraryAdded      map[string]string
-	shortcutSizing    bool
-	miniQueueList     ui.ListState
-	miniLyricsList    ui.ListState
-	miniLyricsTrack   string
-	miniLyricsAt      int
-	lyricsFull        bool
-	npArt             *artwork   // the cover whose colors Now Playing shows
-	npCoverState      coverState // the cover of Now Playing, as it is tilted and flicked
-	sig               playerSig
-	dockSig           string // what the Dock's menu was last set for
-	thumbSig          string // what the taskbar preview's buttons were last set for
-	thumbDark         bool   // whether the taskbar, and so its previews, is dark
-	quitting          bool
+	sidebarRecent      sidebarRecentState
+	sidebarRecentFocus ui.Handle
+
+	sidebarToggleBox     ui.Handle
+	sidebarRailBox       ui.Handle
+	librarySearchBox     ui.Handle
+	sidebarToggleRestore bool
+	librarySearchFocus   bool
+	sidebarSizing        bool
+	libraryMenuOpen      bool
+	librarySearchOpen    bool
+	libraryFilter        string
+	libraryAdded         map[string]string
+	shortcutSizing       bool
+	miniQueueList        ui.ListState
+	miniLyricsList       ui.ListState
+	miniLyricsTrack      string
+	miniLyricsAt         int
+	lyricsFull           bool
+	carbonScreenArtwork  carbonScreenArt
+	blackoutArtwork      blackoutArtwork
+	carbonLyricMotion    carbonLineMotion
+	npArt                *artwork   // the cover whose colors Now Playing shows
+	npCoverState         coverState // the cover of Now Playing, as it is tilted and flicked
+	sig                  playerSig
+	dockSig              string // what the Dock's menu was last set for
+	thumbSig             string // what the taskbar preview's buttons were last set for
+	thumbDark            bool   // whether the taskbar, and so its previews, is dark
+	quitting             bool
 
 	// How the music video shows (mvInCover, mvTheater, mvFullScreen), and
 	// the way it showed before full screen, which leaving it goes back to.
@@ -263,27 +347,29 @@ type app struct {
 	lyricsToast    string    // how far the lyrics over a video were moved, to show
 	undo           undoToast // a toast with an Undo button, to show
 
-	hear        hearing // the song playing, and how long it was heard, for the stats
-	playsFile   string  // plays.jsonl, where the stats are kept; "" to keep none
-	statsSpan   int     // the span the stats page shows, of statsSpans
-	statsSort   int
-	statsRecent []stats
-	statsOf     []stats // the stats of each span, nil till added up
+	hear                 hearing // the song playing, and how long it was heard, for the stats
+	playsFile            string  // plays.jsonl, where the stats are kept; "" to keep none
+	statsView            listeningStatsView
+	albumHeard           albumHearing
+	albumListenTimer     *time.Timer
+	albumContextUpdating bool
 
-	settings           settings
-	proxyText          string // the proxy as typed in the settings, till it is set
-	lyricsEndpointText string
-	translationSetup   string
-	proxyErr           string          // why what was typed cannot be set
-	proxyTyping        bool            // the proxy's field had the focus last frame
-	recording          string          // the action whose global shortcut the settings wait for
-	recFocused         bool            // and its button has had the focus since
-	eqDrag             eqDrag          // the band of the equalizer's curve being dragged
-	listen             listening       // the song recognition page's recording and what it found
-	hotkeyErr          map[string]bool // the actions whose shortcut the system would not take
-	cacheUsed          int64           // the bytes the cache of tracks takes, -1 until measured
-	cacheDirErr        string          // why the folder chosen for it was not taken
-	upd                updates         // a newer version, looked for and installed
+	settings             settings
+	proxyText            string // the proxy as typed in the settings, till it is set
+	lyricsEndpointText   string
+	translationLifecycle *bundledTranslationLifecycle
+	translationSetup     string
+	proxyErr             string          // why what was typed cannot be set
+	proxyTyping          bool            // the proxy's field had the focus last frame
+	recording            string          // the action whose global shortcut the settings wait for
+	recFocused           bool            // and its button has had the focus since
+	eqDrag               eqDrag          // the band of the equalizer's curve being dragged
+	listen               listening       // the song recognition page's recording and what it found
+	hotkeyErr            map[string]bool // the actions whose shortcut the system would not take
+	cacheUsed            int64           // the bytes the cache of tracks takes, -1 until measured
+	cacheViewMeasured    bool            // this Settings visit has requested its initial storage measurement
+	cacheDirErr          string          // why the folder chosen for it was not taken
+	upd                  updates         // a newer version, looked for and installed
 
 	restored     bool   // playback picked up where it was left
 	accountGen   int    // signed in or out how many times: a sign-in asked before is no one's
@@ -295,6 +381,7 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	a.keepSleepTimer()
 	a.notePlayed()
 	a.heardNow()
 	// The app may be killed before any timer comes due: the track playing
@@ -319,11 +406,20 @@ func (a *app) post(fn func()) {
 	}
 	a.win.Update(func() {
 		fn()
+		// A synchronized result can arrive while the main window is minimized.
+		// Create the independent strip immediately, not only on a later
+		// taskbar poll. Normal placement still enforces the taskbar bounds.
+		if runtime.GOOS == "windows" && a.settings.TaskbarLyrics && a.taskbarLyricsWindow == nil && a.pl != nil && a.pl.Current() != nil {
+			if lines, loaded := a.pl.Lyrics(); loaded && timed(lines) {
+				a.syncTaskbarWidget()
+			}
+		}
 		a.redraw()
 	})
 }
 
 func (a *app) redraw() {
+	a.syncTranslationDemand()
 	if a.win != nil {
 		a.win.Invalidate()
 		a.syncDockMenu()
@@ -340,6 +436,9 @@ func (a *app) redraw() {
 	}
 	if a.taskbarWidget != nil {
 		a.taskbarWidget.Invalidate()
+	}
+	if a.taskbarLyricsWindow != nil {
+		a.taskbarLyricsWindow.Invalidate()
 	}
 }
 
@@ -374,7 +473,19 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 // appName is the name the app shows.
-const appName = "SpotVerse"
+const appName = "Vynero"
+
+// runtimeAppNames separates the public brand from the shared private storage
+// and instance names. Existing users retain both normal and Preview profiles.
+func runtimeAppNames(preview bool) (display, storage string) {
+	if preview {
+		return appName + " Preview", "SpotVerse Preview"
+	}
+	if ReusePreviewProfile {
+		return appName, "SpotVerse Preview"
+	}
+	return appName, "Vinyl Lyrics"
+}
 
 func (a *app) isRemote() bool {
 	if state := a.connect; state != nil && state.isRemoteActive() {
@@ -420,6 +531,21 @@ func (a *app) syncVolumeBeforeQuit() {
 	}
 }
 
+// desktopMemoryLimit bounds the Go runtime's own memory without forcing
+// the collector to run almost continuously when the live artwork cache,
+// scene data and text atlases alone exceed the old 64 MiB allowance.
+// This is a soft limit, not a reservation or an RSS cap: native GPU and
+// WebView allocations are outside the Go runtime. The ordinary GOGC
+// growth heuristic still collects smaller heaps before the limit, and
+// an explicitly set GOMEMLIMIT always takes precedence.
+const desktopMemoryLimit = 512 << 20
+
+func configureDesktopMemoryLimit() {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(desktopMemoryLimit)
+	}
+}
+
 func Run(translationAssets fs.FS) error {
 	a := &app{
 		playlists:  map[string]*spotify.Playlist{},
@@ -436,10 +562,17 @@ func Run(translationAssets fs.FS) error {
 	// Cast discovery starts when the device picker first opens (it asks
 	// macOS for the local network, which shouldn't be asked at launch).
 	defer a.closeCastResources()
-	defer a.syncSpectrum(false)
-	// Keep the lyrics edition's WebView2 sign-in across display-name changes.
-	mygo.App.SetName("Vinyl Lyrics")
-	mygo.App.SetVersion("1.0.0")
+	defer func() {
+		a.fogSpectrum.reset()
+		a.syncSpectrum(false)
+	}()
+	// Preserve the existing profile, WebView2 sign-in and single-instance
+	// lock across the display-name change. These private storage identities
+	// intentionally remain unchanged; no account data is moved or copied.
+	displayName, storageName := runtimeAppNames(PrivatePreview)
+	mygo.App.SetName(displayName)
+	mygo.App.SetStorageName(storageName)
+	mygo.App.SetVersion(releaseVersion)
 	// One runs: launched again, it shows the window of the one running,
 	// hidden in the notification area perhaps. The scenes run beside it.
 	if shotHook == nil && !mygo.App.RequestSingleInstanceLock() {
@@ -452,8 +585,8 @@ func Run(translationAssets fs.FS) error {
 		spotify.ClientTokenFile = filepath.Join(dir, "client-token")
 	}
 	log.Printf("start, pid %d", os.Getpid())
-	stopTranslation := a.startBundledTranslation(translationAssets)
-	defer stopTranslation()
+	a.translationLifecycle = &bundledTranslationLifecycle{assets: translationAssets}
+	defer a.stopTranslation()
 	// MyGo's updater asks GitHub with http.DefaultClient: through the
 	// proxy the requests to Spotify go through.
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -463,13 +596,12 @@ func Run(translationAssets fs.FS) error {
 	// showed it too, as a second media session of msedgewebview2.exe titled
 	// Vinyl, which could take the media keys.
 	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", strings.TrimSpace(os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")+" --autoplay-policy=no-user-gesture-required --in-process-gpu --disable-gpu --disable-features=HardwareMediaKeyHandling,MediaSessionService"))
-	// What decoding a page of covers takes goes back to the system after,
-	// rather than staying in the heap (20 MB).
-	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetMemoryLimit(64 << 20)
-	}
+	configureDesktopMemoryLimit()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		if shotHook == nil && !a.settings.OnboardingTourCompleted {
+			a.tour.begin()
+		}
 		a.lyricsEndpointText = a.settings.LyricsEndpoint
 		if os.Getenv("MYGO_LOCALE") == "" {
 			mygo.App.SetLocale(a.settings.Language)
@@ -488,6 +620,7 @@ func Run(translationAssets fs.FS) error {
 		}
 		player.SimplifyLyrics = !readsTraditional(mygo.App.PreferredLanguages())
 		a.pl = player.New(a.post)
+		a.pl.SetLyricsTranslationDemand(false, false)
 		a.pl.SetLyricsOptions(a.settings.lyricsOptions())
 		a.pl.Leads = a.mvLead
 		a.pl.Cache = newPartCache(a.settings.CacheMB, a.settings.CacheDir)
@@ -503,6 +636,7 @@ func Run(translationAssets fs.FS) error {
 		a.serveScripts()
 		a.applyHotkeys()
 		a.played, a.playedFrom = loadPlayed()
+		a.searchHistory = loadSearchHistory()
 		a.volume = a.settings.Volume
 		a.syncLocalVolume(a.volume)
 		a.pl.SetVolume(a.volume)
@@ -516,8 +650,8 @@ func Run(translationAssets fs.FS) error {
 			Title:         appName,
 			Width:         1180,
 			Height:        780,
-			MinWidth:      880,
-			MinHeight:     580,
+			MinWidth:      mainWindowMinWidth,
+			MinHeight:     mainWindowMinHeight,
 			StateKey:      "main",
 			TitleBarStyle: mygo.TitleBarHidden,
 			// As tall as the edge over a page (Linux, Windows).
@@ -529,6 +663,9 @@ func Run(translationAssets fs.FS) error {
 			BackgroundColor:      "light-dark(#ffffff, #141416)",
 			Content:              ui.View(a.view),
 		})
+		a.watchLyricsWindow(a.win)
+		a.win.OnHide(a.suspendMainPlaybackVisuals)
+		a.win.OnMinimize(a.suspendMainPlaybackVisuals)
 		// Fullscreen is an explicit action for the current session.
 		if a.win.IsFullScreen() {
 			a.win.SetFullScreen(false)
@@ -557,12 +694,16 @@ func Run(translationAssets fs.FS) error {
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && shotHook == nil {
 			a.homeFile = filepath.Join(dir, "home.json")
 			a.playsFile = filepath.Join(dir, "plays.jsonl")
+			a.ensureAlbumTrackingStart()
 			a.restoreHome()
 			a.redraw()
 		}
 		a.win.OnFocus(func() { a.refreshMine(time.Now()) })
 		a.scheduleMine()
-		a.upd = myGoUpdates(a.post)
+		a.upd = myGoUpdates(a.post, a.win)
+		if PrivatePreview {
+			a.upd.enabled = false
+		}
 		a.setMenu()
 		mygo.App.OnLocaleChanged(func(string) { a.languageChanged() })
 		a.boot()
@@ -603,8 +744,21 @@ func Run(translationAssets fs.FS) error {
 			}
 		})
 	})
+	sleepWakeOff := mygo.Power.OnResume(a.sleepTimerResume)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.taskbarRefreshTimer != nil {
+			a.taskbarRefreshTimer.Stop()
+			a.taskbarRefreshTimer = nil
+		}
+		if a.taskbarLyricsWindow != nil {
+			w := a.taskbarLyricsWindow
+			a.taskbarLyricsWindow = nil
+			w.Close()
+		}
+		sleepWakeOff()
+		a.cancelSleepTimer()
+		a.stopTranslation()
 		a.closeSignin()
 		a.stopConnect()
 		if a.mineTimer != nil {
@@ -613,6 +767,7 @@ func Run(translationAssets fs.FS) error {
 		a.syncVolumeBeforeQuit()
 		a.settings.save()
 		a.saveSession()
+		a.finishAlbumListen()
 		// The song playing counts as far as it was heard.
 		if n, ok := a.hear.hear(time.Now(), nil, false); ok && a.playsFile != "" {
 			if err := writePlay(a.playsFile, n); err != nil {

@@ -482,8 +482,9 @@ func TestNowPlayingConnectDeviceButton(t *testing.T) {
 		{ID: "two", Name: "以後別做朋友", Artists: []spotify.Artist{{Name: "Eric Chou"}}, Duration: 260000},
 	})
 	a.pl.SetLyrics(nil)
+	// Keep the synthetic speaker present regardless of headless rendering wall time.
 	a.speakersRegistry().Seed(
-		&spotify.CastSpeaker{ID: "cast-1", SpotifyDeviceID: "speaker-1", Name: "Living Room", Model: "Nest Audio", IP: "192.0.2.10", Port: 8009, ExpiresAt: time.Now().Add(time.Minute)},
+		&spotify.CastSpeaker{ID: "cast-1", SpotifyDeviceID: "speaker-1", Name: "Living Room", Model: "Nest Audio", IP: "192.0.2.10", Port: 8009, ExpiresAt: time.Date(9999, time.January, 1, 0, 0, 0, 0, time.UTC)},
 	)
 	cluster, err := spotify.ParseConnectCluster([]byte(`{"active_device_id":"phone-1","devices":{"local":{"name":"Vinyl","device_type":"COMPUTER"},"speaker-1":{"name":"Living Room","device_type":"SPEAKER"},"phone-1":{"name":"iPhone","device_type":"SMARTPHONE"}}}`))
 	if err != nil {

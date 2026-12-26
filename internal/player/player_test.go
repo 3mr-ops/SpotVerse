@@ -307,3 +307,38 @@ func TestReloadLyricsIgnoresStaleFetch(t *testing.T) {
 		t.Fatalf("stale lyrics overwrote fresh ones: %+v, loaded=%v", lines, loaded)
 	}
 }
+
+func TestRetryMissingLyricsRecoversWithoutChangingTrack(t *testing.T) {
+	calls := 0
+	var mu sync.Mutex
+	useLyrics(t, func(tr spotify.Track) []lyrics.Line {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if calls == 1 {
+			return nil
+		}
+		return []lyrics.Line{{Text: "Recovered", At: time.Second, End: 2 * time.Second}}
+	})
+	ch := make(chan func(), 16)
+	p := New(func(fn func()) { ch <- fn })
+	if p.RetryMissingLyrics() {
+		t.Fatal("retried without track")
+	}
+	p.Cue([]spotify.Track{{ID: "retry-fixture", Name: "Fixture"}})
+	p.cue(0, false, 0)
+	next(t, ch)
+	if lines, loaded := p.Lyrics(); !loaded || len(lines) != 0 {
+		t.Fatal("expected empty result")
+	}
+	if !p.RetryMissingLyrics() || p.RetryMissingLyrics() {
+		t.Fatal("retry must start only one lookup")
+	}
+	next(t, ch)
+	if lines, loaded := p.Lyrics(); !loaded || len(lines) != 1 || lines[0].Text != "Recovered" {
+		t.Fatalf("retry failed %+v %v", lines, loaded)
+	}
+	if p.Current().ID != "retry-fixture" || p.RetryMissingLyrics() {
+		t.Fatal("changed the track or discarded recovered lyrics")
+	}
+}

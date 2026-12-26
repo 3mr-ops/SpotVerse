@@ -32,6 +32,10 @@ type Bitmap struct {
 	fresh int
 	// pixelated draws each pixel as a square of its color.
 	pixelated bool
+	// frosted is one bounded, color-preserving blur for decorative glass.
+	frosted *Bitmap
+	// Static pre-faded frosted edge variants (left/right), never updated per frame.
+	frostedEdges [2]*Bitmap
 	// remake makes the pixels again after ReleasePixels: it decodes again
 	// the data DecodeBitmap decoded, or converts again the image a bitmap
 	// NewBitmap made was made of, once ReleasePixels took it (source).
@@ -130,7 +134,19 @@ func DecodeBitmap(data []byte) (*Bitmap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Bitmap{img: s, w: s.W, h: s.H, remake: func() (*scene.Image, error) { return decodeImage(data) }}, nil
+	return recoverableBitmap(s, data), nil
+}
+
+// BitmapFromDecoded is DecodeBitmap for callers which already decoded data
+// with image.Decode and also need that source image. img must be the unmodified,
+// unrotated decode of data. Do not mutate either after this call. After pixel
+// release, only the compressed bytes are needed to reconstruct the bitmap.
+func BitmapFromDecoded(img image.Image, data []byte) *Bitmap {
+	return recoverableBitmap(uprightBitmapImage(img, data), data)
+}
+
+func recoverableBitmap(s *scene.Image, data []byte) *Bitmap {
+	return &Bitmap{img: s, w: s.W, h: s.H, remake: func() (*scene.Image, error) { return decodeImage(data) }}
 }
 
 // DecodeBitmapScaled decodes as DecodeBitmap, to a bitmap no longer on either
@@ -188,11 +204,15 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	return uprightBitmapImage(img, data), nil
+}
+
+func uprightBitmapImage(img image.Image, data []byte) *scene.Image {
 	s := scene.NewImage(img)
 	if o := exifOrientation(data); o > 1 {
-		s = orient(s, o)
+		return orient(s, o)
 	}
-	return s, nil
+	return s
 }
 
 // Update shows img in place of the bitmap's picture, for one that changes
@@ -211,7 +231,8 @@ func (b *Bitmap) Update(img image.Image) {
 	// The picture is no longer data's, nor the image's NewBitmap
 	// converted: the bitmap keeps its pixels again, and its levels made of
 	// the last one are redone in place, in buffers of their own (smaller).
-	b.remake, b.source = nil, nil
+	b.remake, b.source, b.frosted = nil, nil, nil
+	b.frostedEdges = [2]*Bitmap{}
 	if b.released {
 		b.released = false
 		b.img.Restore, b.img.Dropped = nil, nil
@@ -236,7 +257,7 @@ func (b *Bitmap) Update(img image.Image) {
 // that need pixels convert it (Picture.RGBA), into a buffer the bitmap
 // keeps for the next frame.
 func (b *Bitmap) showPicture(pic media.Picture) {
-	b.remake, b.source, b.released = nil, nil, false
+	b.remake, b.source, b.frosted, b.released = nil, nil, nil, false
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)

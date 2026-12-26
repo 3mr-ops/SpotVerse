@@ -34,12 +34,21 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 // streak brightening to the playhead, which glows and trails smoke that
 // rises and fades, thicker as the music is louder.
 func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
+	return a.drawScrubber(c, st, track, fill, height, smoke, false)
+}
+
+func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave bool) ui.Element {
+	return a.drawSeek(c, st, track, fill, height, smoke, wave, false)
+}
+
+// All visual treatments retain the same keyboard, drag, seek and idle timing.
+func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave, pixel bool) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
 	}
-	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(false).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
+	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Direction(ui.LeftToRight).Height(height).FocusRing(wave || pixel).Label(l10n.T("Playback position")).Cursor(ui.CursorPointer)
 	// The press and its release come to the bar wherever the pointer is,
 	// and go on to the slider, which follows the pointer.
 	s.HandleInput(func(ev ui.InputEvent) bool {
@@ -74,9 +83,13 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
-	// The smoke settles away as the music pauses, and while dragging.
+	const y2kProgressBlocks = 26
+	workstation := a.y2kActive()
+	chrome := a.chromeActive() && !c.Preferences().HighContrast
+	// The smoke settles when playback pauses or the user drags. With
+	// reduced motion, only the ordinary progress fill needs repainting.
 	smoking := float32(0)
-	if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !st.active {
+	if !workstation && smoke.A > 0 && a.settings.Smoke && !c.Preferences().ReduceMotion && pl.Playing() && !pl.Loading() && !st.active {
 		smoking = 1
 	}
 	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
@@ -91,12 +104,33 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
+		pixelMarks := pixel && smoking <= 0.01
+		if workstation {
+			cell := r.W / y2kProgressBlocks
+			end := float32(y2kProgressBlocks) * frac
+			for i := 0; i < y2kProgressBlocks; i++ {
+				x := r.X + float32(i)*cell
+				block := ui.Rect{X: x, Y: y, W: max(0, cell-2), H: thick}
+				p.Fill(block, track, 1)
+				if portion := clamp01(end - float32(i)); portion > 0 {
+					block.W *= portion
+					p.Fill(block, fill, 1)
+				}
+			}
+		} else if pixelMarks {
+			drawPixelSeek(p, r, frac, track, fill, thick)
+		} else if wave {
+			drawMaterialSeek(p, r, frac, track, fill, thick)
+		} else {
+			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
+		}
 		played := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
 		if smoking > 0.01 {
 			// A streak of light, brightest at the head.
-			p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
-				From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
+			if !wave {
+				p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
+					From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
+			}
 			lv, live := pl.Levels()
 			st.level.step(p.Now(), lv, live)
 			bass := st.level.group(0, 6)
@@ -106,17 +140,24 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
 			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
-		} else {
+		} else if chrome && !wave {
+			p.FillGradient(played, chromePressedMetal, thick/2)
+		} else if !wave && !pixelMarks && !workstation {
 			p.Fill(played, fill, thick/2)
 		}
 		if knob > 0.01 {
 			k := 12 * knob
-			p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))
-			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
+			size := ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}
+			if pixel {
+				p.Fill(size, fill, 0)
+			} else {
+				p.Shadow(size, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))
+				p.Fill(size, fill, k/2)
+			}
 		}
 		switch {
 		case smoking > 0.01 && (pl.Playing() || smoking < 1):
-			p.After(time.Second / 30)
+			p.AnimationFrameRate(activePaintFPS)
 		case pl.Playing() && !st.active && dur > 0:
 			// Again when the fill has moved a pixel of the screen, which
 			// takes a good part of a second, rather than every frame.
@@ -258,10 +299,10 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	const knob, track = 20, 4
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
 		Step(0.01).AutoFocus().FocusRing(false).Label(l10n.T("Volume"))
+	a.volumeSliderInput(s)
 	if s.Changed() {
 		a.setVolume(a.volume)
 	}
-	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pressed := s.Pressed()
 	v := float32(a.volume)
 	accent := a.pal.accent
@@ -283,18 +324,26 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	})
 }
 
+const volumeStepPoints = 5
+
+// volumeSliderInput keeps arrow and wheel steps consistent without changing
+// the slider's fine pointer positioning (or the widget's Home/End/Page keys).
+func (a *app) volumeSliderInput(slider ui.Element) ui.Element {
+	return ui.SliderArrowStep(slider, volumeStepPoints/100.0).HandleInput(a.scrollVolume)
+}
+
 // scrollVolume turns the volume up as the wheel or the fingers scroll up:
-// the fingers by how far they go, a wheel by 5% a notch. A notch is as far
+// fingers by how far they go, a wheel by five percentage points per notch. A notch is as far
 // as the system scrolls a page for it, on Windows 33 a line of its "lines
 // to scroll", which at 9 turned the volume 74% a notch (#42).
 func (a *app) scrollVolume(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputScroll {
+	if ev.Kind != ui.InputScroll || ev.DY == 0 {
 		return false
 	}
 	v := a.volume - float64(ev.DY)/400
 	if !ev.Precise {
 		// To the percent shown, so that turning down comes to 0, silent.
-		v = math.Round((a.volume-0.05*float64(cmp.Compare(ev.DY, 0)))*100) / 100
+		v = (math.Round(a.volume*100) - float64(volumeStepPoints*cmp.Compare(ev.DY, 0))) / 100
 	}
 	a.setVolume(min(1, max(0, v)))
 	return true
@@ -337,7 +386,7 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 	ui.Row(c).Direction(ui.LeftToRight).Gap(6).AlignItems(ui.Center).Children(func() {
 		a.muteButton(c, color)
 		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Direction(ui.LeftToRight).Width(width).Height(16).FocusRing(false).Label(l10n.T("Volume")).Cursor(ui.CursorPointer)
-		s.HandleInput(a.scrollVolume)
+		a.volumeSliderInput(s)
 		if s.Changed() {
 			a.setVolume(a.volume)
 		}
@@ -353,13 +402,19 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 		}
 		knob = s.AnimateTo("knob", knob, ui.Snappy)
 		v := float32(a.volume)
+		chromeTrack := a.chromeActive() && !c.Preferences().HighContrast
 		knobColor := color
 		knobColor.A = max(knobColor.A, 235)
 		s.Draw(func(p *ui.Painter, r ui.Rect) {
 			y := r.Y + (r.H-thick)/2
 			head := r.X + r.W*v
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
-			p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}, color, thick/2)
+			filled := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
+			if chromeTrack {
+				p.FillGradient(filled, chromePressedMetal, thick/2)
+			} else {
+				p.Fill(filled, color, thick/2)
+			}
 			if knob > 0.01 {
 				k := 12 * knob
 				p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.3))
@@ -373,32 +428,87 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 // An episode playing here has its speed where shuffle goes, as podcasts
 // are listened to in order.
 func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
+	a.transportRow(c, color, dim, on, size, false, false)
+}
+
+func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool) {
+	a.transportRowWithMaterialGaps(c, color, dim, on, size, materialDock, pixelDock, 5, 5)
+}
+
+func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool, outerGap, coreGap float32, chrome ...bool) {
 	pl := a.pl
-	ui.Row(c).Direction(ui.LeftToRight).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	spacing := size * .5
+	if materialDock {
+		spacing = outerGap
+	} else if pixelDock {
+		spacing = 4
+	}
+	ui.Row(c).Direction(ui.LeftToRight).Gap(spacing).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
-			a.rateButton(c.Key("rate"), dim, on, size)
+			if materialDock {
+				// Reserve the same width as Repeat even when speed is a label.
+				ui.Box(c).Width(materialDockToggleWidth).Shrink(0).Center().Children(func() {
+					a.rateButton(c.Key("rate"), dim, on, size)
+				})
+			} else {
+				a.rateButton(c.Key("rate"), dim, on, size)
+			}
 		} else {
 			shuffle := dim
 			if pl.Shuffle() {
 				shuffle = on
 			}
 			icon, label := iconShuffle, l10n.T("Shuffle")
-			if pl.SmartShuffleActive() || a.smartShuffling {
+			if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
-			if toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle()).
-				PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
-				pl.ToggleShuffle()
+			var button ui.Element
+			if materialDock {
+				button = a.materialDockToggle(c.Key("shuffle"), icon, label, pl.Shuffle())
+			} else {
+				button = toggleIconButton(c.Key("shuffle"), icon, size*0.62, shuffle, label, pl.Shuffle())
+			}
+			if button.PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
+				a.toggleTransportShuffle()
 			}
 		}
-		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
-			pl.Prev()
-		}
-		if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
-			pl.TogglePlay()
-		}
-		if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
-			pl.Next()
+		if materialDock {
+			a.materialPageTransportCore(c, coreGap)
+		} else if pixelDock {
+			a.pixelTransportCore(c, size)
+		} else if len(chrome) > 0 && chrome[0] {
+			a.chromeLiquidTransport(c.Key("chrome-dock-core"), 32)
+		} else if a.y2kActive() {
+			if a.y2kMediaKey(c.Key("y2k-prev"), l10n.T("Previous"), iconPrev, y2kAqua) {
+				pl.Prev()
+			}
+			mark := iconPlay
+			if pl.Playing() {
+				mark = iconPause
+			}
+			if a.y2kMediaKey(c.Key("y2k-play"), l10n.T("Play/Pause"), mark, y2kPink) {
+				pl.TogglePlay()
+			}
+			if a.y2kMediaKey(c.Key("y2k-next"), l10n.T("Next"), iconNext, y2kAqua) {
+				pl.Next()
+			}
+		} else {
+			if iconButton(c.Key("prev"), iconPrev, size*0.85, color, l10n.T("Previous")).Clicked() {
+				pl.Prev()
+			}
+			play := ui.Element{}
+			if a.blackoutShell() {
+				play = ui.ButtonBase(c.Key("play")).Size(37, 37).Center().Radius(19).Background(a.pal.accent).TextColor(a.pal.onAccent).FocusRing(true).Label(l10n.T("Play/Pause"))
+				play.Children(func() { playPause(c.Key("beat"), play, pl.Playing(), 15) })
+			} else {
+				play = playButton(c.Key("play"), pl.Playing(), size*1.25, color)
+			}
+			if play.Clicked() {
+				pl.TogglePlay()
+			}
+			if iconButton(c.Key("next"), iconNext, size*0.85, color, l10n.T("Next")).Clicked() {
+				pl.Next()
+			}
 		}
 		repeat, ricon := dim, iconRepeat
 		switch pl.Repeat() {
@@ -407,7 +517,14 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		case player.RepeatOne:
 			repeat, ricon = on, iconRepeat1
 		}
-		if toggleIconButton(c.Key("repeat"), ricon, size*0.62, repeat, l10n.T("Repeat"), pl.Repeat() != 0).Clicked() {
+		label, active := l10n.T("Repeat"), pl.Repeat() != 0
+		var button ui.Element
+		if materialDock {
+			button = a.materialDockToggle(c.Key("repeat"), ricon, label, active)
+		} else {
+			button = toggleIconButton(c.Key("repeat"), ricon, size*0.62, repeat, label, active)
+		}
+		if button.Clicked() {
 			pl.CycleRepeat()
 		}
 	})
@@ -463,7 +580,27 @@ func (a *app) playerBar(c *ui.Context) {
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PassThrough()
-	if a.settings.GlassIntensity > 0 {
+	materialDock := a.materialTheme() && p.identity != nil
+	carbonDock, pixelDock := a.carbonActive(), a.pixelThemeActive()
+	blackoutDock := a.blackoutShell()
+	if materialDock {
+		a.materialPageDock(c, edge)
+	} else if carbonDock {
+		a.carbonPageDock(c, edge)
+	} else if a.chromeActive() {
+		a.chromeDock(c, edge)
+	} else if a.y2kActive() {
+		a.y2kPanelEdge(c, edge, y2kAqua)
+	} else if pixelDock {
+		a.pixelPageDock(c, edge)
+	} else if p.liquidGlassSelected() {
+		a.frostedAppPane(edge, p.sidebar, 23, frostedAppDock)
+	} else if m := p.identity; m != nil {
+		edge.Background(m.raised).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+		if m.instrument {
+			edge.BorderWidth(2, 0, 0, 0).BorderColor(p.accent)
+		}
+	} else if a.settings.GlassIntensity > 0 {
 		material := a.liquidGlass(p.sidebar)
 		// The glass itself softens the artwork behind these small controls.
 		// Keep the full-width surface free of an opaque contrast layer.
@@ -487,12 +624,27 @@ func (a *app) playerBar(c *ui.Context) {
 	}
 	w, _ := c.Size()
 	available := w - a.sidebarSize() - 1
+	if materialDock {
+		// The dock is a sibling of the rail and main page in the Material shell.
+		available = w
+	}
+	smartHere := available >= 740 && tr != nil && !tr.Episode
+	if smartHere {
+		controls += 36
+	}
 	compact := available < 1060
 	gap := float32(20)
 	if compact {
 		gap = 12
 	}
-	const padding, minTransport, preferredTitle = 20, 198, 250
+	const minTransport, preferredTitle = 198, 250
+	padding := float32(20)
+	// At an unusually narrow width, spend the outer spacing on the
+	// transport and tools first. Don't let a zero-width title overflow.
+	if space := max(0, available-controls-minTransport); space < 2*(padding+gap) {
+		padding = min(padding, space/3)
+		gap = min(gap, max(0, space-2*padding)/2)
+	}
 	usable := available - 2*padding - 2*gap
 	room := usable - preferredTitle - minTransport - controls
 	mvWidth := float32(42)
@@ -506,25 +658,71 @@ func (a *app) playerBar(c *ui.Context) {
 	}
 	rightWidth := controls + videoSpace
 	transportWidth := min(float32(440), max(float32(minTransport), usable-rightWidth-preferredTitle))
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
+	titleRoom := max(0, usable-rightWidth-transportWidth)
+	centeredDock := false
+	if (materialDock || blackoutDock) && usable >= minTransport+2*rightWidth {
+		// Equal wings, independently of long titles or optional utilities.
+		prefWing := max(rightWidth, min(225, (usable-minTransport)/2))
+		limit := materialMainDockTransportLimit(available)
+		if blackoutDock {
+			limit = min(570, max(320, available*.37))
+		}
+		transportWidth = min(limit, max(minTransport, usable-2*prefWing))
+		titleRoom = (usable - transportWidth) / 2
+		centeredDock = true
+	}
+	ui.Row(c.Key("player-dock-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(padding).Gap(gap).AlignItems(ui.Center).Children(func() {
 		// What plays.
 		titleArea := ui.Row(c).Grow(1).Basis(0).MinWidth(0)
-		if !compact {
+		if centeredDock {
+			titleArea.Grow(0).Basis(titleRoom).Width(titleRoom).Shrink(0).Clip()
+		} else if !compact {
 			titleArea.MinWidth(preferredTitle)
 		}
 		titleArea.Children(func() {
 			if tr == nil {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
-					})
-					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted)
+				// Skip a caption that has no room even for an ellipsis.
+				// Give its one line priority over the decorative thumbnail.
+				if compact && titleRoom < 24 {
+					return
+				}
+				ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Clip().Children(func() {
+					if !compact || titleRoom >= 104 {
+						ui.Box(c).Size(48, 48).Shrink(0).Radius(8).Background(p.hover).Center().Children(func() {
+							identityIcon(c, iconNote).Size(18, 18).TextColor(p.faint)
+						})
+					}
+					ui.Text(c, l10n.T("Not playing")).FontSize(13).TextColor(p.muted).SingleLine().MinWidth(0).Shrink(1)
 				})
 				return
 			}
-			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing"))
+			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing")).Bind(&a.npDockTrack)
+			if materialDock || carbonDock {
+				info.Radius(12).FocusRing(true)
+			} else if pixelDock {
+				info.FocusRing(true)
+				if titleRoom >= 32 {
+					a.pixelFrame(c, info, p.identity.nowPlaying, false)
+				}
+			}
+			if carbonDock || pixelDock {
+				info.Grow(1).Basis(0).Clip()
+			}
 			info.Children(func() {
-				a.cover(c, tr.Album.PicURL, 120, 48, 8).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade)
+				// Don't let the decorative thumbnail displace the song
+				// name or its separate Like control on a tight Carbon dock.
+				if !(carbonDock || pixelDock) || !compact || titleRoom >= 144 {
+					radius := float32(8)
+					if pixelDock {
+						radius = 1
+					}
+					cover := a.cover(c, tr.Album.PicURL, 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade).Bind(&a.npDockCover)
+					if titleRoom >= 48 {
+						if flight := a.artworkFlightTransition(c, tr, ui.ElementTransition{}); flight.Match != nil {
+							cover.Transition(flight)
+						}
+					}
+				}
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
 					switch {
@@ -537,37 +735,93 @@ func (a *app) playerBar(c *ui.Context) {
 					}
 				})
 			})
+			if info.Hovered() && !a.nowPlaying && a.lyricsVisualizerMode() == jewelCaseMode && !tr.Episode {
+				w, h := c.Size()
+				if w >= 1040 && h >= 580 {
+					a.jewelNowPlayingCover(c, tr, w, h, true)
+				}
+			}
 			if info.Clicked() {
+				// The dock artwork opens live lyrics just like the adjacent
+				// lyrics shortcut, even in Material's expanded player.
+				// The explicit in-player toggle still offers the cover-only pane.
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+				if a.lyricsVisualizerMode() == coverCarouselMode {
+					a.npPane = paneCarousel
+				}
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
 
 		// Controls over the progress.
-		ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.text, p.muted, p.accent, 18)
-			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
+		const seekOverlap = 4
+		seekTop := float32(-seekOverlap)
+		transport := a.tour.anchor(tourTransport, ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch))
+		if blackoutDock || a.chromeActive() {
+			seekTop = 7
+		} else if materialDock {
+			seekTop = 2
+		} else if pixelDock && compact {
+			seekTop = 0
+		}
+		if seekTop >= 0 && !blackoutDock && !a.chromeActive() {
+			// Framed keys need separation from their rail. Offset the added
+			// height so the real transport targets stay centered in place.
+			transport.MarginTop(seekOverlap + seekTop)
+		}
+		transport.Children(func() {
+			labelInk, rail := p.faint, p.press
+			counterWidth := float32(34)
+			if materialDock {
+				outerGap, coreGap := materialMainDockTransportGaps(transportWidth)
+				a.transportRowWithMaterialGaps(c, p.text, p.muted, p.accent, 18, true, false, outerGap, coreGap)
+				labelInk, rail = p.muted, a.materialTone(materialControl).Mix(p.text, .22)
+				if pl.Duration() >= 100*time.Minute {
+					// Keep long minutes:seconds readouts whole without shifting
+					// the rail's horizontal center, including in Arabic.
+					counterWidth = 46
+				}
+			} else {
+				a.transportRowWithMaterialGaps(c, p.text, p.muted, p.accent, 18, false, pixelDock, 5, 5, a.chromeActive())
+			}
+			if pixelDock {
+				labelInk, rail = p.muted, p.hairline
+			}
+			ui.Row(c).Direction(ui.LeftToRight).Gap(10).AlignItems(ui.Center).MarginTop(seekTop).Children(func() {
+				elapsed := ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(counterWidth).TextAlign(ui.End)
+				if pixelDock {
+					pixelCounter(c, elapsed)
+				}
 				accent := a.trackAccent(tr, p.accent)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, accent.Mix(p.text, 0.30), 14, accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
+				wave := materialDock && tr != nil && !c.Preferences().HighContrast
+				a.drawSeek(c.Key("bar-scrub"), &a.barScrub, rail, accent.Mix(p.text, 0.30), 14, accent, wave, pixelDock).Grow(1)
+				total := ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(labelInk).Width(counterWidth)
+				if pixelDock {
+					pixelCounter(c, total)
+				}
 			})
 		})
 
 		// Keep enough room for every control actually shown.
-		right := ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4)
-		if !compact {
+		right := a.tour.anchor(tourTools, ui.Row(c).Basis(rightWidth).MinWidth(rightWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(4))
+		if centeredDock {
+			right.Basis(titleRoom).Width(titleRoom)
+		} else if !compact {
 			right.Grow(1).Basis(0)
 		}
 		right.Children(func() {
+			if smartHere {
+				a.smartShuffleButton(c.Key("dock-smart-shuffle"), p.muted, p.accent, 32)
+			}
 			if mv {
 				a.barMVButton(c)
 			}
 			lyr := p.muted
-			if a.nowPlaying {
+			lyricsOpen := a.nowPlaying && a.npPane != paneQueue && a.npPane != paneMaterialCover && a.npPane != paneCarousel
+			if lyricsOpen {
 				lyr = p.accent
 			}
-			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), a.nowPlaying && a.npPane != paneQueue).Clicked() && tr != nil {
+			if toggleIconButton(c.Key("lyrics"), iconLyrics, 16, lyr, lyricsName(tr), lyricsOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			if deskHere {
@@ -576,7 +830,7 @@ func (a *app) playerBar(c *ui.Context) {
 					on = p.accent
 				}
 				if toggleIconButton(c.Key("desk"), iconDesk, 16, on, l10n.T("Desktop lyrics"), a.settings.DeskLyrics).Clicked() {
-					a.setDesk(!a.settings.DeskLyrics)
+					a.toggleDesk()
 				}
 			}
 			miniColor := p.muted

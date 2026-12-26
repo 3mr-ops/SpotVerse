@@ -123,9 +123,8 @@ func (a *app) trackHeader(c *ui.Context, pg *spotify.TrackPage) {
 	p := a.pal
 	tr := &pg.Track
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, tr.Album.PicURL, 600, 14)
-		})
+		collectionCover := ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade)
+		collectionCover.Children(func() { a.coverFill(c, tr.Album.PicURL, 600, 14) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			ui.Text(c, l10n.T("songKind")).FontSize(12).FontWeight(600).TextColor(p.accent)
 			ui.Text(c, tr.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
@@ -133,8 +132,12 @@ func (a *app) trackHeader(c *ui.Context, pg *spotify.TrackPage) {
 				a.artistLinks(c.Key("by"), tr.Artists, 13, p.muted, p.text)
 				if tr.Album.Name != "" {
 					ui.Text(c, " · ").FontSize(13).TextColor(p.muted).Shrink(0)
-					if link(c.Key("album"), tr.Album.Name, 13, p.muted, p.text).Clicked() && tr.Album.ID != "" {
-						a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+					clicked := link(c.Key("album"), tr.Album.Name, 13, p.muted, p.text).Clicked()
+					if tr.Album.ID != "" && (clicked || a.collectionMotion != nil) {
+						pl := &spotify.Playlist{ID: tr.Album.ID, Name: tr.Album.Name, CoverURL: tr.Album.PicURL}
+						if !a.collectionOpenFromArtwork(c, pl, collectionCover, 14, clicked, nil, false, false) && clicked {
+							a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+						}
 					}
 				}
 				if count := formatStreamCount(pg.Plays); count != "" {

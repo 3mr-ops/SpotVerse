@@ -72,8 +72,11 @@ func TestNowPlayingFrameBudget(t *testing.T) {
 // go, so that the backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
-	a.art.art[spotify.Sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
-	a.art.art[spotify.Sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
+	// coverApp disables motion for unrelated cover-gesture tests. This
+	// test explicitly exercises the animated crossfade.
+	tt.SetPreferences(ui.Preferences{})
+	a.art.art[regularCoverRequest("a", 640)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
+	a.art.art[regularCoverRequest("b", 640)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
 	q := a.pl.Queue()
 	q[1].Album.PicURL, q[2].Album.PicURL = "a", "b"
 	tt.Frame()
@@ -86,5 +89,98 @@ func TestBackdropFadeEnds(t *testing.T) {
 	tt.Frame()
 	if a.backdropCache.before != nil {
 		t.Error("the last song's backdrop still fades after the fade")
+	}
+}
+
+// The player keeps lighting sung words but leaves a completed line still through the interlude.
+func TestNowPlayingSungLineRests(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.LyricsStyle = "classic"
+	a.pl.Cue([]spotify.Track{{ID: "word-schedule", Duration: 20000}})
+	a.pl.SetLyrics([]lyrics.Line{
+		{Text: "first", Words: []lyrics.Word{{Text: "first", Start: time.Second, End: 2 * time.Second}}},
+		{Text: "second", At: 10 * time.Second, Words: []lyrics.Word{{Text: "second", Start: 10 * time.Second, End: 11 * time.Second}}},
+	})
+	a.pl.Hold(4 * time.Second)
+	builds := 0
+	view := ui.NewTester(func(c *ui.Context) {
+		builds++
+		a.lyricsPane(c, a.pl.Current(), 350)
+	}, 600, 350)
+	view.SetPreferences(ui.Preferences{ReduceMotion: true})
+	view.Frame()
+	view.Advance(time.Second)
+	baseline := builds
+	view.Advance(time.Second)
+	if n := builds - baseline; n != 0 {
+		t.Errorf("the interlude rebuilt a still lyrics pane %d times", n)
+	}
+
+	a.pl.Hold(1500 * time.Millisecond)
+	view.Frame()
+	baseline = builds
+	view.Advance(160 * time.Millisecond)
+	if n := builds - baseline; n < 2 {
+		t.Errorf("sung words stopped refreshing mid-word: %d redraws", n)
+	}
+}
+
+// A line shown early waits at the playback rate for its first word, and rests at its end.
+func TestNowPlayingWordWait(t *testing.T) {
+	line := lyrics.Line{Words: []lyrics.Word{
+		{Start: 10 * time.Second, End: 11 * time.Second},
+		{Start: 11 * time.Second, End: 12 * time.Second},
+	}}
+	for _, tc := range []struct {
+		pos, want time.Duration
+		rate      float64
+		active    bool
+	}{
+		{7 * time.Second, 3 * time.Second, 1, true},
+		{7 * time.Second, 1500 * time.Millisecond, 2, true},
+		{7 * time.Second, 6 * time.Second, 0.5, true},
+		{10500 * time.Millisecond, 40 * time.Millisecond, 2, true},
+		{12 * time.Second, 0, 1, false},
+		{15 * time.Second, 0, 1, false},
+	} {
+		if got, active := wordsWait(&line, tc.pos, tc.rate); got != tc.want || active != tc.active {
+			t.Errorf("at %v (%gx): got %v, %v; want %v, %v", tc.pos, tc.rate, got, active, tc.want, tc.active)
+		}
+	}
+}
+
+// Closing Now Playing releases both canvases after its transition, and reopening draws a fresh backdrop.
+func TestNowPlayingBackdropCanvasesReleasedOnClose(t *testing.T) {
+	a, view, _ := coverApp(t)
+	// Keep the fade and close animation enabled: this test must start
+	// with both canvases alive.
+	view.SetPreferences(ui.Preferences{})
+	a.art.art[regularCoverRequest("a", 640)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
+	a.art.art[regularCoverRequest("b", 640)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
+	queue := a.pl.Queue()
+	queue[1].Album.PicURL, queue[2].Album.PicURL = "a", "b"
+	view.Frame()
+	a.pl.Next()
+	view.Frame()
+	if a.backdropCache.canvas == nil || a.backdropCache.before == nil {
+		t.Fatal("expected current and fading backdrops")
+	}
+
+	a.nowPlaying = false
+	view.Frame()
+	if a.backdropCache.canvas == nil {
+		t.Fatal("the backdrop disappeared before the close animation finished")
+	}
+	view.Advance(npSettle + 50*time.Millisecond)
+	view.Frame()
+	if a.backdropCache.canvas != nil || a.backdropCache.before != nil {
+		t.Fatal("closed Now Playing retained backdrop canvases")
+	}
+
+	a.nowPlaying = true
+	view.Frame()
+	if a.backdropCache.canvas == nil || a.backdropCache.before != nil {
+		t.Fatal("reopening did not create a fresh backdrop without the stale fade")
 	}
 }

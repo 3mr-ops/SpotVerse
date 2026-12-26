@@ -11,14 +11,6 @@ import (
 // or back into it, within npSettle.
 const genieTime = 500 * time.Millisecond
 
-// The cover of the player bar, which is 48 DIPs and centered in the bar, 20
-// from the left of the page, whose border takes 1.
-const (
-	genieCoverSize = 48
-	genieCoverLeft = sidebarWidth + 1 + 20
-	genieCoverRise = (playerBarHeight + genieCoverSize) / 2
-)
-
 // genieOnCPU warps where no GPU draws too, for tests: a shader over the whole
 // window costs too much on the CPU otherwise.
 var genieOnCPU = false
@@ -40,7 +32,7 @@ func LayerEffect(pos vec2) vec4 {
 	slide := smoothstep(0.2, 1.0, Progress)
 	top := mix(0.0, Target.y, slide)
 	bottom := mix(size.y, Target.y+Target.w, squeeze)
-	s := squeeze * smoothstep(0.0, Target.y, pos.y)
+	s := squeeze * smoothstep(0.0, max(1.0, Target.y), pos.y)
 	left := mix(0.0, Target.x, s)
 	right := mix(size.x, Target.x+Target.z, s)
 	u := (pos.x - left) / (right - left)
@@ -55,10 +47,10 @@ func LayerEffect(pos vec2) vec4 {
 
 // genieDraw draws the content funneled by amount, which tests swap out, as the
 // CPU draws the shader slowly.
-var genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point, amount, coverX float32) {
+var genieDraw = func(p *ui.Painter, box ui.Rect, content *ui.Bitmap, inset ui.Point, amount float32, target ui.Rect) {
 	genieShader.Effect(shader.Options{Uniforms: map[string]any{
 		"Progress": amount,
-		"Target":   [4]float32{coverX, box.H - genieCoverRise, genieCoverSize, genieCoverSize},
+		"Target":   [4]float32{target.X - box.X, target.Y - box.Y, target.W, target.H},
 	}}).PaintEffect(p, box, content, inset)
 }
 
@@ -76,8 +68,35 @@ func (a *app) genieAmount(now time.Time) float32 {
 // npGenie draws Now Playing through genieShader. The amount moves as it
 // paints, in frames that build nothing.
 type npGenie struct {
-	a   *app
-	rtl bool
+	a      *app
+	window *ui.Context
+}
+
+// dockTarget reads the current committed layout in paint. On the first
+// closing frame the underneath page has just returned; querying in build
+// would instead see the previously hidden dock. A missing thumbnail must
+// not reuse an old cover rectangle after a compact resize or route change.
+func (g npGenie) dockTarget(box ui.Rect) ui.Rect {
+	bounds := func(h ui.Handle) ui.Rect {
+		if !g.window.Resolve(h).Valid() {
+			return ui.Rect{}
+		}
+		return h.Bounds(g.window)
+	}
+	button := genieVisibleRect(bounds(g.a.npDockTrack), box)
+	if cover := genieVisibleRect(bounds(g.a.npDockCover), button); cover.W > 0 {
+		return cover
+	}
+	return button
+}
+
+func genieVisibleRect(r, clip ui.Rect) ui.Rect {
+	x, y := max(r.X, clip.X), max(r.Y, clip.Y)
+	w, h := min(r.X+r.W, clip.X+clip.W)-x, min(r.Y+r.H, clip.Y+clip.H)-y
+	if w < 1 || h < 1 {
+		return ui.Rect{}
+	}
+	return ui.Rect{X: x, Y: y, W: w, H: h}
 }
 
 func (g npGenie) EffectMargin() ui.Point { return ui.Point{} }
@@ -91,20 +110,23 @@ func (g npGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, ins
 		return
 	}
 	now := p.Now()
-	coverX := a.sidebarSize() + 21
-	if g.rtl {
-		coverX = box.W - a.sidebarSize() - 20 - genieCoverSize
-	}
-	amount := a.genieAmount(now)
-	if p.Accelerated() || genieOnCPU {
-		genieDraw(p, box, content, inset, amount, coverX)
-	} else if amount < 1 {
-		// Keep the same destination on the software renderer without a full-window shader.
-		target := ui.Rect{X: box.X + coverX*amount, Y: box.Y + (box.H-genieCoverRise)*amount,
-			W: lerp(box.W, genieCoverSize, amount), H: lerp(box.H, genieCoverSize, amount)}
-		p.ImageRegion(content, ui.Rect{}, target, ui.ImageOptions{Tint: white.Alpha(1 - easeOutCubic(max(0, (amount-0.65)/0.35)))})
+	amount, anchor := a.genieAmount(now), g.dockTarget(box)
+	if amount < 1 {
+		switch {
+		case anchor.W == 0:
+			// No visible dock control: sink without pointing at empty space.
+			box.Y += 60 * amount
+			p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{Tint: white.Alpha(1 - amount)})
+		case p.Accelerated() || genieOnCPU:
+			genieDraw(p, box, content, inset, amount, anchor)
+		default:
+			// Same destination without running the full-window shader on the CPU.
+			target := ui.Rect{X: lerp(box.X, anchor.X, amount), Y: lerp(box.Y, anchor.Y, amount),
+				W: lerp(box.W, anchor.W, amount), H: lerp(box.H, anchor.H, amount)}
+			p.ImageRegion(content, ui.Rect{}, target, ui.ImageOptions{Tint: white.Alpha(1 - easeOutCubic(max(0, (amount-0.65)/0.35)))})
+		}
 	}
 	if now.Sub(a.npChangedAt) < genieTime {
-		p.AnimationFrame()
+		p.AnimationFrameRate(activePaintFPS)
 	}
 }

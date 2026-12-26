@@ -44,6 +44,7 @@ type Painter struct {
 	// window's scene, and asked that it asked to be painted again (see
 	// paintPart).
 	drawing, asked bool
+	repaintsText   bool // a Draw callback uses retained TextLayout repaint
 	// lifting is the element flying (ElementTransition.Fly) being painted
 	// over the rest of its layer (matches.paint), which elsewhere paints
 	// nothing.
@@ -455,6 +456,9 @@ func (p *Painter) element(e *node) {
 		}
 		switch e.kind {
 		case kindText:
+			if e.animatedSpans {
+				break
+			} // its Draw callback painted the same laid-out text
 			cw := e.w - e.padX()
 			if e.maxLines > 0 && !e.noWrap && cw <= 0 {
 				break
@@ -1092,7 +1096,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
 	shade := text.ShadeOf(color.R, color.G, color.B)
 	// Inline transforms do not change while the text paints; look for them once.
-	moves := p.inlineTransforms()
+	moves := p.inlineTransforms() || (sp != nil && len(sp.transforms) != 0)
 	clips := !p.transform.Set && !moves
 	if shadow := textShadowFuncs.Load(); shadow != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
 		var spans spanPaint
@@ -1129,14 +1133,23 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		}
 		baseline := sys.Baseline((y+line.Baseline)*s + gs.dy)
 		for _, g := range line.Glyphs {
-			pen := (x+g.X)*s + gs.dx
+			k := -1
+			var offset Point
+			if sp != nil && len(sp.offsets) > 0 {
+				k = sp.at(g.Cluster)
+				offset = sp.offset(k)
+			}
+			pen := (x+g.X+offset.X)*s + gs.dx
 			if g.Object || clips && (pen > (p.clip.X+p.clip.W)*s || pen+(g.Advance+g.Size)*s < p.clip.X*s) {
 				continue
 			}
 			ix := float32(math.Floor(float64(pen)))
 			glyphColor, glyphShade := color, shade
 			if sp != nil {
-				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
+				if k < 0 {
+					k = sp.at(g.Cluster)
+				}
+				if glyphColor = sp.color(k, color); glyphColor != color {
 					if glyphColor.A == 0 {
 						continue // faded out, or hidden: its advance stays
 					}
@@ -1148,11 +1161,18 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				continue
 			}
 			glyphColor = glyphColor.Alpha(p.opacity)
-			gb := glyphBaseline(sys, &g, line, y, baseline, gs)
+			gb := glyphBaseline(sys, &g, line, y+offset.Y, baseline, gs)
+			if offset.Y != 0 && g.Y == line.Baseline {
+				gb = sys.Baseline((y+line.Baseline+offset.Y)*s + gs.dy)
+			}
+			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
+			if sp != nil {
+				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+			}
 			sg := scene.Glyph{
 				X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-				Transform: gs.inlineTransform(p, g.Cluster, moves),
+				Transform: glyphTransform,
 				Color:     glyphColor.scene(), Wide: p.glyphWide(glyphColor), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 			}
 			if run != nil {
@@ -1300,8 +1320,11 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			}
 			sh := ts.shadow
 			glyphShade := shade
+			var offset Point
+			k := -1
 			if sp != nil {
-				k := sp.at(g.Cluster)
+				k = sp.at(g.Cluster)
+				offset = sp.offset(k)
 				c := sp.color(k, color)
 				if c.A == 0 {
 					continue // faded out, or hidden, with its glyph
@@ -1316,7 +1339,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			}
 			// The blur reaches three sigmas, of half the blur each.
 			reach := sh.blur * 1.5
-			gx, gy := x+g.X+sh.x, y+line.Y+sh.y
+			gx, gy := x+g.X+sh.x+offset.X, y+line.Y+sh.y+offset.Y
 			if clips && (gy-reach > p.clip.Y+p.clip.H || gy+line.Height+reach < p.clip.Y ||
 				gx-reach > p.clip.X+p.clip.W || gx+g.Advance+g.Size+reach < p.clip.X) {
 				continue
@@ -1327,10 +1350,14 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 				continue
 			}
 			c := sh.color.Alpha(p.opacity)
+			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
+			if sp != nil {
+				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+			}
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
+				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y+offset.Y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-				Transform: gs.inlineTransform(p, g.Cluster, moves),
+				Transform: glyphTransform,
 				Color:     c.scene(), Wide: p.glyphWide(c),
 			})
 		}
@@ -1806,6 +1833,30 @@ func (p *Painter) Stroke(r Rect, c Color, radius, width float32) {
 	p.fill(r, [4]float32{radius, radius, radius, radius}, Color{}, width, c)
 }
 
+// StrokeGradient paints a rounded rectangle's inside border with a linear
+// gradient, leaving its interior untouched. It shares the analytic geometry
+// of Stroke and Element.BorderLinearGradient, rather than a path mask.
+func (p *Painter) StrokeGradient(r Rect, g LinearGradient, radius, width float32) {
+	if r.W <= 0 || r.H <= 0 || width <= 0 {
+		return
+	}
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r),
+		Radii: p.radii([4]float32{radius, radius, radius, radius}), Continuous: continuousCorners,
+		Border:      p.borders([4]float32{width, width, width, width}),
+		BorderColor: scene.Color{R: 255, G: 255, B: 255, A: 255}, BorderPaint: true, Opacity: p.opacity}
+	// The stops variant keeps the fill transparent; Color in the two-color
+	// variant would be interpreted as the interior fill.
+	if len(g.Stops) == 0 {
+		start, end := g.Start, g.End
+		if start == 0 && end == 0 {
+			end = 1
+		}
+		g.Stops = []GradientStop{{g.From, start}, {g.To, end}}
+	}
+	p.gradient(&op, g)
+	p.add(op)
+}
+
 // StrokeDashed paints the outline of a rounded rectangle in dashes, as a
 // dashed border.
 func (p *Painter) StrokeDashed(r Rect, c Color, radius, width float32) {
@@ -1951,6 +2002,18 @@ func (p *Painter) ImageRegion(b *Bitmap, src, dst Rect, o ImageOptions) {
 	}
 	p.add(scene.Op{Kind: scene.OpImage, Rect: rect, Image: shown, Src: sr, Opacity: p.opacity, Color: tint,
 		Pixelated: b.pixelated && shrink <= 1})
+}
+
+// ImageSoftened scales a deliberately coarse cached bitmap level into dst.
+// It lets static translucent decorations soften art without a live backdrop.
+func (p *Painter) ImageSoftened(b *Bitmap, dst Rect, detail int) {
+	if b == nil || b.img == nil || b.w == 0 || b.h == 0 || dst.W <= 0 || dst.H <= 0 || !p.visible(dst, 1) {
+		return
+	}
+	detail = max(detail, 2)
+	img := b.smaller(float32(max(b.w, b.h)) / float32(detail))
+	p.add(scene.Op{Kind: scene.OpImage, Rect: p.snap(dst), Image: img,
+		Src: scene.Rect{W: float32(img.W), H: float32(img.H)}, Opacity: p.opacity})
 }
 
 // FocusRing draws the ring that shows the keyboard focus around r, whose

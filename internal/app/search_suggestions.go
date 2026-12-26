@@ -168,9 +168,10 @@ func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
 			if row.Hovered() {
 				row.Background(a.pal.hover)
 			}
+			var origin ui.Element
 			row.Children(func() {
 				if a.art != nil {
-					a.cover(c, result.cover, 80, 32, 5).Shrink(0)
+					origin = a.cover(c, result.cover, 80, 32, 5).Shrink(0)
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, result.name).Direction(lyricDirection(result.name)).FillWidth().TextAlign(ui.Start).FontSize(13).SingleLine()
@@ -184,7 +185,14 @@ func (a *app) suggest(c *ui.Context, field ui.Element, focused bool) {
 			if row.Clicked() {
 				s.open = false
 				a.query = result.name
-				a.open(result.destination)
+				handled := false
+				if result.destination.page == pagePlaylist && origin.Valid() {
+					pl := &spotify.Playlist{ID: result.destination.playlist, Name: result.name, CoverURL: result.cover}
+					handled = a.collectionOpenFromSuggestion(c, pl, origin, panel)
+				}
+				if !handled {
+					a.open(result.destination)
+				}
 			}
 		}
 	})

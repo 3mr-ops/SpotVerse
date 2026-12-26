@@ -15,15 +15,16 @@ type clipping struct {
 	// inset are the insets of the clip from the box, top, right, bottom
 	// and left, in DIPs or, with percent, in percent of the box's height
 	// and width; radius rounds its corners.
-	inset    [4]float32
-	percent  bool
-	radius   float32
-	insetSet bool
-	mask     maskKind
-	linear   LinearGradient
-	radial   RadialGradient
-	conic    ConicGradient
-	layers   []Mask
+	inset       [4]float32
+	percent     bool
+	radius      float32
+	insetSet    bool
+	mask        maskKind
+	linear      LinearGradient
+	radial      RadialGradient
+	conic       ConicGradient
+	layers      []Mask
+	bitmapFrame func(*Painter, Rect) (*Bitmap, Rect)
 }
 
 type maskKind uint8
@@ -34,6 +35,7 @@ const (
 	maskRadial
 	maskConic
 	maskLayers
+	maskBitmap
 )
 
 // clippings returns the element's clipping, made the first time.
@@ -111,6 +113,17 @@ func (e *node) MaskConicGradient(g ConicGradient) *node {
 	return e
 }
 
+// PaintMask applies the alpha of a bitmap region to this element and its contents.
+// frame is called at paint time; returning nil leaves the element unmasked.
+// The source rectangle is in bitmap pixels; an empty rectangle uses the entire bitmap.
+func (e Element) PaintMask(frame func(*Painter, Rect) (*Bitmap, Rect)) Element {
+	if n := e.lookup(); n != nil && frame != nil {
+		k := n.clippings()
+		k.mask, k.bitmapFrame, k.layers = maskBitmap, frame, nil
+	}
+	return e
+}
+
 // selfClip returns the rectangle and corner radius that the element clips
 // itself to (ClipInset, or its box for a mask alone), and false when it
 // clips nothing of itself.
@@ -140,7 +153,21 @@ func (p *Painter) clipSelf(e *node) {
 		pushMaskLayers(p, e, r, radius)
 		return
 	}
-	op := scene.Op{Kind: scene.OpPushClip, Rect: p.snap(Rect{e.x, e.y, e.w, e.h})}
+	box := Rect{e.x, e.y, e.w, e.h}
+	op := scene.Op{Kind: scene.OpPushClip, Rect: p.snap(box)}
+	if e.clipping.mask == maskBitmap && p.visible(r, 0) {
+		b, src := e.clipping.bitmapFrame(p, box)
+		if b != nil && b.w > 0 && b.h > 0 && box.W > 0 && box.H > 0 {
+			if src.W <= 0 || src.H <= 0 {
+				src = Rect{W: float32(b.w), H: float32(b.h)}
+			}
+			op.Image = b.img
+			op.Src = scene.Rect{
+				X: src.X + (r.X-box.X)/box.W*src.W, Y: src.Y + (r.Y-box.Y)/box.H*src.H,
+				W: r.W / box.W * src.W, H: r.H / box.H * src.H,
+			}
+		}
+	}
 	switch k := e.clipping; k.mask {
 	case maskLinear:
 		p.gradient(&op, k.linear)

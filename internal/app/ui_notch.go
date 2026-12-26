@@ -368,6 +368,7 @@ func (n *notch) view(c *ui.Context) {
 	tr := pl.Current()
 	theme := *c.Theme()
 	theme.Font = appFont()
+	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
 	c.Root().Background(ui.Transparent)
 
@@ -545,9 +546,7 @@ func (n *notch) idle(c *ui.Context, open, left float32) {
 	a := n.a
 	ui.Row(c).Absolute().Top(n.h0+4).Left(left).Width(notchIdleW).Padding(10, 20, 14, 20).Gap(12).AlignItems(ui.Center).
 		Opacity(max(0, open*1.4-0.4)).Children(func() {
-		ui.Box(c).Size(36, 36).Radius(10).Background(a.pal.accent).Center().Children(func() {
-			ui.Icon(c, iconNote).Size(18, 18).TextColor(white)
-		})
+		brandMark(c.Key("idle-brand"), 36)
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			ui.Text(c, appName).FontSize(14).FontWeight(700)
 			ui.Text(c, l10n.T("Not playing")).FontSize(12).TextColor(white.Alpha(0.5))

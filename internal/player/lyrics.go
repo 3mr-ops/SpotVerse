@@ -19,9 +19,10 @@ func trackLyrics(track spotify.Track) []lyrics.Line {
 
 // LyricsOptions controls provider priority and the translated line.
 type LyricsOptions struct {
-	Provider string
-	Language string
-	Endpoint string
+	Provider       string
+	Language       string
+	Endpoint       string
+	SourceLanguage string
 }
 
 func (o LyricsOptions) lookup(track spotify.Track) []lyrics.Line {
@@ -33,7 +34,7 @@ func (o LyricsOptions) lookup(track spotify.Track) []lyrics.Line {
 }
 
 func (o LyricsOptions) machineTranslation() bool {
-	return o.Language != "" && o.Language != "zh" && o.Language != "off"
+	return o.Language != "" && o.Language != "off" && (o.Language != "zh" || o.Endpoint == M2MTranslationURL)
 }
 
 func (o LyricsOptions) originalLyrics(track spotify.Track) []lyrics.Line {
@@ -77,7 +78,7 @@ func (o LyricsOptions) originalLyrics(track spotify.Track) []lyrics.Line {
 			lines = timed
 		}
 	}
-	if o.Language == "" || o.Language == "zh" {
+	if o.Language == "" || (o.Language == "zh" && !o.machineTranslation()) {
 		lines = localize(track, lines, spotify.NetEaseTranslation)
 	} else {
 		lines = localize(track, lines, nil)
@@ -98,6 +99,10 @@ func traditional() bool { return l10n.Language() == l10n.LangZHTW }
 // foreign-language lyrics with NetEase's Chinese translation (converted to
 // Traditional characters when the effective interface language is zh-TW).
 func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.Track) (string, string, error)) []lyrics.Line {
+	if track.Episode {
+		return lines
+	}
+	lines = stripLyricsIntro(track, lines)
 	zhTW := traditional()
 	if lyrics.Chinese(lines) {
 		if zhTW {
@@ -115,7 +120,7 @@ func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.
 		log.Printf("lyrics: translation of %s: %v", track.ID, err)
 		return lines
 	}
-	if tl := lyrics.Build(synced, translation, ""); slices.ContainsFunc(tl, func(l lyrics.Line) bool { return l.Translation != "" }) && sameWords(lines, tl) {
+	if tl := stripLyricsIntro(track, lyrics.Build(synced, translation, "")); slices.ContainsFunc(tl, func(l lyrics.Line) bool { return l.Translation != "" }) && sameWords(lines, tl) {
 		if zhTW {
 			lyrics.ToTraditionalTranslations(tl)
 		}

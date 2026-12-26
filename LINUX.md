@@ -1,5 +1,7 @@
 # Linux 发版（实验性）
 
+> Historical Linux testing notes below predate the Vynero rename. Original command output, filenames and test versions are preserved for provenance. Current Linux command: `vynero`; native Linux support remains experimental.
+
 当前源码版本为 0.4.16，不代表已发布 Linux 版本。优先 amd64；MyGo 也支持 arm64。以下 2026-11-02 的记录来自 0.4.5，当前版本的复测另行记录。
 现有平台分支已经能编译 Linux。Ubuntu 22.04 / WSLg 已验证原生窗口，以及可选 Qt WebEngine 后端的已有登录迁移、重启续期和真实加密音乐播放。从 0.4.16 起 amd64 默认选择 Qt；原有 WebKitGTK 在该环境中没有所需 EME 接口；Linux 仍为实验支持，完整桌面验收尚未完成。
 
