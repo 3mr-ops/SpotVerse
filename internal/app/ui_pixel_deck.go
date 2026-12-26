@@ -101,11 +101,11 @@ var etchedPrint = sync.OnceValue(func() etchedPrints {
 	return etchedPrints{ui.NewBitmap(base).Pixelated(), ui.NewBitmap(record).Pixelated(), ui.NewBitmap(arm).Pixelated()}
 })
 
-func (a *app) pixelDeckPlatter(c *ui.Context, plate float32, cover *ui.Bitmap, tint, dim ui.Color) {
+func (a *app) pixelDeckPlatter(c *ui.Context, plate float32, cover *ui.Bitmap, tint, dim ui.Color) ui.Element {
 	prints := etchedPrint()
 	opts := ui.ImageOptions{Tint: tint}
 	hidden, reduced := c.WindowHidden(), c.Preferences().ReduceMotion
-	ui.Box(c.Key("pixel-platter")).Size(plate, plate).Children(func() {
+	return ui.Box(c.Key("pixel-platter")).Size(plate, plate).Children(func() {
 		printLayer := func(key string) ui.Element {
 			return ui.Box(c.Key(key)).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().AccessHidden(true)
 		}
@@ -155,7 +155,7 @@ func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui
 		Background(palette.bed).TextColor(ink).Border(1, line).Clip().Children(func() {
 		ui.Row(c.Key("pixel-bay")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(palette.stage).Children(func() {
 			ui.Column(c.Key("pixel-engraving")).Width(left).MinHeight(0).Center().Children(func() {
-				a.pixelDeckPlatter(c, plate, bitmap(art), palette.plate, dim)
+				a.nowPlayingHero(c, tr, a.pixelDeckPlatter(c, plate, bitmap(art), palette.plate, dim), ui.ElementTransition{})
 			})
 			ui.Box(c.Key("pixel-divider")).Width(1).Background(line)
 			ui.Column(c.Key("pixel-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Padding(10, 16, 0, 16).Font(quoteMono).Children(func() {

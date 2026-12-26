@@ -99,6 +99,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 // hid it at once. Its pose moves it in frames that only paint, building
 // nothing.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
+	a.npMaterialFlightArt = nil
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	w, h := c.Size()
 	materialExpanded := a.materialExpandedActive(w, h)
@@ -361,8 +362,9 @@ func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float
 			{Color: white.Alpha(0.07), At: 0.88},
 			{Color: ui.Transparent, At: 0.98},
 		}}).Children(func() {
-		ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+		photo := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 			Fit(ui.Cover).Opacity(0.92).PassThrough()
+		a.nowPlayingHero(c, a.pl.Current(), photo, ui.ElementTransition{})
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.Hex("#090810").Alpha(0.42), At: 0},

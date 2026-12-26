@@ -217,28 +217,31 @@ type app struct {
 	plDesc         bool      // the sort runs from last to first
 	plOrder        sortCache // the order last worked out, kept while it holds
 
-	nowPlaying      bool
-	npOpen          bool      // Now Playing as it last showed: open or not
-	npChangedAt     time.Time // when it last opened or closed
-	npFrom          float32   // how far into the cover it was then (genieAmount)
-	npDockCover     ui.Handle // artwork in the main window's actual playback dock
-	npDockTrack     ui.Handle // track button when that dock deliberately hides its artwork
-	npPane          int       // paneLyrics, paneQueue, paneStage or paneMaterialCover
-	npPaneTop       float32   // how far the cover beside the pane starts below its top
-	portraitMinimum bool
-	portraitCompact bool
-	portraitShowing bool
-	lyricDeckLayout bool
-	portraitGlow    portraitGlowCache
-	verticalPlayer  verticalPlayerSize
-	lyricScroll     ui.ScrollState
-	lyricGlide      lyricGlide
-	lyricsFind      lyricsFindState
-	lyricQuote      lyricQuoteState
-	quoteExporting  bool
-	sleepTimer      sleepTimerState
-	trackMoments    trackMomentsState
-	albumVisualizer albumVisualizerState
+	nowPlaying           bool
+	npOpen               bool       // Now Playing as it last showed: open or not
+	npChangedAt          time.Time  // when it last opened or closed
+	npFrom               float32    // how far into the cover it was then (genieAmount)
+	npDockCover          ui.Handle  // artwork in the main window's actual playback dock
+	npHeroCover          ui.Handle  // actual artwork in the open visualizer
+	npMaterialFlightArt  *ui.Bitmap // only while the sheet moves
+	npMaterialFlightRect ui.Rect    // actual screen-space artwork flight for geometry proof
+	npDockTrack          ui.Handle  // track button when that dock deliberately hides its artwork
+	npPane               int        // paneLyrics, paneQueue, paneStage or paneMaterialCover
+	npPaneTop            float32    // how far the cover beside the pane starts below its top
+	portraitMinimum      bool
+	portraitCompact      bool
+	portraitShowing      bool
+	lyricDeckLayout      bool
+	portraitGlow         portraitGlowCache
+	verticalPlayer       verticalPlayerSize
+	lyricScroll          ui.ScrollState
+	lyricGlide           lyricGlide
+	lyricsFind           lyricsFindState
+	lyricQuote           lyricQuoteState
+	quoteExporting       bool
+	sleepTimer           sleepTimerState
+	trackMoments         trackMomentsState
+	albumVisualizer      albumVisualizerState
 
 	materialCompanion materialCompanionState
 

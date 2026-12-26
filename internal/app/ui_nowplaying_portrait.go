@@ -255,12 +255,13 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 					})
 			}
 			if bm := bitmap(art); bm != nil {
-				ui.Image(c.Key("album-art"), bm).Absolute().Top(0).Left(0).Right(0).Height(hero).
+				photo := ui.Image(c.Key("album-art"), bm).Absolute().Top(0).Left(0).Right(0).Height(hero).
 					Fit(ui.Cover).PassThrough().MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 					{Color: white, At: 0}, {Color: white, At: .44},
 					{Color: white.Alpha(.87), At: .59}, {Color: white.Alpha(.52), At: .75},
 					{Color: white.Alpha(.14), At: .90}, {Color: ui.Transparent, At: 1},
 				}})
+				a.nowPlayingHero(c, tr, photo, ui.ElementTransition{})
 			}
 			chrome := ui.Column(c.Key("portrait-lyric-scroll")).Absolute().Top(lyricTop).Left(0).Right(0).Bottom(0).
 				Padding(0, 7)

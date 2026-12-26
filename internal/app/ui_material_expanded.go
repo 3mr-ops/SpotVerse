@@ -151,8 +151,28 @@ func (a *app) materialExpandedRecord(c *ui.Context, tr *spotify.Track, art *artw
 		const radius = 15
 		cover := ui.Box(c.Key("material-expanded-cover")).Size(size, size).Shrink(0).
 			Label(l10n.T("Album cover")).Radius(radius).Clip().Background(white.Alpha(.11))
+		cover.Bind(&a.npHeroCover)
+		flying := a.materialArtworkFlying(c) && bitmap(art) != nil
+		if flying {
+			bmp := bitmap(art)
+			a.npMaterialFlightArt = bmp
+			cover.Draw(func(p *ui.Painter, r ui.Rect) {
+				alpha := float32(1)
+				from, to := a.materialFlightBounds(c)
+				if from.W > 1 && to.W > 1 {
+					alpha = materialArtworkTargetAlpha(1 - a.genieAmount(p.Now()))
+				}
+				paintFlightPicture(p, bmp, r, radius, alpha)
+				if p.Now().Sub(a.npChangedAt) < genieTime {
+					p.AnimationFrameRate(activePaintFPS)
+				}
+			})
+		}
 		cover.Children(func() {
 			if bmp := bitmap(art); bmp != nil {
+				if flying {
+					return
+				}
 				ui.Image(c, bmp).Absolute().Top(0).Right(0).Bottom(0).Left(0).
 					Fit(ui.Contain).PassThrough().AccessHidden(true)
 			} else {

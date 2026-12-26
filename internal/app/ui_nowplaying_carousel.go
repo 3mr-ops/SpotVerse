@@ -738,6 +738,9 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 		Radius(10).Background(d.reader.Alpha(fade*(1-soft))).Border(1+2*pose.emphasis, edge.Alpha(fade*(1-soft))).
 		ZIndex(10000 - int(carouselAbs(offset)*1000)).Label(tr.Name).AccessSelected(pos == at).
 		FocusRingColor(d.action).Transform(ui.Skewing(0, pose.angle))
+	if !neighbor {
+		a.nowPlayingHero(c, tr, card, ui.ElementTransition{})
+	}
 
 	if neighbor && !tr.Playable() {
 		card.Disabled(true).Opacity(.46)

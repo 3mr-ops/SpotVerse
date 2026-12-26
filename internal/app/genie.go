@@ -127,6 +127,6 @@ func (g npGenie) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, ins
 		}
 	}
 	if now.Sub(a.npChangedAt) < genieTime {
-		p.AnimationFrame()
+		p.AnimationFrameRate(activePaintFPS)
 	}
 }

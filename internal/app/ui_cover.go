@@ -125,7 +125,7 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 		// Flown off already.
 		exit = nil
 	}
-	wrap.Transition(ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
+	a.nowPlayingHero(c, tr, wrap, ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
 	wrap.Draggable(&cs.off, ui.DraggableOptions{
 		Axis: ui.Horizontal,
 		Snap: func(p ui.Point) ui.Point {

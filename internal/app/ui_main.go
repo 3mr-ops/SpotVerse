@@ -280,6 +280,7 @@ func (a *app) view(c *ui.Context) {
 		})
 		a.collectionFlightLayer(c)
 		a.nowPlayingLayer(c, npOpen, npSettled)
+		a.materialArtworkFlightLayer(c)
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)

@@ -644,6 +644,7 @@ func (a *app) jewelTray(c *ui.Context, tr *spotify.Track, art *artwork, d jewelT
 		discSize := side * .91
 		disc := ui.Box(c.Key("jewel-printed-disc")).Size(discSize, discSize).Radius(discSize * .5).
 			Label(l10n.T("Album cover"))
+		a.nowPlayingHero(c, tr, disc, ui.ElementTransition{})
 		motion := ui.Local(disc, "jewel-disc-motion", func() jewelDiscMotion { return jewelDiscMotion{} })
 		reflection := ui.Local(disc, "jewel-disc-reflection", func() coverFaceRaster { return coverFaceRaster{} })
 		hidden := c.WindowHidden()
