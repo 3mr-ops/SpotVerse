@@ -4,7 +4,7 @@ param(
  [Parameter(Mandatory)] [string] $Payload,
  [Parameter(Mandatory)] [string] $Output,
  [Parameter(Mandatory)] [string] $Sandbox,
- [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version = '1.3.5',
+ [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version = '1.3.6',
  [switch] $EnableM2M
 )
 $ErrorActionPreference='Stop'
