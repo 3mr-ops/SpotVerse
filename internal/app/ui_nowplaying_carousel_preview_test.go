@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/lyrics"
+	"vinyl/internal/spotify"
 )
 
 func TestCoverCarouselUpcomingEnvelope(t *testing.T) {
@@ -99,12 +100,17 @@ func TestCoverCarouselUpcomingPaintCadence(t *testing.T) {
 	for _, lang := range []string{"en", "ar"} {
 		t.Run(lang, func(t *testing.T) {
 			testLanguage(t, lang)
-			a, _ := carouselFixture(lang == "ar")
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.pl.Cue([]spotify.Track{{ID: "preview-cadence-fixture", Duration: 90000}})
 			a.npPane = paneLyrics
 			a.settings.LyricsVisualizer = coverCarouselMode
 			a.pl.SetLyrics([]lyrics.Line{{At: time.Second, End: 6 * time.Second, Text: "نور horizon"}, {At: 7 * time.Second, End: 10 * time.Second, Text: "orbit مدار هادئ"}})
 			out := &findTestOutput{position: 2 * time.Second}
 			a.pl.AttachFixtureOutput(out)
+			if a.pl.Loading() || !a.pl.Ready() || !a.pl.Playing() {
+				t.Fatal("fixture is not actively playing")
+			}
 			builds := 0
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				builds++
