@@ -5,7 +5,6 @@ package mygo
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
