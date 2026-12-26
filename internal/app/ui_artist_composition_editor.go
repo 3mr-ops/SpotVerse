@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
-	"vinyl/internal/spotify"
 )
 
 type appearanceEditButton func(key, label string, primary, disabled bool) bool
@@ -13,7 +12,7 @@ type appearanceEditButton func(key, label string, primary, disabled bool) bool
 // Draft bitmaps are from the picker or the same bounded local cache used
 // by the artist page. No source path, provider writes, or network request
 // is needed to move a layer.
-func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (picture, title *ui.Bitmap, ink, tint ui.Color, inkBounds ui.Rect) {
+func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (picture, title *ui.Bitmap, ink, tint ui.Color, inkBounds ui.Rect, provider artistPanorama) {
 	picture, title = d.thumb, d.wordmarkThumb
 	ink = d.wordmarkInk
 	inkBounds = d.wordmarkBounds
@@ -30,22 +29,12 @@ func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (pict
 		}
 	}
 	if picture == nil && d.picture == "" && len(d.picked) == 0 {
-		// Use only already-cached provider photography when editing just the
-		// title, avoiding a second request from the modal.
-		if pg := a.artists[d.uri]; pg != nil {
-			source := pg.Banner
-			if source == "" {
-				source = pg.Avatar
-			}
-			for _, px := range []int{1400, 1024, 800, 640, 600, 480, 400, 320, 256, 192, 128} {
-				if ar := a.art.art[spotify.Sized(source, px)]; bitmap(ar) != nil {
-					picture = bitmap(ar)
-					if ar.tint.A != 0 {
-						tint = ar.tint
-					}
-					break
-				}
-			}
+		// If only the title is being edited, preview the exact cached
+		// provider panorama/portrait. The provider layer is not draggable.
+		provider = a.cachedArtistPanorama(a.artists[d.uri])
+		picture = bitmap(provider.art)
+		if provider.art != nil && provider.art.tint.A != 0 {
+			tint = provider.art.tint
 		}
 	}
 	if title == nil && d.wordmark != "" {
@@ -67,7 +56,7 @@ func (a *app) artistCompositionBitmaps(c *ui.Context, d *appearanceEditor) (pict
 // nothing persists until the existing appearance Save button is chosen.
 func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button appearanceEditButton) {
 	p := a.pal
-	photo, title, ink, tint, inkBounds := a.artistCompositionBitmaps(c, d)
+	photo, title, ink, tint, inkBounds, provider := a.artistCompositionBitmaps(c, d)
 	hasPhoto := d.picture != "" || len(d.picked) > 0
 	hasTitle := d.wordmark != "" || len(d.wordmarkPicked) > 0
 	if !hasPhoto {
@@ -86,7 +75,8 @@ func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button
 	ui.Text(c, l10n.T("Drag the selected layer to reposition it.")).FontSize(12).TextColor(p.muted)
 	winW, winH := c.Size()
 	heroW := max(1, winW-a.sidebarSize()-a.materialCompanion.width)
-	heroH := artistHeaderHeight(heroW, winH, photo != nil || hasPhoto)
+	pg := a.artists[d.uri]
+	heroH := artistHeaderHeight(heroW, winH, hasPhoto || pg != nil && (pg.Banner != "" || pg.Avatar != ""))
 	pad := min(float32(38), max(14, heroW*.034))
 	previewW := min(float32(588), max(148, winW-74))
 	// Preview scales uniformly, even in narrow RTL windows.
@@ -112,7 +102,11 @@ func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button
 	canvas := ui.Box(c.Key("artist-layout-preview")).Width(previewW).Height(previewH).AlignSelf(ui.Center).Radius(8).Clip().Background(bed).Border(1, p.hairline)
 	canvas.Children(func() {
 		if photo != nil {
-			paintArtistLayer(c.Key("preview-photo"), photo, scaledLayerRect(photoG.rect, k))
+			if provider.portrait && !hasPhoto {
+				paintArtistPortraitPanorama(c, photo, backdrop(provider.art), bed, previewW, previewH, rtl)
+			} else {
+				paintArtistLayer(c.Key("preview-photo"), photo, scaledLayerRect(photoG.rect, k))
+			}
 		}
 		angle := float32(90)
 		if rtl {
@@ -126,7 +120,11 @@ func (a *app) artistCompositionEditor(c *ui.Context, d *appearanceEditor, button
 			ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Right(0).LinearGradient(ui.LinearGradient{Angle: angle, Stops: stops}).PassThrough()
 		}
 		overlay([]ui.GradientStop{{Color: shade.Alpha(.72), At: 0}, {Color: shade.Alpha(.38), At: .4}, {Color: shade.Alpha(0), At: .82}}, angle)
-		overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		if provider.portrait && !hasPhoto {
+			overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .42}, {Color: bed.Alpha(.70), At: .84}, {Color: bed, At: 1}}, 180)
+		} else {
+			overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		}
 		name := d.title
 		if name == "" {
 			name = d.original

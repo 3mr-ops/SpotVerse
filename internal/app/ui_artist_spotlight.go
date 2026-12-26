@@ -88,36 +88,23 @@ func (a *app) artistSpotlightPage(c *ui.Context, pg *spotify.ArtistPage) {
 		}
 		ui.Column(c.Key("artist-spotlight")).FillWidth().Children(func() {
 			a.startMark(c)
-			var art *artwork
-			banner := a.appearanceArt(pg.ID, pg.Banner)
-			widePhoto := banner != ""
-			if a.art != nil && widePhoto {
-				// Artist headers are not square album covers. Keep one bounded
-				// landscape rendition; this is a cached decode, not a per-frame blur.
-				art = a.art.get(spotify.Sized(banner, min(1400, artPixels(w, c.PixelScale()))), false)
-			}
-			if art != nil && art.failed {
-				widePhoto = false
-			}
-			if a.art != nil && !widePhoto && pg.Avatar != "" {
-				art = a.art.get(spotify.Sized(pg.Avatar, 600), false)
-			}
+			photo := a.artistPanoramaPhoto(c, pg, w)
 			tint := a.pal.accent
-			if art != nil && art.tint.A != 0 {
-				tint = art.tint
+			if photo.art != nil && photo.art.tint.A != 0 {
+				tint = photo.art.tint
 			}
 			bed := paletteSurface(a.pal.bg, tint, a.pal.text, .24)
 			if c.Preferences().HighContrast {
 				bed = a.pal.bg
 			}
-			height := artistHeaderHeight(w, h, widePhoto)
-			a.spotlightHero(c, pg, art, widePhoto, bed, tint, w, height, pad, top)
+			height := artistHeaderHeight(w, h, pg.Banner != "" || pg.Avatar != "" || a.appearanceFor(pg.ID).Picture != "")
+			a.spotlightHero(c, pg, photo, bed, tint, w, height, pad, top)
 			a.spotlightSongs(c, pg, bed, w, pad, count, keys)
 		})
 	}).Grow(1).Padding(0, 0, bottom+32, 0).ScrollbarInsets(top, 0, bottom, 0)
 }
 
-func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork, widePhoto bool, bed, tint ui.Color, w, h, pad, top float32) {
+func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, photo artistPanorama, bed, tint ui.Color, w, h, pad, top float32) {
 	p := a.pal
 	high := c.Preferences().HighContrast
 	appearance := a.appearanceFor(pg.ID)
@@ -125,9 +112,11 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 		overlay := func(stops []ui.GradientStop, angle float32) {
 			ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Right(0).LinearGradient(ui.LinearGradient{Angle: angle, Stops: stops}).PassThrough()
 		}
-		bmp := bitmap(art)
-		if widePhoto && bmp != nil {
-			if appearance.Picture != "" && appearance.PhotoLayout.Set && !a.art.badAppearances[appearancePrefix+appearance.Picture] {
+		bmp := bitmap(photo.art)
+		if photo.portrait && bmp != nil {
+			paintArtistPortraitPanorama(c, bmp, backdrop(photo.art), bed, w, h, c.Direction() == ui.RightToLeft)
+		} else if bmp != nil {
+			if photo.custom && appearance.PhotoLayout.Set {
 				iw, ih := bmp.Size()
 				geom := artistPhotoGeometry(w, h, iw, ih, appearance.PhotoLayout, c.Direction() == ui.RightToLeft)
 				paintArtistLayer(c.Key("artist-custom-picture"), bmp, geom.rect)
@@ -140,10 +129,6 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 				angle = 270
 			}
 			overlay([]ui.GradientStop{{Color: bed, At: 0}, {Color: bed.Mix(tint, .34), At: .66}, {Color: bed, At: 1}}, angle)
-			if bmp != nil {
-				s := min(h-top-24, w*.33)
-				ui.Image(c, bmp).Absolute().Top(top+8).End(pad).Size(s, s).Fit(ui.Cover).Radius(14).PassThrough()
-			}
 		}
 		// The horizontal scrim protects the name without darkening the face
 		// at the opposite edge. The vertical one meets the exact shelf color.
@@ -157,7 +142,13 @@ func (a *app) spotlightHero(c *ui.Context, pg *spotify.ArtistPage, art *artwork,
 			shade = ui.RGB(248, 249, 250)
 		}
 		overlay([]ui.GradientStop{{Color: shade.Alpha(.72), At: 0}, {Color: shade.Alpha(.38), At: .4}, {Color: shade.Alpha(0), At: .82}}, angle)
-		overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		if photo.portrait {
+			// A portrait is larger vertically; leave its face clear for longer
+			// while still reaching the exact shelf color at the bottom.
+			overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .42}, {Color: bed.Alpha(.70), At: .84}, {Color: bed, At: 1}}, 180)
+		} else {
+			overlay([]ui.GradientStop{{Color: bed.Alpha(0), At: 0}, {Color: bed.Alpha(.08), At: .26}, {Color: bed.Alpha(.78), At: .79}, {Color: bed, At: 1}}, 180)
+		}
 		var controls ui.Rect
 		placedTitle := false
 		if appearance.TitleLayout.Set && appearance.Wordmark != "" {
