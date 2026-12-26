@@ -18,6 +18,13 @@ var nowPlayingArtworkFlight = ui.Animation{Duration: 440 * time.Millisecond, Eas
 
 func (a *app) artworkFlightTransition(c *ui.Context, tr *spotify.Track, base ui.ElementTransition) ui.ElementTransition {
 	current := a.pl.Current()
+	// The physical Jewel disc is part of the case's opening/closing Genie
+	// layer. An additional matched artwork flight can make the disc float
+	// outside the effect and move its destination away from the real dock.
+	w, h := c.Size()
+	if a.jewelCaseActive(w, h) {
+		return base
+	}
 	if c.Preferences().ReduceMotion || current == nil || tr == nil || tr.ID == "" || tr.Album.PicURL == "" || current.ID != tr.ID || current.Episode != tr.Episode || current.Album.PicURL != tr.Album.PicURL || current.UID != tr.UID {
 		return base
 	}
